@@ -22,7 +22,7 @@ function validateSeedAccount({ name, email, phone, password, role }) {
 async function seedAccount({ name, email, phone, password, role }) {
   const passwordHash = await hashPassword(password);
   await prisma.user.upsert({
-    where: { email: email.toLowerCase() },
+    where: { email_role: { email: email.toLowerCase(), role } },
     update: { name, phone: normalizePhone(phone), role, status: "ACTIVE", passwordHash },
     create: {
       name,

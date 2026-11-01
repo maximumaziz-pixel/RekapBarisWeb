@@ -3,7 +3,9 @@ require("dotenv").config();
 const crypto = require("node:crypto");
 const path = require("node:path");
 const fs = require("node:fs/promises");
+const http = require("node:http");
 const express = require("express");
+const { Server: SocketIOServer } = require("socket.io");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
 const rateLimit = require("express-rate-limit");
@@ -21,7 +23,7 @@ const { scoringHistoryForParticipant, scoringSummary } = require("./scoring");
 
 const app = express();
 const prisma = new PrismaClient();
-const port = Number(process.env.PORT || 3000);
+const port = Number(process.env.PORT || 5000);
 const uploadPath = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, "uploads"));
 const production = process.env.NODE_ENV === "production";
 const cookieName = "rb_session";
@@ -55,6 +57,20 @@ app.use(helmet({
 }));
 app.use(express.json({ limit: "32kb" }));
 app.use(cookieParser());
+
+const server = http.createServer(app);
+const io = new SocketIOServer(server, {
+  cors: {
+    origin: new URL(appUrl).origin,
+    methods: ["GET", "POST"],
+    credentials: true
+  }
+});
+const liveScoreRoom = "/live-score";
+
+io.on("connection", (socket) => {
+  socket.join(liveScoreRoom);
+});
 
 const registrationLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -1748,11 +1764,11 @@ app.use((error, req, res, next) => {
   res.status(status).json({ error: status === 500 ? "Terjadi kesalahan pada server." : error.message });
 });
 
-const server = app.listen(port, () => console.log(`Rekap Baris listening on port ${port}`));
+server.listen(port, () => console.log(`Rekap Baris listening on port ${port}`));
 
 async function shutdown(signal) {
   console.log(`${signal} received; shutting down.`);
-  server.close(async () => {
+  io.close(async () => {
     await prisma.$disconnect();
     process.exit(0);
   });
@@ -1760,3 +1776,5 @@ async function shutdown(signal) {
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
+
+module.exports = { io };

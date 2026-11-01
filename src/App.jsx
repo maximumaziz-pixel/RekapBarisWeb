@@ -121,6 +121,7 @@ function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    document.documentElement.classList.toggle("dark", theme === "dark");
     localStorage.setItem("rb-theme", theme);
   }, [theme]);
 
@@ -525,7 +526,7 @@ function App() {
 
   return (
     <div className="app-shell min-h-screen">
-      <header className="topbar">
+      <header className="topbar border-b border-brand-border bg-brand-bg text-brand-text transition-colors duration-150">
         <button className="brand" type="button" onClick={() => openTab("home")} aria-label="Rekap Baris, ke beranda">
           <img src="/logo.svg" alt="" />
           <span>rekap<span className="brand-light">baris</span><small>.com</small></span>
@@ -561,7 +562,7 @@ function App() {
           ) : (
             <>
               <button className="button button-quiet login-button" onClick={() => startAuth("login")} type="button">Masuk</button>
-              <button className="button button-primary header-signup" onClick={() => startAuth("register")} type="button">Daftar <ArrowUpRight size={15} /></button>
+              <button className="button button-primary header-signup bg-brand-gold text-slate-950 shadow-sm transition-colors duration-150 hover:bg-brand-gold/90" onClick={() => startAuth("register")} type="button">Daftar <ArrowUpRight size={15} /></button>
             </>
           )}
         </div>
@@ -756,7 +757,7 @@ function EventPage({ type, events, loading, search, setSearch, statusFilter, set
         <label className="select-wrap"><span>Urutkan</span><select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option>Default</option><option>Terbaru</option><option>Popular</option><option>Terdekat</option></select><ChevronDown size={14} /></label>
       </div>
       {loading ? <CardSkeletons /> : events.length ? (
-        <div className="event-grid">{events.map((event, index) => <EventCard key={event.id} event={event} index={index} onClick={() => onSelect(event)} action={isVoting ? "Beri dukungan" : isTickets ? "Beli tiket" : "Lihat detail"} />)}</div>
+        <div className="event-grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{events.map((event, index) => <EventCard key={event.id} event={event} index={index} onClick={() => onSelect(event)} action={isVoting ? "Beri dukungan" : isTickets ? "Beli tiket" : "Lihat detail"} />)}</div>
       ) : <EmptyState icon={CalendarDays} title="Belum ada event yang cocok" text="Coba kata pencarian atau filter yang berbeda. Event baru akan tampil setelah diverifikasi." />}
       <div className="directory-note"><ShieldCheck size={16} /><span>Event ditampilkan setelah melewati verifikasi tim Rekap Baris.</span></div>
     </section>
@@ -767,7 +768,7 @@ function EventCard({ event, index, onClick, action }) {
   const state = eventState(event);
   const palettes = ["poster-green", "poster-lime", "poster-cream"];
   return (
-    <article className="event-card" style={{ animationDelay: `${index * 50}ms` }}>
+    <article className="event-card min-w-0 border border-brand-border bg-brand-card text-brand-text shadow-sm transition-transform duration-150 hover:-translate-y-1" style={{ animationDelay: `${index * 50}ms` }}>
       <button type="button" className={`event-poster ${palettes[index % palettes.length]}`} onClick={onClick} aria-label={`Buka ${event.name}`}>
         {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <><span className="poster-spark">✳</span><span className="poster-monogram">RB</span><span className="poster-caption">KOMPETISI<br />BARIS-BERBARIS</span></>}
         <span className={`event-status ${state === "Berlangsung" ? "status-live" : ""}`}><i />{state}</span>
@@ -775,7 +776,7 @@ function EventCard({ event, index, onClick, action }) {
       <div className="event-card-body">
         <div className="event-meta"><span><CalendarDays size={14} />{event.schedules?.length ? `${event.schedules.length} tanggal pelaksanaan` : formatDate(event.startsAt)}</span><span><Users size={14} />{event.participants} peserta</span></div>
         <h3>{event.name}</h3><p>{event.institution}{event.location ? ` · ${event.location}` : ""}</p>
-        <div className="event-card-bottom"><span className="event-social"><Heart size={14} /> {event.votes} dukungan</span><button type="button" onClick={onClick}>{action} <ArrowRight size={14} /></button></div>
+        <div className="event-card-bottom"><span className="event-social"><Heart size={14} /> {event.votes} dukungan</span><button className="rounded border border-brand-gold/40 bg-brand-gold px-3 py-2 font-bold text-slate-950 shadow-sm duration-150 hover:bg-brand-gold/90 active:bg-brand-gold/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold" type="button" onClick={onClick}>{action} <ArrowRight size={14} /></button></div>
       </div>
     </article>
   );

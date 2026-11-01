@@ -15,6 +15,176 @@ README ini menjelaskan setup dari komputer baru, menjalankan aplikasi, deploy ma
 - `.env` menyimpan rahasia dan tidak boleh masuk Git. `ttdj/.env.example` adalah template lokal.
 - `uploads/` menyimpan poster dan berkas unggahan; folder ini terpisah dari database dan harus dibackup sendiri.
 
+## Tema Tailwind Royal Sapphire & Gold
+
+Gunakan palette semantik ini untuk tampilan frontend. Nilai warna didefinisikan sebagai channel RGB sehingga Tailwind dapat mengontrol opacity dengan sintaks `rgb(var(--brand-blue) / <alpha-value>)`.
+
+Tambahkan variabel berikut pada `globals.css` atau `input.css`:
+
+```css
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand-bg: 248 250 252;
+  --brand-surface: 255 255 255;
+  --brand-card: 255 255 255;
+  --brand-text: 15 23 42;
+  --brand-muted: 71 85 105;
+  --brand-border: 226 232 240;
+  --brand-blue: 30 64 175;
+  --brand-gold: 217 119 6;
+}
+
+.dark {
+  --brand-bg: 15 23 42;
+  --brand-surface: 23 31 50;
+  --brand-card: 30 41 59;
+  --brand-text: 248 250 252;
+  --brand-muted: 148 163 184;
+  --brand-border: 51 65 85;
+  --brand-blue: 59 130 246;
+  --brand-gold: 245 158 11;
+}
+
+@layer base {
+  html {
+    @apply bg-brand-bg text-brand-text antialiased;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply min-h-screen bg-brand-bg text-brand-text transition-colors duration-200;
+  }
+
+  button,
+  a {
+    @apply transition-colors duration-150;
+  }
+}
+
+@layer utilities {
+  .shadow-gold {
+    box-shadow: 0 6px 18px rgb(var(--brand-gold) / 0.18);
+  }
+}
+```
+
+Aktifkan mode kelas dan warna semantik pada `tailwind.config.js`:
+
+```js
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  darkMode: 'class',
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        'brand-bg': 'rgb(var(--brand-bg) / <alpha-value>)',
+        'brand-surface': 'rgb(var(--brand-surface) / <alpha-value>)',
+        'brand-card': 'rgb(var(--brand-card) / <alpha-value>)',
+        'brand-text': 'rgb(var(--brand-text) / <alpha-value>)',
+        'brand-muted': 'rgb(var(--brand-muted) / <alpha-value>)',
+        'brand-border': 'rgb(var(--brand-border) / <alpha-value>)',
+        'brand-blue': 'rgb(var(--brand-blue) / <alpha-value>)',
+        'brand-gold': 'rgb(var(--brand-gold) / <alpha-value>)',
+      },
+      boxShadow: {
+        gold: '0 6px 18px rgb(var(--brand-gold) / 0.18)',
+      },
+    },
+  },
+  plugins: [],
+};
+```
+
+### Contoh komponen responsif
+
+Navigasi tetap ringkas dan tanpa `backdrop-blur`; grid konten dimulai satu kolom pada mobile, dua kolom pada tablet, lalu tiga kolom pada desktop:
+
+```jsx
+export function RoyalNavbar() {
+  return (
+    <nav className="border-b border-brand-border bg-brand-surface">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
+        <a href="/" className="font-bold text-brand-text">
+          Rekap Baris
+        </a>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="rounded-md border border-brand-border px-3 py-2 text-sm font-semibold text-brand-text hover:bg-brand-card"
+          >
+            Tema
+          </button>
+          <button
+            type="button"
+            className="rounded-md bg-brand-gold px-3 py-2 text-sm font-bold text-slate-950 shadow-gold hover:bg-brand-gold/90"
+          >
+            Masuk
+          </button>
+        </div>
+      </div>
+    </nav>
+  );
+}
+
+export function EventGrid({ events }) {
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {events.map((event) => (
+          <article
+            key={event.id}
+            className="rounded-lg border border-brand-border bg-brand-card p-5 shadow-sm"
+          >
+            <span className="inline-flex rounded-full border border-brand-gold/30 bg-brand-gold/10 px-2.5 py-1 text-xs font-semibold text-brand-gold">
+              {event.status}
+            </span>
+            <h2 className="mt-3 text-lg font-bold text-brand-text">{event.title}</h2>
+            <p className="mt-2 text-sm text-brand-muted">{event.description}</p>
+            <button
+              type="button"
+              className="mt-4 inline-flex min-h-10 items-center justify-center rounded-md bg-brand-blue px-4 py-2 font-semibold text-white shadow-sm hover:bg-brand-blue/90"
+            >
+              Lihat Detail
+            </button>
+          </article>
+        ))}
+      </div>
+    </main>
+  );
+}
+```
+
+Contoh action button dapat dipakai ulang dengan variasi primer dan emas:
+
+```jsx
+export function ActionButton({ children, variant = 'primary', ...props }) {
+  const variants = {
+    primary: 'bg-brand-blue text-white hover:bg-brand-blue/90',
+    gold: 'bg-brand-gold text-slate-950 shadow-gold hover:bg-brand-gold/90',
+  };
+
+  return (
+    <button
+      type="button"
+      className={`inline-flex min-h-11 items-center justify-center rounded-md px-5 py-2.5 font-semibold shadow-sm ${variants[variant]} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-2 focus-visible:ring-offset-brand-bg`}
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
+```
+
+Perubahan tema dapat dipicu dengan menambahkan atau menghapus kelas `dark` pada elemen `<html>`. Hindari animasi mahal, gradient besar, dan `backdrop-blur` pada komponen mobile; gunakan transisi 150–200 ms dan bayangan ringan agar tetap responsif.
+
 ## Persiapan Komputer Lokal
 
 Untuk Windows, gunakan PowerShell atau terminal VS Code.
