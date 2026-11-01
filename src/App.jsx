@@ -562,7 +562,7 @@ function App() {
           ) : (
             <>
               <button className="button button-quiet login-button" onClick={() => startAuth("login")} type="button">Masuk</button>
-              <button className="button button-primary header-signup bg-brand-gold text-slate-950 shadow-sm transition-colors duration-150 hover:bg-brand-gold/90" onClick={() => startAuth("register")} type="button">Daftar <ArrowUpRight size={15} /></button>
+              <button className="button button-primary header-signup bg-brand-sky text-slate-950 shadow-sm transition-colors duration-150 hover:bg-brand-sky/90" onClick={() => startAuth("register")} type="button">Daftar <ArrowUpRight size={15} /></button>
             </>
           )}
         </div>
@@ -776,7 +776,7 @@ function EventCard({ event, index, onClick, action }) {
       <div className="event-card-body">
         <div className="event-meta"><span><CalendarDays size={14} />{event.schedules?.length ? `${event.schedules.length} tanggal pelaksanaan` : formatDate(event.startsAt)}</span><span><Users size={14} />{event.participants} peserta</span></div>
         <h3>{event.name}</h3><p>{event.institution}{event.location ? ` · ${event.location}` : ""}</p>
-        <div className="event-card-bottom"><span className="event-social"><Heart size={14} /> {event.votes} dukungan</span><button className="rounded border border-brand-gold/40 bg-brand-gold px-3 py-2 font-bold text-slate-950 shadow-sm duration-150 hover:bg-brand-gold/90 active:bg-brand-gold/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold" type="button" onClick={onClick}>{action} <ArrowRight size={14} /></button></div>
+        <div className="event-card-bottom"><span className="event-social"><Heart size={14} /> {event.votes} dukungan</span><button className="rounded border border-brand-sky/40 bg-brand-sky px-3 py-2 font-bold text-slate-950 shadow-sm duration-150 hover:bg-brand-sky/90 active:bg-brand-sky/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-sky" type="button" onClick={onClick}>{action} <ArrowRight size={14} /></button></div>
       </div>
     </article>
   );

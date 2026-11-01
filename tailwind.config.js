@@ -12,7 +12,7 @@ module.exports = {
         "brand-muted": "rgb(var(--brand-muted) / <alpha-value>)",
         "brand-border": "rgb(var(--brand-border) / <alpha-value>)",
         "brand-blue": "rgb(var(--brand-blue) / <alpha-value>)",
-        "brand-gold": "rgb(var(--brand-gold) / <alpha-value>)",
+        "brand-sky": "rgb(var(--brand-sky) / <alpha-value>)",
         brand: {
           navy: "#15385f"
         }
