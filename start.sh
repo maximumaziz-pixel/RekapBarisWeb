@@ -2,9 +2,9 @@
 set -eu
 
 if [ ! -f .env ]; then
-  if [ -f .env.example ]; then
-    cp .env.example .env
-    echo "Created .env from .env.example. Set the credentials and DATABASE_URL, then rerun ./start.sh."
+  if [ -f ttdj/.env.example ]; then
+    cp ttdj/.env.example .env
+    echo "Created .env from ttdj/.env.example. Set the credentials and DATABASE_URL, then rerun ./start.sh."
   else
     echo "Missing .env. Create it from the setup instructions in README.md, then rerun ./start.sh."
   fi
@@ -18,7 +18,7 @@ npm run db:seed
 npm run build
 npm prune --omit=dev
 if command -v pm2 >/dev/null 2>&1; then
-  pm2 startOrReload ecosystem.config.js --update-env
+  pm2 startOrReload ecosystem.config.js --env production --update-env
   exit 0
 fi
 exec npm start

@@ -2,11 +2,11 @@
 
 Rekap Baris adalah aplikasi manajemen event perlombaan: pendaftaran peserta, penilaian dan klasemen, e-voting, e-ticketing, serta merchandise. Frontend memakai React dan Vite; backend memakai Express; database memakai PostgreSQL melalui Prisma.
 
-README ini menjelaskan setup dari komputer baru, menjalankan aplikasi, deploy manual ke VPS Biznet Gio Ubuntu 22.04, serta memperbarui aplikasi tanpa menimpa perubahan lokal atau file konfigurasi.
+README ini menjelaskan struktur repository, setup lokal, pemeriksaan, serta catatan konfigurasi deployment. Beberapa nilai port pada konfigurasi server, PM2, dan Nginx saat ini belum seragam; periksa bagian deployment sebelum menjalankan aplikasi di VPS.
 
 ## Ringkasan Proyek
 
-- `server.js` menjalankan API Express, autentikasi, OAuth, pembayaran, dan file statis.
+- `server.js` menjalankan API Express, autentikasi, OAuth, pembayaran, unggahan, dan Socket.IO. Default port server adalah `5000`; development memakai `PORT=3000` dari template environment.
 - `src/` berisi aplikasi React. Dalam development, Vite berjalan di port `5173` dan meneruskan `/api` ke Express di port `3000`.
 - `prisma/schema.prisma` adalah skema PostgreSQL saat ini.
 - `npm run db:deploy` menjalankan `prisma db push`; perintah ini menyinkronkan skema Prisma ke database dan bukan `prisma migrate deploy`.
@@ -15,7 +15,71 @@ README ini menjelaskan setup dari komputer baru, menjalankan aplikasi, deploy ma
 - `.env` menyimpan rahasia dan tidak boleh masuk Git. `ttdj/.env.example` adalah template lokal.
 - `uploads/` menyimpan poster dan berkas unggahan; folder ini terpisah dari database dan harus dibackup sendiri.
 
+## Struktur Repository
+
+```text
+.
+├── server.js                    # API Express, Socket.IO, static files, upload
+├── auth-password.js             # Hash, validasi, dan verifikasi password
+├── auth-rate-limit.js           # Kunci rate limit percobaan login
+├── midtrans-notification.js     # Verifikasi signature dan status notifikasi
+├── phone.js                     # Normalisasi nomor telepon/WhatsApp
+├── whatsapp.js                  # Integrasi reset password Fonnte
+├── scoring.js                   # Ringkasan nilai dan ranking
+├── src/                          # Aplikasi React dan komponen UI
+│   └── components/               # Modal auth, scoring, WhatsApp
+├── public/                       # Aset publik, termasuk logo.svg
+├── .github/workflows/deploy.yml  # Deploy SSH otomatis pada push ke main
+├── .vscode/settings.json         # Pengaturan validasi Markdown workspace
+├── prisma/
+│   ├── schema.prisma             # Model PostgreSQL dan Prisma
+│   ├── seed.js                   # Seed akun Admin dan Tim
+│   └── migrations/               # SQL historis; tidak dijalankan npm scripts
+├── tests/                        # Unit test Node.js
+├── docs/                         # Catatan changelog pengembangan
+├── deploy/nginx/                 # Konfigurasi reverse proxy HTTPS
+├── ttdj/.env.example             # Template environment lokal
+├── uploads/                      # File unggahan runtime, diabaikan Git
+├── dist/                         # Hasil build Vite, dibuat oleh npm run build
+├── vite.config.js                # Vite dan proxy API development
+├── tailwind.config.js            # Tema dan content Tailwind
+├── postcss.config.js             # Tailwind dan Autoprefixer
+├── ecosystem.config.js           # Proses PM2 dan konfigurasi deploy
+└── package.json                  # Scripts dan dependency proyek
+```
+
+### Cakupan Aplikasi
+
+- Frontend React menyediakan direktori dan detail event, pendaftaran peserta, e-voting, e-ticketing, merchandise, autentikasi, serta dashboard berdasarkan role.
+- Dashboard staf mengelola akun, event, peserta, pembayaran, produk, konfigurasi format penilaian, input nilai juri, dan ranking.
+- API dikelompokkan di bawah `/api/auth`, `/api/events`, `/api/payments`, `/api/admin`, serta endpoint publik `/api/merch` dan `/api/health`.
+- Midtrans menangani checkout dan notifikasi pembayaran; Google OAuth dan reset password WhatsApp/Fonnte bersifat opsional sesuai environment.
+- `tests/` menguji password, rate limit login, notifikasi Midtrans, normalisasi telepon/Fonnte, dan scoring. Tes tersebut bukan pengujian end-to-end aplikasi/browser.
+- `docs/CHANGELOG_DEVELOPMENT.md` berisi catatan perubahan pengembangan, bukan dokumentasi API yang selalu lengkap.
+- `.github/workflows/deploy.yml` menjalankan deploy SSH saat ada push ke `main`; file workflow dan secrets GitHub perlu ditinjau sebelum diaktifkan.
+
+## Konfigurasi Port
+
+Konfigurasi production diselaraskan ke port `5000` dan IP VPS `139.190.103.51`. Port development tetap `3000` dan tidak perlu dibuka ke internet.
+
+| Lokasi | Port/upstream saat ini |
+| --- | --- |
+| Default `server.js` | `5000` |
+| `ttdj/.env.example` untuk lokal | `3000` |
+| Proxy development Vite | `3000` |
+| `ecosystem.config.js` pada `env_production` | `5000` (nama proses `rekapbaris-web`) |
+| `deploy/nginx/rekapbaris.conf` | upstream `127.0.0.1:5000` |
+| `.github/workflows/deploy.yml` | SSH ke `139.190.103.51`, deploy ke `/var/www/RekapBarisWeb` |
+
+Untuk development, template mengatur backend ke `3000`, sesuai proxy Vite. Production memakai `5000` untuk PM2, health check, dan upstream Nginx. `APP_URL` production harus `https://rekapbaris.com` agar cookie, OAuth, dan Socket.IO memakai origin yang sesuai.
+
+Workflow GitHub berjalan saat push ke `main`, menjalankan validasi/generate Prisma, build, lalu memulai atau reload PM2. Buat repository secrets `VPS_USER` dan `VPS_SSH_KEY` di **Settings > Secrets and variables > Actions**; gunakan user VPS yang memiliki akses SSH dan dapat menjalankan proses PM2. Host VPS dikonfigurasi sebagai `139.190.103.51`. Workflow tidak menjalankan `db:deploy` atau backup database. Buat backup dan sinkronkan skema secara terpisah bila schema berubah.
+
+`start.sh` menyalin `ttdj/.env.example` jika `.env` belum ada. Isi kredensial dan `DATABASE_URL` lalu jalankan ulang script; jangan menimpa `.env` yang sudah ada.
+
 ## Tema Tailwind Royal Sapphire & Gold
+
+Bagian ini adalah referensi styling, bukan konfigurasi aktif yang perlu ditempelkan apa adanya. Source of truth frontend adalah `src/styles.css` dan `tailwind.config.js`; konfigurasi aktif memakai token `brand-sky` dan tidak mendefinisikan token Tailwind `brand-gold` seperti contoh di bawah. Sesuaikan contoh sebelum menggunakannya.
 
 Gunakan palette semantik ini untuk tampilan frontend. Nilai warna didefinisikan sebagai channel RGB sehingga Tailwind dapat mengontrol opacity dengan sintaks `rgb(var(--brand-blue) / <alpha-value>)`.
 
@@ -203,6 +267,15 @@ git --version
 psql --version
 ```
 
+Jika perintah `psql --version` error di Windows ("psql : The term 'psql' is not recognized..."), berarti PostgreSQL belum terinstall dengan benar atau PATH belum diatur. Solusi:
+
+- Cari file `psql.exe` di `C:\Program Files\PostgreSQL\[versi]\bin`.
+- Jalankan: `& "C:\Program Files\PostgreSQL\[versi]\bin\psql.exe" --version`
+- Jika berhasil, tambahkan folder tersebut ke Environment Variables → Path, lalu restart terminal.
+- Jika tetap tidak ditemukan, install ulang PostgreSQL dan pastikan opsi Command Line Tools dicentang.
+
+Lanjutkan ke langkah berikutnya setelah `psql --version` berhasil.
+
 ## Mulai dari Clone Baru
 
 Jika repository belum ada di komputer:
@@ -330,13 +403,33 @@ Gunakan key production hanya setelah akun production aktif dan pengujian selesai
 
 Fitur ini menggunakan Fonnte. Isi `FONNTE_TOKEN` di `.env` server dan pastikan perangkat/akun pengirim aktif. Jangan memakai token pada frontend atau membagikannya. Pengiriman dan kebijakan layanan bergantung pada akun Fonnte.
 
-## Deploy Manual ke VPS Biznet Gio
+## Deploy ke VPS dan Domain Hostinger
 
-Instruksi ini untuk VPS Ubuntu 22.04, domain `rekapbaris.com`, PostgreSQL lokal di VPS, Nginx, dan PM2. Sesuaikan domain, alamat email, dan path jika berbeda. Simpan salinan `.env` serta backup di lokasi privat.
+Instruksi ini menggunakan VPS `139.190.103.51`, domain `rekapbaris.com` yang DNS-nya dikelola di Hostinger, Ubuntu 22.04, PostgreSQL lokal di VPS, Nginx, dan PM2. Hostinger mengelola DNS domain; aplikasi berjalan di VPS. Simpan `.env` dan backup database hanya di lokasi privat.
 
-### 1. Siapkan VPS
+### 1. Arahkan DNS Hostinger
 
-Arahkan DNS record `A` untuk domain dan `www` ke IPv4 VPS. Masuk melalui SSH, lalu pasang paket dasar:
+Di hPanel Hostinger, buka pengaturan DNS domain `rekapbaris.com`. Buat atau perbarui record web berikut:
+
+| Type | Name | Points to | TTL |
+| --- | --- | --- | --- |
+| `A` | `@` | `139.190.103.51` | Default |
+| `A` | `www` | `139.190.103.51` | Default |
+
+Jika `www` sudah memakai `CNAME` ke domain apex, record itu boleh dipertahankan sebagai pengganti record A `www`. Hapus hanya record A/AAAA web lama yang bertentangan; jangan hapus record MX, TXT, SPF, DKIM, atau DMARC yang dipakai email. Pastikan tidak ada record AAAA lama yang mengarahkan pengunjung ke server IPv6 lain. Propagasi DNS dapat memerlukan waktu.
+
+Periksa dari PowerShell:
+
+```powershell
+Resolve-DnsName rekapbaris.com -Type A
+Resolve-DnsName www.rekapbaris.com -Type A
+```
+
+Keduanya harus mengembalikan `139.190.103.51` sebelum meminta sertifikat HTTPS. Jangan mengubah nameserver jika DNS domain memang tetap dikelola di Hostinger.
+
+### 2. Siapkan VPS
+
+Masuk ke `139.190.103.51` melalui SSH, lalu pasang paket dasar:
 
 ```bash
 apt update && apt upgrade -y
@@ -360,7 +453,7 @@ sudo -u postgres createuser --pwprompt rekapbaris
 sudo -u postgres createdb --owner=rekapbaris rekapbaris
 ```
 
-Jangan membuka port PostgreSQL atau port aplikasi `3000` ke internet. Firewall publik cukup membuka SSH, HTTP, dan HTTPS setelah aturan SSH dipastikan:
+Jangan membuka port PostgreSQL `5432` atau port aplikasi `5000` ke internet. Firewall publik cukup membuka SSH, HTTP, dan HTTPS setelah aturan SSH dipastikan:
 
 ```bash
 ufw allow OpenSSH
@@ -369,14 +462,14 @@ ufw allow 443/tcp
 ufw enable
 ```
 
-### 2. Ambil kode dan konfigurasi production
+### 3. Ambil kode dan konfigurasi production
 
 Clone repository dan install dependencies:
 
 ```bash
 mkdir -p /var/www
 cd /var/www
-git clone https://github.com/maximumaziz-pixel/RekapBarisWeb.git
+git clone https://github.com/maximumaziz-pixel/RekapBarisWeb.git RekapBarisWeb
 cd /var/www/RekapBarisWeb
 npm ci
 cp ttdj/.env.example .env
@@ -386,7 +479,7 @@ nano .env
 Ganti semua placeholder. Minimal, environment production harus setara dengan konfigurasi berikut:
 
 ```dotenv
-PORT=3000
+PORT=5000
 APP_URL=https://rekapbaris.com
 COOKIE_SECURE=true
 JWT_SECRET=GANTI_DENGAN_SECRET_ACAK_MINIMAL_32_KARAKTER
@@ -405,7 +498,7 @@ chmod 600 .env
 mkdir -p uploads
 ```
 
-### 3. Siapkan database dan build aplikasi
+### 4. Siapkan database dan build aplikasi
 
 Jalankan hanya pada database baru atau setelah backup dan peninjauan perubahan skema:
 
@@ -419,10 +512,10 @@ npm run build
 
 `db:deploy` memakai `prisma db push`. Periksa `prisma/schema.prisma` dan dampak perubahan sebelum menjalankannya terhadap database yang berisi data. `db:seed` mengatur dua akun staf dari environment; jangan memakai placeholder, email/nomor yang sama, atau password yang sama.
 
-### 4. Jalankan dengan PM2
+### 5. Jalankan dengan PM2
 
 ```bash
-pm2 startOrReload ecosystem.config.js --update-env
+pm2 startOrReload ecosystem.config.js --env production --update-env
 pm2 status
 pm2 save
 pm2 startup
@@ -431,10 +524,10 @@ pm2 startup
 Jalankan perintah `sudo ...` yang dicetak oleh `pm2 startup`, lalu jalankan `pm2 save` lagi. Periksa API langsung di VPS:
 
 ```bash
-curl -fsS http://127.0.0.1:3000/api/health
+curl -fsS http://127.0.0.1:5000/api/health
 ```
 
-### 5. Nginx dan HTTPS
+### 6. Nginx dan HTTPS
 
 Konfigurasi HTTPS di `deploy/nginx/rekapbaris.conf` mengharapkan sertifikat Let's Encrypt sudah tersedia. Untuk permintaan sertifikat pertama, buat site HTTP sementara:
 
@@ -446,7 +539,10 @@ server {
     server_name rekapbaris.com www.rekapbaris.com;
     client_max_body_size 10m;
     location / {
-        proxy_pass http://127.0.0.1:3000;
+        proxy_pass http://127.0.0.1:5000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -466,7 +562,7 @@ apt install -y certbot python3-certbot-nginx
 certbot --nginx -d rekapbaris.com -d www.rekapbaris.com
 ```
 
-Setelah sertifikat terbit, salin konfigurasi HTTPS dari repository (sesuaikan `server_name` dan path sertifikat bila domain berbeda), lalu periksa dan reload Nginx:
+Setelah sertifikat terbit, salin konfigurasi HTTPS dari repository (sesuaikan `server_name`, path sertifikat, dan upstream ke `http://127.0.0.1:5000` agar cocok dengan PM2), lalu periksa dan reload Nginx:
 
 ```bash
 cp deploy/nginx/rekapbaris.conf /etc/nginx/sites-available/rekapbaris
@@ -475,7 +571,7 @@ systemctl reload nginx
 certbot renew --dry-run
 ```
 
-Buka `https://rekapbaris.com` dan `https://rekapbaris.com/api/health`. Nginx meneruskan request ke Express di port `3000`; jangan buka port itu secara publik.
+Buka `https://rekapbaris.com` dan `https://www.rekapbaris.com`, lalu cek `https://rekapbaris.com/api/health`. Nginx meneruskan request ke Express di `127.0.0.1:5000`; port `5000` tidak perlu dibuka secara publik.
 
 ## Pembaruan Tanpa Menimpa Perubahan
 
@@ -524,7 +620,7 @@ Gunakan Git untuk memperbarui source. Jangan menyalin seluruh folder proyek lama
 
 Jika pembaruan mengubah `prisma/schema.prisma`, tinjau perubahan skema dahulu dan backup database lokal lewat pgAdmin sebelum menjalankan `npm run db:deploy`. `db:deploy` menjalankan `prisma db push` dan dapat mengubah struktur database; pastikan `.env` menunjuk ke database lokal sebelum menjalankannya. Jangan jalankan `npm run db:setup` untuk pembaruan rutin karena perintah itu juga menjalankan seed akun staf.
 
-6. Setelah semua pemeriksaan berhasil, jalankan kembali `npm run dev` dari terminal VS Code dan periksa aplikasi di `http://localhost:5173`. Biarkan terminal itu tetap terbuka selama aplikasi digunakan.
+1. Setelah semua pemeriksaan berhasil, jalankan kembali `npm run dev` dari terminal VS Code dan periksa aplikasi di `http://localhost:5173`. Biarkan terminal itu tetap terbuka selama aplikasi digunakan.
 
 ### Commit perubahan lokal ke GitHub
 
@@ -588,7 +684,7 @@ Ulangi alur ini dari folder repository **setiap project** yang ingin diperbarui.
 
 ### Pembaruan VPS
 
-Setelah push berhasil ke `main` (atau Pull Request sudah digabungkan), update **setiap VPS/project** yang ingin menerima perubahan tersebut dengan menjalankan langkah ini pada checkout dan server project yang sesuai. Push ke GitHub tidak otomatis memperbarui VPS kecuali repository tersebut sudah disiapkan dengan pipeline deployment otomatis. `git pull --ff-only` mengambil seluruh commit terbaru dari remote branch; semua file terlacak yang berubah dalam commit tersebut ikut diperbarui, bukan hanya file README atau file yang disebut satu per satu.
+Setelah push berhasil ke `main` (atau Pull Request sudah digabungkan), workflow `.github/workflows/deploy.yml` akan mencoba deploy otomatis ke VPS menggunakan repository secrets. Jika workflow belum disiapkan atau sengaja tidak digunakan, ikuti langkah manual di bawah. `git pull --ff-only` mengambil seluruh commit terbaru dari remote branch; semua file terlacak yang berubah dalam commit tersebut ikut diperbarui.
 
 Login melalui SSH dan periksa checkout sebelum mengubah file:
 
@@ -610,13 +706,13 @@ npm ci
 npm run db:validate
 npm run db:generate
 npm run build
-pm2 restart rekapbaris --update-env
-curl -fsS http://127.0.0.1:3000/api/health
+pm2 restart rekapbaris-web --update-env
+curl -fsS http://127.0.0.1:5000/api/health
 ```
 
-Perintah di atas mengasumsikan perubahan sudah ada di `origin/main`, folder checkout VPS berada pada branch `main`, dan PM2 memakai nama proses `rekapbaris`. Ganti path folder dan nama proses jika project/VPS Anda berbeda. `npm ci` memasang ulang dependency tepat dari lockfile; `.env` dan `uploads/` yang tidak dilacak Git tetap ada. Jangan menjalankan rangkaian tersebut jika `git status --short` menunjukkan perubahan lokal.
+Perintah di atas mengasumsikan perubahan sudah ada di `origin/main`, folder checkout VPS berada pada branch `main`, dan PM2 memakai nama proses `rekapbaris-web`. Ganti path folder dan nama proses jika project/VPS Anda berbeda. `npm ci` memasang ulang dependency tepat dari lockfile; `.env` dan `uploads/` yang tidak dilacak Git tetap ada. Jangan menjalankan rangkaian tersebut jika `git status --short` menunjukkan perubahan lokal. Sesuaikan health check dengan port yang benar-benar dipakai proses PM2.
 
-Jika skema berubah, buat backup database terlebih dahulu, tinjau file `prisma/schema.prisma`, lalu jalankan `npm run db:deploy` secara terpisah sebelum build/restart. `db:deploy` memakai `prisma db push`, bukan migrasi terkontrol; jangan jalankan otomatis tanpa meninjau dampaknya dan memastikan `DATABASE_URL` di VPS menunjuk ke database production yang benar. Jalankan `npm run db:seed` hanya bila memang perlu memperbarui akun Admin/Tim dari environment. Jika health check gagal, periksa `pm2 status`, `pm2 logs rekapbaris --lines 100`, dan `journalctl -u nginx` sebelum mencoba update lagi.
+Jika skema berubah, buat backup database terlebih dahulu, tinjau file `prisma/schema.prisma`, lalu jalankan `npm run db:deploy` secara terpisah sebelum build/restart. `db:deploy` memakai `prisma db push`, bukan migrasi terkontrol; jangan jalankan otomatis tanpa meninjau dampaknya dan memastikan `DATABASE_URL` di VPS menunjuk ke database production yang benar. Jalankan `npm run db:seed` hanya bila memang perlu memperbarui akun Admin/Tim dari environment. Jika health check gagal, periksa `pm2 status`, `pm2 logs rekapbaris-web --lines 100` (atau nama yang tampil di `pm2 status`), dan `journalctl -u nginx` sebelum mencoba update lagi.
 
 ### Ringkasan aman: commit, GitHub, lalu deploy VPS
 
@@ -671,13 +767,13 @@ npm ci
 npm run db:validate
 npm run db:generate
 npm run build
-pm2 describe rekapbaris
-pm2 restart rekapbaris --update-env
-curl -fsS http://127.0.0.1:3000/api/health
+pm2 describe rekapbaris-web
+pm2 restart rekapbaris-web --update-env
+curl -fsS http://127.0.0.1:5000/api/health
 curl -fsS https://rekapbaris.com/api/health
 ```
 
-`git pull --ff-only` mengambil seluruh commit terbaru dari `origin/main`, termasuk semua file terlacak yang berubah di commit tersebut. Ia tidak mengirim `.env` atau `uploads/` ke Git; file lokal itu harus tetap ada di VPS. `pm2 describe` memastikan nama proses yang dipakai benar sebelum restart. Jika nama proses berbeda, gunakan nama yang ditampilkan `pm2 status`.
+`git pull --ff-only` mengambil seluruh commit terbaru dari `origin/main`, termasuk semua file terlacak yang berubah di commit tersebut. Ia tidak mengirim `.env` atau `uploads/` ke Git; file lokal itu harus tetap ada di VPS. `pm2 describe` memastikan nama proses yang dipakai benar sebelum restart. Jika nama proses berbeda, gunakan nama yang ditampilkan `pm2 status`. Pastikan upstream Nginx juga mengarah ke port backend yang sama.
 
 Jika rilis mengubah `prisma/schema.prisma`, jangan langsung menjalankan `db:deploy` secara otomatis. Buat backup PostgreSQL production di lokasi aman, periksa isi perubahan skema, pastikan `.env` VPS menunjuk ke database yang benar, lalu jalankan `npm run db:deploy` secara sengaja sebelum build dan restart. `db:deploy` memakai `prisma db push` dan dapat mengubah database.
 
@@ -687,19 +783,30 @@ Jangan mengulang `git pull`, menghapus file, atau menjalankan `git reset` sebaga
 
 ```bash
 pm2 status
-pm2 logs rekapbaris --lines 100
-curl -i http://127.0.0.1:3000/api/health
+pm2 logs rekapbaris-web --lines 100
+curl -i http://127.0.0.1:5000/api/health
 curl -i https://rekapbaris.com/api/health
 nginx -t
 journalctl -u nginx --since "15 minutes ago" --no-pager
 ```
 
 - Jika pemeriksaan health lokal gagal, periksa log PM2, status PostgreSQL, dan konfigurasi `.env`/`DATABASE_URL`; jangan tampilkan atau kirim nilai secret saat meminta bantuan.
-- Jika health lokal berhasil tetapi URL publik gagal, periksa Nginx, DNS, sertifikat HTTPS, dan proxy ke port `3000`.
+- Jika health lokal berhasil tetapi URL publik gagal, periksa Nginx, DNS, sertifikat HTTPS, dan kecocokan upstream Nginx dengan port backend.
 - Jika health lokal dan publik berhasil tetapi satu fitur masih menampilkan error, periksa log PM2 tepat saat fitur dicoba dan respons endpoint terkait. Toast umum di browser tidak menunjukkan akar masalah dengan sendirinya.
 - Jika poster/gambar rusak tetapi halaman berjalan, periksa keberadaan file di `UPLOAD_DIR`, nilai `UPLOAD_DIR` di `.env`, dan izin baca/tulis user proses aplikasi. Folder `uploads/` tidak diperbarui oleh Git.
 
 Jangan bagikan `.env`, token, password, URL database lengkap, atau isi data peserta di log/screenshot bantuan. Setelah masalah ditemukan dan diperbaiki, ulangi build/restart yang diperlukan dan verifikasi kedua URL health kembali.
+
+### Troubleshooting VPS dan Hostinger
+
+- **Domain belum membuka website:** dari PowerShell jalankan `Resolve-DnsName rekapbaris.com -Type A` dan `Resolve-DnsName www.rekapbaris.com -Type A`. Pastikan record Hostinger menunjuk ke `139.190.103.51`. Hapus hanya A/AAAA web lama yang salah; pertahankan MX/TXT email. Tunggu propagasi DNS lalu coba lagi.
+- **HTTPS gagal atau sertifikat belum terbit:** pastikan DNS sudah mengarah ke IP VPS, port 80 dan 443 diizinkan firewall, lalu jalankan `sudo certbot certificates`. Jika belum ada sertifikat, gunakan konfigurasi HTTP sementara terlebih dahulu, kemudian jalankan `sudo certbot --nginx -d rekapbaris.com -d www.rekapbaris.com`.
+- **Nginx menampilkan 502 Bad Gateway:** cek `pm2 status`, `pm2 logs rekapbaris-web --lines 100`, lalu `curl -i http://127.0.0.1:5000/api/health` di VPS. Pastikan proses hidup pada port `5000` dan `proxy_pass` di konfigurasi Nginx juga mengarah ke `127.0.0.1:5000`; setelah mengubah Nginx jalankan `sudo nginx -t` lalu `sudo systemctl reload nginx`.
+- **Health lokal gagal atau PM2 terus restart:** periksa `sudo journalctl -u nginx --since "15 minutes ago" --no-pager`, log PM2, nilai `PORT=5000`, `JWT_SECRET`, dan `DATABASE_URL` pada `.env`. Periksa PostgreSQL dengan `sudo -u postgres pg_isready`. Jangan menyalin atau mengirim isi `.env`; pastikan database dan user sudah dibuat sebelum menjalankan `db:deploy` atau seed.
+- **Workflow GitHub Actions gagal:** buka tab Actions pada repository dan baca langkah SSH yang gagal. Pastikan repository secrets `VPS_USER` dan `VPS_SSH_KEY` tersedia, public key pasangannya ada di `authorized_keys` user VPS, checkout berada di `/var/www/RekapBarisWeb`, dan PM2 dapat menjalankan `ecosystem.config.js`. Workflow tidak mengubah schema database.
+- **Halaman sehat tetapi login/OAuth atau pembayaran gagal:** pastikan `APP_URL=https://rekapbaris.com`, `COOKIE_SECURE=true`, callback Google sama persis dengan URL production, serta key Midtrans dan URL notifikasi memakai lingkungan Sandbox/Production yang sesuai.
+
+Jangan membuka port `3000`, `5000`, atau `5432` ke publik. Pengunjung hanya perlu mencapai port 80/443 Nginx; Nginx meneruskan request ke aplikasi pada loopback.
 
 ## Perintah Proyek
 
@@ -709,6 +816,8 @@ Jangan bagikan `.env`, token, password, URL database lengkap, atau isi data pese
 | `npm run dev` | Jalankan Vite dan Express untuk development. |
 | `npm run build` | Build frontend ke `dist/`. |
 | `npm start` | Jalankan Express untuk deployment/build lokal. |
+| `npm run deploy` | Push branch `main`; push ini memicu workflow deploy GitHub bila workflow dan secrets sudah dikonfigurasi. |
+| `npm run deploy` | Push branch `main` ke `origin`; tidak menjalankan deployment VPS. |
 | `npm run check` | Pemeriksaan sintaks JavaScript yang ditentukan di package scripts. |
 | `npm run test:auth` | Jalankan test Node untuk autentikasi, rate limit, Midtrans, WhatsApp, dan scoring. |
 | `npm run db:validate` | Validasi skema Prisma. |

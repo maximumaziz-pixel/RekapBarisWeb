@@ -2,9 +2,24 @@
 
 Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi.
 
+## 2026-11-03 — Konfigurasi VPS dan DNS Hostinger
+
+### Perubahan konfigurasi VPS
+
+- Domain `rekapbaris.com` diarahkan ke VPS `139.190.103.51`; DNS apex dan `www` dikelola di Hostinger.
+- Nginx, PM2, dan health check production diselaraskan ke port `5000` dan nama proses `rekapbaris-web`.
+- Workflow GitHub Actions menggunakan IP VPS tersebut dan checkout `/var/www/RekapBarisWeb`; dibutuhkan secrets `VPS_USER` dan `VPS_SSH_KEY`.
+- `start.sh` menggunakan template environment yang tersedia di `ttdj/.env.example`.
+- README dilengkapi langkah DNS dan troubleshooting deployment.
+
+### Batasan verifikasi deployment
+
+- DNS, SSH ke VPS, sertifikat HTTPS, dan deployment aktual tidak diuji dari workspace ini.
+- Workflow tidak menjalankan `prisma db push`; perubahan schema production tetap perlu backup dan tindakan manual.
+
 ## 2026-10-22 — Penyelesaian alur transaksi QRIS
 
-### Perubahan
+### Perubahan checkout QRIS
 
 - Event yang dibuka dari tab E-Voting langsung menampilkan daftar peserta dan aksi vote; tab tiket tetap membuka pilihan tanggal dan pembelian tiket.
 - Checkout Midtrans mengarahkan kembali ke transaksi milik pengguna. Aplikasi memeriksa status notifikasi dan menampilkan hasil tertunda/berhasil/gagal.
@@ -12,7 +27,7 @@ Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi
 - Tombol checkout tiket mengarahkan pengguna yang belum masuk ke autentikasi; pilihan ukuran merchandise awal memakai varian yang masih memiliki stok.
 - Verifikasi signature dan pemetaan status notifikasi Midtrans dipisahkan ke helper yang memiliki tes unit.
 
-### Status verifikasi
+### Verifikasi pembayaran QRIS
 
 - `npm run build`: berhasil.
 - `npm run test:auth`: berhasil, termasuk tes signature dan pemetaan status webhook.
@@ -21,7 +36,7 @@ Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi
 
 ## 2026-10-22 — Dashboard rekap penilaian
 
-### Perubahan
+### Perubahan rekap penilaian
 
 - Dashboard Admin/Tim menempatkan pembuatan event dan database peserta di tab Event, serta katalog dan kontrol stok di tab Merchandise.
 - Rekap penilaian dipisah menjadi tab **Konfigurasi Format Nilai** dan **Rekap Penilaian**; konfigurasi menyediakan pilihan kriteria bawaan, kriteria kustom, pengelolaan/penugasan juri, dan penerapan format ke event.
@@ -29,21 +44,21 @@ Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi
 - Admin/Tim dapat mencatat nilai dengan memilih juri aktif yang memang ditugaskan; skor tetap tercatat atas nama juri agar perhitungan ranking konsisten dengan input juri.
 - Error pemuatan database peserta kini ditampilkan di tab Event, bukan menghasilkan error referensi state yang tidak tersedia.
 
-### Status verifikasi
+### Verifikasi rekap penilaian
 
 - Build produksi, pemeriksaan sintaks server, validasi Prisma, seluruh tes Node, dan pemeriksaan whitespace dijalankan setelah perubahan.
 - Pencatatan skor dan pembayaran tetap memerlukan verifikasi fungsional pada akun/event yang sudah memiliki data.
 
 ## 2026-10-22 — Beranda event dan pendaftaran peserta
 
-### Perubahan
+### Perubahan beranda event
 
 - Beranda menempatkan direktori event terverifikasi sebagai konten utama dan menampilkan seluruh event yang tersedia beserta poster atau placeholder saat poster belum diunggah.
 - Pendaftaran dari detail event menyimpan event yang dipilih selama proses autentikasi. Pendaftaran peserta baru otomatis membuat akun aktif dan masuk; akun penyelenggara tetap menunggu persetujuan.
 - Akun peserta baru dari Google juga aktif, sehingga pendaftaran event yang tertunda dapat dilanjutkan setelah OAuth kembali ke aplikasi.
 - Dashboard peserta memiliki menu `List Event` dengan poster, jadwal, satuan, dan status pendaftaran; pendaftaran beberapa event tetap memakai relasi akun-event yang sudah tersedia.
 
-### Status verifikasi
+### Verifikasi pendaftaran event
 
 - `npm run build`: berhasil.
 - `npm run test:auth`: berhasil.
@@ -62,13 +77,13 @@ Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi
 - Relasi peserta-event saat ini nullable pada akun dan memiliki unique constraint `(eventId, participantName)`, sehingga belum menjamin satu pendaftaran per akun pada setiap event.
 - Tiket belum menyimpan ID jadwal pelaksanaan, dan merchandise memakai stok produk tunggal (belum ada varian ukuran).
 
-### Perubahan
+### Perubahan direktori event
 
 - Beranda kini menampilkan hingga tiga event yang benar-benar dipublikasikan dari API, dengan poster, placeholder yang konsisten, ringkasan, dan tautan ke detail event.
 - Form pengajuan, pembuatan, dan edit event memakai upload poster tanpa meminta URL poster mentah. Poster lama di editor ditampilkan sebagai gambar; data dan endpoint URL lama tidak dihapus.
 - Tidak ada perubahan skema atau migrasi database.
 
-### Status verifikasi
+### Verifikasi audit beranda
 
 - `npm run build`: berhasil, termasuk setelah penyesuaian semua formulir poster.
 - `npm run test:auth`: 11 lulus, 0 gagal.
@@ -77,7 +92,7 @@ Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi
 
 ## 2026-10-22 — Keunikan pendaftaran per akun dan event
 
-### Perubahan
+### Perubahan constraint akun-event
 
 - Menambahkan unique constraint Prisma pada `(eventId, userId)`. Pendaftaran lama tanpa akun tetap diizinkan karena `userId` nullable; pendaftaran satu akun ke event lain tetap diizinkan.
 - Endpoint pendaftaran memeriksa pendaftaran yang sudah ada dan mengembalikan HTTP 409. Constraint database juga menangani dua request bersamaan.
@@ -91,7 +106,7 @@ Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi
 - Pemeriksaan setelah sinkronisasi memastikan index ada dan jumlah pasangan duplikat tetap nol.
 - Tidak ada berkas migrasi SQL di repo ini; workflow skema yang tersedia adalah `prisma db push`.
 
-### Status verifikasi
+### Verifikasi constraint akun-event
 
 - `npm run db:validate`: berhasil dan Prisma Client tergenerate.
 - Pemeriksaan database sesudah sinkronisasi berhasil.
@@ -103,7 +118,7 @@ Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi
 
 ## 2026-10-22 — Tiket per tanggal dan voting melalui checkout
 
-### Perubahan kode
+### Perubahan checkout tiket dan vote
 
 - Pendaftaran akun peserta sekarang dapat dilanjutkan ke event yang sedang dibuka setelah registrasi akun/login; event yang dipilih dipertahankan di `sessionStorage` sampai relasi pendaftaran berhasil disimpan.
 - Event detail memerlukan pemilihan ID jadwal untuk membeli tiket, mengumpulkan nama dan nomor HP pembeli, dan menampilkan tiket yang diterbitkan setelah pembayaran di dashboard peserta.
@@ -111,21 +126,21 @@ Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi
 - Checkout vote sekarang meminta jumlah vote dan mengirim jumlah tersebut ke endpoint backend. Total pada UI hanya estimasi; server tetap menentukan jumlah/harga transaksi. Modal checkout mengarahkan ke Midtrans, dan vote tetap dicatat melalui notifikasi terverifikasi.
 - Respons daftar dan detail event publik hanya berasal dari event yang disetujui. Poster menggunakan gambar atau placeholder; form event tidak meminta URL poster mentah.
 
-### Database
+### Perubahan schema pembayaran
 
 - `PaymentStatus` kini meliputi `EXPIRED` dan `CANCELLED`; ditambahkan model `Ticket` dengan kode unik dan relasi ke pembayaran, event, serta jadwal.
 - `Payment` menyimpan jadwal dan snapshot data pembeli/item untuk transaksi tiket.
 - Skema disinkronkan ke PostgreSQL lokal melalui `prisma db push` setelah Prisma Client berhasil dibuat. Perubahan bersifat aditif; tidak ada tabel/transaksi lama yang dihapus.
 - Unik `(eventId,userId)` pada pendaftaran akun-event telah ditambahkan pada sinkronisasi sebelumnya; sebelum itu tidak ditemukan duplikasi.
 
-### Batasan yang masih terbuka
+### Batasan integrasi pembayaran
 
 - Pembayaran live dan notifikasi dari akun Midtrans nyata belum diverifikasi; kelengkapan credentials/webhook di deployment tetap perlu pemeriksaan operasional.
 - Database peserta kini tersedia di tab Event dashboard Admin/Tim. Produk kini mendukung pilihan ukuran, stok per varian, modal quantity, foto unggahan, dan kontak admin dari konfigurasi ADMIN_PHONE/TEAM_PHONE setelah pembayaran terverifikasi.
 - Format penilaian dapat disimpan dari konfigurasi event dan disalin ke event lain. Salinan kriteria menjadi konfigurasi event tersendiri; penerapan ditolak jika nilai event sudah tersimpan.
 - Penyebab `Failed to fetch` yang teramati adalah API lokal tidak berjalan saat probe pertama. Endpoint health kemudian merespons setelah server dijalankan; belum ada perubahan autentikasi/CORS dan server perlu tetap aktif agar proxy lokal bekerja.
 
-### Status verifikasi
+### Verifikasi checkout tiket dan vote
 
 - `npm run db:validate`: berhasil.
 - `npm run check`: berhasil.
@@ -137,7 +152,7 @@ Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi
 
 ## 2026-10-22 — Penyelesaian lanjutan dashboard, merchandise, dan format penilaian
 
-### Perubahan kode
+### Perubahan merchandise dan format penilaian
 
 - Dashboard Admin/Tim menampilkan database peserta event dalam tab Event, dengan nama, regu, status, tanggal pendaftaran, dan nomor urut. Endpoint tetap membatasi akses ke staf.
 - Katalog merchandise menyediakan modal checkout, pilihan jumlah, foto unggahan (JPEG/PNG/WebP, maksimal 5 MB), dan pilihan ukuran jika produk memiliki varian.
@@ -146,7 +161,7 @@ Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi
 - Kriteria dan daftar juri event dapat disimpan sebagai format dan disalin ke event pilihan. Perubahan format utama tidak mengubah salinan event; backend menolak penerapan jika nilai sudah tersimpan.
 - Kegagalan koneksi API menampilkan pesan yang mengarahkan pemeriksaan server lokal dan proxy.
 
-### Database dan verifikasi
+### Verifikasi database dan fitur
 
 - Schema menambah ProductVariant, Payment.variantId, ScoringFormat, ScoringFormatCriterion, ScoringFormatJudge, serta relasi format dan waktu penerapan pada event.
 - `npm run db:deploy` berhasil; PostgreSQL lokal sinkron dengan schema dan Prisma Client tergenerate. Tidak ada data produk, event, atau nilai lama yang dihapus.
@@ -157,13 +172,13 @@ Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi
 
 ## 2026-10-22 — Deploy VPS manual saja
 
-### Perubahan
+### Perubahan workflow deployment
 
 - Menghapus `.github/workflows/deploy.yml`, satu-satunya workflow yang menjalankan deploy VPS otomatis pada push ke `main` atau melalui GitHub Actions manual.
 - README tidak lagi menginstruksikan setup workflow atau secrets deploy GitHub Actions. Instruksi deployment SSH/PM2 manual dan `start.sh` tetap ada.
 - Tidak ada perubahan aplikasi, skema database, data, atau alur build/test lokal.
 
-### Status
+### Status workflow deployment
 
 - `git diff --check`: berhasil.
 - Penghapusan workflow berlaku di GitHub setelah perubahan repo ini dikirim ke branch utama. Tidak ada deployment VPS yang dijalankan dari workspace ini.

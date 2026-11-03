@@ -19,7 +19,7 @@ module.exports = {
       host: "139.190.103.51",
       ref: "origin/main",
       repo: "git@github.com:maximumaziz-pixel/RekapBarisWeb.git",
-      path: "/var/www/rekapbaris-web",
+      path: "/var/www/RekapBarisWeb",
       "post-deploy": "npm install && npx prisma generate && npm run build && pm2 reload ecosystem.config.js --env production"
     }
   }
