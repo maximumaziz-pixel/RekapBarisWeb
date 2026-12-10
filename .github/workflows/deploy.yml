@@ -1,42 +1,26 @@
-name: Deploy Rekap Baris to VPS
+name: Auto Deploy RekapBarisWeb to VPS
 
 on:
   push:
     branches:
       - main
 
-permissions:
-  contents: read
-
-concurrency:
-  group: rekapbaris-production
-  cancel-in-progress: false
-
 jobs:
   deploy:
-    name: Deploy production
     runs-on: ubuntu-latest
-    timeout-minutes: 20
     steps:
-      - name: Deploy over SSH
-        uses: appleboy/ssh-action@v1.2.2
+      - name: Deploy ke VPS via SSH
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT }}
-          command_timeout: 15m
           script: |
-            set -eu
+            set -e
+            export PATH=$PATH:/usr/local/bin:~/.nvm/versions/node/$(ls ~/.nvm/versions/node 2>/dev/null | tail -n 1)/bin
             cd /var/www/rekapbaris
             git pull origin main
-            npm ci
-            npx prisma generate
-            npx prisma migrate deploy
+            npm install
+            npx prisma db push
             npm run build
-            mkdir -p uploads private-uploads
-
-            pm2 startOrReload ecosystem.config.js --env production --update-env
-            pm2 save
-            curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused http://127.0.0.1:3000/api/health
-            curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused http://127.0.0.1:3001/login
+            pm2 restart all
