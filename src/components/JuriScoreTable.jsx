@@ -1,0 +1,112 @@
+import { Fragment } from "react";
+
+export default function JuriScoreTable({
+  categories,
+  scoreColumnCount,
+  scoreColumnLabels,
+  values,
+  reasons,
+  onSelect,
+  onZero,
+  fieldRefs,
+  readOnly = false,
+  cardLayout = false,
+  showSubtotals = false
+}) {
+  const cleanCategoryName = (name) => String(name || "").replace(/^unsur\s+/i, "").trim();
+  const formatScore = (value) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value);
+  if (cardLayout) {
+    return <div className="juri-score-cards">
+      {categories.map((category) => <section className="juri-score-category-card hud-card" key={category.id || category.name}>
+        <h3>{cleanCategoryName(category.name)}</h3>
+        <div className="juri-score-category-fields">
+          {category.fields.map((field, index) => {
+            const currentValue = values[field.id] ?? "";
+            const zeroSelected = String(currentValue) === "0";
+            return <article
+              className="juri-score-aspect-card hud-card"
+              key={field.id}
+              ref={(node) => {
+                if (fieldRefs?.current) fieldRefs.current[field.id] = node;
+              }}
+              tabIndex={readOnly ? undefined : -1}
+            >
+              <div className="juri-score-aspect-heading">
+                <span>{index + 1}</span>
+                <div><strong>{field.name}</strong></div>
+              </div>
+              <div className="juri-score-aspect-options">
+                {readOnly
+                  ? <span role="radio" aria-checked={zeroSelected} aria-disabled="true" className={`juri-score-card-choice font-mono tabular-nums${zeroSelected ? " is-selected" : ""}`}>0</span>
+                  : <button type="button" role="radio" aria-checked={zeroSelected} aria-label={`Nilai 0 untuk ${field.name}`} className={`juri-score-card-choice font-mono tabular-nums${zeroSelected ? " is-selected" : ""}`} onClick={() => onZero(field)}>0</button>}
+                {field.scoreColumns.filter(Boolean).map((option, optionIndex) => {
+                  const selected = String(option.value) === String(currentValue);
+                  return <Fragment key={`${field.id}:${option.value}:${optionIndex}`}>
+                    {readOnly
+                      ? <span role="radio" aria-checked={selected} aria-disabled="true" className={`juri-score-card-choice font-mono tabular-nums${selected ? " is-selected" : ""}`}>{option.value}</span>
+                      : <button type="button" role="radio" aria-checked={selected} aria-label={`${option.levelName}, nilai ${option.value}, item ${field.name}`} title={`${option.levelName} · ${option.value}`} className={`juri-score-card-choice font-mono tabular-nums${selected ? " is-selected" : ""}`} onClick={() => onSelect(field, option)}>{option.value}</button>}
+                  </Fragment>;
+                })}
+              </div>
+              {zeroSelected && <p className="juri-score-aspect-reason">{reasons[field.id] || "Pilih alasan nilai 0."}</p>}
+            </article>;
+          })}
+        </div>
+      </section>)}
+    </div>;
+  }
+  return <div className="juri-score-table-scroll"><table className="juri-score-table">
+    <colgroup>
+      <col className="juri-score-number-column" />
+      <col className="juri-score-item-column" />
+      <col className="juri-score-zero-column" />
+      {scoreColumnLabels.map((column, index) => <col className="juri-score-value-column" key={`${column.name}-${index}`} />)}
+      <col className="juri-score-note-column" />
+    </colgroup>
+    <thead>
+      <tr><th rowSpan={2}>NO</th><th rowSpan={2}>GERAKAN</th><th></th><th colSpan={scoreColumnCount}>NILAI</th><th rowSpan={2}>KET</th></tr>
+      <tr><th className="juri-score-zero-heading">0</th>{scoreColumnLabels.map((column, index) => (
+        <th key={index} style={column.color ? { backgroundColor: column.color, color: "#172334" } : undefined}>{column.name}</th>
+      ))}</tr>
+    </thead>
+    <tbody>{categories.map((category) => <Fragment key={category.id || category.name}>
+      <tr className="juri-score-category-row"><th colSpan={scoreColumnCount + 4}>{cleanCategoryName(category.name)}</th></tr>
+      {category.fields.map((field, index) => {
+        const currentValue = values[field.id] ?? "";
+        const zeroSelected = String(currentValue) === "0";
+        const note = currentValue === "" ? "—" : String(currentValue);
+        const refRow = (node) => {
+          if (fieldRefs?.current) fieldRefs.current[field.id] = node;
+        };
+        return <tr className="juri-score-item-row" key={field.id} ref={refRow} tabIndex={readOnly ? undefined : -1}>
+          <td>{index + 1}</td>
+          <td>
+            <strong>{field.name}</strong>
+          </td>
+          <td className="juri-score-zero-cell">
+            {readOnly
+              ? <span role="radio" aria-checked={zeroSelected} aria-disabled="true" className={`juri-score-static-choice${zeroSelected ? " is-selected" : ""}`}>0</span>
+              : <button type="button" role="radio" aria-checked={zeroSelected} aria-label={`Nilai 0 untuk ${field.name}`} className={zeroSelected ? "is-selected" : ""} onClick={() => onZero(field)}>0</button>}
+          </td>
+          {Array.from({ length: scoreColumnCount }, (_, optionIndex) => {
+            const option = field.scoreColumns[optionIndex];
+            if (!option) return <td className="juri-score-empty-cell" key={`${field.id}:empty:${optionIndex}`} />;
+            const selected = String(option.value) === String(currentValue);
+            return <td key={`${field.id}:${option.value}`} style={option.color ? { backgroundColor: option.color } : undefined}>
+              {readOnly
+                ? <span role="radio" aria-checked={selected} aria-disabled="true" className={`juri-score-static-choice${selected ? " is-selected" : ""}`}>{option.value}</span>
+                : <button type="button" role="radio" aria-checked={selected} aria-label={`${option.levelName}, nilai ${option.value}, item ${field.name}`} title={`${option.levelName} · ${option.value}`} className={selected ? "is-selected" : ""} onClick={() => onSelect(field, option)}>{option.value}</button>}
+            </td>;
+          })}
+          <td className="juri-score-reason-cell" title={reasons[field.id] || undefined}>{note}</td>
+        </tr>;
+      })}
+      {showSubtotals && <tr className="juri-score-category-total-row">
+        <th colSpan={scoreColumnCount + 3} scope="row">Subtotal {cleanCategoryName(category.name)}</th>
+        <td className="font-mono tabular-nums">{formatScore(category.fields.reduce((sum, field) => (
+          sum + (Number(values[field.id]) || 0) * (Number(field.weight) || 0)
+        ), 0))}</td>
+      </tr>}
+    </Fragment>)}</tbody>
+  </table></div>;
+}

@@ -1,3 +1,90 @@
 {
+    "editor.formatOnSave": false,
+    "editor.codeActionsOnSave": {
+        "source.fixAll": "never",
+        "source.organizeImports": "never"
+    },
+    "files.watcherExclude": {
+        "**/node_modules/**": true,
+        "**/.next/**": true,
+        "**/.turbo/**": true,
+        "**/dist/**": true,
+        "**/build/**": true,
+        "**/vendor/**": true,
+        "**/.git/**": true,
+        "**/coverage/**": true,
+        "**/.vite/**": true,
+        "**/uploads/**": true,
+        "**/private-uploads/**": true,
+        "**/tsconfig.tsbuildinfo": true
+    },
+    "search.exclude": {
+        "**/node_modules/**": true,
+        "**/.next/**": true,
+        "**/.turbo/**": true,
+        "**/dist/**": true,
+        "**/build/**": true,
+        "**/vendor/**": true,
+        "**/.git/**": true,
+        "**/coverage/**": true,
+        "**/package-lock.json": true,
+        "**/tsconfig.tsbuildinfo": true,
+        "**/uploads": true,
+        "**/private-uploads": true,
+        "**/struktur menu": true
+    },
+    "files.exclude": {
+        "**/node_modules/**": true,
+        "**/.next/**": true,
+        "**/.turbo/**": true,
+        "**/dist/**": true,
+        "**/build/**": true,
+        "**/vendor/**": true,
+        "**/.git/**": true,
+        "**/coverage/**": true,
+        "**/tsconfig.tsbuildinfo": true
+    },
+    "typescript.tsserver.maxTsServerMemory": 512,
+    "typescript.disableAutomaticTypeAcquisition": true,
+    "typescript.tsserver.watchOptions": {
+        "excludeDirectories": [
+            "**/node_modules",
+            "**/.next",
+            "**/dist",
+            "**/build",
+            "**/coverage",
+            "**/uploads",
+            "**/private-uploads"
+        ]
+    },
+    "typescript.preferences.autoImportFileExcludePatterns": [
+        "**/node_modules/**",
+        "**/.next/**",
+        "**/dist/**"
+    ],
+    "javascript.preferences.autoImportFileExcludePatterns": [
+        "**/node_modules/**",
+        "**/.next/**",
+        "**/dist/**"
+    ],
+    "typescript.tsserver.experimental.enableProjectDiagnostics": false,
+    "javascript.updateImportsOnFileMove.enabled": "never",
+    "typescript.updateImportsOnFileMove.enabled": "never",
+    "git.autofetch": false,
+    "git.autorefresh": false,
+    "git.enableStatusBarSync": false,
+    "git.ignoreLimitWarning": true,
+    "git.repositoryScanMaxDepth": 1,
+    "scm.diffDecorations": "none",
+    "scm.autoReveal": false,
+    "editor.minimap.enabled": false,
+    "editor.largeFileOptimizations": true,
+    "editor.unicodeHighlight.ambiguousCharacters": false,
+    "editor.unicodeHighlight.invisibleCharacters": false,
+    "breadcrumbs.enabled": false,
+    "workbench.editor.limit.enabled": true,
+    "workbench.editor.limit.value": 6,
+    "emmet.showExpandedAbbreviation": "never",
+    "terminal.integrated.scrollback": 1000,
     "markdown.validate.enabled": true
 }

@@ -2,6 +2,46 @@
 
 Catatan ini mencatat perubahan RekapBarisWeb yang dibuat selama pekerjaan revisi.
 
+## 2026-12-10 — Pindah ke VPS Helipod.io, Cloudflare, dan deploy otomatis
+
+### Perubahan infrastruktur dan konfigurasi
+
+- Target produksi berpindah ke VPS **Helipod.io `VPS B - Jakarta`** (`ap-jakarta`, 2 vCPU, 4 GB RAM, 60 GB SSD, Ubuntu 22.04), IP publik `43.173.53.91`, user `ubuntu`.
+- Path aplikasi di VPS menjadi `/var/www/rekapbaris`; `ecosystem.config.js` diperbarui (kedua proses memakai `cwd: /var/www/rekapbaris` dan `max_memory_restart: '1G'`).
+- DNS otoritatif dipindahkan ke **Cloudflare (Free)**; email transaksional tetap via **Hostinger hPanel** (`smtp.hostinger.com:465`, `noreply@rekapbaris.com`).
+- `deploy/nginx/rekapbaris.conf`: `client_max_body_size 35m`, `real_ip_header CF-Connecting-IP` + rentang IP Cloudflare, `proxy_socket_keepalive on`.
+- `.github/workflows/deploy.yml`: memakai secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT`; deploy di `/var/www/rekapbaris`.
+- `deploy/backup/rekapbaris-backup.sh`: default `APP_DIR=/var/www/rekapbaris` dan `DATABASE_NAME=rekapbaris_db`, mendukung `PGPASSFILE`.
+- `.env.example`: `DATABASE_URL` memakai database `rekapbaris_db`; ditambah `connection_limit=20` pada contoh produksi.
+- `README.md`: bagian push/commit dari VS Code dipertahankan; seluruh bagian setelahnya diganti panduan deployment berbasis perintah `bash` (setup VPS + swap, koneksi GitHub via deploy key, deploy ke VPS/Hostinger/Cloudflare, revisi manual, dan GitHub Actions CI/CD).
+
+### Batasan verifikasi
+
+- SSH ke `43.173.53.91`, DNS Cloudflare, sertifikat HTTPS, swap, dan deployment aktual tidak diuji dari workspace ini; perintah perlu diverifikasi saat dijalankan di VPS.
+
+## 2026-12-07 — Optimasi mode dev untuk laptop RAM 4GB
+
+### Perubahan konfigurasi pengembangan
+
+- `npm run dev` kini menjalankan **semua layanan di balik satu port** (`http://localhost:5173`) lewat `scripts/dev-single.cjs` + `scripts/dev-proxy.cjs`. Proxy meniru pembagian rute `deploy/nginx/rekapbaris.conf`: Next.js melayani portal/juri/peserta, Express melayani API/Socket.IO/uploads, dan Vite melayani frontend SPA. Cukup satu alamat dibuka saat uji coba.
+- Untuk menguji satu modul saja tetap tersedia `npm run dev:server`, `npm run dev:client`, dan `npm run dev:next`; `npm run dev:all` menjalankan ketiganya pada port terpisah.
+- Semua skrip dev memakai batas keras heap Node.js `--max-old-space-size=512` (helper `scripts/dev-env.cjs`); skrip `typecheck` memakai 768MB.
+- `scripts/next-dev-launcher.cjs` menyetel `NEXTAUTH_URL=http://localhost:<DEV_PORT>` hanya selama sesi dev satu-port, tanpa menyentuh `.env`, agar cookie dan redirect NextAuth tetap di port tunggal.
+- `next.config.mjs` memakai opsi hemat RAM hanya pada `PHASE_DEVELOPMENT_SERVER` (`experimental.cpus: 1`, `preloadEntriesOnStart: false`, `serverSourceMaps: false`, `devValidationWorker: false`, `turbopackSourceMaps: false`, `turbopackMemoryEviction: 'full'`, `turbopackGc: true`, lazy dynamic imports, `webpackMemoryOptimizations`, `allowedDevOrigins`) dan tidak mengubah konfigurasi production.
+- `vite.config.js` mematikan source map dev dan pre-transform, serta mengecualikan folder berat dari watcher hanya saat dev server.
+- `.vscode/settings.json` membatasi TSServer 512MB, mengecualikan folder berat dari watcher/search/index, dan mematikan background task VS Code yang boros RAM.
+- `.vscode/tasks.json` menyediakan task terpisah, termasuk task satu port.
+- `scripts/dev-preflight.cjs` memeriksa port per service, bukan selalu ketiga port.
+- README mendapat bagian baru "Uji Coba Lokal Mode Hemat RAM (4GB)".
+
+### Verifikasi optimasi dev
+
+- `npm run dev`: satu proses menjalankan Express + Vite + Next.js + proxy; `http://localhost:5173/`, `/api/health`, `/login`, `/register`, `/e-voting`, `/peserta/dashboard`, `/_next/...`, dan handshake Socket.IO semuanya `200`; WebSocket Socket.IO dan WebSocket HMR Vite berhasil lewat port tunggal.
+- Modul terpisah juga diuji satu per satu dan melayani request dengan benar.
+- `npm run test:auth`: 54 tes lulus.
+- `npm run typecheck`: lulus tanpa error.
+- `npm run build:client` menghasilkan hash keluaran identik dengan sebelumnya, dan `next build` production berhasil dengan daftar route yang sama.
+
 ## 2026-11-03 — Konfigurasi VPS dan DNS Hostinger
 
 ### Perubahan konfigurasi VPS

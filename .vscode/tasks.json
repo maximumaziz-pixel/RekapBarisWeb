@@ -1,0 +1,66 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Dev: Satu port, semua service (hemat RAM)",
+			"detail": "Satu perintah untuk semua. Buka http://localhost:5173 setelah stack siap.",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"run",
+				"dev"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Dev: Backend Express saja (hemat RAM)",
+			"detail": "Satu service per sesi. Jalankan hanya satu task dev pada satu waktu.",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"run",
+				"dev:server"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Dev: Frontend Vite saja (hemat RAM)",
+			"detail": "Satu service per sesi. Jalankan hanya satu task dev pada satu waktu.",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"run",
+				"dev:client"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Dev: Next.js saja (hemat RAM)",
+			"detail": "Satu service per sesi. Jalankan hanya satu task dev pada satu waktu.",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"run",
+				"dev:next"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Type check manual (bukan build deploy)",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"run",
+				"typecheck"
+			],
+			"isBackground": false,
+			"problemMatcher": [
+				"$tsc"
+			]
+		}
+	]
+}

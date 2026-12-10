@@ -1,147 +1,205 @@
-import { Fragment, useEffect, useState } from "react";
-import { Award, ChevronDown, ClipboardList, Clock3, Eye, FileText, Gavel, GitCompareArrows, Plus, Save, Trash2, UserPlus } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft, CalendarDays, Check, ChevronRight, LayoutDashboard, Layers3,
+  Pencil, Plus, Save, Trash2
+} from "lucide-react";
+import AssignJudgeModal from "./AssignJudgeModal.jsx";
+import JuriScoreTable from "./JuriScoreTable.jsx";
+
+const BUILT_IN_SCORE_TYPES = [
+  "Nilai Akhir", "PBB Terbaik", "Formasi Terbaik", "Variasi Terbaik",
+  "Varfor Terbaik", "Danton Terbaik", "Kostum Terbaik"
+];
+const DEFAULT_SCORE_LEVELS = [
+  { name: "KS", color: "#e36b6b", columnCount: 1 },
+  { name: "K", color: "#e6c94b", columnCount: 2 },
+  { name: "C", color: "#91a4f5", columnCount: 2 },
+  { name: "B", color: "#7cdb91", columnCount: 2 },
+  { name: "BS", color: "#66c957", columnCount: 1 }
+];
 
 const defaultConfiguration = () => ({
-  categories: [
-    { id: "pbb", name: "PBB", rankingGroup: "pbb", items: ["Kerapian Baris", "Kesesuaian Gerak", "Ketepatan Formasi"] },
-    { id: "danton-pbb", name: "Danton PBB", rankingGroup: "danton", items: ["Formasi", "Konsistensi", "Kecepatan"] },
-    { id: "varfor", name: "Varfor", rankingGroup: "varfor", items: ["Variasi", "Keluwesan", "Keselarasan"] },
-    { id: "danton-variasi-formasi", name: "Danton Variasi & Formasi", rankingGroup: "danton", items: ["Eksekusi", "Timing", "Kekuatan"] },
-    { id: "kostum", name: "Kostum", rankingGroup: "kostum", items: ["Kebersihan", "Kerapian", "Kesesuaian Tema"] }
-  ],
-  judges: [
-    { id: "judge-pbb-1", label: "Juri PBB 1", categoryIds: ["pbb", "danton-pbb"] },
-    { id: "judge-pbb-2", label: "Juri PBB 2", categoryIds: ["pbb"] },
-    { id: "judge-varfor-1", label: "Juri Varfor 1", categoryIds: ["varfor", "danton-variasi-formasi"] }
-  ],
-  penalties: [
-    { id: "penalty-injak-garis", name: "Injak Garis", value: 50 },
-    { id: "penalty-atribut-jatuh", name: "Atribut Jatuh", value: 25 }
-  ],
+  categories: [],
+  penalties: [],
   settings: {
     maxPerformanceTime: "",
-    tieBreakers: { overall: null, categories: {} },
+    tieBreakers: { overall: null, categories: {}, entries: [] },
+    scoreFormula: { categoryIds: [], subtractPenalties: true, formulas: [] },
+    columnNames: { scoreLevels: DEFAULT_SCORE_LEVELS },
     announcement: { enabled: false, title: "", message: "" },
+    rankingAwards: { categories: [], manualResults: [] },
     kejuaraanApproved: false
   }
 });
 
-function parseCsv(text) {
-  const rows = [];
-  let row = [];
-  let cell = "";
-  let quoted = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    if (char === "\"" && quoted && text[index + 1] === "\"") {
-      cell += "\"";
-      index += 1;
-    } else if (char === "\"") {
-      quoted = !quoted;
-    } else if (char === "," && !quoted) {
-      row.push(cell);
-      cell = "";
-    } else if ((char === "\n" || char === "\r") && !quoted) {
-      if (char === "\r" && text[index + 1] === "\n") index += 1;
-      row.push(cell);
-      if (row.some((value) => value.trim())) rows.push(row);
-      row = [];
-      cell = "";
-    } else {
-      cell += char;
-    }
-  }
-  row.push(cell);
-  if (row.some((value) => value.trim())) rows.push(row);
-  return rows;
-}
-
-function csvCell(value) {
-  return `"${String(value ?? "").replace(/"/g, "\"\"")}"`;
-}
-
-function guessRankingGroup(name) {
+function guessRankingGroup(name = "") {
   const normalized = name.toLocaleLowerCase("id-ID");
   if (normalized.includes("danton")) return "danton";
   if (normalized.includes("kostum")) return "kostum";
-  if (normalized.includes("varfor")) return "varfor";
-  if (normalized.includes("pbb")) return "pbb";
+  if (normalized.includes("varfor") || normalized.includes("variasi") || normalized.includes("formasi")) return "varfor";
   return "pbb";
 }
 
-function rankingGroupOfCategory(category) {
-  const name = `${category.name || ""} ${category.id || ""}`.toLocaleLowerCase("id-ID");
-  if (name.includes("danton")) return "danton";
-  if (["pbb", "danton", "varfor", "kostum"].includes(category.rankingGroup)) return category.rankingGroup;
-  if (name.includes("kostum")) return "kostum";
-  if (name.includes("varfor")) return "varfor";
-  if (name.includes("pbb")) return "pbb";
-  return null;
+function assignmentCategoryGroup(value = "") {
+  const normalized = String(value).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("id-ID");
+  if (normalized.includes("DANTON")) return "DANTON";
+  if (normalized.includes("KOSTUM")) return "KOSTUM";
+  if (normalized.includes("VARFOR") || normalized.includes("VARIASI") || normalized.includes("FORMASI")) return "VARFOR";
+  if (normalized.includes("PBB")) return "PBB";
+  return normalized;
+}
+
+function defaultScale() {
+  return { minScore: 12, columnCount: 8, increment: 3 };
+}
+
+function expandScoreLevels(levels = []) {
+  const expanded = [];
+  for (const level of levels) {
+    const count = Math.max(0, Math.min(101 - expanded.length, Number(level.columnCount) || 1));
+    for (let index = 0; index < count; index += 1) expanded.push(level);
+    if (expanded.length >= 101) break;
+  }
+  return expanded.length ? expanded : DEFAULT_SCORE_LEVELS;
+}
+
+function normalizedCategory(value) {
+  return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("id-ID");
+}
+
+function isLegacyCategoryGroup(value) {
+  return ["PBB", "VARFOR", "DANTON", "KOSTUM"].includes(normalizedCategory(value));
 }
 
 function normalizeConfiguration(configuration) {
   const fallback = defaultConfiguration();
-  const rawSettings = configuration?.settings;
-  const categorySource = Array.isArray(configuration?.categories) ? configuration.categories : fallback.categories;
-  const normalizeCategory = (category, index) => {
-    const id = typeof category.id === "string" && category.id ? category.id : `category-legacy-${index}`;
+  const sourceCategories = Array.isArray(configuration?.categories) ? configuration.categories : fallback.categories;
+  const categories = sourceCategories.filter((category) => category && typeof category === "object").map((category, index) => {
+    const id = typeof category.id === "string" && category.id ? category.id : `category-${index + 1}`;
     const items = Array.isArray(category.items) ? category.items.filter((item) => typeof item === "string") : [];
-    const sourceGroups = Array.isArray(category.itemGroups) ? category.itemGroups : [];
-    const groups = sourceGroups.filter((group) => group && typeof group === "object").map((group, groupIndex) => ({
+    const rawGroups = Array.isArray(category.itemGroups) ? category.itemGroups : [];
+    const itemGroups = rawGroups.map((group, groupIndex) => ({
       id: typeof group.id === "string" && group.id ? group.id : `group-${id}-${groupIndex + 1}`,
       name: typeof group.name === "string" && group.name.trim() ? group.name : `Bagian ${groupIndex + 1}`,
-      items: Array.isArray(group.items) ? group.items.filter((item) => typeof item === "string") : []
+      items: Array.isArray(group.items) ? group.items.filter((item) => items.includes(item)) : []
     }));
-    if (!groups.length) groups.push({ id: `group-${id}-1`, name: "Bagian 1", items: [] });
-    const assignedItems = new Set();
-    const normalizedGroups = groups.map((group) => ({
-      ...group,
-      items: group.items.filter((item) => items.includes(item) && !assignedItems.has(item) && assignedItems.add(item))
+    if (!itemGroups.length) itemGroups.push({ id: `group-${id}-1`, name: "Bagian 1", items: [...items] });
+    const assigned = new Set(itemGroups.flatMap((group) => group.items));
+    itemGroups[0].items.push(...items.filter((item) => !assigned.has(item)));
+    const scoreScales = Object.fromEntries(items.map((item) => {
+      const source = category.scoreScales?.[item] || {};
+      return [item, {
+        minScore: Number.isInteger(Number(source.minScore)) ? Number(source.minScore) : 0,
+        columnCount: Number.isInteger(Number(source.columnCount)) ? Number(source.columnCount) : 8,
+        increment: Number.isInteger(Number(source.increment)) && Number(source.increment) > 0 ? Number(source.increment) : 3
+      }];
     }));
-    normalizedGroups[0].items.push(...items.filter((item) => !assignedItems.has(item)));
     return {
       ...category,
       id,
-      name: typeof category.name === "string" && category.name.trim() ? category.name : `Kategori ${index + 1}`,
+      name: typeof category.name === "string" ? category.name : `Unsur ${index + 1}`,
+      rankingGroup: category.rankingGroup || guessRankingGroup(category.name),
       items,
-      itemGroups: normalizedGroups
+      itemGroups,
+      scoreScales,
+      weights: category.weights && typeof category.weights === "object" ? category.weights : {}
     };
-  };
+  });
+  const rawSettings = configuration?.settings && typeof configuration.settings === "object" ? configuration.settings : {};
+  const rawFormula = rawSettings.scoreFormula && typeof rawSettings.scoreFormula === "object" ? rawSettings.scoreFormula : {};
+  const formulas = Array.isArray(rawFormula.formulas) && rawFormula.formulas.length
+    ? rawFormula.formulas
+    : [{
+      id: "formula-overall",
+      type: "Nilai Akhir",
+      terms: [
+        ...categories.map((category) => ({ id: `term-${category.id}`, kind: "category", value: category.id, operator: "+" })),
+        ...(rawFormula.subtractPenalties === false ? [] : [{ id: "term-penalty-total", kind: "penalty", value: "total", operator: "-" }])
+      ]
+    }];
+  const legacyTieBreakers = rawSettings.tieBreakers || {};
+  const legacyTieCategories = legacyTieBreakers.categories || {};
+  const tieEntries = Array.isArray(legacyTieBreakers.entries)
+    ? legacyTieBreakers.entries.map((entry, index) => ({
+      ...entry,
+      id: typeof entry.id === "string" && entry.id ? entry.id : `tie-break-${index + 1}`
+    }))
+    : ["Nilai Akhir", "PBB Terbaik", "Varfor Terbaik", "Danton Terbaik", "Kostum Terbaik"]
+      .flatMap((type) => {
+        const selection = type === "Nilai Akhir"
+          ? legacyTieBreakers.overall
+          : legacyTieCategories[{
+            "PBB Terbaik": "pbb",
+            "Varfor Terbaik": "varfor",
+            "Danton Terbaik": "danton",
+            "Kostum Terbaik": "kostum"
+          }[type]];
+        const selections = Array.isArray(selection) ? selection : selection ? [selection] : [];
+        return selections.map((item, index) => ({ id: `tie-break-${type}-${index + 1}`, type, selection: item }));
+      });
+  const levels = Array.isArray(rawSettings.columnNames?.scoreLevels) ? rawSettings.columnNames.scoreLevels : DEFAULT_SCORE_LEVELS;
   return {
     ...fallback,
     ...(configuration || {}),
-    categories: categorySource.filter((category) => category && typeof category === "object").map(normalizeCategory),
-    judges: Array.isArray(configuration?.judges)
-      ? configuration.judges.filter((judge) => judge && typeof judge === "object").map((judge, index) => ({
-        ...judge,
-        id: typeof judge.id === "string" && judge.id ? judge.id : `judge-legacy-${index}`,
-        label: typeof judge.label === "string" ? judge.label : typeof judge.name === "string" ? judge.name : "",
-        categoryIds: Array.isArray(judge.categoryIds) ? judge.categoryIds.filter((id) => typeof id === "string") : []
-      }))
-      : fallback.judges,
+    categories,
     penalties: Array.isArray(configuration?.penalties)
-      ? configuration.penalties.filter((penalty) => penalty && typeof penalty === "object").map((penalty, index) => ({
+      ? configuration.penalties.map((penalty, index) => ({
         ...penalty,
-        id: typeof penalty.id === "string" && penalty.id ? penalty.id : `penalty-legacy-${index}`,
-        name: typeof penalty.name === "string" && penalty.name.trim() ? penalty.name : `Penalti ${index + 1}`,
-        value: Number.isFinite(Number(penalty.value)) ? Number(penalty.value) : 0
+        id: penalty.id || `penalty-${index + 1}`,
+        name: typeof penalty.name === "string" ? penalty.name : `Pinalti ${index + 1}`,
+        value: Number.isInteger(Number(penalty.value)) ? Number(penalty.value) : 0
       }))
-      : fallback.penalties,
+      : [],
     settings: {
       ...fallback.settings,
-      ...(rawSettings && typeof rawSettings === "object" && !Array.isArray(rawSettings) ? rawSettings : {}),
+      ...rawSettings,
+      tieBreakers: {
+        overall: rawSettings.tieBreakers?.overall || null,
+        categories: rawSettings.tieBreakers?.categories && typeof rawSettings.tieBreakers.categories === "object"
+          ? rawSettings.tieBreakers.categories : {},
+        entries: tieEntries
+      },
+      scoreFormula: {
+        ...fallback.settings.scoreFormula,
+        ...rawFormula,
+        categoryIds: Array.isArray(rawFormula.categoryIds)
+          ? rawFormula.categoryIds.filter((id) => categories.some((category) => category.id === id))
+          : categories.map((category) => category.id),
+        formulas
+      },
+      columnNames: {
+        ...(rawSettings.columnNames || {}),
+        scoreLevels: levels.map((level, index) => ({
+          id: typeof level.id === "string" && level.id ? level.id : `score-level-${index + 1}`,
+          name: typeof level.name === "string" ? level.name : DEFAULT_SCORE_LEVELS[index]?.name || `N${index + 1}`,
+          color: typeof level.color === "string" ? level.color : DEFAULT_SCORE_LEVELS[index]?.color || "#dbeafe",
+          columnCount: Number.isInteger(Number(level.columnCount)) && Number(level.columnCount) > 0
+            ? Number(level.columnCount)
+            : DEFAULT_SCORE_LEVELS[index]?.columnCount || 1
+        }))
+      },
       announcement: {
         ...fallback.settings.announcement,
-        ...(rawSettings?.announcement && typeof rawSettings.announcement === "object" ? rawSettings.announcement : {})
+        ...(rawSettings.announcement && typeof rawSettings.announcement === "object" ? rawSettings.announcement : {})
       },
-      tieBreakers: {
-        overall: rawSettings?.tieBreakers?.overall || null,
-        categories: rawSettings?.tieBreakers?.categories && typeof rawSettings.tieBreakers.categories === "object"
-          ? rawSettings.tieBreakers.categories
-          : {}
+      rankingAwards: {
+        ...fallback.settings.rankingAwards,
+        ...(rawSettings.rankingAwards && typeof rawSettings.rankingAwards === "object" ? rawSettings.rankingAwards : {}),
+        categories: Array.isArray(rawSettings.rankingAwards?.categories) ? rawSettings.rankingAwards.categories : [],
+        manualResults: Array.isArray(rawSettings.rankingAwards?.manualResults) ? rawSettings.rankingAwards.manualResults : []
       }
     }
   };
+}
+
+function parseTieBreaker(value) {
+  if (value === "time") return { type: "time" };
+  if (value.startsWith("category:")) return { type: "category", categoryId: value.slice(9) };
+  if (value.startsWith("group:")) {
+    const [, categoryId, groupId] = value.split(":");
+    return { type: "group", categoryId, groupId };
+  }
+  return null;
 }
 
 function tieBreakerValue(selection) {
@@ -151,762 +209,992 @@ function tieBreakerValue(selection) {
   return "";
 }
 
-function parseTieBreaker(value) {
-  if (value === "time") return { type: "time" };
-  if (value.startsWith("category:")) return { type: "category", categoryId: value.slice("category:".length) };
-  if (value.startsWith("group:")) {
-    const [, categoryId, groupId] = value.split(":");
-    return { type: "group", categoryId, groupId };
-  }
-  return null;
+function readStages(categories) {
+  const categoryStages = categories.flatMap((category, categoryIndex) => {
+    const categoryNumber = categoryIndex + 3;
+    return [
+      {
+        key: `groups:${category.id}`,
+        type: "groups",
+        categoryId: category.id,
+        displayNumber: categoryNumber,
+        title: "Atur bagian penilaian",
+        description: `Bagian pada tabel unsur ${category.name}`
+      },
+      ...category.itemGroups.map((group, groupIndex) => ({
+        key: `items:${category.id}:${group.id}`,
+        type: "items",
+        categoryId: category.id,
+        groupId: group.id,
+        displayNumber: categoryNumber + groupIndex,
+        title: "Atur item penilaian",
+        description: `Item nilai untuk unsur ${category.name}, bagian ${group.name}`
+      }))
+    ];
+  });
+  const finalCategoryStep = categories.length
+    ? Math.max(...categories.map((category, index) => index + 3 + Math.max(0, category.itemGroups.length - 1)))
+    : 3;
+  const fixedStepOffset = Math.max(6, finalCategoryStep + 1) - 6;
+  return [
+    { key: "tiers", type: "tiers", displayNumber: 1, title: "Atur tingkatan", description: "Nama tingkatan dan waktu tampil maksimal." },
+    { key: "categories", type: "categories", displayNumber: 2, title: "Atur unsur penilaian", description: "Unsur penilaian yang digunakan pada tingkatan ini." },
+    ...categoryStages,
+    { key: "penalties", type: "penalties", displayNumber: 6 + fixedStepOffset, title: "Atur pinalti / punishment", description: "Pengurangan nilai." },
+    { key: "formula", type: "formula", displayNumber: 7 + fixedStepOffset, title: "Pengaturan penjumlahan nilai", description: "Atur penjumlahan untuk mengetahui nilai akhir." },
+    { key: "tie-break", type: "tie-break", displayNumber: 8 + fixedStepOffset, title: "Pengaturan tie break", description: "Pengaturan apabila ada nilai sama dari setiap unsur." },
+    { key: "judges", type: "judges", displayNumber: 9 + fixedStepOffset, title: "Penugasan Dewan Juri", description: "Pengaturan penugasan juri untuk menilai unsur yang telah diatur." },
+    { key: "preview", type: "preview", displayNumber: 10 + fixedStepOffset, title: "Preview form penilaian juri", description: "Pastikan tabel sudah sesuai sebelum menerapkan konfigurasi ke akun juri." }
+  ];
 }
 
-function ConfigurationCard({ id, icon: Icon, title, description, summary, open, onToggle, onSave, busy, children, saveLabel = "Simpan perubahan" }) {
-  const contentId = `scoring-config-${id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-  return <section className={`scoring-config-card${open ? " is-open" : ""}`}>
-    <button className="scoring-config-card-trigger" type="button" aria-expanded={open} aria-controls={contentId} onClick={onToggle}>
-      <span className="scoring-config-card-icon"><Icon size={19} aria-hidden="true" /></span>
-      <span className="scoring-config-card-copy"><strong>{title}</strong><small>{description}</small></span>
-      {summary && <span className="scoring-config-card-summary">{summary}</span>}
-      <ChevronDown className="scoring-config-card-chevron" size={18} aria-hidden="true" />
-    </button>
-    {open && <div className="scoring-config-card-content" id={contentId}>
-      {children}
-      {onSave && <div className="scoring-config-card-footer">
-        <button className="button button-primary button-small" type="button" disabled={busy} onClick={onSave}><Save size={15} /> {busy ? "Menyimpan..." : saveLabel}</button>
-      </div>}
-    </div>}
-  </section>;
+async function request(path, options = {}) {
+  const response = await fetch(`/api${path}`, {
+    credentials: "include",
+    headers: { "Content-Type": "application/json", ...options.headers },
+    ...options
+  });
+  const data = response.status === 204 ? null : await response.json();
+  if (!response.ok) throw new Error(data?.error || `Permintaan gagal (${response.status}).`);
+  return data;
 }
 
 export default function ScoringFormatConfiguration({
-  configuration,
-  formats = [],
-  tiers = [],
-  activeTier,
-  eventId,
-  formatId,
-  onFormatChange,
-  onDeleteFormat,
-  onSave,
-  onApply,
-  participants = [],
-  onAddParticipant,
-  busy = false,
-  announcementOnly = false
+  configuration, formats = [], tiers = [], sourceTiers = [], activeTier, eventId, eventName = "", formatId,
+  onFormatChange, onSave, onApplyTierFormat, busy = false,
+  announcementOnly = false, saveActionRef, onSaveActionReady, onConfigurationSaved, onTiersChange, onTierSelect,
+  onSaveTiers, tierBusy = false, onReturnEventList, onReturnDashboard
 }) {
   const [draft, setDraft] = useState(() => normalizeConfiguration(configuration));
+  const [stageKey, setStageKey] = useState("tiers");
   const [formatName, setFormatName] = useState("Format Penilaian");
   const [newCategory, setNewCategory] = useState("");
-  const [newJudge, setNewJudge] = useState("");
   const [newPenalty, setNewPenalty] = useState({ name: "", value: "" });
-  const [manualRows, setManualRows] = useState(() => [{ id: crypto.randomUUID(), teamName: "" }]);
-  const [itemDraft, setItemDraft] = useState({});
-  const [openCards, setOpenCards] = useState({});
-  const [openCategories, setOpenCategories] = useState({});
+  const [newItemName, setNewItemName] = useState("");
+  const [newType, setNewType] = useState(BUILT_IN_SCORE_TYPES[1]);
+  const [previewAssignments, setPreviewAssignments] = useState([]);
+  const [editingScoreLevel, setEditingScoreLevel] = useState(null);
+  const [selectedTierId, setSelectedTierId] = useState(activeTier?.id || "");
+  const [copySourceTierId, setCopySourceTierId] = useState("");
+  const [copyTargetTierId, setCopyTargetTierId] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const initializedScope = useRef("");
+  const saveRef = useRef(null);
+  const storageKey = `scoring-config-draft:${eventId || "new"}:${activeTier?.id || "default"}`;
+  const categories = draft.categories;
+  const stages = useMemo(() => readStages(categories), [categories]);
+  const stepIndex = Math.max(0, stages.findIndex((stage) => stage.key === stageKey));
+  const stage = stages[stepIndex] || stages[0];
+  const activeStageCategory = stage?.categoryId ? categories.find((category) => category.id === stage.categoryId) : null;
+  const activeStageGroup = activeStageCategory?.itemGroups.find((group) => group.id === stage.groupId);
+  const previewAssignmentViews = useMemo(() => previewAssignments.map((assignment, index) => {
+    const assignedValues = assignment.assignedCategories || [];
+    const assignedCategories = categories.filter((category) => assignedValues.some((value) => {
+      const normalizedValue = normalizedCategory(value);
+      if ([category.id, category.name].some((candidate) => normalizedCategory(candidate) === normalizedValue)) return true;
+      if (!isLegacyCategoryGroup(value)) return false;
+      return [category.id, category.name, category.rankingGroup]
+        .some((candidate) => candidate && assignmentCategoryGroup(candidate) === normalizedValue);
+    }));
+    if (!assignedCategories.length) return null;
+    return {
+      id: assignment.id || assignment.judgeId || `judge-${index + 1}`,
+      judgeName: assignment.judge?.name || assignment.judge?.username || `Juri ${index + 1}`,
+      categories: assignedCategories,
+      columnCount: Math.max(1, ...assignedCategories.flatMap((category) =>
+        category.items.map((item) => category.scoreScales[item]?.columnCount || defaultScale().columnCount)))
+    };
+  }).filter(Boolean), [categories, previewAssignments]);
+  const configuredTiers = useMemo(() => sourceTiers.filter((tier) => {
+    const categories = tier.configuration?.categories;
+    return Array.isArray(categories) && categories.length > 0
+      && categories.every((category) => Array.isArray(category.items) && category.items.length > 0);
+  }), [sourceTiers]);
+  const unconfiguredTiers = useMemo(() => sourceTiers.filter((tier) =>
+    !configuredTiers.some((configuredTier) => configuredTier.id === tier.id)
+  ), [sourceTiers, configuredTiers]);
+  const selectedCopySourceId = configuredTiers.some((tier) => tier.id === copySourceTierId)
+    ? copySourceTierId
+    : configuredTiers[0]?.id || "";
+  const selectedCopyTargetId = unconfiguredTiers.some((tier) => tier.id === copyTargetTierId)
+    ? copyTargetTierId
+    : unconfiguredTiers.find((tier) => tier.id === activeTier?.id)?.id || unconfiguredTiers[0]?.id || "";
+  const formulaTypes = useMemo(() => [...new Set([
+    ...BUILT_IN_SCORE_TYPES,
+    ...draft.settings.scoreFormula.formulas.map((formula) => formula.type).filter(Boolean)
+  ])], [draft.settings.scoreFormula.formulas]);
 
   useEffect(() => {
-    if (configuration !== undefined || eventId) setDraft(normalizeConfiguration(configuration));
-  }, [configuration, eventId]);
+    const scope = `${eventId || "new"}:${activeTier?.id || "default"}`;
+    if (initializedScope.current === scope) return;
+    initializedScope.current = scope;
+    const normalized = normalizeConfiguration(configuration);
+    setDraft(normalized);
+    const firstStage = "tiers";
+    setStageKey(firstStage);
+    setError("");
+    setNotice("");
+    try {
+      const saved = localStorage.getItem(`scoring-config-draft:${scope}`);
+      if (!saved) return;
+      const parsed = JSON.parse(saved);
+      if (!parsed || typeof parsed !== "object" || !parsed.configuration) throw new Error("Struktur draft tidak valid.");
+      setDraft(normalizeConfiguration(parsed.configuration));
+      setStageKey(typeof parsed.stageKey === "string" ? parsed.stageKey : firstStage);
+      if (typeof parsed.formatName === "string") setFormatName(parsed.formatName);
+      if (typeof parsed.formatId === "string") onFormatChange?.(parsed.formatId);
+      setNotice("Draft lokal dipulihkan.");
+    } catch (draftError) {
+      setError(`Draft konfigurasi tidak dapat dibaca: ${draftError.message}`);
+    }
+  }, [eventId, activeTier?.id, configuration, onFormatChange]);
 
   useEffect(() => {
-    const selectedFormat = formats.find((format) => format.id === formatId);
-    if (selectedFormat) setFormatName(selectedFormat.name);
+    const selected = formats.find((format) => format.id === formatId);
+    if (selected) setFormatName(selected.name);
   }, [formats, formatId]);
 
   useEffect(() => {
-    setManualRows([{ id: crypto.randomUUID(), teamName: "" }]);
-  }, [eventId]);
+    if (activeTier?.id) setSelectedTierId(activeTier.id);
+  }, [activeTier?.id]);
 
-  const toggleCard = (cardId) => setOpenCards((current) => ({ ...current, [cardId]: !current[cardId] }));
-  const toggleCategory = (categoryId) => setOpenCategories((current) => ({ ...current, [categoryId]: !current[categoryId] }));
-  const setTieBreaker = (key, value) => setDraft((current) => ({
+  useEffect(() => {
+    if (!stages.some((item) => item.key === stageKey)) setStageKey(stages[0]?.key || "tiers");
+  }, [stageKey, stages]);
+
+  const updateCategory = (categoryId, update) => setDraft((current) => ({
     ...current,
-    settings: {
-      ...current.settings,
-      tieBreakers: key === "overall"
-        ? { ...current.settings.tieBreakers, overall: parseTieBreaker(value) }
-        : { ...current.settings.tieBreakers, categories: { ...current.settings.tieBreakers.categories, [key]: parseTieBreaker(value) } }
+    categories: current.categories.map((category) => category.id === categoryId
+      ? (typeof update === "function" ? update(category) : { ...category, ...update })
+      : category)
+  }));
+  const updateSettings = (update) => setDraft((current) => ({
+    ...current, settings: { ...current.settings, ...update(current.settings) }
+  }));
+
+  const persistDraft = (nextStage = stageKey) => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({
+        configuration: draft, stageKey: nextStage, formatName, formatId, savedAt: new Date().toISOString()
+      }));
+      setNotice("Draft tersimpan di perangkat ini.");
+      setError("");
+      return true;
+    } catch (storageError) {
+      setError(`Draft tidak dapat disimpan di perangkat: ${storageError.message}`);
+      return false;
     }
-  }));
-  const comparisonTargets = [...new Map(draft.categories.map((category) => {
-    const group = rankingGroupOfCategory(category);
-    return [group === "danton" ? "danton" : category.id, group === "danton"
-      ? { id: "danton", name: "Danton" }
-      : category];
-  })).values()];
-  const comparisonSources = draft.categories.filter((category) => rankingGroupOfCategory(category) !== "danton");
-  const dantonSources = draft.categories.filter((category) => rankingGroupOfCategory(category) === "danton");
-  const renderComparisonOptions = () => <>
-    <option value="">Tidak digunakan</option>
-    <option value="time">Waktu tampil</option>
-    {comparisonSources.map((category) => <optgroup key={category.id} label={category.name}>
-      <option value={`category:${category.id}`}>Total {category.name}</option>
-      {category.itemGroups.map((group) => <option key={group.id} value={`group:${category.id}:${group.id}`}>Bagian: {group.name}</option>)}
-    </optgroup>)}
-    {dantonSources.length > 0 && <optgroup label="Danton">
-      <option value="category:danton">Total Danton (PBB + Variasi dan Formasi)</option>
-      {dantonSources.flatMap((category) => category.itemGroups.map((group) => <option key={`${category.id}-${group.id}`} value={`group:${category.id}:${group.id}`}>Bagian {category.name}: {group.name}</option>))}
-    </optgroup>}
-  </>;
+  };
 
-  const patchCategory = (categoryId, changes) => setDraft((current) => ({
-    ...current,
-    categories: current.categories.map((category) => category.id === categoryId ? { ...category, ...changes } : category)
-  }));
-
-  const addItemGroup = (categoryId) => setDraft((current) => ({
-    ...current,
-    categories: current.categories.map((category) => category.id === categoryId
-      ? { ...category, itemGroups: [...category.itemGroups, { id: `group-${crypto.randomUUID()}`, name: `Bagian ${category.itemGroups.length + 1}`, items: [] }] }
-      : category)
-  }));
-
-  const patchItemGroup = (categoryId, groupId, changes) => setDraft((current) => ({
-    ...current,
-    categories: current.categories.map((category) => category.id === categoryId
-      ? { ...category, itemGroups: category.itemGroups.map((group) => group.id === groupId ? { ...group, ...changes } : group) }
-      : category)
-  }));
-
-  const assignItemGroup = (categoryId, groupId, item, checked) => setDraft((current) => ({
-    ...current,
-    categories: current.categories.map((category) => category.id === categoryId
-      ? { ...category, itemGroups: category.itemGroups.map((group) => {
-        const remainingItems = group.items.filter((groupItem) => groupItem !== item);
-        return { ...group, items: checked && group.id === groupId ? [...remainingItems, item] : remainingItems };
-      }) }
-      : category)
-  }));
-
-  const removeItem = (categoryId, item) => setDraft((current) => ({
-    ...current,
-    categories: current.categories.map((category) => category.id === categoryId
-      ? {
-        ...category,
-        items: category.items.filter((categoryItem) => categoryItem !== item),
-        itemGroups: category.itemGroups.map((group) => ({ ...group, items: group.items.filter((groupItem) => groupItem !== item) }))
+  const validate = () => {
+    if (!tiers.length || tiers.some((tier) => !tier.name.trim())) return "Isi nama untuk setiap tingkatan.";
+    if (tiers.some((tier) => tier.maxPerformanceTime && !/^\d{2}:[0-5]\d$/.test(tier.maxPerformanceTime))) {
+      return "Waktu tampil maksimal harus berformat MM:SS.";
+    }
+    if (!categories.length || categories.some((category) => !category.name.trim())) return "Tambahkan dan isi nama unsur penilaian.";
+    for (const category of categories) {
+      const itemNames = category.items.map((item) => item.trim().toLocaleLowerCase("id-ID"));
+      const groupNames = category.itemGroups.map((group) => group.name.trim().toLocaleLowerCase("id-ID"));
+      if (category.name.trim().length < 2) return "Nama unsur penilaian harus terdiri dari minimal 2 karakter.";
+      if (!category.itemGroups.length || category.itemGroups.some((group) => !group.name.trim())
+        || new Set(groupNames).size !== groupNames.length) return `Isi nama bagian yang unik untuk ${category.name}.`;
+      if (itemNames.some((name) => !name) || new Set(itemNames).size !== itemNames.length) return `Nama item pada ${category.name} tidak boleh kosong atau berulang.`;
+      const groupedItems = category.itemGroups.flatMap((group) => group.items);
+      if (groupedItems.length !== category.items.length
+        || category.items.some((item) => category.itemGroups.filter((group) => group.items.includes(item)).length !== 1)) {
+        return `Pastikan setiap item pada ${category.name} masuk tepat ke satu bagian.`;
       }
-      : category)
-  }));
+      for (const item of category.items) {
+        const scale = category.scoreScales[item];
+        if (!scale || !Number.isInteger(scale.minScore) || scale.minScore < 0
+          || !Number.isInteger(scale.columnCount) || scale.columnCount < 1 || scale.columnCount > 101
+          || !Number.isInteger(scale.increment) || scale.increment < 1
+          || scale.minScore + (scale.columnCount - 1) * scale.increment > 100000) {
+          return `Rentang nilai untuk item “${item}” pada ${category.name} tidak valid.`;
+        }
+      }
+    }
+    const scoreLevels = draft.settings.columnNames.scoreLevels;
+    if (!scoreLevels.length || scoreLevels.some((level) => !level.name.trim()
+      || !Number.isInteger(level.columnCount) || level.columnCount < 1 || level.columnCount > 101)) {
+      return "Setiap aturan kolom harus memiliki nama dan jumlah kolom antara 1 sampai 101.";
+    }
+    if (scoreLevels.reduce((total, level) => total + level.columnCount, 0) > 101) {
+      return "Jumlah seluruh kolom aturan tidak boleh melebihi 101.";
+    }
+    if (draft.penalties.some((penalty) => penalty.name.trim().length < 2)) return "Nama pinalti harus terdiri dari minimal 2 karakter.";
+    if (!formatName.trim()) return "Isi nama format penilaian.";
+    return "";
+  };
 
-  const removeItemGroup = (categoryId, groupId) => setDraft((current) => ({
-    ...current,
-    categories: current.categories.map((category) => {
-      if (category.id !== categoryId || category.itemGroups.length < 2) return category;
-      const removedGroup = category.itemGroups.find((group) => group.id === groupId);
-      const remainingGroups = category.itemGroups.filter((group) => group.id !== groupId).map((group) => ({ ...group, items: [...group.items] }));
-      remainingGroups[0].items.push(...(removedGroup?.items || []));
-      return { ...category, itemGroups: remainingGroups };
-    })
-  }));
+  const save = async () => {
+    const validationError = validate();
+    if (validationError) {
+      setError(validationError);
+      return false;
+    }
+    try {
+      setError("");
+      const formulas = draft.settings.scoreFormula.formulas.map((formula) => ({
+        ...formula,
+        terms: (formula.terms || []).map((term) => ({
+          ...term,
+          operator: term.kind === "penalty" ? "-" : "+"
+        }))
+      }));
+      const selectedFormula = formulas.find((formula) => formula.type === "Nilai Akhir");
+      const terms = selectedFormula?.terms || [];
+      const nextTieBreakers = {
+        overall: null,
+        categories: {},
+        entries: draft.settings.tieBreakers.entries
+      };
+      const tieSelectionsByType = new Map();
+      nextTieBreakers.entries.forEach(({ type, selection }) => {
+        if (!selection) return;
+        if (!tieSelectionsByType.has(type)) tieSelectionsByType.set(type, []);
+        tieSelectionsByType.get(type).push(selection);
+      });
+      const tieGroupByType = {
+        "PBB Terbaik": "pbb",
+        "Formasi Terbaik": "varfor",
+        "Variasi Terbaik": "varfor",
+        "Varfor Terbaik": "varfor",
+        "Danton Terbaik": "danton",
+        "Kostum Terbaik": "kostum"
+      };
+      for (const [type, selections] of tieSelectionsByType) {
+        const orderedSelections = selections.length === 1 ? selections[0] : selections;
+        if (type === "Nilai Akhir") nextTieBreakers.overall = orderedSelections;
+        const groupId = tieGroupByType[type];
+        if (groupId) nextTieBreakers.categories[groupId] = orderedSelections;
+      }
+      const nextDraft = {
+        ...draft,
+        settings: {
+          ...draft.settings,
+          tieBreakers: nextTieBreakers,
+          scoreFormula: {
+            ...draft.settings.scoreFormula,
+            formulas,
+            categoryIds: [...new Set(terms.filter((term) => term.kind === "category").map((term) => term.value))],
+            subtractPenalties: terms.some((term) => term.kind === "penalty")
+          }
+        }
+      };
+      await onSave(formatName.trim(), nextDraft, formatId || "");
+      onConfigurationSaved?.(eventId);
+      localStorage.removeItem(storageKey);
+      setNotice("Konfigurasi berhasil disimpan.");
+      return true;
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Konfigurasi gagal disimpan.");
+      return false;
+    }
+  };
+
+  saveRef.current = save;
+  useEffect(() => {
+    if (!saveActionRef) return undefined;
+    saveActionRef.current = () => saveRef.current?.();
+    onSaveActionReady?.(true);
+    return () => {
+      saveActionRef.current = null;
+      onSaveActionReady?.(false);
+    };
+  }, [saveActionRef, onSaveActionReady]);
+
+  const saveDraftAndNavigate = (target) => {
+    if (!persistDraft()) return;
+    if (target === "tiers") setStageKey("tiers");
+    if (target === "events") onReturnEventList?.();
+    if (target === "dashboard") onReturnDashboard?.();
+  };
+
+  const selectTier = (nextTierId) => {
+    setSelectedTierId(nextTierId);
+  };
+
+  const applyTierConfiguration = async () => {
+    const sourceTier = configuredTiers.find((tier) => tier.id === selectedCopySourceId);
+    const targetTier = unconfiguredTiers.find((tier) => tier.id === selectedCopyTargetId);
+    if (!sourceTier || !targetTier) {
+      setError("Pilih tingkatan sumber yang sudah diatur dan tingkatan tujuan yang belum diatur.");
+      return;
+    }
+    setError("");
+    try {
+      await onApplyTierFormat?.(sourceTier.id, targetTier.id);
+      setCopyTargetTierId("");
+    } catch (applyError) {
+      setError(applyError instanceof Error ? applyError.message : "Format gagal diterapkan ke tingkatan tujuan.");
+    }
+  };
+
+  const applyToJudges = async () => {
+    if (await save()) setStageKey("tiers");
+  };
+
+  const previous = () => {
+    if (stepIndex > 0) setStageKey(stages[stepIndex - 1].key);
+  };
+
+  const next = async () => {
+    if (stage?.type === "tiers") {
+      if (!tiers.length || tiers.some((tier) => !tier.name.trim())) {
+        setError("Isi nama setiap tingkatan.");
+        return;
+      }
+      if (tiers.some((tier) => tier.maxPerformanceTime && !/^\d{2}:[0-5]\d$/.test(tier.maxPerformanceTime))) {
+        setError("Waktu tampil maksimal harus berformat MM:SS.");
+        return;
+      }
+      if (onSaveTiers && !(await onSaveTiers())) return;
+      if (selectedTierId && selectedTierId !== activeTier?.id) {
+        onTierSelect?.(selectedTierId);
+        return;
+      }
+    }
+    if (stage?.type === "categories" && (!categories.length || categories.some((category) => !category.name.trim()))) {
+      setError("Tambahkan minimal satu unsur dan isi namanya.");
+      return;
+    }
+    if (stage?.type === "groups" && categories.some((category) => !category.itemGroups.length || category.itemGroups.some((group) => !group.name.trim()))) {
+      setError("Isi minimal satu nama bagian untuk setiap unsur.");
+      return;
+    }
+    if (stage?.type === "items" && activeStageCategory && (!activeStageGroup || activeStageGroup.items.some((name) => !name.trim()))) {
+      setError("Isi nama setiap item penilaian.");
+      return;
+    }
+    if (stage?.type === "penalties" && draft.penalties.some((penalty) => !penalty.name.trim() || !Number.isInteger(penalty.value) || penalty.value < 0)) {
+      setError("Isi nama pinalti dan pengurangan dalam bilangan bulat.");
+      return;
+    }
+    if (stage?.type === "formula" && !draft.settings.scoreFormula.formulas.some((formula) =>
+      formula.type === "Nilai Akhir" && formula.terms.some((term) => term.kind === "category"))) {
+      setError("Tambahkan minimal satu unsur ke rumus Nilai Akhir.");
+      return;
+    }
+    if (stage?.type === "preview") return;
+    if (!persistDraft(stages[stepIndex + 1]?.key || stageKey)) return;
+    setError("");
+    setStageKey(stages[Math.min(stepIndex + 1, stages.length - 1)]?.key || stageKey);
+  };
 
   const addCategory = () => {
     const name = newCategory.trim();
     if (!name) return;
-    const categoryId = `category-${crypto.randomUUID()}`;
+    const id = `category-${crypto.randomUUID()}`;
     setDraft((current) => ({
       ...current,
-      categories: [...current.categories, { id: categoryId, name, rankingGroup: guessRankingGroup(name), items: [], itemGroups: [{ id: `group-${categoryId}-1`, name: "Bagian 1", items: [] }] }]
+      categories: [...current.categories, {
+        id, name, rankingGroup: guessRankingGroup(name), items: [],
+        itemGroups: [{ id: `group-${id}-1`, name: "Bagian 1", items: [] }],
+        scoreScales: {}, weights: {}
+      }],
+      settings: {
+        ...current.settings,
+        scoreFormula: {
+          ...current.settings.scoreFormula,
+          formulas: current.settings.scoreFormula.formulas.map((formula) => formula.type === "Nilai Akhir"
+            ? { ...formula, terms: [...formula.terms, { id: `term-${id}`, kind: "category", value: id, operator: "+" }] }
+            : formula)
+        }
+      }
     }));
-    setOpenCards((current) => ({ ...current, categories: true }));
-    setOpenCategories((current) => ({ ...current, [categoryId]: true }));
     setNewCategory("");
   };
 
-  const addItem = (categoryId) => {
-    const name = (itemDraft[categoryId] || "").trim();
-    if (!name) return;
-    setDraft((current) => ({
-      ...current,
-      categories: current.categories.map((category) => category.id === categoryId
-        ? {
-          ...category,
-          items: [...category.items, name],
-          itemGroups: category.itemGroups.map((group, index) => index === 0 ? { ...group, items: [...group.items, name] } : group)
-        }
-        : category)
+  const addItem = () => {
+    const name = newItemName.trim();
+    if (!name || !activeStageCategory || !activeStageGroup) return;
+    if (activeStageCategory.items.some((item) => item.toLocaleLowerCase("id-ID") === name.toLocaleLowerCase("id-ID"))) {
+      setError(`Item “${name}” sudah ada pada ${activeStageCategory.name}.`);
+      return;
+    }
+    updateCategory(activeStageCategory.id, (category) => ({
+      ...category,
+      items: [...category.items, name],
+      scoreScales: { ...category.scoreScales, [name]: defaultScale() },
+      weights: { ...category.weights, [name]: 1 },
+      itemGroups: category.itemGroups.map((group) => group.id === activeStageGroup.id
+        ? { ...group, items: [...group.items, name] } : group)
     }));
-    setItemDraft((current) => ({ ...current, [categoryId]: "" }));
-    setOpenCategories((current) => ({ ...current, [categoryId]: true }));
+    setNewItemName("");
+    setError("");
   };
 
-  const addJudge = () => {
-    const label = newJudge.trim();
-    if (!label) return;
-    setDraft((current) => ({
-      ...current,
-      judges: [...current.judges, { id: `judge-${crypto.randomUUID()}`, label, categoryIds: [] }]
-    }));
-    setNewJudge("");
-  };
-
-  const toggleJudgeCategory = (judgeId, categoryId) => {
-    setDraft((current) => ({
-      ...current,
-      judges: current.judges.map((judge) => {
-        if (judge.id !== judgeId) return judge;
-        const categoryIds = judge.categoryIds || [];
-        return {
-          ...judge,
-          categoryIds: categoryIds.includes(categoryId)
-            ? categoryIds.filter((id) => id !== categoryId)
-            : [...categoryIds, categoryId]
-        };
-      })
+  const removeItem = (item) => {
+    updateCategory(activeStageCategory.id, (category) => ({
+      ...category,
+      items: category.items.filter((name) => name !== item),
+      itemGroups: category.itemGroups.map((group) => ({ ...group, items: group.items.filter((name) => name !== item) })),
+      scoreScales: Object.fromEntries(Object.entries(category.scoreScales).filter(([name]) => name !== item))
     }));
   };
 
   const addPenalty = () => {
-    const name = newPenalty.name.trim();
     const value = Number(newPenalty.value);
-    if (!name || newPenalty.value === "" || !Number.isFinite(value) || value < 0) {
-      setError("Nama dan nilai pengurangan pinalti harus valid.");
+    if (!newPenalty.name.trim() || !Number.isInteger(value) || value < 0) {
+      setError("Isi nama pinalti dan pengurangan nilai bilangan bulat.");
       return;
     }
     setDraft((current) => ({
       ...current,
-      penalties: [...current.penalties, { id: `penalty-${crypto.randomUUID()}`, name, value }]
+      penalties: [...current.penalties, { id: `penalty-${crypto.randomUUID()}`, name: newPenalty.name.trim(), value }]
     }));
     setNewPenalty({ name: "", value: "" });
     setError("");
   };
 
-  const exportCsv = () => {
-    const content = [
-      ["Kategori", "Bagian", "Item Penilaian"],
-      ...draft.categories.flatMap((category) => category.items.map((item) => [
-        category.name,
-        category.itemGroups.find((group) => group.items.includes(item))?.name || "Bagian 1",
-        item
-      ]))
-    ].map((row) => row.map(csvCell).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob(["\uFEFF", content], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "format-penilaian.csv";
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const importCsv = async (event) => {
-    const file = event.currentTarget.files?.[0];
-    if (!file) return;
-    try {
-      const rows = parseCsv(await file.text());
-      const headers = rows[0]?.map((header) => header.trim().toLocaleLowerCase("id-ID")) || [];
-      const categoryColumn = headers.findIndex((header) => header.includes("kategori"));
-      const itemColumn = headers.findIndex((header) => header.includes("item"));
-      const groupColumn = headers.findIndex((header) => header.includes("bagian") || header.includes("kelompok"));
-      if (rows.length < 2 || categoryColumn < 0 || itemColumn < 0) {
-        throw new Error("CSV harus memiliki header Kategori dan Item Penilaian; kolom Bagian bersifat opsional.");
+  const addFormulaType = () => {
+    const type = newType.trim();
+    if (!type || draft.settings.scoreFormula.formulas.some((formula) => formula.type === type)) return;
+    updateSettings((settings) => ({
+      scoreFormula: {
+        ...settings.scoreFormula,
+        formulas: [...settings.scoreFormula.formulas, { id: `formula-${crypto.randomUUID()}`, type, terms: [] }]
       }
-      const categories = [];
-      const byName = new Map();
-      rows.slice(1).forEach((row) => {
-        const categoryValue = row[categoryColumn] || "";
-        const itemValue = row[itemColumn] || "";
-        const groupValue = groupColumn >= 0 ? (row[groupColumn] || "").trim() : "";
-        const name = categoryValue.trim();
-        const item = itemValue.trim();
-        if (!name || !item) return;
-        let category = byName.get(name);
-        if (!category) {
-          const existing = draft.categories.find((entry) => entry.name.toLocaleLowerCase("id-ID") === name.toLocaleLowerCase("id-ID"));
-          category = {
-            ...(existing || {}),
-            id: existing?.id || `import-${crypto.randomUUID()}`,
-            name,
-            rankingGroup: existing?.rankingGroup || guessRankingGroup(name),
-            items: [],
-            itemGroups: []
-          };
-          byName.set(name, category);
-          categories.push(category);
+    }));
+    setNewType(BUILT_IN_SCORE_TYPES.find((value) =>
+      !draft.settings.scoreFormula.formulas.some((formula) => formula.type === value) && value !== type
+    ) || "");
+  };
+
+  const patchFormula = (formulaId, update) => updateSettings((settings) => ({
+    scoreFormula: {
+      ...settings.scoreFormula,
+      formulas: settings.scoreFormula.formulas.map((formula) => formula.id === formulaId ? { ...formula, ...update } : formula)
+    }
+  }));
+  const toggleFormulaTerm = (formula, kind, value, checked) => {
+    const terms = Array.isArray(formula.terms) ? formula.terms : [];
+    const nextTerms = checked
+      ? terms.some((term) => term.kind === kind && term.value === value)
+        ? terms
+        : [...terms, {
+          id: `term-${crypto.randomUUID()}`,
+          kind,
+          value,
+          operator: kind === "penalty" ? "-" : "+"
+        }]
+      : terms.filter((term) => term.kind !== kind || term.value !== value);
+    patchFormula(formula.id, { terms: nextTerms });
+  };
+
+  const tieOptions = (entryId) => {
+    const entries = draft.settings.tieBreakers.entries || [];
+    const currentEntry = entries.find((entry) => entry.id === entryId);
+    const usedSelections = new Set(entries
+      .filter((entry) => entry.id !== entryId && entry.type === currentEntry?.type && entry.selection)
+      .map((entry) => tieBreakerValue(entry.selection)));
+    return <>
+      <option value="">Pilih unsur/bagian/waktu</option>
+      <option value="time" disabled={usedSelections.has("time")}>Waktu tampil (yang paling mendekati waktu maksimal)</option>
+      {categories.map((category) => <optgroup key={category.id} label={category.name}>
+        <option value={`category:${category.id}`} disabled={usedSelections.has(`category:${category.id}`)}>{category.name}</option>
+        {category.itemGroups.map((group) => {
+          const value = `group:${category.id}:${group.id}`;
+          return <option key={group.id} value={value} disabled={usedSelections.has(value)}>{group.name}</option>;
+        })}
+      </optgroup>)}
+    </>;
+  };
+  const tieBreakerOptionCount = 1 + categories.length
+    + categories.reduce((count, category) => count + category.itemGroups.length, 0);
+
+  const addTieBreaker = (type) => {
+    const entries = draft.settings.tieBreakers.entries || [];
+    const selectedType = type || formulaTypes.find((candidate) => !entries.some((entry) => entry.type === candidate));
+    const typeEntries = entries.filter((entry) => entry.type === selectedType);
+    if (!selectedType || typeEntries.length >= tieBreakerOptionCount || !formulaTypes.length) return;
+    updateSettings((settings) => {
+      const entriesForUpdate = [...settings.tieBreakers.entries];
+      const lastIndex = entriesForUpdate.reduce((last, entry, index) => entry.type === selectedType ? index : last, -1);
+      entriesForUpdate.splice(lastIndex + 1, 0, {
+        id: `tie-break-${crypto.randomUUID()}`,
+        type: selectedType,
+        selection: null
+      });
+      return { tieBreakers: { ...settings.tieBreakers, entries: entriesForUpdate } };
+    });
+  };
+  const changeTieBreakerType = (currentType, nextType) => updateSettings((settings) => ({
+    tieBreakers: {
+      ...settings.tieBreakers,
+      entries: settings.tieBreakers.entries.map((entry) => (
+        entry.type === currentType ? { ...entry, type: nextType } : entry
+      ))
+    }
+  }));
+  const tieBreakerGroups = [...new Set((draft.settings.tieBreakers.entries || []).map((entry) => entry.type))]
+    .map((type) => ({
+      type,
+      entries: draft.settings.tieBreakers.entries.filter((entry) => entry.type === type)
+    }));
+
+  const manualRankingPlacements = (draft.settings.rankingAwards?.categories || []).flatMap((category) => (
+    (category.placements || [])
+      .filter((placement) => placement.scoreType === "manual" || placement.rankOrder === "manual")
+      .map((placement) => ({ ...placement, categoryName: category.name }))
+  ));
+  const updateManualRankingResult = (placementId, field, value) => setDraft((current) => {
+    const rankingAwards = current.settings.rankingAwards || { categories: [], manualResults: [] };
+    const manualResults = Array.isArray(rankingAwards.manualResults) ? rankingAwards.manualResults : [];
+    const existing = manualResults.find((result) => result.placementId === placementId);
+    const nextResult = {
+      placementId,
+      displayNumber: "",
+      schoolName: "",
+      totalScore: "",
+      ...existing,
+      [field]: value
+    };
+    return {
+      ...current,
+      settings: {
+        ...current.settings,
+        rankingAwards: {
+          ...rankingAwards,
+          manualResults: existing
+            ? manualResults.map((result) => result.placementId === placementId ? nextResult : result)
+            : [...manualResults, nextResult]
         }
-        const groupName = groupValue || "Bagian 1";
-        let group = category.itemGroups.find((entry) => entry.name.toLocaleLowerCase("id-ID") === groupName.toLocaleLowerCase("id-ID"));
-        if (!group) {
-          group = { id: `group-${crypto.randomUUID()}`, name: groupName, items: [] };
-          category.itemGroups.push(group);
-        }
-        category.items.push(item);
-        group.items.push(item);
-      });
-      if (!categories.length) throw new Error("Tidak ada baris item penilaian yang dapat diimpor.");
-      setDraft((current) => {
-        const oldCategoriesByName = new Map(current.categories.map((category) => [category.name.toLocaleLowerCase("id-ID"), category]));
-        const nextCategories = categories.map((category) => ({
-          ...(oldCategoriesByName.get(category.name.toLocaleLowerCase("id-ID")) || {}),
-          ...category,
-          id: oldCategoriesByName.get(category.name.toLocaleLowerCase("id-ID"))?.id || category.id
-        }));
-        const nextIdByName = new Map(nextCategories.map((category) => [category.name.toLocaleLowerCase("id-ID"), category.id]));
-        const oldNameById = new Map(current.categories.map((category) => [category.id, category.name.toLocaleLowerCase("id-ID")]));
-        return {
-          ...current,
-          categories: nextCategories,
-          judges: current.judges.map((judge) => ({
-            ...judge,
-            categoryIds: (judge.categoryIds || []).map((id) => nextIdByName.get(oldNameById.get(id))).filter(Boolean)
-          }))
-        };
-      });
-      setError("");
-    } catch (importError) {
-      setError(importError.message);
-    } finally {
-      event.currentTarget.value = "";
-    }
-  };
+      }
+    };
+  });
 
-  const save = async () => {
-    if (!formatName.trim()) {
-      setError("Isi nama format sebelum menyimpan.");
-      return;
-    }
-    if (!draft.categories.length || draft.categories.some((category) => !category.name.trim())) {
-      setError("Setiap kategori harus memiliki nama.");
-      return;
-    }
-    if (new Set(draft.categories.map((category) => category.name.trim().toLocaleLowerCase("id-ID"))).size !== draft.categories.length) {
-      setError("Nama kategori tidak boleh berulang.");
-      return;
-    }
-    if (new Set(draft.judges.map((judge) => (judge.label || "").trim().toLocaleLowerCase("id-ID"))).size !== draft.judges.length
-      || draft.judges.some((judge) => !(judge.label || "").trim())) {
-      setError("Setiap label juri harus diisi dan tidak boleh berulang.");
-      return;
-    }
-    if (draft.settings.maxPerformanceTime && !/^\d{2}:[0-5]\d$/.test(draft.settings.maxPerformanceTime)) {
-      setError("Waktu maksimal harus menggunakan format MM:SS, misalnya 09:45.");
-      return;
-    }
-    if (draft.categories.some((category) => {
-      const names = category.items.map((item) => item.trim().toLocaleLowerCase("id-ID"));
-      const groups = category.itemGroups || [];
-      const groupNames = groups.map((group) => group.name.trim().toLocaleLowerCase("id-ID"));
-      const groupedItems = groups.flatMap((group) => group.items);
-      return names.some((name) => !name)
-        || new Set(names).size !== names.length
-        || !groups.length
-        || groupNames.some((name) => !name)
-        || new Set(groupNames).size !== groupNames.length
-        || groupedItems.length !== category.items.length
-        || category.items.some((item) => groupedItems.filter((groupItem) => groupItem === item).length !== 1);
-    })) {
-      setError("Setiap kategori harus memiliki nama kelompok yang unik dan setiap item harus masuk tepat ke satu kelompok.");
-      return;
-    }
-    try {
-      setError("");
-      const configuration = {
-        ...draft,
-        categories: draft.categories.map((category) => {
-          const savedCategory = { ...category };
-          delete savedCategory.maxTime;
-          return savedCategory;
-        })
-      };
-      await onSave(formatName.trim(), configuration, formatId || "");
-    } catch {
-      // The parent displays the backend error.
-    }
-  };
-
-  const selectFormat = (selectedId) => {
-    onFormatChange(selectedId);
-    const selectedFormat = formats.find((format) => format.id === selectedId);
-    if (selectedFormat) {
-      setFormatName(selectedFormat.name);
-      setDraft(normalizeConfiguration(selectedFormat.configuration));
-    }
-  };
-
-  const addManualParticipant = async (event) => {
-    event.preventDefault();
-    const names = manualRows.map((row) => row.teamName.trim()).filter(Boolean);
-    if (!names.length) {
-      setError("Isi setidaknya satu nama tim.");
-      return;
-    }
-    if (new Set(names.map((name) => name.toLocaleLowerCase("id-ID"))).size !== names.length) {
-      setError("Nama tim dalam daftar tidak boleh berulang.");
-      return;
-    }
-    try {
-      await onAddParticipant({
-        participants: names.map((teamName) => ({ participantName: teamName, teamName }))
-      });
-      setManualRows([{ id: crypto.randomUUID(), teamName: "" }]);
-      setError("");
-    } catch {
-      // The parent displays the backend error.
-    }
-  };
-
-  const announcementCard = <ConfigurationCard
-    id="announcement"
-    icon={FileText}
-    title="Pengumuman lomba"
-    description="Publikasikan informasi resmi pada akun peserta event."
-    summary={draft.settings.announcement.enabled ? "Tayang di akun peserta" : "Belum dipublikasikan"}
-    open
-    onToggle={() => {}}
-    onSave={save}
-    busy={busy}
-    saveLabel="Simpan pengumuman"
-  >
-    <label className="scoring-config-settings scoring-config-announcement-toggle">
-      <span>Tampilkan pada akun peserta</span>
-      <input type="checkbox" checked={Boolean(draft.settings.announcement.enabled)} onChange={(event) => setDraft((current) => ({
-        ...current,
-        settings: { ...current.settings, announcement: { ...current.settings.announcement, enabled: event.target.checked } }
+  const announcement = <section className="scoring-wizard-panel">
+    <label className="scoring-config-field scoring-wizard-toggle"><span>Tampilkan pada akun peserta</span>
+      <input type="checkbox" checked={Boolean(draft.settings.announcement.enabled)} onChange={(event) => updateSettings((settings) => ({
+        announcement: { ...settings.announcement, enabled: event.target.checked }
       }))} />
     </label>
-    <label className="scoring-config-field">Judul pengumuman
-      <input maxLength="120" value={draft.settings.announcement.title} onChange={(event) => setDraft((current) => ({
-        ...current,
-        settings: { ...current.settings, announcement: { ...current.settings.announcement, title: event.target.value } }
-      }))} placeholder="Hasil lomba" />
-    </label>
-    <label className="scoring-config-field">Isi pengumuman
-      <textarea maxLength="2000" rows="4" value={draft.settings.announcement.message} onChange={(event) => setDraft((current) => ({
-        ...current,
-        settings: { ...current.settings, announcement: { ...current.settings.announcement, message: event.target.value } }
-      }))} placeholder="Informasi untuk peserta..." />
-    </label>
-  </ConfigurationCard>;
+    <label className="scoring-config-field">Judul pengumuman<input maxLength="120" value={draft.settings.announcement.title} onChange={(event) => updateSettings((settings) => ({
+      announcement: { ...settings.announcement, title: event.target.value }
+    }))} /></label>
+    <label className="scoring-config-field">Isi pengumuman<textarea rows="4" maxLength="2000" value={draft.settings.announcement.message} onChange={(event) => updateSettings((settings) => ({
+      announcement: { ...settings.announcement, message: event.target.value }
+    }))} /></label>
+    <section className="scoring-announcement-ranking">
+      <h4>Hasil peringkat yang diinput manual</h4>
+      <p className="ranking-step-help">Lengkapi nomor tampil, nama sekolah, dan total nilai untuk nomor kategori yang ditandai manual.</p>
+      {manualRankingPlacements.length ? manualRankingPlacements.map((placement) => {
+        const manual = draft.settings.rankingAwards.manualResults.find((result) => result.placementId === placement.id) || {};
+        return <div className="scoring-announcement-ranking-row" key={placement.id}>
+          <strong>{placement.categoryName} · {placement.name}</strong>
+          <label className="scoring-config-field">Nomor tampil
+            <input maxLength="40" value={manual.displayNumber || ""} onChange={(event) => updateManualRankingResult(placement.id, "displayNumber", event.target.value)} />
+          </label>
+          <label className="scoring-config-field">NAMA SEKOLAH/TIM
+            <input maxLength="160" value={manual.schoolName || ""} onChange={(event) => updateManualRankingResult(placement.id, "schoolName", event.target.value)} />
+          </label>
+          <label className="scoring-config-field">Total nilai
+            <input inputMode="decimal" maxLength="20" value={manual.totalScore || ""} onChange={(event) => updateManualRankingResult(placement.id, "totalScore", event.target.value)} />
+          </label>
+        </div>;
+      }) : <p className="empty-inline">Belum ada nomor kategori yang memakai input manual.</p>}
+    </section>
+    <button className="button button-primary button-small" type="button" disabled={busy} onClick={save}><Save size={15} /> Simpan pengumuman</button>
+  </section>;
 
-  if (announcementOnly) return <div className="scoring-config-stack">
-    {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
-    {announcementCard}
-  </div>;
+  if (announcementOnly) return <div className="scoring-config-stack">{error && <div className="form-alert form-alert-error" role="alert">{error}</div>}{announcement}</div>;
 
-  return <div className="scoring-config-stack">
-    {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
-
-    <ConfigurationCard
-      id="format"
-      icon={FileText}
-      title="Format penilaian"
-      description="Pilih format tersimpan atau beri nama konfigurasi ini."
-      summary={formatId ? "Format tersimpan" : "Format baru"}
-      open={Boolean(openCards.format)}
-      onToggle={() => toggleCard("format")}
-      onSave={save}
-      busy={busy}
-      saveLabel={formatId ? "Simpan format" : "Simpan format baru"}
-    >
-      {eventId && <p className="scoring-config-note">Event dipilih · {activeTier?.name || tiers[0]?.name || "Tingkat 1"}. Pilih tingkatan sebelum menentukan nama dan isi format.</p>}
-      <div className="scoring-config-form-grid">
-        <label className="scoring-config-field">Nama format
-          <input value={formatName} maxLength="100" onChange={(event) => setFormatName(event.target.value)} aria-label="Nama format" />
-        </label>
-        {formats.length > 0 && <label className="scoring-config-field">Format tersimpan
-          <select value={formatId || ""} onChange={(event) => selectFormat(event.target.value)} aria-label="Pilih format tersimpan">
-            <option value="">Format baru</option>
-            {formats.map((format) => <option key={format.id} value={format.id}>{format.name}</option>)}
-          </select>
-        </label>}
+  let content = null;
+  if (stage?.type === "tiers") content = <div className="scoring-wizard-panel">
+    <div className="scoring-config-tier-head"><span>Nama tingkatan</span><span>Waktu tampil maksimal (MM:SS)</span><span>Format</span></div>
+    <div className="scoring-config-tier-rows">{tiers.map((tier, index) => <div className={`scoring-config-tier-row${selectedTierId === tier.id ? " is-selected" : ""}`} key={tier.id}>
+      <label className="scoring-config-field">Tingkatan {index + 1}
+        <select value={tier.id} disabled={tierBusy} onChange={(event) => setSelectedTierId(event.target.value)}>
+          {tiers.map((option) => <option key={option.id} value={option.id}>{option.name}{option.system === "GRAND_FINAL" ? " · Grand Final" : ""}</option>)}
+        </select>
+        {tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}
+      </label>
+      <label className="scoring-config-field">MM:SS
+        <input inputMode="numeric" maxLength="5" placeholder="mm:ss" value={tier.maxPerformanceTime || ""}
+          onChange={(event) => onTiersChange?.(tiers.map((item) => item.id === tier.id ? { ...item, maxPerformanceTime: event.target.value.replace(/[^0-9:]/g, "").slice(0, 5) } : item))} />
+      </label>
+      <div className="scoring-config-tier-format">
+        <button className={`button button-outline button-small${selectedTierId === tier.id ? " is-selected" : ""}`} type="button" disabled={tierBusy || busy} onClick={() => selectTier(tier.id)}>
+          {selectedTierId === tier.id ? <Check size={14} /> : <Pencil size={14} />}
+          {selectedTierId === tier.id ? "Format tingkatan dipilih" : "Atur format tingkatan ini"}
+        </button>
+        <span className={`scoring-config-status${configuredTiers.some((item) => item.id === tier.id) ? " is-configured" : ""}`}>
+          {configuredTiers.some((item) => item.id === tier.id) ? "Sudah diatur" : "Belum diatur"}
+        </span>
       </div>
-      {eventId && <div className="scoring-config-card-actions">
-        <button className="button button-outline button-small" type="button" disabled={busy || !formatId} onClick={onApply}><Award size={15} /> Terapkan ke event</button>
-        {formatId && <button className="reject-button" type="button" disabled={busy} onClick={() => {
-          if (window.confirm("Hapus format penilaian ini? Format yang sedang digunakan event tidak dapat dihapus.")) onDeleteFormat?.(formatId);
-        }}><Trash2 size={15} /> Hapus format</button>}
-      </div>}
-      <p className="scoring-config-note">Penyimpanan memperbarui format terpilih atau membuat format baru. Event yang sudah memiliki nilai tidak dapat menerima perubahan konfigurasi.</p>
-    </ConfigurationCard>
-
-    <ConfigurationCard
-      id="categories"
-      icon={ClipboardList}
-      title="Kategori dan item penilaian"
-      description="Atur kategori, bagian, dan item yang dinilai."
-      summary={`${draft.categories.length} kategori`}
-      open={Boolean(openCards.categories)}
-      onToggle={() => toggleCard("categories")}
-      onSave={save}
-      busy={busy}
-      saveLabel="Simpan kategori dan item"
-    >
-      <div className="scoring-config-actions">
-        <button className="button button-outline button-small" type="button" onClick={exportCsv}>Export CSV</button>
-        <label className="button button-outline button-small">Import CSV<input className="visually-hidden" type="file" accept=".csv,text/csv" onChange={importCsv} /></label>
-      </div>
-      <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addCategory(); }}>
-        <input value={newCategory} onChange={(event) => setNewCategory(event.target.value)} placeholder="Nama kategori baru" aria-label="Nama kategori baru" />
-        <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah kategori</button>
-      </form>
-      <div className="scoring-config-nested-list">
-        {draft.categories.map((category, categoryIndex) => (
-          <ConfigurationCard
-            key={category.id}
-            id={`category-${category.id}`}
-            icon={ClipboardList}
-            title={category.name || `Kategori ${categoryIndex + 1}`}
-            description="Nama kategori, kelompok item, dan kriteria penilaian."
-            summary={`${category.items.length} item`}
-            open={Boolean(openCategories[category.id])}
-            onToggle={() => toggleCategory(category.id)}
-            onSave={save}
-            busy={busy}
-            saveLabel="Simpan kategori"
-          >
-            <div className="scoring-config-form-grid">
-              <label className="scoring-config-field">Nama kategori
-                <input value={category.name} onChange={(event) => patchCategory(category.id, { name: event.target.value })} aria-label={`Nama kategori ${category.name}`} />
-              </label>
-            </div>
-            <div className="scoring-config-group-list">
-              <div className="scoring-config-subheading"><strong>Bagian pada tabel</strong><span>Kelompokkan item tanpa mengubah namanya.</span></div>
-              {category.itemGroups.map((group) => <div className="scoring-config-group-row" key={group.id}>
-                <input value={group.name} maxLength="80" aria-label={`Nama bagian ${group.name}`} onChange={(event) => patchItemGroup(category.id, group.id, { name: event.target.value })} />
-                <span>{group.items.length} item</span>
-                <button className="reject-button scoring-config-icon-delete" type="button" disabled={category.itemGroups.length < 2} aria-label={`Hapus bagian ${group.name}`} onClick={() => removeItemGroup(category.id, group.id)}><Trash2 size={15} /></button>
-              </div>)}
-              <button className="button button-outline button-small" type="button" onClick={() => addItemGroup(category.id)}><Plus size={15} /> Tambah bagian</button>
-            </div>
-            <div className="scoring-config-item-list">
-              <div className="scoring-config-subheading"><strong>Item penilaian</strong><span>{category.items.length} item</span></div>
-              {category.items.map((item, index) => <div className="scoring-item-row" key={`${category.id}-${index}`}>
-                <span className="scoring-item-number">{String(index + 1).padStart(2, "0")}</span>
-                <strong className="scoring-item-copy">{item}</strong>
-                <select className="scoring-item-group-select" value={category.itemGroups.find((group) => group.items.includes(item))?.id || category.itemGroups[0]?.id || ""} aria-label={`Bagian untuk ${item}`} onChange={(event) => assignItemGroup(category.id, event.target.value, item, true)}>
-                  {category.itemGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-                </select>
-                <button className="reject-button scoring-config-icon-delete" type="button" aria-label={`Hapus item ${item}`} onClick={() => removeItem(category.id, item)}><Trash2 size={15} /></button>
-              </div>)}
-              {!category.items.length && <p className="scoring-category-empty">Belum ada item penilaian.</p>}
-            </div>
-            <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addItem(category.id); }}>
-              <input value={itemDraft[category.id] || ""} onChange={(event) => setItemDraft((current) => ({ ...current, [category.id]: event.target.value }))} placeholder="Nama item penilaian" aria-label={`Item baru untuk ${category.name}`} />
-              <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah item</button>
-            </form>
-            <button className="reject-button scoring-config-remove" type="button" onClick={() => setDraft((current) => ({ ...current, categories: current.categories.filter((item) => item.id !== category.id), judges: current.judges.map((judge) => ({ ...judge, categoryIds: (judge.categoryIds || []).filter((id) => id !== category.id) })) }))}><Trash2 size={15} /> Hapus kategori</button>
-          </ConfigurationCard>
-        ))}
-      </div>
-    </ConfigurationCard>
-
-    <ConfigurationCard
-      id="judges"
-      icon={Gavel}
-      title="Pengaturan juri"
-      description="Kelola label juri dan kategori yang boleh dinilai."
-      summary={`${draft.judges.length} juri`}
-      open={Boolean(openCards.judges)}
-      onToggle={() => toggleCard("judges")}
-      onSave={save}
-      busy={busy}
-      saveLabel="Simpan pengaturan juri"
-    >
-      <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addJudge(); }}>
-        <input value={newJudge} onChange={(event) => setNewJudge(event.target.value)} placeholder="Contoh: Juri PBB 1" aria-label="Label juri baru" />
-        <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah juri</button>
-      </form>
-      <div className="scoring-config-nested-list">
-        {draft.judges.map((judge) => (
-          <ConfigurationCard
-            key={judge.id}
-            id={`judge-${judge.id}`}
-            icon={Gavel}
-            title={judge.label || judge.name || "Juri tanpa label"}
-            description="Pilih kategori yang menjadi tanggung jawab juri."
-            summary={`${(judge.categoryIds || []).length} kategori`}
-            open={Boolean(openCategories[`judge-${judge.id}`])}
-            onToggle={() => toggleCategory(`judge-${judge.id}`)}
-            onSave={save}
-            busy={busy}
-            saveLabel="Simpan juri"
-          >
-            <label className="scoring-config-field">Label juri
-              <input value={judge.label || judge.name || ""} onChange={(event) => setDraft((current) => ({ ...current, judges: current.judges.map((item) => item.id === judge.id ? { ...item, label: event.target.value } : item) }))} aria-label="Label juri" />
-            </label>
-            <div className="scoring-category-access scoring-judge-category-list">
-              {draft.categories.map((category) => <label key={`${judge.id}-${category.id}`}>
-                <input type="checkbox" checked={(judge.categoryIds || []).includes(category.id)} onChange={() => toggleJudgeCategory(judge.id, category.id)} />
-                {category.name}
-              </label>)}
-            </div>
-            <button className="reject-button scoring-config-remove" type="button" onClick={() => setDraft((current) => ({ ...current, judges: current.judges.filter((item) => item.id !== judge.id) }))}><Trash2 size={15} /> Hapus juri</button>
-          </ConfigurationCard>
-        ))}
-      </div>
-    </ConfigurationCard>
-
-    <ConfigurationCard
-      id="penalties"
-      icon={Award}
-      title="Jenis punishment / penalti"
-      description="Atur pengurangan nilai untuk pelanggaran."
-      summary={`${draft.penalties.length} jenis`}
-      open={Boolean(openCards.penalties)}
-      onToggle={() => toggleCard("penalties")}
-      onSave={save}
-      busy={busy}
-      saveLabel="Simpan penalti"
-    >
-      <div className="scoring-config-nested-list">
-        {draft.penalties.map((penalty) => (
-          <ConfigurationCard
-            key={penalty.id}
-            id={`penalty-${penalty.id}`}
-            icon={Award}
-            title={penalty.name}
-            description="Nama penalti dan jumlah pengurangan poin."
-            summary={`-${penalty.value} poin`}
-            open={Boolean(openCategories[`penalty-${penalty.id}`])}
-            onToggle={() => toggleCategory(`penalty-${penalty.id}`)}
-            onSave={save}
-            busy={busy}
-            saveLabel="Simpan penalti"
-          >
-            <div className="scoring-config-form-grid">
-              <label className="scoring-config-field">Nama penalti
-                <input value={penalty.name} onChange={(event) => setDraft((current) => ({ ...current, penalties: current.penalties.map((item) => item.id === penalty.id ? { ...item, name: event.target.value } : item) }))} />
-              </label>
-              <label className="scoring-config-field">Pengurangan poin
-                <input type="number" min="0" step="1" value={penalty.value} onChange={(event) => setDraft((current) => ({ ...current, penalties: current.penalties.map((item) => item.id === penalty.id ? { ...item, value: Number(event.target.value) || 0 } : item) }))} />
-              </label>
-            </div>
-            <button className="reject-button scoring-config-remove" type="button" onClick={() => setDraft((current) => ({ ...current, penalties: current.penalties.filter((item) => item.id !== penalty.id) }))}><Trash2 size={15} /> Hapus penalti</button>
-          </ConfigurationCard>
-        ))}
-      </div>
-      <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addPenalty(); }}>
-        <input value={newPenalty.name} onChange={(event) => setNewPenalty((current) => ({ ...current, name: event.target.value }))} placeholder="Nama penalti baru" aria-label="Nama penalti baru" />
-        <input type="number" min="0" step="1" value={newPenalty.value} onChange={(event) => setNewPenalty((current) => ({ ...current, value: event.target.value }))} placeholder="Pengurangan poin" aria-label="Pengurangan penalti" />
-        <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah penalti</button>
-      </form>
-    </ConfigurationCard>
-
-    <ConfigurationCard
-      id="comparison"
-      icon={GitCompareArrows}
-      title="Nilai pembanding"
-      description="Gunakan nilai lain saat skor utama peserta sama."
-      summary="Nilai akhir dan kategori"
-      open={Boolean(openCards.comparison)}
-      onToggle={() => toggleCard("comparison")}
-      onSave={save}
-      busy={busy}
-      saveLabel="Simpan nilai pembanding"
-    >
-      <label className="scoring-config-field">Pembanding nilai akhir
-        <select value={tieBreakerValue(draft.settings.tieBreakers.overall)} onChange={(event) => setTieBreaker("overall", event.target.value)}>
-          {renderComparisonOptions()}
+    </div>)}</div>
+    {tiers.length > 1 && <div className="scoring-config-copy-tier">
+      <label className="scoring-config-field" htmlFor="copy-scoring-source">Sumber format
+        <select id="copy-scoring-source" value={selectedCopySourceId}
+          disabled={!configuredTiers.length || busy} onChange={(event) => setCopySourceTierId(event.target.value)}>
+          {configuredTiers.length
+            ? configuredTiers.map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)
+            : <option value="">Belum ada tingkatan dengan format selesai</option>}
         </select>
       </label>
-      <div className="scoring-config-comparison-list">
-        {comparisonTargets.map((targetCategory) => {
-          return <label className="scoring-config-field" key={targetCategory.id}>Pembanding {targetCategory.name}
-            <select value={tieBreakerValue(draft.settings.tieBreakers.categories[targetCategory.id])} onChange={(event) => setTieBreaker(targetCategory.id, event.target.value)}>
-              {renderComparisonOptions()}
-            </select>
-          </label>;
-        })}
-      </div>
-      <p className="scoring-config-note">Skor utama tetap menjadi urutan pertama. Pembanding digunakan hanya ketika skor utama sama; waktu yang melampaui batas tidak dipakai.</p>
-    </ConfigurationCard>
-
-    <ConfigurationCard
-      id="maximum-time"
-      icon={Clock3}
-      title="Pengaturan waktu"
-      description="Tetapkan batas waktu tampil sebagai acuan penilaian."
-      summary={draft.settings.maxPerformanceTime || "Belum dibatasi"}
-      open={Boolean(openCards.maximumTime)}
-      onToggle={() => toggleCard("maximumTime")}
-      onSave={save}
-      busy={busy}
-      saveLabel="Simpan waktu maksimal"
-    >
-      <label className="scoring-config-field">Waktu maksimal (MM:SS)
-        <input type="text" inputMode="numeric" maxLength="5" placeholder="09:45" value={draft.settings.maxPerformanceTime || ""} onChange={(event) => setDraft((current) => ({ ...current, settings: { ...current.settings, maxPerformanceTime: event.target.value.replace(/[^0-9:]/g, "").slice(0, 5) } }))} aria-label="Waktu maksimal format menit dan detik" />
+      <label className="scoring-config-field" htmlFor="copy-scoring-target">Salin format ke
+        <select id="copy-scoring-target" value={selectedCopyTargetId}
+          disabled={!unconfiguredTiers.length || busy} onChange={(event) => setCopyTargetTierId(event.target.value)}>
+          {unconfiguredTiers.length
+            ? unconfiguredTiers.map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)
+            : <option value="">Semua tingkatan sudah diatur</option>}
+        </select>
       </label>
-    </ConfigurationCard>
-    <ConfigurationCard
-      id="participants"
-      icon={UserPlus}
-      title="Tambah peserta manual"
-      description="Admin/Tim Rekap dapat menambahkan nama tim langsung ke event."
-      summary={`${participants.filter((participant) => participant.isManual).length} peserta manual`}
-      open={Boolean(openCards.participants)}
-      onToggle={() => toggleCard("participants")}
-    >
-      {!eventId && <p className="scoring-config-note">Pilih atau buat event terlebih dahulu untuk menambahkan peserta.</p>}
-      <form className="scoring-manual-table-form" onSubmit={addManualParticipant}>
-        <div className="scoring-manual-table-scroll">
-          <table className="scoring-manual-table">
-            <thead><tr><th>No.</th><th>Nama tim</th><th>Aksi</th></tr></thead>
-            <tbody>{manualRows.map((row, index) => <tr key={row.id}>
-              <td>{String(index + 1).padStart(2, "0")}</td>
-              <td><input maxLength="120" disabled={!eventId || busy} value={row.teamName} onChange={(event) => setManualRows((current) => current.map((item) => item.id === row.id ? { ...item, teamName: event.target.value } : item))} aria-label={`Nama tim peserta ${index + 1}`} placeholder="Contoh: Tim Garuda" /></td>
-              <td><button className="reject-button scoring-config-icon-delete" type="button" disabled={manualRows.length < 2 || busy} aria-label={`Hapus baris peserta ${index + 1}`} onClick={() => setManualRows((current) => current.filter((item) => item.id !== row.id))}><Trash2 size={15} /></button></td>
-            </tr>)}</tbody>
-          </table>
-        </div>
-        <div className="scoring-manual-form-actions">
-          <button className="button button-outline button-small" type="button" disabled={!eventId || busy} onClick={() => setManualRows((current) => [...current, { id: crypto.randomUUID(), teamName: "" }])}><Plus size={15} /> Tambah baris</button>
-          <button className="button button-primary button-small" type="submit" disabled={!eventId || busy}><UserPlus size={15} /> {busy ? "Menyimpan..." : "Simpan peserta"}</button>
-        </div>
-      </form>
-      <div className="scoring-manual-roster-list">
-        <div className="scoring-config-subheading"><strong>Daftar peserta manual</strong><span>{participants.filter((participant) => participant.isManual).length} peserta</span></div>
-        {!participants.some((participant) => participant.isManual) && <p className="scoring-config-note">Belum ada peserta manual pada event ini.</p>}
-        {participants.filter((participant) => participant.isManual).length > 0 && <div className="scoring-manual-table-scroll">
-          <table className="scoring-manual-table scoring-manual-roster-table">
-            <thead><tr><th>No.</th><th>Nama tim</th><th>Status</th></tr></thead>
-            <tbody>{participants.filter((participant) => participant.isManual).map((participant, index) => <tr key={participant.registrationId}>
-              <td>{String(index + 1).padStart(2, "0")}</td>
-              <td>{participant.teamName || participant.participantName}</td>
-              <td>{participant.complete ? "Nilai lengkap" : "Siap dinilai"}</td>
-            </tr>)}</tbody>
-          </table>
-        </div>}
-      </div>
-    </ConfigurationCard>
-
-    <ConfigurationCard
-      id="preview"
-      icon={Eye}
-      title="Preview input nilai"
-      description="Pratinjau tabel yang akan dipakai saat input nilai peserta."
-      summary={`${draft.categories.length} tabel`}
-      open={Boolean(openCards.preview)}
-      onToggle={() => toggleCard("preview")}
-    >
-      <p className="scoring-config-note">Preview mengikuti draft konfigurasi saat ini. Simpan konfigurasi sebelum menerapkannya ke event.</p>
-      <div className="scoring-preview-grid">
-        {draft.categories.map((category) => {
-          const categoryJudges = draft.judges.filter((judge) => (judge.categoryIds || []).includes(category.id));
-          let rowNumber = 0;
-          return <section className="scoring-preview-section" key={category.id}>
-            <h4>{category.name}</h4>
-            <div className="scoring-table-scroll">
-              <table className="scoring-sheet-table scoring-preview-table">
-                <thead><tr><th>No</th><th>Gerakan / Kriteria</th>{categoryJudges.map((judge) => <th key={judge.id}>{judge.label || judge.name}</th>)}<th>JML</th></tr></thead>
-                <tbody>
-                  {category.itemGroups.map((group) => <Fragment key={group.id}>
-                    <tr className="scoring-table-group"><th colSpan={categoryJudges.length + 3}>{group.name}</th></tr>
-                    {group.items.map((item) => <tr key={`${group.id}-${item}`}>
-                      <td>{++rowNumber}</td><td>{item}</td>
-                      {categoryJudges.map((judge) => <td key={judge.id}><input type="number" disabled aria-label={`Preview ${item}, ${judge.label || judge.name}`} /></td>)}
-                      <td className="scoring-table-total">—</td>
-                    </tr>)}
-                    {group.items.length > 0 && <tr className="scoring-table-group-total"><th colSpan={2}>TOTAL {group.name.toLocaleUpperCase("id-ID")}</th>{categoryJudges.map((judge) => <td key={judge.id}>—</td>)}<td>—</td></tr>}
-                  </Fragment>)}
-                  {!category.items.length && <tr><td colSpan={categoryJudges.length + 3} className="scoring-table-empty">Belum ada item penilaian.</td></tr>}
-                  <tr className="scoring-table-summary"><th colSpan={2}>TOTAL {category.name.toLocaleUpperCase("id-ID")}</th><th colSpan={categoryJudges.length + 1}>—</th></tr>
-                </tbody>
-              </table>
-            </div>
-          </section>;
-        })}
-      </div>
-    </ConfigurationCard>
+      <button className="button button-primary button-small scoring-tier-apply-icon" type="button" title="Terapkan salinan format" aria-label="Terapkan salinan format" disabled={!selectedCopySourceId || !selectedCopyTargetId || busy}
+        onClick={applyTierConfiguration}>
+        <Check size={16} />
+      </button>
+      <p>Sumber hanya menampilkan tingkatan dengan format selesai; tujuan hanya menampilkan tingkatan yang belum diatur.</p>
+    </div>}
+    <div className="scoring-wizard-actions">
+      <button className="button button-primary button-small" type="button" disabled={tierBusy} onClick={() => onSaveTiers?.()}><Save size={15} /> Simpan tingkatan</button>
+    </div>
   </div>;
+  if (stage?.type === "categories") content = <div className="scoring-wizard-panel">
+    <div className="scoring-wizard-list">{categories.map((category, index) => <div className="scoring-config-edit-row" key={category.id}>
+      <label className="scoring-config-field">Unsur penilaian {index + 1}<input value={category.name} maxLength="80" onChange={(event) => updateCategory(category.id, {
+        name: event.target.value, rankingGroup: guessRankingGroup(event.target.value)
+      })} /></label>
+      <button className="icon-button" type="button" aria-label={`Hapus unsur ${category.name}`} onClick={() => setDraft((current) => ({
+          ...current,
+          categories: current.categories.filter((item) => item.id !== category.id),
+          settings: {
+            ...current.settings,
+            scoreFormula: {
+              ...current.settings.scoreFormula,
+              categoryIds: current.settings.scoreFormula.categoryIds.filter((id) => id !== category.id),
+              formulas: current.settings.scoreFormula.formulas.map((formula) => ({
+                ...formula,
+                terms: formula.terms.filter((term) => !(term.kind === "category" && term.value === category.id))
+              }))
+            },
+            tieBreakers: {
+              ...current.settings.tieBreakers,
+              overall: current.settings.tieBreakers.overall?.categoryId === category.id ? null : current.settings.tieBreakers.overall,
+              categories: Object.fromEntries(Object.entries(current.settings.tieBreakers.categories)
+                .filter(([id, selection]) => id !== category.id && selection?.categoryId !== category.id)),
+              entries: current.settings.tieBreakers.entries.filter((entry) => entry.selection?.categoryId !== category.id)
+            }
+          }
+        }))}><Trash2 size={15} /></button>
+    </div>)}</div>
+    <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addCategory(); }}>
+      <input value={newCategory} onChange={(event) => setNewCategory(event.target.value)} placeholder="Nama unsur penilaian" aria-label="Nama unsur penilaian" />
+      <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah unsur</button>
+    </form>
+    <button className="button button-outline button-small" type="button" onClick={() => persistDraft()}><Save size={15} /> Simpan draft</button>
+  </div>;
+  if (stage?.type === "groups") content = <div className="scoring-wizard-panel">
+      <section className="scoring-wizard-category">
+      <h4>Bagian pada tabel — Unsur: {activeStageCategory?.name}</h4>
+      {activeStageCategory?.itemGroups.map((group, groupIndex) => <div className="scoring-config-edit-row" key={group.id}>
+        <label className="scoring-config-field">Bagian {groupIndex + 1}<input value={group.name} maxLength="80" onChange={(event) => updateCategory(activeStageCategory.id, (current) => ({
+          ...current, itemGroups: current.itemGroups.map((item) => item.id === group.id ? { ...item, name: event.target.value } : item)
+        }))} /></label>
+        <button className="icon-button danger-icon-button" type="button" aria-label={`Hapus bagian ${group.name}`} title="Hapus bagian" disabled={activeStageCategory.itemGroups.length <= 1} onClick={() => updateCategory(activeStageCategory.id, (current) => {
+          const removed = current.itemGroups.find((item) => item.id === group.id);
+          const remaining = current.itemGroups.filter((item) => item.id !== group.id).map((item) => ({ ...item, items: [...item.items] }));
+          remaining[0].items.push(...(removed?.items || []));
+          return { ...current, itemGroups: remaining };
+        })}><Trash2 size={16} /></button>
+      </div>)}
+      <button className="button button-outline button-small" type="button" onClick={() => updateCategory(activeStageCategory.id, (current) => ({
+        ...current, itemGroups: [...current.itemGroups, { id: `group-${crypto.randomUUID()}`, name: `Bagian ${current.itemGroups.length + 1}`, items: [] }]
+      }))}><Plus size={15} /> Tambah bagian</button>
+      </section>
+    <button className="button button-outline button-small" type="button" onClick={() => persistDraft()}><Save size={15} /> Simpan draft</button>
+  </div>;
+  if (stage?.type === "items") content = <div className="scoring-wizard-panel">
+    <section className="scoring-wizard-category">
+      <h4>Unsur: {activeStageCategory?.name} <span aria-hidden="true">·</span> Bagian: {activeStageGroup?.name}</h4>
+    </section>
+    <div className="scoring-config-item-head"><span>Item penilaian</span><span>Jumlah kolom</span><span>Range angka antar kolom</span><span>Nilai terendah</span><span>Preview hasil kolom</span></div>
+    {activeStageGroup?.items.map((item) => {
+      const scale = activeStageCategory.scoreScales[item] || defaultScale();
+      const preview = Array.from({ length: Math.min(scale.columnCount, 16) }, (_, index) => scale.minScore + index * scale.increment);
+      return <div className="scoring-config-item-row" key={`${activeStageCategory.id}:${item}`}>
+        <label className="scoring-config-field"><span className="visually-hidden">Item penilaian</span>
+          <input value={item} maxLength="120" onChange={(event) => {
+            const name = event.target.value;
+            updateCategory(activeStageCategory.id, (category) => ({
+              ...category,
+              items: category.items.map((entry) => entry === item ? name : entry),
+              itemGroups: category.itemGroups.map((group) => ({ ...group, items: group.items.map((entry) => entry === item ? name : entry) })),
+              scoreScales: { ...Object.fromEntries(Object.entries(category.scoreScales).filter(([key]) => key !== item)), [name]: category.scoreScales[item] },
+              weights: { ...Object.fromEntries(Object.entries(category.weights).filter(([key]) => key !== item)), [name]: category.weights[item] }
+            }));
+          }} /></label>
+        <label className="scoring-config-field"><span className="visually-hidden">Jumlah kolom</span>
+          <input type="number" min="1" max="101" step="1" value={scale.columnCount} onChange={(event) => updateCategory(activeStageCategory.id, (category) => ({
+            ...category, scoreScales: { ...category.scoreScales, [item]: { ...scale, columnCount: Number(event.target.value) || 1 } }
+          }))} /></label>
+        <label className="scoring-config-field"><span className="visually-hidden">Range angka antar kolom</span>
+          <input type="number" min="1" max="100000" step="1" value={scale.increment} onChange={(event) => updateCategory(activeStageCategory.id, (category) => ({
+            ...category, scoreScales: { ...category.scoreScales, [item]: { ...scale, increment: Number(event.target.value) || 1 } }
+          }))} /></label>
+        <label className="scoring-config-field"><span className="visually-hidden">Nilai terendah</span>
+          <input type="number" min="0" max="100000" step="1" value={scale.minScore} onChange={(event) => updateCategory(activeStageCategory.id, (category) => ({
+            ...category, scoreScales: { ...category.scoreScales, [item]: { ...scale, minScore: Number(event.target.value) || 0 } }
+          }))} /></label>
+        <div className="scoring-config-score-preview" aria-label={`Preview nilai untuk ${item}`}>{preview.map((value, index) => <span key={index}>{value}</span>)}</div>
+        <button className="icon-button danger-icon-button" type="button" aria-label={`Hapus item ${item}`} onClick={() => removeItem(item)}><Trash2 size={15} /></button>
+      </div>;
+    })}
+    <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addItem(); }}>
+      <input value={newItemName} onChange={(event) => setNewItemName(event.target.value)} placeholder="Nama item penilaian" aria-label="Nama item penilaian" />
+      <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah item</button>
+    </form>
+    <div className="scoring-wizard-actions">
+      <button className="button button-outline button-small" type="button" onClick={() => persistDraft()}><Save size={15} /> Simpan draft</button>
+    </div>
+  </div>;
+  if (stage?.type === "penalties") content = <div className="scoring-wizard-panel">
+    <div className="scoring-wizard-list">{draft.penalties.map((penalty, index) => <div className="scoring-config-penalty-row" key={penalty.id}>
+      <label className="scoring-config-field">Nama pinalti {index + 1}<input value={penalty.name} maxLength="100" onChange={(event) => setDraft((current) => ({
+        ...current, penalties: current.penalties.map((item) => item.id === penalty.id ? { ...item, name: event.target.value } : item)
+      }))} /></label>
+      <label className="scoring-config-field">Pengurangan nilai<input type="number" min="0" step="1" value={penalty.value} onChange={(event) => setDraft((current) => ({
+        ...current, penalties: current.penalties.map((item) => item.id === penalty.id ? { ...item, value: Number(event.target.value) || 0 } : item)
+      }))} /></label>
+      <button className="button button-outline button-small" type="button" onClick={() => setDraft((current) => ({
+        ...current, penalties: current.penalties.filter((item) => item.id !== penalty.id)
+      }))}><Trash2 size={14} /> Hapus pinalti</button>
+    </div>)}</div>
+    <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addPenalty(); }}>
+      <input value={newPenalty.name} onChange={(event) => setNewPenalty((current) => ({ ...current, name: event.target.value }))} placeholder="Nama pinalti" />
+      <input type="number" min="0" step="1" value={newPenalty.value} onChange={(event) => setNewPenalty((current) => ({ ...current, value: event.target.value }))} placeholder="Pengurangan nilai" />
+      <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah jenis pinalti</button>
+    </form>
+    <button className="button button-outline button-small" type="button" onClick={() => persistDraft()}><Save size={15} /> Simpan draft</button>
+  </div>;
+  if (stage?.type === "formula") content = <div className="scoring-wizard-panel">
+    {draft.settings.scoreFormula.formulas.map((formula) => <section className="scoring-wizard-formula-row" key={formula.id}>
+      <label className="scoring-config-field">Jenis nilai
+        <select value={formula.type} onChange={(event) => patchFormula(formula.id, { type: event.target.value })}>
+          {[...formulaTypes, ...(formulaTypes.includes(formula.type) ? [] : [formula.type])].map((type) => <option key={type}>{type}</option>)}
+        </select>
+      </label>
+      {(() => {
+        const terms = Array.isArray(formula.terms) ? formula.terms : [];
+        return <details className="scoring-formula-picker">
+          <summary>{terms.length ? `${terms.length} komponen dipilih` : "Pilih komponen penjumlahan"}</summary>
+          <div className="scoring-formula-options">
+            {categories.map((category) => <label key={category.id}>
+              <input
+                type="checkbox"
+                checked={terms.some((term) => term.kind === "category" && term.value === category.id)}
+                onChange={(event) => toggleFormulaTerm(formula, "category", category.id, event.target.checked)}
+              />
+              <span>{category.name}</span>
+            </label>)}
+            <label>
+              <input
+                type="checkbox"
+                checked={terms.some((term) => term.kind === "penalty" && term.value === "total")}
+                onChange={(event) => toggleFormulaTerm(formula, "penalty", "total", event.target.checked)}
+              />
+              <span>Total pinalti (otomatis dikurangi)</span>
+            </label>
+            {!categories.length && <small>Belum ada komponen penilaian.</small>}
+          </div>
+        </details>;
+      })()}
+    </section>)}
+    <div className="scoring-config-add-row">
+      <select value={newType} onChange={(event) => setNewType(event.target.value)} aria-label="Pilih jenis nilai">
+        {BUILT_IN_SCORE_TYPES.filter((type) => !draft.settings.scoreFormula.formulas.some((formula) => formula.type === type)).map((type) => <option key={type}>{type}</option>)}
+      </select>
+      <button className="button button-outline button-small" type="button" onClick={addFormulaType} disabled={!newType}><Plus size={15} /> Tambah jenis nilai</button>
+    </div>
+    <button className="button button-outline button-small" type="button" onClick={() => persistDraft()}><Save size={15} /> Simpan draft</button>
+  </div>;
+  if (stage?.type === "tie-break") content = <div className="scoring-wizard-panel scoring-tie-break-panel">
+    <p className="scoring-tie-break-intro">
+      Atur prioritas pembanding secara berurutan. Jika nilai masih seri pada aturan pertama, sistem akan memeriksa aturan berikutnya.
+    </p>
+    <div className="scoring-tie-break-list">
+      {tieBreakerGroups.map(({ type, entries }, groupIndex) => {
+        const lastEntry = entries[entries.length - 1];
+        const canAddFollowing = Boolean(lastEntry?.selection) && entries.length < tieBreakerOptionCount;
+        return <div className="scoring-config-tie-row" key={type}>
+          <span className="scoring-tie-break-order" aria-label={`Kelompok tie-break ${groupIndex + 1}`}>{groupIndex + 1}</span>
+          <label className="scoring-config-field scoring-tie-break-type">Jika nilai seri pada
+            <select value={type} onChange={(event) => changeTieBreakerType(type, event.target.value)}>
+              {formulaTypes.map((formulaType) => {
+                const usedByAnotherGroup = tieBreakerGroups.some((group) => group.type === formulaType && group.type !== type);
+                return <option key={formulaType} value={formulaType} disabled={usedByAnotherGroup}>{formulaType}</option>;
+              })}
+            </select>
+          </label>
+          <span className="scoring-tie-break-connector" aria-hidden="true">gunakan pembanding</span>
+          <div className="scoring-tie-break-chain" aria-label={`Urutan pembanding untuk ${type}`}>
+            {entries.map((entry, index) => <div className="scoring-tie-break-chain-item" key={entry.id}>
+              <span className="scoring-tie-break-chain-order">Pembanding {index + 1}</span>
+              <label className="scoring-config-field">
+                <span className="sr-only">Pembanding {index + 1} untuk {type}</span>
+                <select value={tieBreakerValue(entry.selection)} onChange={(event) => updateSettings((settings) => ({
+                  tieBreakers: { ...settings.tieBreakers, entries: settings.tieBreakers.entries.map((item) => item.id === entry.id
+                    ? { ...item, selection: parseTieBreaker(event.target.value) } : item) }
+                }))}>{tieOptions(entry.id)}</select>
+              </label>
+              <button className="icon-button scoring-tie-remove" type="button" aria-label={`Hapus pembanding ${index + 1} untuk ${type}`} onClick={() => updateSettings((settings) => ({
+                tieBreakers: { ...settings.tieBreakers, entries: settings.tieBreakers.entries.filter((item) => item.id !== entry.id) }
+              }))}><Trash2 size={14} /></button>
+              {index < entries.length - 1 && <span className="scoring-tie-chain-arrow" aria-hidden="true">→</span>}
+            </div>)}
+            <button className="scoring-tie-chain-add" type="button" aria-label={`Tambah pembanding lanjutan untuk ${type}`} title="Tambah pembanding berikutnya" disabled={!canAddFollowing} onClick={() => addTieBreaker(type)}>
+              <Plus size={16} /><span>Tambah</span>
+            </button>
+          </div>
+          {entries.length === 0 && <span className="scoring-tie-break-empty">Belum ada pembanding.</span>}
+        </div>;
+      })}
+      {!draft.settings.tieBreakers.entries.length && <p className="scoring-tie-break-empty">Belum ada aturan tie-break. Tambahkan aturan untuk menentukan pembanding saat nilai seri.</p>}
+    </div>
+    <div className="scoring-wizard-actions">
+      <button className="button button-outline button-small" type="button" disabled={!formulaTypes.some((type) => !(draft.settings.tieBreakers.entries || []).some((entry) => entry.type === type))} onClick={() => addTieBreaker()}>
+        <Plus size={15} /> Tambah jenis tie-break
+      </button>
+      <button className="button button-outline button-small" type="button" onClick={() => persistDraft()}><Save size={15} /> Simpan draft</button>
+    </div>
+  </div>;
+  if (stage?.type === "judges") content = <div className="scoring-wizard-panel">
+    <AssignJudgeModal initialEventId={eventId} inline configuredCategories={categories} onAssignmentsChange={setPreviewAssignments} />
+  </div>;
+  if (stage?.type === "preview") content = <div className="scoring-wizard-panel">
+    <section className="scoring-preview-section">
+      {previewAssignmentViews.length ? previewAssignmentViews.map((assignment) => {
+        const scoreColumnLabels = Array.from({ length: assignment.columnCount }, (_, index) => {
+          const level = expandScoreLevels(draft.settings.columnNames.scoreLevels)[index];
+          return { name: level?.name || `Nilai ${index + 1}`, color: level?.color || "" };
+        });
+        const previewCategories = assignment.categories.map((category) => ({
+          id: category.id,
+          name: category.name,
+          fields: category.items.map((item) => {
+            const scale = category.scoreScales[item] || defaultScale();
+            return {
+              id: `${category.id}:${item}`,
+              name: item,
+              minScore: scale.minScore,
+              maxScore: scale.minScore + (scale.columnCount - 1) * scale.increment,
+              weight: category.weights?.[item] ?? 1,
+              scoreColumns: Array.from({ length: assignment.columnCount }, (_, scoreIndex) => {
+                if (scoreIndex >= scale.columnCount) return null;
+                const level = expandScoreLevels(draft.settings.columnNames.scoreLevels)[scoreIndex];
+                const value = scale.minScore + scoreIndex * scale.increment;
+                if (value === 0) return null;
+                return {
+                  value,
+                  levelName: level?.name || `Nilai ${scoreIndex + 1}`,
+                  color: level?.color || ""
+                };
+              })
+            };
+          })
+        }));
+        return <div className="scoring-preview-assignment" key={assignment.id}>
+        <div className="scoring-preview-juri-header">
+          <img src="/assets/logo.png" alt="Rekap Baris" />
+          <div className="scoring-preview-juri-identity"><small>FORM PENILAIAN JURI</small><strong>{eventName}</strong><span>{activeTier?.name || "Tingkatan"}</span><span>Nama Peserta</span></div>
+          <div className="scoring-preview-juri-meta"><span><small>JURI</small><strong>{assignment.judgeName}</strong></span><span className="scoring-preview-number"><small>NOMOR TAMPIL</small><strong>10</strong></span></div>
+        </div>
+        <JuriScoreTable
+          categories={previewCategories}
+          scoreColumnCount={assignment.columnCount}
+          scoreColumnLabels={scoreColumnLabels}
+          values={{}}
+          reasons={{}}
+          readOnly
+        />
+      </div>;
+      }) : <p className="scoring-preview-empty">Belum ada unsur yang ditugaskan kepada juri. Atur penugasan juri untuk menampilkan preview.</p>}
+    </section>
+    <section className="scoring-config-score-levels" aria-labelledby="score-level-heading">
+      <div className="scoring-config-score-levels-heading">
+        <div>
+          <h4 id="score-level-heading">Aturan nama, warna, dan jumlah kolom</h4>
+          <p>Atur berapa kolom yang memakai setiap kategori nilai. Contoh: KS = 1 kolom, K = 2 kolom.</p>
+        </div>
+        <button className="button button-outline button-small" type="button" onClick={() => {
+          const nextIndex = draft.settings.columnNames.scoreLevels.length;
+          updateSettings((settings) => ({
+            columnNames: {
+              ...settings.columnNames,
+              scoreLevels: [...settings.columnNames.scoreLevels, {
+                id: `score-level-${crypto.randomUUID()}`,
+                name: `Nilai ${nextIndex + 1}`,
+                color: "#dbeafe",
+                columnCount: 1
+              }]
+            }
+          }));
+          setEditingScoreLevel(nextIndex);
+        }}><Plus size={15} /> Tambah aturan</button>
+      </div>
+      <div className="scoring-config-level-table-wrap">
+        <table className="scoring-config-level-table">
+          <thead><tr><th>Nama kolom</th><th>Warna</th><th>Jumlah kolom</th><th>Aksi</th></tr></thead>
+          <tbody>{draft.settings.columnNames.scoreLevels.map((level, index) => {
+            const editing = editingScoreLevel === index;
+            return <tr key={level.id}>
+              <td>{editing
+                ? <input aria-label={`Nama aturan kolom ${index + 1}`} value={level.name} maxLength={24} onChange={(event) => updateSettings((settings) => ({
+                  columnNames: { ...settings.columnNames, scoreLevels: settings.columnNames.scoreLevels.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item) }
+                }))} />
+                : <strong>{level.name}</strong>}</td>
+              <td>{editing
+                ? <input type="color" aria-label={`Warna ${level.name}`} value={level.color} onChange={(event) => updateSettings((settings) => ({
+                  columnNames: { ...settings.columnNames, scoreLevels: settings.columnNames.scoreLevels.map((item, itemIndex) => itemIndex === index ? { ...item, color: event.target.value } : item) }
+                }))} />
+                : <span className="scoring-config-color-chip" style={{ backgroundColor: level.color }} aria-label={`Warna ${level.name}`} />}</td>
+              <td>{editing
+                ? <input className="scoring-config-column-count" aria-label={`Jumlah kolom ${level.name}`} type="number" min="1" max="101" step="1" value={level.columnCount} onChange={(event) => updateSettings((settings) => ({
+                  columnNames: { ...settings.columnNames, scoreLevels: settings.columnNames.scoreLevels.map((item, itemIndex) => itemIndex === index ? { ...item, columnCount: Math.max(1, Math.min(101, Number(event.target.value) || 1)) } : item) }
+                }))} />
+                : <span>{level.columnCount} kolom</span>}</td>
+              <td><div className="scoring-config-level-actions">
+                {editing
+                  ? <button className="icon-button" type="button" aria-label={`Selesai mengedit ${level.name}`} onClick={() => setEditingScoreLevel(null)}><Check size={16} /></button>
+                  : <button className="icon-button" type="button" aria-label={`Edit ${level.name}`} onClick={() => setEditingScoreLevel(index)}><Pencil size={15} /></button>}
+                <button className="icon-button danger-icon-button" type="button" aria-label={`Hapus aturan ${level.name}`} disabled={draft.settings.columnNames.scoreLevels.length <= 1} onClick={() => {
+                  updateSettings((settings) => ({
+                    columnNames: { ...settings.columnNames, scoreLevels: settings.columnNames.scoreLevels.filter((_, itemIndex) => itemIndex !== index) }
+                  }));
+                  setEditingScoreLevel((current) => current === index ? null : current > index ? current - 1 : current);
+                }}><Trash2 size={15} /></button>
+              </div></td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+    </section>
+    <button className="button button-primary scoring-preview-apply" type="button" title="Kirim konfigurasi aktif ke akun juri" disabled={busy} onClick={applyToJudges}>
+      <Check size={17} />Kirim ke Akun Juri
+    </button>
+  </div>;
+
+  return <section className="scoring-wizard">
+    <div className="scoring-wizard-topbar">
+      <button className="text-link" type="button" onClick={onReturnEventList}><ArrowLeft size={15} /> Kembali</button>
+      <span>{activeTier?.name || "Konfigurasi tingkatan"}</span>
+    </div>
+    <header className="scoring-wizard-step-heading">
+      <div><span className="eyebrow">LANGKAH {stage?.displayNumber || stepIndex + 1}</span><h3>{stage?.title}</h3><p>{stage?.description}</p></div>
+    </header>
+    {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
+    {notice && <p className="scoring-wizard-draft-notice" role="status">{notice}</p>}
+    {content}
+    <footer className="scoring-wizard-footer">
+      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Kembali" aria-label="Kembali" disabled={busy || tierBusy || stepIndex === 0} onClick={previous}><ArrowLeft size={16} /></button>
+      {stage?.type !== "preview" && <button className="button button-primary button-small scoring-wizard-icon-action" type="button" title="Berikutnya" aria-label="Berikutnya" disabled={busy || tierBusy} onClick={next}><ChevronRight size={17} /></button>}
+      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Simpan draft" aria-label="Simpan draft" onClick={() => persistDraft()}><Save size={16} /></button>
+      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Simpan draft dan kembali ke tingkatan" aria-label="Simpan draft dan kembali ke tingkatan" disabled={busy || tierBusy} onClick={() => saveDraftAndNavigate("tiers")}><Layers3 size={16} /></button>
+      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Simpan draft dan kembali ke pilihan event" aria-label="Simpan draft dan kembali ke pilihan event" disabled={busy || tierBusy} onClick={() => saveDraftAndNavigate("events")}><CalendarDays size={16} /></button>
+      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Simpan draft dan kembali ke dashboard admin" aria-label="Simpan draft dan kembali ke dashboard admin" disabled={busy || tierBusy} onClick={() => saveDraftAndNavigate("dashboard")}><LayoutDashboard size={16} /></button>
+    </footer>
+  </section>;
 }

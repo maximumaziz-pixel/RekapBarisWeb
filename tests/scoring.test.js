@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { scoringHistoryForParticipant, scoringSummary } = require("../scoring");
+const { scoringHistoryForParticipant, scoringSummary } = require("../backend/scoring.cjs");
 
 function eventFixture() {
   return {
@@ -82,6 +82,31 @@ test("configured category tie-breaker separates equal totals", () => {
   assert.equal(results[0].comparisonValue, 180);
 });
 
+test("ordered tie-breakers apply the next configured comparison when the first is still equal", () => {
+  const event = eventFixture();
+  event.scoringConfiguration.settings.maxPerformanceTime = "05:00";
+  event.scoringConfiguration.settings.tieBreakers = {
+    overall: [
+      { type: "category", categoryId: "pbb-category" },
+      { type: "time" }
+    ]
+  };
+  event.registrations[0].scoringTime = "04:10";
+  event.registrations[1].scoringTime = "04:50";
+  event.scores = [
+    { registrationId: "r1", criterionId: "pbb", judgeLabel: "Juri 1", value: 80 },
+    { registrationId: "r1", criterionId: "costume", judgeLabel: "Juri 1", value: 70 },
+    { registrationId: "r2", criterionId: "pbb", judgeLabel: "Juri 1", value: 80 },
+    { registrationId: "r2", criterionId: "costume", judgeLabel: "Juri 1", value: 70 }
+  ];
+  event.scoringConfiguration.judges = [{ label: "Juri 1", categoryIds: ["pbb-category", "costume-category"] }];
+
+  const results = scoringSummary(event).participants;
+  assert.deepEqual(results.slice(0, 2).map((item) => item.registrationId), ["r2", "r1"]);
+  assert.deepEqual(results.slice(0, 2).map((item) => item.comparisonValue), [[160, 290], [160, 250]]);
+  assert.deepEqual(results.slice(0, 2).map((item) => item.rank), [1, 2]);
+});
+
 test("time tie-breaker favors the latest valid time not exceeding the maximum", () => {
   const event = eventFixture();
   event.scoringConfiguration.settings.maxPerformanceTime = "05:00";
@@ -151,6 +176,61 @@ test("configured penalties are deducted from completed totals", () => {
   assert.equal(firstParticipant.total, 460);
 });
 
+test("configured final-score formula includes selected categories and can omit penalties", () => {
+  const event = eventFixture();
+  event.scoringConfiguration.settings.scoreFormula = {
+    categoryIds: ["pbb-category"],
+    subtractPenalties: false
+  };
+  event.scoringConfiguration.penalties = [{ id: "line", name: "Injak garis", value: 25 }];
+  event.registrations[0].scoringPenalties = { line: 2 };
+
+  const firstParticipant = scoringSummary(event).participants.find((item) => item.registrationId === "r1");
+  assert.equal(firstParticipant.penaltyTotal, 50);
+  assert.equal(firstParticipant.total, 360);
+});
+
+test("configured final-score terms add categories and subtract the configured penalty total", () => {
+  const event = eventFixture();
+  event.scoringConfiguration.settings.scoreFormula = {
+    categoryIds: ["pbb-category"],
+    subtractPenalties: true,
+    formulas: [{
+      type: "Nilai Akhir",
+      terms: [
+        { kind: "category", value: "pbb-category", operator: "+" },
+        { kind: "penalty", value: "total", operator: "-" }
+      ]
+    }]
+  };
+  event.scoringConfiguration.penalties = [{ id: "line", name: "Injak garis", value: 25 }];
+  event.registrations[0].scoringPenalties = { line: 2 };
+
+  const firstParticipant = scoringSummary(event).participants.find((item) => item.registrationId === "r1");
+  assert.equal(firstParticipant.penaltyTotal, 50);
+  assert.equal(firstParticipant.total, 310);
+});
+
+test("final-score category terms always add and penalty terms always subtract", () => {
+  const event = eventFixture();
+  event.scoringConfiguration.settings.scoreFormula = {
+    categoryIds: ["pbb-category"],
+    subtractPenalties: false,
+    formulas: [{
+      type: "Nilai Akhir",
+      terms: [
+        { kind: "category", value: "pbb-category", operator: "-" },
+        { kind: "penalty", value: "total", operator: "+" }
+      ]
+    }]
+  };
+  event.scoringConfiguration.penalties = [{ id: "line", name: "Injak garis", value: 25 }];
+  event.registrations[0].scoringPenalties = { line: 2 };
+
+  const firstParticipant = scoringSummary(event).participants.find((item) => item.registrationId === "r1");
+  assert.equal(firstParticipant.total, 310);
+});
+
 test("category leaderboards are ranked independently from the overall standings", () => {
   const result = scoringSummary(eventFixture());
   const pbb = result.rankings.find((ranking) => ranking.id === "pbb");
@@ -197,8 +277,72 @@ test("overall standings remain available without the publication approval flag",
   const event = eventFixture();
   event.scoringConfiguration.settings.kejuaraanApproved = false;
   const rankings = scoringSummary(event).rankings;
-  assert.deepEqual(rankings.map((ranking) => ranking.id), ["pbb", "danton", "varfor", "kostum", "overall"]);
+  assert.ok(rankings.some((ranking) => ranking.id === "pbb"));
+  assert.ok(rankings.some((ranking) => ranking.id === "overall"));
+  assert.ok(rankings.some((ranking) => ranking.id === "category:pbb-category"));
+  assert.ok(rankings.some((ranking) => ranking.id === "category:costume-category"));
   assert.equal(rankings.find((ranking) => ranking.id === "overall").enabled, true);
+});
+
+test("configured categories and formulas produce independent ranked scoreboards", () => {
+  const event = eventFixture();
+  event.scoringConfiguration.penalties = [{ id: "line", name: "Injak garis", value: 25 }];
+  event.registrations[0].scoringPenalties = { line: 1 };
+  event.scoringConfiguration.settings.scoreFormula = {
+    formulas: [
+      {
+        type: "Nilai Akhir",
+        terms: [
+          { kind: "category", value: "pbb-category", operator: "+" },
+          { kind: "category", value: "costume-category", operator: "+" },
+          { kind: "penalty", value: "total", operator: "-" }
+        ]
+      },
+      {
+        type: "Kostum Setelah Penalti",
+        terms: [
+          { kind: "category", value: "costume-category", operator: "+" },
+          { kind: "penalty", value: "total", operator: "-" }
+        ]
+      }
+    ]
+  };
+
+  const rankings = scoringSummary(event).rankings;
+  const costume = rankings.find((ranking) => ranking.id === "category:costume-category");
+  const formula = rankings.find((ranking) => ranking.id === "formula:Kostum Setelah Penalti");
+  assert.equal(costume.name, "Kostum");
+  assert.equal(costume.participants[0].registrationId, "r1");
+  assert.equal(costume.participants[0].rankingTotal, 150);
+  assert.equal(formula.participants[0].registrationId, "r1");
+  assert.equal(formula.participants[0].rankingTotal, 125);
+});
+
+test("custom category names are ranked without relying on legacy leaderboard groups", () => {
+  const event = eventFixture();
+  event.scoringConfiguration.categories.push({ id: "precision-category", name: "Ketepatan Gerak" });
+  event.criteria.push({
+    id: "precision",
+    name: "Kekompakan gerakan",
+    categoryId: "precision-category",
+    categoryName: "Ketepatan Gerak",
+    weight: 2,
+    minScore: 0,
+    maxScore: 100,
+    active: true
+  });
+  event.scoringConfiguration.judges.push({ label: "Juri Ketepatan", categoryIds: ["precision-category"] });
+  event.scores.push(
+    { registrationId: "r1", criterionId: "precision", judgeLabel: "Juri Ketepatan", value: 90 },
+    { registrationId: "r2", criterionId: "precision", judgeLabel: "Juri Ketepatan", value: 80 },
+    { registrationId: "r3", criterionId: "precision", judgeLabel: "Juri Ketepatan", value: 95 }
+  );
+
+  const ranking = scoringSummary(event).rankings.find((item) => item.id === "category:precision-category");
+  assert.equal(ranking.name, "Ketepatan Gerak");
+  assert.deepEqual(ranking.participants.map((participant) => participant.registrationId), ["r3", "r1", "r2"]);
+  assert.deepEqual(ranking.participants.map((participant) => participant.rank), [1, 2, 3]);
+  assert.deepEqual(ranking.participants.map((participant) => participant.rankingTotal), [190, 180, 160]);
 });
 
 test("participant assessment history contains only the requested registration", () => {

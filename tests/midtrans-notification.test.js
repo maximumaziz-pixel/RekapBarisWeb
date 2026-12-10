@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const { classifyNotification, verifyNotificationSignature } = require("../midtrans-notification");
+const { classifyNotification, verifyNotificationSignature } = require("../backend/midtrans-notification.cjs");
 
 test("Midtrans notification signatures validate all signed transaction fields", () => {
   const fields = {

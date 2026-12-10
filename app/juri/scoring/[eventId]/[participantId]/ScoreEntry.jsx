@@ -1,0 +1,473 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { io } from 'socket.io-client';
+import {
+  ArrowLeft, CheckCircle2, ClipboardCheck, LoaderCircle, Mic, RotateCcw, Save, Send,
+  ShieldCheck, Square, X,
+} from 'lucide-react';
+import LoadingScreen from '../../../../../src/components/LoadingScreen.jsx';
+import JuriScoreTable from '../../../../../src/components/JuriScoreTable.jsx';
+
+const DRAFT_PREFIX = 'rekapbaris:juri-score-draft:';
+
+function getDraftKey(eventId, participantId) {
+  return `${DRAFT_PREFIX}${eventId}:${participantId}`;
+}
+
+export default function ScoreEntry({ eventId, participantId }) {
+  const [data, setData] = useState(null);
+  const [values, setValues] = useState({});
+  const [zeroReasons, setZeroReasons] = useState({});
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [reasonFieldId, setReasonFieldId] = useState('');
+  const [voiceNote, setVoiceNote] = useState(null);
+  const [voiceNoteUrl, setVoiceNoteUrl] = useState('');
+  const [voiceNoteError, setVoiceNoteError] = useState('');
+  const [recording, setRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const fieldRefs = useRef({});
+  const mounted = useRef(false);
+  const formTierId = useRef('');
+  const mediaRecorder = useRef(null);
+  const mediaStream = useRef(null);
+  const recordingChunks = useRef([]);
+  const recordingTimer = useRef(null);
+  const recordingStartedAt = useRef(0);
+
+  const loadForm = useCallback(async ({ preserveCurrent = false } = {}) => {
+    try {
+      const response = await fetch(`/api/juri/score?eventId=${encodeURIComponent(eventId)}&participantId=${encodeURIComponent(participantId)}`, {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Data dan konfigurasi penilaian gagal dimuat.');
+      if (!mounted.current) return;
+      formTierId.current = result.event.tierId || '';
+      const savedValues = Object.fromEntries(result.savedScores.map((score) => [score.criterionId, String(score.value)]));
+      const savedReasons = Object.fromEntries(result.savedScores
+        .filter((score) => score.zeroReason)
+        .map((score) => [score.criterionId, score.zeroReason]));
+      let draftValues = {};
+      let draftReasons = {};
+      if (!preserveCurrent) {
+        try {
+          const draft = JSON.parse(window.localStorage.getItem(getDraftKey(eventId, participantId)) || 'null');
+          if (draft && Array.isArray(draft.scores)) {
+            draftValues = Object.fromEntries(draft.scores.map((score) => [score.criterionId, String(score.value)]));
+            draftReasons = Object.fromEntries(draft.scores
+              .filter((score) => score.zeroReason)
+              .map((score) => [score.criterionId, score.zeroReason]));
+          }
+        } catch (storageError) {
+          console.error('Draft penilaian lokal tidak dapat dibaca.', storageError);
+        }
+      }
+      const validIds = new Set(result.fields.map((field) => field.id));
+      setValues((current) => ({
+        ...savedValues,
+        ...draftValues,
+        ...(preserveCurrent ? Object.fromEntries(Object.entries(current).filter(([id]) => validIds.has(id))) : {}),
+      }));
+      setZeroReasons((current) => ({
+        ...savedReasons,
+        ...draftReasons,
+        ...(preserveCurrent ? Object.fromEntries(Object.entries(current).filter(([id]) => validIds.has(id))) : {}),
+      }));
+      setData(result);
+      setError('');
+      if (preserveCurrent) setNotice('Konfigurasi penilaian terbaru dari Admin telah diterapkan.');
+    } catch (requestError) {
+      if (mounted.current) setError(requestError instanceof Error ? requestError.message : 'Data dan konfigurasi penilaian gagal dimuat.');
+    } finally {
+      if (mounted.current && !preserveCurrent) setLoading(false);
+    }
+  }, [eventId, participantId]);
+
+  useEffect(() => {
+    mounted.current = true;
+    loadForm();
+    return () => { mounted.current = false; };
+  }, [loadForm]);
+
+  useEffect(() => {
+    const socket = io();
+    const refreshConfiguration = (update) => {
+      if (update?.eventId !== eventId
+        || (update.tierId && formTierId.current && update.tierId !== formTierId.current)) return;
+      loadForm({ preserveCurrent: true });
+    };
+    socket.on('scoring:configuration-updated', refreshConfiguration);
+    return () => {
+      socket.off('scoring:configuration-updated', refreshConfiguration);
+      socket.disconnect();
+    };
+  }, [eventId, loadForm]);
+
+  const stopRecording = useCallback(() => {
+    if (recordingTimer.current) {
+      window.clearInterval(recordingTimer.current);
+      recordingTimer.current = null;
+    }
+    if (mediaRecorder.current?.state === 'recording') mediaRecorder.current.stop();
+    else setRecording(false);
+    mediaStream.current?.getTracks().forEach((track) => track.stop());
+    mediaStream.current = null;
+  }, []);
+
+  const startRecording = async () => {
+    setVoiceNoteError('');
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setVoiceNoteError('Browser ini belum mendukung perekaman suara. Gunakan browser versi terbaru.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, sampleRate: 48000 },
+      });
+      mediaStream.current = stream;
+      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+        .find((type) => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(stream, {
+        ...(mimeType ? { mimeType } : {}),
+        audioBitsPerSecond: 40000,
+      });
+      recordingChunks.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) recordingChunks.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        setRecording(false);
+        const type = recorder.mimeType || mimeType || 'audio/webm';
+        const blob = new Blob(recordingChunks.current, { type });
+        recordingChunks.current = [];
+        if (!blob.size) {
+          setVoiceNoteError('Rekaman kosong. Coba rekam kembali.');
+        } else if (blob.size > 5 * 1024 * 1024) {
+          setVoiceNoteError('Ukuran voice note melebihi 5 MB. Rekam ulang dengan durasi lebih singkat.');
+        } else {
+          const extension = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+          setVoiceNote(new File([blob], `koreksian-${Date.now()}.${extension}`, { type }));
+          setVoiceNoteError('');
+        }
+      };
+      recorder.start(1000);
+      mediaRecorder.current = recorder;
+      recordingStartedAt.current = Date.now();
+      setRecordingSeconds(0);
+      setRecording(true);
+      recordingTimer.current = window.setInterval(() => {
+        const elapsed = Math.floor((Date.now() - recordingStartedAt.current) / 1000);
+        setRecordingSeconds(Math.min(elapsed, 600));
+        if (elapsed >= 600) {
+          setVoiceNoteError('Batas rekaman 10 menit tercapai.');
+          stopRecording();
+        }
+      }, 1000);
+    } catch (recordingError) {
+      mediaStream.current?.getTracks().forEach((track) => track.stop());
+      mediaStream.current = null;
+      setVoiceNoteError(recordingError instanceof Error && recordingError.name === 'NotAllowedError'
+        ? 'Izin mikrofon ditolak. Izinkan akses mikrofon pada browser, lalu coba lagi.'
+        : 'Mikrofon tidak dapat diakses. Periksa perangkat dan izin browser.');
+    }
+  };
+
+  useEffect(() => {
+    if (!voiceNote) {
+      setVoiceNoteUrl('');
+      return undefined;
+    }
+    const url = URL.createObjectURL(voiceNote);
+    setVoiceNoteUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [voiceNote]);
+
+  useEffect(() => () => {
+    if (recordingTimer.current) window.clearInterval(recordingTimer.current);
+    if (mediaRecorder.current?.state === 'recording') mediaRecorder.current.stop();
+    mediaStream.current?.getTracks().forEach((track) => track.stop());
+  }, []);
+
+  useEffect(() => {
+    if (!confirmOpen && !reasonFieldId) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape' && !saving) {
+        setConfirmOpen(false);
+        setReasonFieldId('');
+      }
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [confirmOpen, reasonFieldId, saving]);
+
+  const total = useMemo(() => (data?.fields || []).reduce((sum, field) => (
+    sum + (Number(values[field.id]) || 0) * field.weight
+  ), 0), [data, values]);
+  const tableCategories = useMemo(() => (data?.sections || []).map((section) => ({
+    id: section.id,
+    name: section.name,
+    fields: data.fields.filter((field) => field.categoryId === section.id).map((field) => ({
+      ...field,
+      scoreColumns: Array.from({ length: data.scoreColumnCount }, (_, index) => {
+        const option = (field.scoreOptions || [])[index];
+        return !option || option.value === 0 ? null : option;
+      }),
+    })),
+  })), [data]);
+
+  function focusField(fieldId) {
+    const field = fieldRefs.current[fieldId];
+    field?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    field?.focus({ preventScroll: true });
+  }
+
+  function validateAndFocus() {
+    for (const field of data.fields) {
+      const currentValue = values[field.id];
+      if (currentValue === undefined || currentValue === '') {
+        setError(`Item "${field.name}" belum dinilai. Lengkapi item yang ditandai.`);
+        focusField(field.id);
+        return false;
+      }
+      const value = Number(currentValue);
+      if (!Number.isSafeInteger(value) || (value !== 0 && value < field.minScore) || value > field.maxScore) {
+        setError(`Nilai untuk "${field.name}" tidak sesuai rentang yang dikonfigurasi.`);
+        focusField(field.id);
+        return false;
+      }
+      if (value === 0 && !zeroReasons[field.id]) {
+        setError(`Pilih alasan nilai 0 untuk "${field.name}".`);
+        focusField(field.id);
+        setReasonFieldId(field.id);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function buildScores() {
+    return data.fields.map((field) => ({
+      criterionId: field.id,
+      value: Number(values[field.id]),
+      ...(Number(values[field.id]) === 0 ? { zeroReason: zeroReasons[field.id] } : {}),
+    }));
+  }
+
+  function saveLocalDraft(message = 'Penilaian tersimpan sementara di perangkat ini.') {
+    try {
+      const scores = buildScores();
+      window.localStorage.setItem(getDraftKey(eventId, participantId), JSON.stringify({
+        eventId,
+        participantId,
+        scores,
+        savedAt: new Date().toISOString(),
+      }));
+      window.dispatchEvent(new Event('juri-draft-updated'));
+      setNotice(message);
+      setError('');
+      setConfirmOpen(false);
+      return true;
+    } catch (storageError) {
+      console.error('Draft penilaian tidak dapat disimpan ke perangkat.', storageError);
+      setError('Penyimpanan lokal gagal. Periksa ruang penyimpanan browser dan coba lagi.');
+      return false;
+    }
+  }
+
+  function saveDraft() {
+    setError('');
+    setNotice('');
+    if (!validateAndFocus()) return;
+    if (!navigator.onLine) {
+      if (voiceNote) {
+        setError('Voice note belum dapat dikirim tanpa koneksi. Rekaman tetap tersimpan pada form ini; kirim saat koneksi tersedia.');
+      } else {
+        saveLocalDraft('Jaringan offline. Penilaian tersimpan di perangkat dan dapat dikirim ulang dari dashboard saat online.');
+      }
+      return;
+    }
+    submitScores();
+  }
+
+  function requestSend(event) {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+    if (recording) {
+      setError('Selesaikan rekaman koreksian sebelum mengirim penilaian.');
+      return;
+    }
+    if (!validateAndFocus()) return;
+    if (!navigator.onLine) {
+      if (voiceNote) {
+        setError('Voice note belum dapat dikirim tanpa koneksi. Rekaman tetap tersimpan pada form ini; kirim saat koneksi tersedia.');
+      } else {
+        saveLocalDraft('Jaringan offline. Penilaian tersimpan di perangkat dan dapat dikirim ulang dari dashboard saat online.');
+      }
+      return;
+    }
+    setConfirmOpen(true);
+  }
+
+  async function submitScores() {
+    if (recording) {
+      setError('Selesaikan rekaman koreksian sebelum mengirim penilaian.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      let body;
+      if (voiceNote) {
+        body = new FormData();
+        body.set('eventId', eventId);
+        body.set('participantId', participantId);
+        body.set('scores', JSON.stringify(buildScores()));
+        body.set('voiceNote', voiceNote, voiceNote.name);
+      } else {
+        body = JSON.stringify({ eventId, participantId, scores: buildScores() });
+      }
+      const response = await fetch('/api/juri/score', {
+        method: 'POST',
+        credentials: 'include',
+        ...(!voiceNote ? { headers: { 'Content-Type': 'application/json' } } : {}),
+        body,
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        if (response.status >= 500 && !voiceNote) {
+          saveLocalDraft('Server tidak tersedia. Penilaian tersimpan di perangkat dan dapat dikirim ulang nanti.');
+          return;
+        }
+        throw new Error(result.error || 'Nilai tidak dapat disimpan.');
+      }
+      window.localStorage.removeItem(getDraftKey(eventId, participantId));
+      window.dispatchEvent(new Event('juri-draft-updated'));
+      setVoiceNote(null);
+      setVoiceNoteError('');
+      setNotice(result.message || 'Nilai berhasil disimpan.');
+      setConfirmOpen(false);
+    } catch (requestError) {
+      if (requestError instanceof TypeError) {
+        if (voiceNote) {
+          setError('Koneksi terputus. Voice note tetap tersimpan pada form ini; coba kirim lagi saat koneksi tersedia.');
+        } else {
+          saveLocalDraft('Koneksi terputus. Penilaian tersimpan di perangkat dan dapat dikirim ulang saat jaringan pulih.');
+        }
+      } else {
+        setError(requestError instanceof Error ? requestError.message : 'Nilai tidak dapat disimpan.');
+        setConfirmOpen(false);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) return <section className="juri-score-page"><LoadingScreen visible label="Memuat Form Penilaian..." /></section>;
+  if (error && !data) return <section className="juri-score-page"><Link className="juri-back-link" href="/juri/dashboard"><ArrowLeft size={16} />Kembali ke Peserta</Link><div className="participant-alert" role="alert">{error}</div></section>;
+
+  const activeReasonField = data.fields.find((field) => field.id === reasonFieldId);
+  const zeroScoreReasons = data.zeroScoreReasons || [];
+  const recordingTime = `${String(Math.floor(recordingSeconds / 60)).padStart(2, '0')}:${String(recordingSeconds % 60).padStart(2, '0')}`;
+
+  return <section className="juri-score-page">
+    <div className="juri-score-toolbar"><Link className="juri-back-link" href="/juri/dashboard"><ArrowLeft size={16} />Kembali ke Peserta</Link></div>
+    <header className="juri-score-identity hud-card">
+      <img className="juri-score-cover-logo" src="/assets/logo.png" alt="Rekap Baris" />
+      <div className="juri-score-cover-identity">
+        <small>FORM PENILAIAN JURI</small>
+        <strong>{data.event.name}</strong>
+        <span>{data.event.tierName}</span>
+        <span>{data.participant.teamName || data.participant.name}</span>
+      </div>
+      <div className="juri-score-cover-meta">
+        <span><small>JURI</small><strong>{data.judge.label}</strong></span>
+        <span className="juri-score-display-number"><small>NOMOR TAMPIL</small><strong className="font-mono tabular-nums">{data.participant.number}</strong></span>
+      </div>
+    </header>
+
+    <form className="participant-panel juri-score-form" onSubmit={requestSend}>
+      <div className="juri-score-overview">
+        <div className="juri-voice-note">
+          {!recording && !voiceNote && <button className="participant-button juri-voice-note-button" type="button" onClick={startRecording} disabled={saving}><Mic size={16} />Rekam Koreksian</button>}
+          {recording && <div className="juri-voice-note-recording" role="status"><span className="juri-voice-note-indicator" />Merekam {recordingTime}<button className="participant-button juri-voice-note-button" type="button" onClick={stopRecording}><Square size={13} />Selesai Rekam</button></div>}
+          {voiceNote && <div className="juri-voice-note-preview"><audio controls preload="metadata" src={voiceNoteUrl}>Browser tidak mendukung pemutar audio.</audio><span>{voiceNote.name} · {(voiceNote.size / 1024).toFixed(0)} KB</span><button className="juri-save-local" type="button" onClick={() => { setVoiceNote(null); setVoiceNoteError(''); }} disabled={saving}><RotateCcw size={14} />Rekam Ulang</button></div>}
+          {voiceNoteError && <p className="juri-voice-note-error" role="alert">{voiceNoteError}</p>}
+        </div>
+        <div className="juri-score-total hud-card">Total sementara: <strong className="font-mono tabular-nums">{total.toLocaleString('id-ID', { maximumFractionDigits: 2 })}</strong></div>
+      </div>
+      {error && <div className="participant-alert" role="alert">{error}</div>}
+      {notice && <div className="participant-success" role="status"><CheckCircle2 size={16} />{notice}</div>}
+      <JuriScoreTable
+        categories={tableCategories}
+        scoreColumnCount={data.scoreColumnCount}
+        scoreColumnLabels={data.scoreColumnLabels}
+        values={values}
+        reasons={zeroReasons}
+        fieldRefs={fieldRefs}
+        showSubtotals
+        onZero={(field) => setReasonFieldId(field.id)}
+        onSelect={(field, option) => {
+          setValues((current) => ({ ...current, [field.id]: String(option.value) }));
+          setZeroReasons((current) => {
+            const next = { ...current };
+            delete next[field.id];
+            return next;
+          });
+        }}
+      />
+
+      <p className="juri-score-help">Pilih satu nilai pada setiap item. Nilai 0 memerlukan alasan. Penilaian tersimpan di server saat memilih Simpan Penilaian atau Kirim Penilaian.</p>
+      <div className="juri-score-actions">
+        <button className="participant-button juri-save-score" type="submit" disabled={saving || recording}><Send size={16} />Kirim Penilaian</button>
+        <button className="juri-save-local" type="button" onClick={saveDraft} disabled={saving || recording}><Save size={16} />Simpan Penilaian</button>
+      </div>
+    </form>
+
+    {reasonFieldId && activeReasonField && <div className="juri-modal-backdrop juri-reason-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !saving) setReasonFieldId('');
+    }}>
+      <section className="juri-modal juri-reason-modal" role="dialog" aria-modal="true" aria-labelledby="juri-zero-reason-title">
+        <button className="juri-modal-close" type="button" aria-label="Tutup pilihan alasan" disabled={saving} onClick={() => setReasonFieldId('')}><X size={19} /></button>
+        <span className="participant-eyebrow">NILAI 0 · {activeReasonField.name}</span>
+        <h2 id="juri-zero-reason-title">Pilih alasan nilai nol</h2>
+        <div className="juri-zero-reason-options">{zeroScoreReasons.map((reason) => <button key={reason} type="button" onClick={() => {
+          setValues((current) => ({ ...current, [reasonFieldId]: '0' }));
+          setZeroReasons((current) => ({ ...current, [reasonFieldId]: reason }));
+          setReasonFieldId('');
+          setError('');
+        }}>{reason}</button>)}</div>
+      </section>
+    </div>}
+
+    {confirmOpen && <div className="juri-modal-backdrop juri-confirm-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !saving) setConfirmOpen(false);
+    }}>
+      <section className="juri-modal juri-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="juri-confirm-title">
+        <button className="juri-modal-close" type="button" aria-label="Tutup konfirmasi" disabled={saving} onClick={() => setConfirmOpen(false)}><X size={19} /></button>
+        <div className="juri-modal-heading">
+          <span className="juri-modal-icon"><ShieldCheck size={21} /></span>
+          <div><span className="participant-eyebrow">KONFIRMASI NILAI</span><h2 id="juri-confirm-title">Kirim Penilaian?</h2><p>Pastikan setiap nilai dan alasan nilai 0 sudah benar.</p></div>
+        </div>
+        <div className="juri-confirm-participant"><strong>{data.participant.teamName || data.participant.name}</strong><small>{data.event.name} · {data.judge.label}</small></div>
+        <div className="juri-confirm-list">{data.fields.map((field) => <div key={field.id}>
+          <span>{field.name}{Number(values[field.id]) === 0 ? ` · ${zeroReasons[field.id]}` : ''}</span><strong>{values[field.id]}</strong>
+        </div>)}</div>
+        <div className="juri-confirm-actions">
+          <button type="button" className="juri-confirm-cancel" disabled={saving} onClick={() => setConfirmOpen(false)}>Kembali Periksa</button>
+          <button type="button" className="participant-button juri-confirm-submit" disabled={saving} onClick={submitScores}>
+            {saving ? <LoaderCircle size={16} className="juri-saving-icon" /> : <Send size={16} />}
+            {saving ? 'Mengirim Nilai...' : 'Konfirmasi & Kirim'}
+          </button>
+        </div>
+      </section>
+    </div>}
+  </section>;
+}

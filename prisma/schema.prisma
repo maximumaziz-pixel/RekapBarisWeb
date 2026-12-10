@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  engineType = "client"
 }
 
 datasource db {
@@ -12,11 +13,21 @@ enum UserRole {
   TEAM
   ORGANIZER
   PARTICIPANT
+  PESERTA
+  PENYELENGGARA
+  DEWAN_JURI
+  TIM_REKAP
 }
 
 enum UserStatus {
   PENDING
   ACTIVE
+  REJECTED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
   REJECTED
 }
 
@@ -33,6 +44,12 @@ enum RegistrationStatus {
   REJECTED
 }
 
+enum ReRegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum PaymentType {
   TICKET
   VOTE
@@ -41,11 +58,19 @@ enum PaymentType {
 
 enum PaymentStatus {
   PENDING
+  PAID
   SETTLED
   EXPIRED
   FAILED
   CANCELLED
   REFUNDED
+}
+
+enum TransactionType {
+  TICKET
+  VOTING
+  MERCH
+  REGISTRATION
 }
 
 enum TicketStatus {
@@ -54,90 +79,175 @@ enum TicketStatus {
   CANCELLED
 }
 
+enum MerchOrderStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAYMENT_PENDING
+  PAID
+}
+
 model User {
-  id                 String                @id @default(cuid())
-  name               String
-  email              String
-  googleId           String?               @unique
-  phone              String?               @unique
-  passwordHash       String?
-  institution        String?
-  eventName          String?
-  passwordResetTokenHash String?           @unique
+  id                     String              @id @default(cuid())
+  name                   String?
+  username               String?             @unique
+  email                  String?             @unique
+  emailVerified          DateTime?
+  image                  String?
+  googleId               String?             @unique
+  phone                  String?             @unique
+  password               String?
+  passwordHash           String?
+  institution            String?
+  eventName              String?
+  identityDocumentKey    String?
+  isVerified             Boolean             @default(false)
+  isApproved             Boolean             @default(false)
+  approvalStatus         ApprovalStatus      @default(PENDING)
+  rejectionReason        String?
+  approvedById           String?
+  resetToken             String?             @unique
+  resetTokenExpiry       DateTime?
+  passwordResetTokenHash String?             @unique
   passwordResetExpiresAt DateTime?
-  authVersion        Int                   @default(0)
-  role               UserRole              @default(PARTICIPANT)
-  status             UserStatus            @default(PENDING)
-  createdAt          DateTime              @default(now())
-  updatedAt          DateTime              @updatedAt
-  organizedEvents    Event[]               @relation("EventOrganizer")
-  registrations      EventRegistration[]
-  payments           Payment[]
-  createdScoringFormats ScoringFormat[]
+  authVersion            Int                 @default(0)
+  role                   UserRole            @default(PARTICIPANT)
+  status                 UserStatus          @default(PENDING)
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+  accounts               Account[]
+  sessions               Session[]
+  approvedBy             User?               @relation("UserApprovals", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedUsers          User[]              @relation("UserApprovals")
+  organizedEvents        Event[]             @relation("EventOrganizer")
+  registrations          EventRegistration[]
+  payments               Payment[]
+  merchOrders            MerchOrder[]
+  createdScoringFormats  ScoringFormat[]
+  judgedScores           Score[]             @relation("ScoreJudge")
+  judgeAssignments       JudgeAssignment[]
+  judgeVoiceNotes        JudgeVoiceNote[]
+  competitionScores      CompetitionScore[]  @relation("CompetitionScoreJudge")
+  transactions           Transaction[]
+  orders                 Order[]
 
   @@unique([email, role])
   @@index([status, role])
 }
 
 model Event {
-  id                 String              @id @default(cuid())
-  organizerId        String
-  organizer          User                @relation("EventOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
-  name               String
-  institution        String
-  description        String              @default("")
-  posterUrl          String              @default("")
-  startsAt           DateTime?
-  endsAt             DateTime?
-  location           String              @default("")
-  status             EventStatus         @default(PENDING)
-  ticketPrice        Int                 @default(0)
-  votePrice          Int                 @default(1000)
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
-  registrations      EventRegistration[]
-  payments           Payment[]
-  tickets            Ticket[]
-  schedules          EventSchedule[]
-  criteria           ScoringCriterion[]
-  scores             CompetitionScore[]
-  scoringFormatId    String?
-  scoringFormat      ScoringFormat?    @relation(fields: [scoringFormatId], references: [id], onDelete: SetNull)
+  id                     String              @id @default(cuid())
+  organizerId            String
+  organizer              User                @relation("EventOrganizer", fields: [organizerId], references: [id], onDelete: Cascade)
+  name                   String
+  title                  String?             @unique
+  category               String              @default("")
+  institution            String
+  description            String              @default("")
+  date                   DateTime?
+  scoringFormatData      Json?               @map("scoring_format_data")
+  totalParticipants      Int                 @default(0)
+  posterUrl              String              @default("")
+  startsAt               DateTime?
+  endsAt                 DateTime?
+  location               String              @default("")
+  status                 EventStatus         @default(PENDING)
+  ticketPrice            Int                 @default(0)
+  votePrice              Int                 @default(1000)
+  votingConfiguration    Json?
+  ticketConfiguration    Json?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+  registrations          EventRegistration[]
+  payments               Payment[]
+  tickets                Ticket[]
+  schedules              EventSchedule[]
+  criteria               ScoringCriterion[]
+  scores                 CompetitionScore[]
+  scoringFormatId        String?
+  scoringFormat          ScoringFormat?      @relation(fields: [scoringFormatId], references: [id], onDelete: SetNull)
   scoringFormatAppliedAt DateTime?
-  scoringConfiguration Json?
+  scoringConfiguration   Json?
+  participants           Participant[]
+  judgeScores            Score[]
+  judgeAssignments       JudgeAssignment[]
+  judgeVoiceNotes        JudgeVoiceNote[]
 
   @@index([status, startsAt])
   @@index([organizerId])
 }
 
 model EventRegistration {
-  id                 String             @id @default(cuid())
-  eventId            String
-  event              Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  userId             String?
-  user               User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
-  participantName    String
-  teamName           String             @default("")
-  status             RegistrationStatus @default(PENDING)
-  scoringPenalties   Json                @default("{}")
-  scoringTime        String              @default("")
-  scoringTierId      String?
-  createdAt          DateTime           @default(now())
-  payments           Payment[]
-  scores             CompetitionScore[]
+  id                    String             @id @default(cuid())
+  eventId               String
+  event                 Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId                String?
+  user                  User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  participantName       String
+  teamName              String             @default("")
+  status                RegistrationStatus @default(PENDING)
+  scoringPenalties      Json               @default("{}")
+  scoringTime           String             @default("")
+  scoringPhaseRecaps    Json               @default("{}")
+  scoringTierId         String?
+  grandFinalTierId      String?
+  scoringNumber         Int?
+  reregisteredAt        DateTime?
+  registrationFee       Int                @default(0)
+  paymentProofKey       String?
+  teamLogoKey           String?
+  supportingDocumentKey String?
+  createdAt             DateTime           @default(now())
+  payments              Payment[]
+  scores                CompetitionScore[]
+  rosterMembers         RegistrationMember[]
+  reRegistrationRequest RegistrationReRegistration?
+  judgeVoiceNotes       JudgeVoiceNote[]
 
-  @@unique([eventId, participantName])
-  @@unique([eventId, userId])
   @@index([eventId, status])
+  @@index([eventId, participantName])
+  @@index([eventId, userId])
+  @@unique([eventId, scoringTierId, scoringNumber])
 }
 
+model RegistrationMember {
+  id             String            @id @default(cuid())
+  registrationId String
+  registration   EventRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  name           String
+  nisn           String?
+  photoKey       String
+  gender         String?
+  position       String            @default("PASUKAN")
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([registrationId, createdAt])
+}
+
+model RegistrationReRegistration {
+  id                     String               @id @default(cuid())
+  registrationId         String               @unique
+  registration           EventRegistration    @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  status                 ReRegistrationStatus @default(PENDING)
+  roster                 Json
+  teamLogoKey            String
+  supportingDocumentKey  String?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+  reviewedAt             DateTime?
+
+  @@index([status, updatedAt])
+}
+
+
 model EventSchedule {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   eventId   String
-  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event     Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   startsAt  DateTime
   endsAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
   payments  Payment[]
   tickets   Ticket[]
 
@@ -146,129 +256,348 @@ model EventSchedule {
 }
 
 model ScoringCriterion {
-  id        String   @id @default(cuid())
-  eventId   String
-  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  tierId    String   @default("")
-  categoryId String  @default("")
-  categoryName String @default("")
-  name      String
-  weight    Float    @default(1)
-  minScore  Float    @default(0)
-  maxScore  Float    @default(100)
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  scores    CompetitionScore[]
+  id           String             @id @default(cuid())
+  eventId      String
+  event        Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tierId       String             @default("")
+  categoryId   String             @default("")
+  categoryName String             @default("")
+  name         String
+  weight       Float              @default(1)
+  minScore     Int                @default(0)
+  maxScore     Int                @default(100)
+  active       Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  scores       CompetitionScore[]
 
   @@unique([eventId, tierId, categoryId, name])
   @@index([eventId, tierId, active])
 }
 
+model JudgeAssignment {
+  id                 String   @id @default(uuid()) @db.Uuid
+  eventId            String
+  event              Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  judgeId            String
+  judge              User     @relation(fields: [judgeId], references: [id], onDelete: Cascade)
+  assignedCategories String[] @default([])
+  createdAt          DateTime @default(now())
+
+  @@unique([eventId, judgeId])
+  @@index([judgeId])
+}
+
 model ScoringFormat {
-  id        String                  @id @default(cuid())
-  name      String
+  id            String   @id @default(cuid())
+  name          String
   configuration Json
-  createdById String
-  createdBy User                    @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt DateTime                @default(now())
-  updatedAt DateTime                @updatedAt
-  events    Event[]
+  createdById   String
+  createdBy     User     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  events        Event[]
 }
 
 model CompetitionScore {
-  id             String           @id @default(cuid())
+  id             String            @id @default(cuid())
   eventId        String
-  event          Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event          Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
   registrationId String
   registration   EventRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  judgeId        String?
+  judge           User?             @relation("CompetitionScoreJudge", fields: [judgeId], references: [id], onDelete: SetNull)
   criterionId    String
-  criterion      ScoringCriterion @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+  criterion      ScoringCriterion  @relation(fields: [criterionId], references: [id], onDelete: Restrict)
   judgeLabel     String
-  value          Float
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  value          Int
+  zeroReason     String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 
   @@unique([registrationId, criterionId, judgeLabel])
+  @@unique([registrationId, criterionId, judgeId])
   @@index([eventId, registrationId])
   @@index([eventId, criterionId])
 }
 
+model JudgeVoiceNote {
+  id             String            @id @default(cuid())
+  eventId        String
+  event          Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registrationId String
+  registration   EventRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  judgeId        String?
+  judge          User?             @relation(fields: [judgeId], references: [id], onDelete: SetNull)
+  judgeName      String
+  judgeLabel     String
+  categoryLabel  String
+  fileKey        String            @unique
+  mimeType       String
+  originalName   String
+  createdAt      DateTime          @default(now())
+  expiresAt      DateTime
+
+  @@index([registrationId, createdAt])
+  @@index([expiresAt])
+}
+
 model Product {
-  id                 String       @id @default(cuid())
-  name               String
-  description        String       @default("")
-  imageUrl           String       @default("")
-  price              Int
-  stock              Int          @default(0)
-  active             Boolean      @default(true)
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
-  payments           Payment[]
-  variants           ProductVariant[]
+  id          String           @id @default(cuid())
+  name        String
+  description String           @default("")
+  imageUrl    String           @default("")
+  price       Int
+  stock       Int              @default(0)
+  active      Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  payments    Payment[]
+  variants    ProductVariant[]
+  merchOrders MerchOrder[]
 }
 
 model ProductVariant {
-  id        String    @id @default(cuid())
-  productId String
-  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
-  size      String
-  stock     Int       @default(0)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  payments  Payment[]
+  id          String       @id @default(cuid())
+  productId   String
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  size        String
+  stock       Int          @default(0)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  payments    Payment[]
+  merchOrders MerchOrder[]
 
   @@unique([productId, size])
   @@index([productId, stock])
 }
 
 model Payment {
-  id                 String        @id @default(cuid())
-  orderId            String        @unique
-  userId             String
-  user               User          @relation(fields: [userId], references: [id], onDelete: Restrict)
-  type               PaymentType
-  status             PaymentStatus @default(PENDING)
-  amount             Int
-  quantity           Int           @default(1)
-  eventId            String?
-  event              Event?        @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  registrationId     String?
-  registration       EventRegistration? @relation(fields: [registrationId], references: [id], onDelete: SetNull)
-  productId          String?
-  product            Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
-  variantId          String?
-  variant            ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
-  scheduleId          String?
-  schedule            EventSchedule? @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
-  buyerName           String?
-  buyerPhone          String?
-  unitPrice           Int?
-  itemName            String?
+  id                    String             @id @default(cuid())
+  orderId               String             @unique
+  userId                String?
+  user                  User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type                  PaymentType
+  status                PaymentStatus      @default(PENDING)
+  amount                Int
+  quantity              Int                @default(1)
+  eventId               String?
+  event                 Event?             @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  registrationId        String?
+  registration          EventRegistration? @relation(fields: [registrationId], references: [id], onDelete: SetNull)
+  productId             String?
+  product               Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variantId             String?
+  variant               ProductVariant?    @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  scheduleId            String?
+  schedule              EventSchedule?     @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  ticketCategory        String?
+  merchOrderId          String?            @unique
+  merchOrder            MerchOrder?        @relation(fields: [merchOrderId], references: [id], onDelete: SetNull)
+  buyerName             String?
+  buyerPhone            String?
+  buyerEmail            String?
+  supportMessage        String?
+  notificationClaimedAt DateTime?
+  buyerNotifiedAt       DateTime?
+  unitPrice             Int?
+  itemName              String?
   midtransTransactionId String?
-  createdAt          DateTime      @default(now())
-  settledAt          DateTime?
-  tickets            Ticket[]
+  createdAt             DateTime           @default(now())
+  settledAt             DateTime?
+  tickets               Ticket[]
 
   @@index([userId, createdAt])
   @@index([type, status])
+  @@index([eventId, ticketCategory, status])
+  @@index([eventId, type, status, registrationId])
+  @@index([eventId, type, status, ticketCategory])
+}
+
+model MerchOrder {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  productId String
+  product   Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variantId String?
+  variant   ProductVariant?  @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  quantity  Int
+  status    MerchOrderStatus @default(PENDING)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  payment   Payment?
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
 }
 
 model Ticket {
-  id          String       @id @default(cuid())
-  code        String       @unique
-  paymentId   String
-  payment     Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  id          String         @id @default(uuid())
+  ticketCode  String         @unique
+  qrCodeUrl   String?
+  orderId     String?
+  transaction Transaction?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
   eventId     String
-  event       Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  scheduleId  String
-  schedule    EventSchedule @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
-  buyerName   String
-  buyerPhone  String
-  status      TicketStatus @default(VALID)
-  createdAt   DateTime     @default(now())
+  event       Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  isRedeemed  Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  code        String         @unique
+  paymentId   String?
+  payment     Payment?       @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  scheduleId  String?
+  schedule    EventSchedule? @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  buyerName   String?
+  buyerPhone  String?
+  status      TicketStatus   @default(VALID)
   checkedInAt DateTime?
 
+  @@index([orderId])
   @@index([eventId, scheduleId, status])
   @@index([paymentId])
+}
+
+model Participant {
+  id           String  @id @default(uuid())
+  eventId      String
+  teamName     String
+  schoolOrigin String
+  category     String
+  number       Int
+  status       String  @default("REGISTERED")
+  event        Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  scores       Score[]
+
+  @@unique([eventId, number])
+  @@index([eventId, category])
+}
+
+model Score {
+  id                     String      @id @default(uuid())
+  eventId                String
+  participantId          String
+  judgeId                String
+  pbbScore               Int         @default(0) @map("pbb_score")
+  variationScore         Int         @default(0) @map("variation_score")
+  formationScore         Int         @default(0) @map("formation_score")
+  dantonScore            Int         @default(0) @map("danton_score")
+  kostumScore            Int         @default(0) @map("kostum_score")
+  penaltyScore           Int         @default(0) @map("penalty_score")
+  criteria               Json?
+  totalScore             Int         @default(0)
+  timeScore              Int         @default(0) @map("time_score")
+  performanceStartedAt   DateTime?   @map("performance_started_at")
+  performanceEndedAt     DateTime?   @map("performance_ended_at")
+  performanceDurationSec Int?        @map("performance_duration_sec")
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
+  event                  Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  participant            Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  judge                  User        @relation("ScoreJudge", fields: [judgeId], references: [id], onDelete: Restrict)
+
+  @@unique([participantId, judgeId])
+  @@index([eventId])
+}
+
+model Order {
+  id           String        @id @default(uuid())
+  userId       String?
+  buyerName    String        @default("")
+  buyerPhone   String        @default("")
+  buyerEmail   String?
+  totalAmount  Int
+  currency     String        @default("IDR")
+  status       PaymentStatus @default(PENDING)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items        OrderItem[]
+  transactions Transaction[]
+
+  @@index([userId, createdAt])
+}
+
+model OrderItem {
+  id            String      @id @default(uuid())
+  orderId       String
+  merchandiseId String
+  quantity      Int         @default(1)
+  unitPrice     Int
+  order         Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  merchandise   Merchandise @relation(fields: [merchandiseId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, merchandiseId])
+  @@index([merchandiseId])
+}
+
+model Transaction {
+  id             String          @id @default(uuid())
+  userId         String?
+  buyerName      String          @default("")
+  buyerPhone     String          @default("")
+  buyerEmail     String?
+  type           TransactionType
+  amount         Int
+  orderId        String?
+  snapToken      String?
+  paymentStatus  PaymentStatus   @default(PENDING)
+  paymentPayload Json?
+  notificationClaimedAt DateTime?
+  buyerNotifiedAt DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  user           User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  order          Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  tickets        Ticket[]
+
+  @@index([orderId])
+}
+
+model Merchandise {
+  id          String      @id @default(uuid())
+  name        String      @unique
+  price       Int
+  stock       Int         @default(0)
+  imageUrl    String?
+  description String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  orderItems  OrderItem[]
+}
+
+model Account {
+  id                String  @id @default(uuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
 }

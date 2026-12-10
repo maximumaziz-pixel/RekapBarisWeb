@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { loginAttemptKey } = require("../auth-rate-limit");
+const { loginAttemptKey } = require("../backend/auth-rate-limit.cjs");
 
 test("failed-login buckets are isolated by IP and normalized identifier", () => {
   const emailLogin = loginAttemptKey({ ip: "192.0.2.10", body: { identifier: " User@Example.com " } });

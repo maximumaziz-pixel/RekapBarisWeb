@@ -1,8 +1,18 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { io } from "socket.io-client";
 import ScoringFormatConfiguration from "./ScoringFormatConfiguration.jsx";
+import RankingConfiguration from "./RankingConfiguration.jsx";
 import {
-  ClipboardList, Download, ExternalLink, FileText, Megaphone,
-  Shirt, Shield, Swords, Trophy
+  buildRankingAwardCards,
+  announcementTableColumnCount,
+  formatSchoolTeamName,
+  placementNameForRank,
+  sortParticipantsByConfiguredRank
+} from "../utils/ranking-awards.js";
+import LeaderboardCards from "./LeaderboardCards.jsx";
+import {
+  ArrowLeft, ClipboardList, Clock3, Download, Eraser, ExternalLink, Megaphone,
+  Pencil, Printer, Redo2, RotateCcw, Trophy, Undo2
 } from "lucide-react";
 
 async function request(path, options = {}) {
@@ -29,15 +39,24 @@ const parseTimeSeconds = (value) => {
     const values = Array.isArray(value) ? value : [value];
     return values.map((item, index) => group?.comparisonTypes?.[index] === "time" ? timeText(item) : scoreText(item)).join(" / ");
   };
-const resultTabs = [
-  { id: "master", label: "Master awal", icon: ClipboardList },
-  { id: "overall", label: "Keseluruhan", icon: Trophy },
-  { id: "pbb", label: "PBB", icon: Shield },
-  { id: "danton", label: "Danton", icon: Swords },
-  { id: "varfor", label: "Varfor", icon: Swords },
-  { id: "kostum", label: "Kostum", icon: Shirt }
-];
 const announcementTab = { id: "announcement", label: "Pengumuman lomba", icon: Megaphone };
+const defaultScoreLevels = [
+  { name: "KS", color: "#e36b6b", columnCount: 1 },
+  { name: "K", color: "#e6c94b", columnCount: 2 },
+  { name: "C", color: "#91a4f5", columnCount: 2 },
+  { name: "B", color: "#7cdb91", columnCount: 2 },
+  { name: "BS", color: "#66c957", columnCount: 1 }
+];
+
+function expandScoreLevels(levels = []) {
+  const expanded = [];
+  for (const level of levels) {
+    const count = Math.max(0, Math.min(101 - expanded.length, Number(level.columnCount) || 1));
+    for (let index = 0; index < count; index += 1) expanded.push(level);
+    if (expanded.length >= 101) break;
+  }
+  return expanded.length ? expanded : defaultScoreLevels;
+}
 
 function rankingGroupOfCategory(category) {
   const name = `${category.name || ""} ${category.id || ""}`.toLocaleLowerCase("id-ID");
@@ -47,6 +66,16 @@ function rankingGroupOfCategory(category) {
   if (name.includes("varfor")) return "varfor";
   if (name.includes("pbb")) return "pbb";
   return null;
+}
+
+function rankingIdForType(scoreType) {
+  const normalized = String(scoreType || "").toLocaleLowerCase("id-ID");
+  if (normalized.includes("nilai akhir") || normalized.includes("keseluruhan")) return "overall";
+  if (normalized.includes("danton")) return "danton";
+  if (normalized.includes("kostum")) return "kostum";
+  if (normalized.includes("varfor") || normalized.includes("variasi") || normalized.includes("formasi")) return "varfor";
+  if (normalized.includes("pbb")) return "pbb";
+  return "";
 }
 
 function mergeDantonCategories(categories) {
@@ -75,15 +104,26 @@ function categoryDraftTotal(category, registrationId, drafts) {
   }, 0) * criterion.weight, 0);
 }
 
-export default function ScoringModule({ events = [] }) {
-  const [eventId, setEventId] = useState(events[0]?.id || "");
+export default function ScoringModule({
+  events = [], mode = "recap", initialEventId = "", initialTab = "", initialConfigCard = "",
+  saveActionRef, onSaveActionReady, onReturnEventList, onConfigurationSaved, onReturnDashboard
+}) {
+  const isAdminLeaderboard = mode === "recap" && initialTab === "overall";
+  const isAnnouncementView = mode === "recap" && initialTab === "announcement";
+  const isRankedResultView = isAdminLeaderboard || isAnnouncementView;
+  const [eventId, setEventId] = useState(initialEventId || (mode === "configuration" ? "" : events[0]?.id || ""));
   const [tierId, setTierId] = useState("");
   const [tierNameDraft, setTierNameDraft] = useState("");
   const [tierDrafts, setTierDrafts] = useState([]);
   const [tierBusy, setTierBusy] = useState(false);
-  const [tab, setTab] = useState("configuration");
+  const [tab, setTab] = useState(initialTab || (mode === "configuration" ? "configuration" : "recap"));
+  const [rankingStage, setRankingStage] = useState("tiers");
   const [eventDetailOpen, setEventDetailOpen] = useState(false);
   const [selectedParticipantId, setSelectedParticipantId] = useState("");
+  const [scoreEditorStage, setScoreEditorStage] = useState("events");
+  const [selectedJudgeId, setSelectedJudgeId] = useState("");
+  const [scoreEditHistory, setScoreEditHistory] = useState([]);
+  const [scoreEditFuture, setScoreEditFuture] = useState([]);
   const [scoring, setScoring] = useState(null);
   const [formats, setFormats] = useState([]);
   const [formatId, setFormatId] = useState("");
@@ -93,18 +133,24 @@ export default function ScoringModule({ events = [] }) {
   const [drafts, setDrafts] = useState({});
   const [penaltyDrafts, setPenaltyDrafts] = useState({});
   const [performanceTimeDrafts, setPerformanceTimeDrafts] = useState({});
+  const [manualRankingDraft, setManualRankingDraft] = useState([]);
+  const [manualAnnouncementEditing, setManualAnnouncementEditing] = useState(false);
   const [deviceSaved, setDeviceSaved] = useState(false);
   const [dirtyDraft, setDirtyDraft] = useState(false);
-  const isResultTab = resultTabs.some((item) => item.id === tab);
-  const resultTabLabel = resultTabs.find((item) => item.id === tab)?.label || (tab === announcementTab.id ? announcementTab.label : "");
+  const [leaderboardStage, setLeaderboardStage] = useState("events");
+  const isAdminScoreEditor = mode === "recap" && initialTab === "master";
 
   useEffect(() => {
-    if (!events.some((event) => event.id === eventId)) setEventId(events[0]?.id || "");
-  }, [events, eventId]);
+    if (!events.some((event) => event.id === eventId)) {
+      setEventId(mode === "configuration" ? "" : events[0]?.id || "");
+    }
+  }, [events, eventId, mode]);
 
   const load = useCallback(async ({ preserveDrafts = false } = {}) => {
-    const formatResult = await request("/admin/scoring-formats");
-    setFormats(formatResult.formats || []);
+    if (mode === "configuration" || isAdminScoreEditor) {
+      const formatResult = await request("/admin/scoring-formats");
+      setFormats(formatResult.formats || []);
+    }
     if (!eventId) {
       setScoring(null);
       return;
@@ -113,7 +159,9 @@ export default function ScoringModule({ events = [] }) {
     setScoring(result);
     setFormatId(result.activeTier?.formatId || "");
     if (result.activeTier?.id && result.activeTier.id !== tierId) setTierId(result.activeTier.id);
-    if (Array.isArray(result.tiers)) setTierDrafts(result.tiers.map(({ id, name }) => ({ id, name })));
+    if (Array.isArray(result.tiers)) setTierDrafts(result.tiers.map(({ id, name, maxPerformanceTime, system, parentTierId, configuration }) => ({
+      id, name, maxPerformanceTime: maxPerformanceTime || "", system, parentTierId, configuration
+    })));
     let deviceDraft = null;
     const storedDraft = localStorage.getItem(`scoring-draft:${eventId}:${result.activeTier?.id || "default"}`);
     if (storedDraft) {
@@ -148,7 +196,7 @@ export default function ScoringModule({ events = [] }) {
       setDeviceSaved(Boolean(deviceDraft));
       setDirtyDraft(Boolean(deviceDraft));
     }
-  }, [eventId, tierId]);
+  }, [eventId, tierId, mode, isAdminScoreEditor]);
 
   useEffect(() => {
     setError("");
@@ -162,13 +210,30 @@ export default function ScoringModule({ events = [] }) {
     load().catch((loadError) => setError(loadError.message));
   }, [load]);
 
-  const judges = scoring?.configuration?.judges || [];
+  useEffect(() => {
+    if (mode !== "recap" || !eventId) return undefined;
+    const socket = io();
+    const refreshForEvent = (update) => {
+      if (update?.eventId !== eventId) return;
+      load({ preserveDrafts: true }).catch((loadError) => {
+        setError(`Nilai tersimpan, tetapi rekap belum dapat diperbarui: ${loadError.message}`);
+      });
+    };
+    socket.on("scoring:master-updated", refreshForEvent);
+    return () => {
+      socket.off("scoring:master-updated", refreshForEvent);
+      socket.disconnect();
+    };
+  }, [eventId, load, mode]);
+
+  const judges = scoring?.judges || scoring?.configuration?.judges || [];
   const criteria = scoring?.criteria || [];
   const participants = scoring?.participants || [];
   const config = scoring?.configuration;
   const activeTier = scoring?.activeTier;
   const participantAssignments = scoring?.participantAssignments || [];
   const penalties = config?.penalties || [];
+  const columnNames = config?.settings?.columnNames || {};
   const scoreCategories = useMemo(() => {
     const categories = config?.categories || [];
     if (categories.length) {
@@ -214,24 +279,54 @@ export default function ScoringModule({ events = [] }) {
       });
   }, [config, criteria, judges]);
   const dantonCategories = scoreCategories.filter((category) => rankingGroupOfCategory(category) === "danton");
-  const resultCategories = mergeDantonCategories(scoreCategories.filter((category) => tab === "master" || tab === "overall"
-    ? true
-    : rankingGroupOfCategory(category) === tab));
+  const leaderboardTypes = (scoring?.rankings || []).filter((ranking) => (
+    ranking.id === "overall" || ranking.categoryId || ranking.formulaType
+  ));
+  const selectedLeaderboardType = scoring?.rankings?.find((item) => item.id === tab)
+    || (isAnnouncementView && tab === "manual" ? { id: "manual", name: "Input Manual" } : null)
+    || leaderboardTypes.find((item) => item.id === tab);
+  const isResultTab = Boolean(selectedLeaderboardType);
+  const resultTabLabel = selectedLeaderboardType?.name
+    || (tab === announcementTab.id ? announcementTab.label : "");
+  const leaderboardTypeCards = leaderboardTypes.map((ranking) => ({
+    id: ranking.id,
+    tabId: ranking.id,
+    categoryName: ranking.id === "overall" ? "TOTAL NILAI" : ranking.name
+  }));
+  const resultCategoryIds = selectedLeaderboardType?.categoryIds;
+  const resultCategories = mergeDantonCategories(scoreCategories.filter((category) => {
+    if (tab === "master" || tab === "overall") return true;
+    if (Array.isArray(resultCategoryIds)) return resultCategoryIds.includes(category.id);
+    return rankingGroupOfCategory(category) === tab;
+  }));
 
   const exportResults = (group) => {
     const rankedGroup = (scoring?.rankings || []).find((item) => item.id === tab);
+    const columnNames = config?.settings?.columnNames || {};
     const rows = [];
-    const header = ["No", "Peringkat", "Nama peserta/tim", "Asal sekolah"];
+    const header = [
+      columnNames.number || "No.",
+      columnNames.rank || "Peringkat",
+      "No. tampil",
+      "NAMA SEKOLAH/TIM"
+    ];
     resultCategories.forEach((category) => {
       const categoryJudges = judges.filter((judge) => (judge.categoryIds || []).includes(category.id));
       const displayedJudges = category.sourceCategories ? category.judges : categoryJudges;
       header.push(category.name, ...displayedJudges.map(labelOf), `Total ${category.name}`);
     });
-    if (tab !== "master") header.push(rankedGroup?.comparisonLabel || "Pembanding", "Nilai pembanding");
-    header.push("Nilai akhir");
+    if (tab !== "master") header.push(columnNames.comparison || rankedGroup?.comparisonLabel || "Pembanding", "Nilai pembanding");
+    header.push(columnNames.performanceTime || "Waktu tampil");
+    header.push("Pinalti");
+    header.push(columnNames.total || "Nilai akhir");
     rows.push(header);
     group.forEach((participant, index) => {
-      const row = [index + 1, tab === "master" ? "" : participant.rank ?? "", participant.teamName || participant.participantName, participant.institution || ""];
+      const row = [
+        index + 1,
+        tab === "master" ? "" : participant.rank ?? "",
+        participant.number || index + 1,
+        formatSchoolTeamName(participant)
+      ];
       resultCategories.forEach((category) => {
         const sourceCategories = category.sourceCategories || [category];
         const sourceCategoryIds = new Set(sourceCategories.map((item) => item.id));
@@ -245,6 +340,8 @@ export default function ScoringModule({ events = [] }) {
         row.push(categoryTotal);
       });
       if (tab !== "master") row.push(rankedGroup?.comparisonLabel || "", comparisonText(participant.comparisonValue, rankedGroup));
+      row.push(participant.performanceTime || "");
+      row.push(participant.penaltyTotal ?? 0);
       row.push((tab === "master" ? participant.total : participant.rankingTotal) ?? "");
       rows.push(row);
     });
@@ -270,21 +367,13 @@ export default function ScoringModule({ events = [] }) {
       });
       setFormats((current) => [saved.format, ...current.filter((format) => format.id !== saved.format.id)]);
       setFormatId(saved.format.id);
-      const eventHasScores = (scoring?.scoreEntries || []).length > 0;
-      if (eventId && scoring && !eventHasScores) {
+      if (eventId && scoring) {
         await request("/admin/scoring-formats/apply", {
           method: "POST",
           body: JSON.stringify({ eventId, formatId: saved.format.id, tierId: tierId || activeTier?.id })
         });
         await load({ preserveDrafts: true });
-        setNotice("Konfigurasi tersimpan dan diterapkan ke event.");
-      } else if (eventId && eventHasScores) {
-        await request(`/admin/scoring/${eventId}/settings`, {
-          method: "PATCH",
-          body: JSON.stringify({ tierId: tierId || activeTier?.id, settings: configuration.settings })
-        });
-        await load({ preserveDrafts: true });
-        setNotice("Format tersimpan. Pengaturan pembanding, waktu, dan pengumuman diperbarui tanpa mengubah nilai yang sudah masuk.");
+        setNotice("Konfigurasi tersimpan dan langsung diterapkan. Nilai pada item yang tetap digunakan dipertahankan.");
       } else {
         setNotice("Format penilaian berhasil disimpan.");
       }
@@ -315,24 +404,142 @@ export default function ScoringModule({ events = [] }) {
     }
   };
 
+  const applyTierFormat = async (sourceTierId, targetTierId) => {
+    const sourceTier = scoring?.tiers?.find((tier) => tier.id === sourceTierId);
+    if (!eventId || !sourceTier?.configuration || !targetTierId) {
+      throw new Error("Pilih tingkatan sumber dan tujuan yang valid.");
+    }
+
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      let sourceFormatId = sourceTier.formatId;
+      if (!sourceFormatId) {
+        const saved = await request("/admin/scoring-formats", {
+          method: "POST",
+          body: JSON.stringify({
+            name: `Salinan ${sourceTier.name} - ${scoring.event.name}`,
+            configuration: sourceTier.configuration
+          })
+        });
+        sourceFormatId = saved.format.id;
+        setFormats((current) => [saved.format, ...current.filter((format) => format.id !== saved.format.id)]);
+      }
+
+      await request("/admin/scoring-formats/apply", {
+        method: "POST",
+        body: JSON.stringify({
+          eventId,
+          formatId: sourceFormatId,
+          tierId: targetTierId,
+          preserveTierPerformanceTime: true
+        })
+      });
+      await load({ preserveDrafts: true });
+      const targetTier = scoring.tiers.find((tier) => tier.id === targetTierId);
+      setNotice(`Format penilaian berhasil diterapkan ke ${targetTier?.name || "tingkatan tujuan"}.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveManualAnnouncementResults = async (placements = manualPlacementsForType) => {
+    if (!eventId || !tierId) {
+      setError("Pilih event dan tingkatan sebelum menyimpan hasil manual.");
+      return;
+    }
+    const incompleteManualResult = placements.find((placement) => {
+      const result = manualRankingDraft.find((item) => item.placementId === placement.id);
+      return !result?.displayNumber?.trim()
+        || !result?.schoolName?.trim()
+        || !String(result?.totalScore ?? "").trim()
+        || !Number.isFinite(Number(result.totalScore));
+    });
+    if (incompleteManualResult) {
+      setError(`Lengkapi nomor tampil, nama sekolah, dan total nilai untuk ${incompleteManualResult.name || incompleteManualResult.placementName}.`);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await request(`/admin/scoring/${eventId}/settings`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          tierId,
+          settings: {
+            rankingAwards: {
+              ...(config?.settings?.rankingAwards || {}),
+              manualResults: manualRankingDraft
+            }
+          }
+        })
+      });
+      await load({ preserveDrafts: true });
+      setManualAnnouncementEditing(false);
+      setNotice("Hasil pengumuman manual berhasil disimpan.");
+    } catch (saveError) {
+      setError(`Hasil pengumuman manual gagal disimpan: ${saveError.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const savePublicationSetting = async (tier, setting) => {
+    if (!eventId || !tier?.id) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const { tier: updatedTier } = await request(`/admin/scoring/${eventId}/publication`, {
+        method: "PATCH",
+        body: JSON.stringify({ tierId: tier.id, [setting]: tier[setting] !== true })
+      });
+      setScoring((current) => current ? {
+        ...current,
+        tiers: (current.tiers || []).map((item) => item.id === updatedTier.id ? updatedTier : item),
+        activeTier: current.activeTier?.id === updatedTier.id ? updatedTier : current.activeTier
+      } : current);
+      setNotice("Status publikasi berhasil disimpan.");
+    } catch (saveError) {
+      setError(`Status publikasi gagal disimpan: ${saveError.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const saveTiers = async () => {
     if (!eventId || !tierDrafts.length || tierDrafts.some((tier) => !tier.name.trim())) {
       setError("Buat minimal satu tingkatan dan isi semua namanya.");
-      return;
+      return false;
     }
     setTierBusy(true);
     setError("");
     try {
       const result = await request(`/admin/scoring/${eventId}/tiers`, {
         method: "PATCH",
-        body: JSON.stringify({ tiers: tierDrafts.map((tier) => ({ id: tier.id, name: tier.name.trim() })) })
+        body: JSON.stringify({ tiers: tierDrafts.map((tier) => ({
+          id: tier.id,
+          name: tier.name.trim(),
+          ...(tier.system ? { system: tier.system } : {}),
+          ...(tier.parentTierId ? { parentTierId: tier.parentTierId } : {}),
+          maxPerformanceTime: tier.maxPerformanceTime || ""
+        })) })
       });
       setTierDrafts(result.tiers);
-      if (!result.tiers.some((tier) => tier.id === tierId)) setTierId(result.tiers[0].id);
-      await load({ preserveDrafts: true });
+      const nextActiveTier = result.tiers.find((tier) => tier.id === tierId) || result.tiers[0];
+      if (nextActiveTier.id !== tierId) setTierId(nextActiveTier.id);
+      setScoring((current) => current ? {
+        ...current,
+        tiers: result.tiers,
+        activeTier: nextActiveTier
+      } : current);
       setNotice("Tingkatan event berhasil disimpan.");
+      return true;
     } catch (saveError) {
       setError(saveError.message);
+      return false;
     } finally {
       setTierBusy(false);
     }
@@ -390,21 +597,33 @@ export default function ScoringModule({ events = [] }) {
     }
   };
 
-  const uploadScores = async () => {
-    if (!deviceSaved) {
+  const uploadScores = async ({ requireDeviceDraft = true } = {}) => {
+    if (requireDeviceDraft && !deviceSaved) {
       setError("Simpan draft di perangkat terlebih dahulu sebelum upload.");
       return;
     }
     const scores = [];
+    const savedScoreKeys = new Set((scoring?.scoreEntries || []).map((entry) =>
+      `${entry.registrationId}:${entry.criterionId}:${entry.judgeLabel}`));
     for (const participant of participants) {
       for (const criterion of criteria) {
         for (const judge of judges.filter((item) => (item.categoryIds || []).includes(criterion.categoryId))) {
           const judgeLabel = labelOf(judge);
-          const rawValue = drafts[`${participant.registrationId}:${criterion.id}:${judgeLabel}`];
-          if (rawValue === "" || rawValue === undefined) continue;
+          const scoreKey = `${participant.registrationId}:${criterion.id}:${judgeLabel}`;
+          const rawValue = drafts[scoreKey];
+          if (rawValue === "" || rawValue === undefined) {
+            if (savedScoreKeys.has(scoreKey)) {
+              scores.push({ registrationId: participant.registrationId, criterionId: criterion.id, judgeLabel, value: null });
+            }
+            continue;
+          }
           const value = Number(rawValue);
-          if (!Number.isInteger(value) || value < criterion.minScore || value > criterion.maxScore) {
-            setError(`Nilai ${criterion.categoryName} — ${criterion.name} untuk ${participant.teamName || participant.participantName} harus berupa bilangan bulat antara ${criterion.minScore} sampai ${criterion.maxScore}.`);
+          const valueIncrement = config?.categories
+            ?.find((category) => category.id === criterion.categoryId)
+            ?.scoreScales?.[criterion.name]?.increment || 1;
+          if (!Number.isInteger(value) || (value !== 0 && value < criterion.minScore) || value > criterion.maxScore
+            || (value !== 0 && (value - criterion.minScore) % valueIncrement !== 0)) {
+            setError(`Nilai ${criterion.categoryName} — ${criterion.name} untuk ${participant.teamName || participant.participantName} harus 0 (tidak dilaksanakan) atau bilangan bulat antara ${criterion.minScore} sampai ${criterion.maxScore}.`);
             return;
           }
           scores.push({ registrationId: participant.registrationId, criterionId: criterion.id, judgeLabel, value });
@@ -436,6 +655,8 @@ export default function ScoringModule({ events = [] }) {
       localStorage.removeItem(`scoring-draft:${eventId}:${tierId || "default"}`);
       setDeviceSaved(false);
       setDirtyDraft(false);
+      setScoreEditHistory([]);
+      setScoreEditFuture([]);
       await load();
       setNotice(`Upload berhasil. ${result.uploadedScores} nilai dan data rekap ${result.uploadedRecaps} peserta telah tersimpan.`);
     } catch (saveError) {
@@ -466,17 +687,37 @@ export default function ScoringModule({ events = [] }) {
   };
 
   const totals = useMemo(() => Object.fromEntries(participants.map((participant) => {
-    const total = criteria.reduce((sum, criterion) => {
-      const values = judges.filter((judge) => (judge.categoryIds || []).includes(criterion.categoryId)).map((judge) => {
-        const value = drafts[`${participant.registrationId}:${criterion.id}:${labelOf(judge)}`];
-        return value === "" || value === undefined ? null : Number(value);
-      }).filter((value) => value !== null && Number.isFinite(value));
-      return sum + values.reduce((a, b) => a + b, 0) * criterion.weight;
-    }, 0) - Object.entries(penaltyDrafts[participant.registrationId] || {}).reduce((sum, [penaltyId, quantity]) => {
+    const scoreFormula = config?.settings?.scoreFormula;
+    const finalFormula = scoreFormula?.formulas?.find((formula) => formula.type === "Nilai Akhir");
+    const formulaTerms = Array.isArray(finalFormula?.terms) ? finalFormula.terms : [];
+    const includedCategories = new Set(Array.isArray(scoreFormula?.categoryIds)
+      ? scoreFormula.categoryIds
+      : (config?.categories || []).map((category) => category.id));
+    const categoryScore = (categoryId) => {
+      const category = scoreCategories.find((item) => item.id === categoryId);
+      return category ? categoryDraftTotal(category, participant.registrationId, drafts) : 0;
+    };
+    const penaltyTotal = Object.entries(penaltyDrafts[participant.registrationId] || {}).reduce((sum, [penaltyId, quantity]) => {
       return sum + (Number(quantity || 0) * (penalties.find((penalty) => penalty.id === penaltyId)?.value || 0));
     }, 0);
-    return [participant.registrationId, total];
-  })), [criteria, drafts, judges, participants, penaltyDrafts, penalties]);
+    const scoreTotal = formulaTerms.length
+      ? formulaTerms.reduce((sum, term) => {
+        if (term.kind === "penalty" && term.value === "total") return sum - penaltyTotal;
+        if (term.kind === "category") return sum + categoryScore(term.value);
+        return sum;
+      }, 0)
+      : criteria.reduce((sum, criterion) => {
+        if (!includedCategories.has(criterion.categoryId)) return sum;
+        const values = judges.filter((judge) => (judge.categoryIds || []).includes(criterion.categoryId)).map((judge) => {
+          const value = drafts[`${participant.registrationId}:${criterion.id}:${labelOf(judge)}`];
+          return value === "" || value === undefined ? null : Number(value);
+        }).filter((value) => value !== null && Number.isFinite(value));
+        return sum + values.reduce((a, b) => a + b, 0) * criterion.weight;
+      }, 0);
+    return [participant.registrationId, formulaTerms.length
+      ? scoreTotal
+      : scoreTotal - (scoreFormula?.subtractPenalties === false ? 0 : penaltyTotal)];
+  })), [config, criteria, drafts, judges, participants, penaltyDrafts, penalties, scoreCategories]);
 
   const statusFor = (participant) => {
     const savedCount = (scoring?.scoreEntries || []).filter((entry) => entry.registrationId === participant.registrationId).length;
@@ -490,99 +731,490 @@ export default function ScoringModule({ events = [] }) {
     return { label: "BELUM", className: "is-pending" };
   };
   const selectedEvent = events.find((event) => event.id === eventId);
-  const handleScoreNavigation = (event) => {
-    if (event.key !== "Tab" && event.key !== "Enter") return;
-    event.preventDefault();
-    const input = event.currentTarget;
-    const direction = event.shiftKey ? -1 : 1;
-    const table = input.closest("table");
-    const rows = Array.from(table.querySelectorAll("tbody tr")).filter((row) => row.querySelector("[data-score-input]"));
-    const rowIndex = rows.indexOf(input.closest("tr"));
-    const columnIndex = input.closest("td").cellIndex;
-    const nextRow = rows[rowIndex + direction];
-    const verticalInput = nextRow && Array.from(nextRow.querySelectorAll("[data-score-input]"))
-      .find((candidate) => candidate.closest("td").cellIndex === columnIndex);
-    if (verticalInput) {
-      verticalInput.focus();
-      return;
-    }
-    const inputs = Array.from(input.closest(".scoring-participant-card").querySelectorAll("[data-score-input]"));
-    const nextInput = inputs[inputs.indexOf(input) + direction];
-    if (nextInput) nextInput.focus();
+  const savedManualRankingResults = config?.settings?.rankingAwards?.manualResults;
+  useEffect(() => {
+    setManualRankingDraft(Array.isArray(savedManualRankingResults) ? savedManualRankingResults : []);
+  }, [eventId, tierId, savedManualRankingResults]);
+  const manualRankingPlacements = (config?.settings?.rankingAwards?.categories || []).flatMap((category) => (
+    (category.placements || [])
+      .filter((placement) => placement.scoreType === "manual" || placement.rankOrder === "manual")
+      .map((placement) => ({ ...placement, categoryName: category.name }))
+  ));
+  const rankingAwardCards = buildRankingAwardCards(config?.settings?.rankingAwards?.categories);
+  const configuredLeaderboardTypes = scoring?.rankings || [];
+  const selectableLeaderboardTypes = isAnnouncementView ? rankingAwardCards : leaderboardTypeCards;
+  const announcementLeaderboardTypes = isAnnouncementView && manualRankingPlacements.some((placement) => placement.scoreType === "manual")
+    ? [...configuredLeaderboardTypes, { id: "manual", name: "Input Manual", participants: [], comparisonLabel: "" }]
+    : configuredLeaderboardTypes;
+  const manualPlacementsForType = isAnnouncementView ? manualRankingPlacements.filter((placement) => (
+    placement.scoreType === "manual"
+      ? tab === "manual"
+      : placement.rankOrder === "manual" && rankingIdForType(placement.scoreType) === tab
+  )) : [];
+  const updateManualRankingField = (placementId, field, value) => setManualRankingDraft((current) => {
+    const existing = current.find((result) => result.placementId === placementId);
+    const nextResult = {
+      placementId,
+      displayNumber: "",
+      schoolName: "",
+      totalScore: "",
+      ...existing,
+      [field]: value
+    };
+    return existing
+      ? current.map((result) => result.placementId === placementId ? nextResult : result)
+      : [...current, nextResult];
+  });
+  const updateScoreDrafts = (updater) => {
+    setDrafts((current) => {
+      setScoreEditHistory((history) => [...history.slice(-19), current]);
+      setScoreEditFuture([]);
+      return typeof updater === "function" ? updater(current) : updater;
+    });
+    setDeviceSaved(false);
+    setDirtyDraft(true);
+  };
+  const undoScoreEdit = () => {
+    if (!scoreEditHistory.length) return;
+    setScoreEditFuture((future) => [drafts, ...future]);
+    setDrafts(scoreEditHistory.at(-1));
+    setScoreEditHistory((history) => history.slice(0, -1));
+    setDeviceSaved(false);
+    setDirtyDraft(true);
+  };
+  const redoScoreEdit = () => {
+    if (!scoreEditFuture.length) return;
+    setScoreEditHistory((history) => [...history, drafts]);
+    setDrafts(scoreEditFuture[0]);
+    setScoreEditFuture((future) => future.slice(1));
+    setDeviceSaved(false);
+    setDirtyDraft(true);
   };
 
-  return <div className="scoring-module">
+  const printScoringSheet = (selector, title, detail) => {
+    const source = document.querySelector(selector);
+    if (!source) {
+      setError("Lembar penilaian belum siap untuk dicetak.");
+      return;
+    }
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      setError("Izinkan pop-up untuk mencetak atau menyimpan lembar penilaian sebagai PDF.");
+      return;
+    }
+    const printDocument = printWindow.document;
+    printDocument.open();
+    printDocument.write("<!doctype html><html lang=\"id\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title></title></head><body></body></html>");
+    printDocument.close();
+    printDocument.title = title;
+    const base = printDocument.createElement("base");
+    base.href = `${window.location.origin}/`;
+    printDocument.head.prepend(base);
+    const style = printDocument.createElement("style");
+    style.textContent = `
+      @font-face { font-family: "Cascadia Code"; src: url("/fonts/CascadiaCode-Regular-VTT.ttf") format("truetype"); }
+      @page { size: A4 landscape; margin: 24mm 12mm 12mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; color: #172b43; font: 9px/1.45 "Cascadia Code", monospace; }
+      .print-header { position: fixed; top: -19mm; right: 0; left: 0; display: flex; align-items: center; gap: 7mm; height: 17mm; padding-bottom: 2mm; border-bottom: 1px solid #cbd5e1; }
+      .print-header img { width: 32mm; max-height: 14mm; object-fit: contain; object-position: left center; }
+      .print-header div { display: grid; gap: 1mm; }
+      .print-header strong { font-size: 12px; }
+      .print-header span { color: #53677d; font-size: 8px; }
+      h1 { margin: 0 0 4mm; font-size: 14px; }
+      table { width: 100%; border-collapse: collapse; table-layout: auto; }
+      thead { display: table-header-group; }
+      tr { break-inside: avoid; page-break-inside: avoid; }
+      th, td { padding: 4px 5px; border: 1px solid #aebdca; text-align: center; overflow-wrap: anywhere; }
+      th { color: #fff; background: #135ba4; }
+      img { max-width: 100%; }
+      .print-content { width: 100%; }
+      @media screen { body { padding: 24mm 20px 20px; } .print-header { top: 5mm; right: 20px; left: 20px; } }
+    `;
+    printDocument.head.append(style);
+    const header = printDocument.createElement("header");
+    header.className = "print-header";
+    const logo = printDocument.createElement("img");
+    logo.src = "/assets/logo.png";
+    logo.alt = "Logo Rekap Baris";
+    const heading = printDocument.createElement("div");
+    const brand = printDocument.createElement("strong");
+    brand.textContent = "REKAP BARIS";
+    const description = printDocument.createElement("span");
+    description.textContent = `${scoring?.event.name || selectedEvent?.name || "Event"} · ${activeTier?.name || "Tingkatan"} · ${detail}`;
+    heading.append(brand, description);
+    header.append(logo, heading);
+    const content = printDocument.createElement("main");
+    content.className = "print-content";
+    const contentTitle = printDocument.createElement("h1");
+    contentTitle.textContent = title;
+    content.append(contentTitle, printDocument.importNode(source, true));
+    printDocument.body.append(header, content);
+    const waitForLogo = logo.complete
+      ? Promise.resolve()
+      : new Promise((resolve) => {
+        logo.addEventListener("load", resolve, { once: true });
+        logo.addEventListener("error", resolve, { once: true });
+        window.setTimeout(resolve, 3000);
+      });
+    waitForLogo.then(() => {
+      if (!logo.naturalWidth) {
+        printWindow.close();
+        setError("Logo Rekap Baris gagal dimuat. Lembar PDF belum dibuat.");
+        return;
+      }
+      printWindow.focus();
+      printWindow.print();
+    }).catch((printError) => {
+      printWindow.close();
+      setError(`Lembar penilaian tidak dapat disiapkan untuk PDF: ${printError.message}`);
+    });
+  };
+
+  const printLeaderboard = () => {
+    const resultTitle = isAnnouncementView ? "Pengumuman" : "Leaderboard";
+    const table = document.querySelector(".leaderboard-print-sheet .scoring-result-grid");
+    if (!(table instanceof HTMLTableElement)) {
+      setError(`Tabel ${resultTitle.toLocaleLowerCase("id-ID")} belum siap untuk dicetak.`);
+      return;
+    }
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
+      setError(`Izinkan pop-up untuk mencetak atau mengekspor ${resultTitle.toLocaleLowerCase("id-ID")} sebagai PDF.`);
+      return;
+    }
+
+    const printDocument = printWindow.document;
+    printDocument.open();
+    printDocument.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${resultTitle} Rekap Baris</title></head><body></body></html>`);
+    printDocument.close();
+    printDocument.title = `${scoring?.event.name || selectedEvent?.name || resultTitle} - ${selectedLeaderboardType?.name || "Hasil"}`;
+
+    const base = printDocument.createElement("base");
+    base.href = `${window.location.origin}/`;
+    printDocument.head.prepend(base);
+    const style = printDocument.createElement("style");
+    style.textContent = `
+      @font-face { font-family: "Cascadia Code"; src: url("/fonts/CascadiaCode-Regular-VTT.ttf") format("truetype"); font-style: normal; font-weight: 400; }
+      @page { size: A4 landscape; margin: 10mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; color: #172b43; font: 10px/1.45 Arial, sans-serif; }
+      h1 { margin: 0 0 3mm; font-size: 15px; font-weight: 700; }
+      p { margin: 0 0 4mm; color: #53677d; font-size: 9px; }
+      table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      thead { display: table-header-group; }
+      tr { break-inside: avoid; page-break-inside: avoid; }
+      th, td { padding: 3px 2px; border: 1px solid #aebdca; text-align: center; overflow-wrap: anywhere; word-break: normal; white-space: normal; vertical-align: middle; font-size: 7pt; }
+      th { color: #fff; background: #135ba4; font-weight: 700; }
+      tbody tr:nth-child(even) { background: #f1f6fa; }
+      tbody td:last-child { font-weight: 700; }
+      .leaderboard-print-heading th { padding: 0 0 7mm; color: #172b43; background: #fff; border: 0; text-align: left; }
+      .leaderboard-print-brand { display: flex; align-items: center; gap: 7mm; }
+      .leaderboard-print-brand img { width: 36mm; max-height: 18mm; object-fit: contain; object-position: left center; }
+      .leaderboard-print-brand div { display: grid; gap: 1mm; }
+      .leaderboard-print-brand strong { font-size: 16px; }
+      .leaderboard-print-brand span { font-size: 9px; font-weight: 400; }
+      .scoring-result-table-head { display: flex; justify-content: space-between; gap: 8mm; margin-bottom: 3mm; padding: 2mm 3mm; border: 1px solid #aebdca; background: #edf4fa; font-weight: 700; }
+      .announcement-col-no { width: 3%; }
+      .announcement-col-display-number { width: 5%; }
+      .announcement-col-team { width: 18%; }
+      .announcement-col-score { width: auto; }
+      .announcement-col-time { width: 8%; }
+      .announcement-col-penalty { width: 7%; }
+      .announcement-col-total { width: 8%; }
+      .announcement-col-award { width: 14%; }
+      .announcement-result-table th:nth-child(3), .announcement-result-table td:nth-child(3),
+      .announcement-result-table th:nth-child(4), .announcement-result-table td:nth-child(4) { text-align: left; }
+      .leaderboard-result-table th:nth-child(1), .leaderboard-result-table td:nth-child(1) { width: 4%; }
+      .leaderboard-result-table th:nth-child(2), .leaderboard-result-table td:nth-child(2) { width: 5%; }
+      .leaderboard-result-table th:nth-child(3), .leaderboard-result-table td:nth-child(3) { width: 6%; }
+      .leaderboard-result-table th:nth-child(4), .leaderboard-result-table td:nth-child(4) { width: 17%; text-align: left; }
+      .leaderboard-result-table th:nth-child(5), .leaderboard-result-table td:nth-child(5) { width: 16%; text-align: left; }
+      .championship-number-heading { white-space: normal; }
+      @media screen { body { padding: 20px; } main { max-width: 760px; margin: auto; } }
+    `;
+    printDocument.head.append(style);
+
+    const main = printDocument.createElement("main");
+    const title = printDocument.createElement("h1");
+    title.textContent = scoring?.event.name || selectedEvent?.name || `${resultTitle} Event`;
+    const detail = printDocument.createElement("p");
+    detail.textContent = `Tingkatan: ${activeTier?.name || scoring?.tiers?.find((tier) => tier.id === tierId)?.name || "—"} · Jenis penilaian: ${selectedLeaderboardType?.name || "—"}`;
+    const heading = document.querySelector(".leaderboard-print-sheet .scoring-result-table-head");
+    const clonedHeading = heading ? printDocument.importNode(heading, true) : null;
+    const clonedTable = printDocument.importNode(table, true);
+    clonedTable.querySelectorAll("img[src]").forEach((image) => {
+      image.src = new URL(image.getAttribute("src"), window.location.href).href;
+    });
+    main.append(title, detail);
+    if (clonedHeading) main.append(clonedHeading);
+    main.append(clonedTable);
+    printDocument.body.append(main);
+
+    const images = Array.from(printDocument.images);
+    const printLogo = images.find((image) => image.alt === "Logo Rekap Baris");
+    if (!printLogo) {
+      printWindow.close();
+      setError("Logo Rekap Baris tidak ditemukan pada lembar leaderboard.");
+      return;
+    }
+    Promise.all(images.map((image) => image.complete
+      ? Promise.resolve()
+      : new Promise((resolve) => {
+        image.addEventListener("load", resolve, { once: true });
+        image.addEventListener("error", resolve, { once: true });
+        window.setTimeout(resolve, 3000);
+      }))).then(() => {
+      if (!printLogo.naturalWidth) {
+        printWindow.close();
+        setError("Logo Rekap Baris gagal dimuat. PDF belum dibuat.");
+        return;
+      }
+      printWindow.focus();
+      printWindow.print();
+    }).catch((printError) => {
+      printWindow.close();
+      setError(`${resultTitle} tidak dapat disiapkan untuk PDF: ${printError.message}`);
+    });
+  };
+  const handleScoreChoiceNavigation = (event) => {
+    const direction = {
+      ArrowRight: 1,
+      ArrowDown: 1,
+      ArrowLeft: -1,
+      ArrowUp: -1
+    }[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    const choices = Array.from(event.currentTarget.parentElement.querySelectorAll('[role="radio"]'));
+    const currentIndex = choices.indexOf(event.currentTarget);
+    const nextIndex = (currentIndex + direction + choices.length) % choices.length;
+    choices[nextIndex].focus();
+    choices[nextIndex].click();
+  };
+
+  const leaderboardTitle = isAdminLeaderboard ? "Leaderboard" : isAnnouncementView ? "Pengumuman" : isAdminScoreEditor ? "Edit Nilai & Penalti" : "Rekap penilaian";
+  const isRankingConfiguration = mode === "configuration" && initialConfigCard === "ranking";
+
+  return <div className={`scoring-module${isRankedResultView ? " admin-leaderboard-module" : ""}${isAdminScoreEditor ? " admin-score-editor-module" : ""}`}>
     <div className="panel-title">
-      <span className="eyebrow">REKAPITULASI PENILAIAN</span>
-      <h2>Konfigurasi dan rekap nilai</h2>
-      <p>Daftar item, label juri, dan hasil penilaian dikelola dari konfigurasi terpusat.</p>
+      <span className="eyebrow">{mode === "configuration" ? isRankingConfiguration ? "PENGATURAN PERINGKAT" : "PENGATURAN PENILAIAN" : isAdminLeaderboard ? "HASIL PENILAIAN EVENT" : isAnnouncementView ? "PENGUMUMAN PENILAIAN EVENT" : isAdminScoreEditor ? "PENGELOLAAN NILAI EVENT" : "REKAPITULASI PENILAIAN"}</span>
+      <h2>{mode === "configuration" ? isRankingConfiguration ? "Konfigurasi Peringkat" : "Konfigurasi penilaian" : leaderboardTitle}</h2>
+      <p>{mode === "configuration" ? isRankingConfiguration
+        ? "Atur tingkatan, kategori kejuaraan, jenis nilai, urutan peringkat, dan preview."
+        : "Atur tingkatan, kategori, item, bobot, dan parameter peringkat; tetapkan akun juri secara terpisah untuk setiap event."
+        : isAdminLeaderboard ? "Pilih event, tingkatan, dan jenis nilai untuk melihat leaderboard." : isAnnouncementView ? "Pilih event, tingkatan, dan jenis nilai untuk melihat pengumuman hasil." : isAdminScoreEditor ? "Pilih event dan tingkatan, lalu kelola nilai atau input waktu dan penalti." : "Lihat hasil penilaian yang dihitung berdasarkan konfigurasi aktif event."}</p>
     </div>
-    <nav className="member-dashboard-tabs scoring-tabs" aria-label="Menu rekapitulasi penilaian">
-      {[{ id: "configuration", label: "Konfigurasi penilaian", icon: FileText }, { id: "recap", label: "Rekap nilai", icon: ClipboardList }, announcementTab].map(({ id, label, icon: Icon }) => <button
+    {mode !== "configuration" && !isAdminLeaderboard && !isAnnouncementView && !isAdminScoreEditor && <nav className="member-dashboard-tabs scoring-tabs" aria-label="Menu rekapitulasi penilaian">
+      {[{ id: "recap", label: "Rekap nilai", icon: ClipboardList }, announcementTab].map(({ id, label, icon: Icon }) => <button
         className={tab === id ? "is-active" : ""}
         type="button"
         key={id}
         onClick={() => { setTab(id); setEventDetailOpen(false); }}
       ><Icon size={15} aria-hidden="true" />{label}</button>)}
-      {resultTabs.map((item) => <button
+      {leaderboardTypeCards.map((item) => <button
         className={tab === item.id ? "is-active" : ""}
         type="button"
         key={item.id}
         onClick={() => { setTab(item.id); setEventDetailOpen(false); }}
-      ><item.icon size={15} aria-hidden="true" />{item.label}</button>)}
-    </nav>
+      ><Trophy size={15} aria-hidden="true" />{item.categoryName}</button>)}
+    </nav>}
 
-    {tab === "configuration" && events.length > 0 && (
-      <label className="scoring-event-picker">Event
-        <select value={eventId} onChange={(event) => { setEventId(event.target.value); setTierId(""); }}>
-          {events.map((event) => <option key={event.id} value={event.id}>{event.name} · {event.status}</option>)}
-        </select>
-      </label>
-    )}
     {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
     {notice && <div className="form-alert" role="status">{notice}</div>}
 
-    {(tab === "recap" || isResultTab || tab === announcementTab.id) && !eventDetailOpen && (
-      <section className="dashboard-panel scoring-panel">
-        <div className="panel-heading"><div><span className="eyebrow">{tab === "recap" ? "PILIH EVENT" : resultTabLabel}</span><h3>{tab === "recap" ? "Rekap nilai per event" : tab === announcementTab.id ? "Pilih event untuk mengatur pengumuman" : `Pilih event untuk melihat ${resultTabLabel.toLocaleLowerCase("id-ID")}`}</h3></div></div>
+    {(isRankedResultView || isAdminScoreEditor || tab === "recap" || isResultTab || tab === announcementTab.id) && !eventDetailOpen && (!isAdminScoreEditor || scoreEditorStage === "events") && (
+      <section className="dashboard-panel scoring-panel hud-card">
+        <div className="panel-heading"><div><span className="eyebrow">{tab === "recap" || isRankedResultView || isAdminScoreEditor ? "PILIH EVENT" : resultTabLabel}</span><h3>{isAdminLeaderboard ? "Leaderboard penilaian per event" : isAnnouncementView ? "Pilih event untuk melihat pengumuman" : isAdminScoreEditor ? "Pilih event yang akan dikelola" : tab === "recap" ? "Rekap nilai per event" : tab === announcementTab.id ? "Pilih event untuk melihat pengumuman" : `Pilih event untuk melihat ${resultTabLabel.toLocaleLowerCase("id-ID")}`}</h3></div></div>
         {!events.length ? <p className="empty-inline">Belum ada event tersedia.</p> : <div className="scoring-event-cards">
-          {events.map((event) => <button className="scoring-event-card" type="button" key={event.id} onClick={() => {
+          {events.map((event) => <button className="scoring-event-card event-card-consistent hud-card" type="button" key={event.id} onClick={() => {
             setEventId(event.id);
             setTierId("");
             setSelectedParticipantId("");
             setEventDetailOpen(true);
+            if (isRankedResultView) setLeaderboardStage("tiers");
+            if (isAdminScoreEditor) setScoreEditorStage("tiers");
           }}>
             <span className="scoring-event-logo">{event.posterUrl ? <img src={event.posterUrl} alt="" /> : <span>RB</span>}</span>
             <strong>{event.name}</strong>
             <small>{event.status}</small>
+            {isRankedResultView && <span className="leaderboard-event-action">{isAnnouncementView ? "Cek Pengumuman Event ini" : "Cek Leaderboard Event ini"} <ExternalLink size={14} /></span>}
           </button>)}
         </div>}
       </section>
     )}
 
+    {isAdminScoreEditor && eventDetailOpen && scoreEditorStage === "tiers" && <section className="dashboard-panel scoring-panel leaderboard-selection-panel hud-card">
+      <div className="leaderboard-page-heading">
+        <div><span className="eyebrow">PILIH TINGKATAN</span><h3>{scoring?.event.name || selectedEvent?.name || "Event"}</h3></div>
+        <button className="button button-outline button-small" type="button" onClick={() => { setEventDetailOpen(false); setScoreEditorStage("events"); }}><ArrowLeft size={14} /> Kembali ke event</button>
+      </div>
+      {!scoring ? <p className="empty-inline">Memuat tingkatan event...</p> : !(scoring.tiers || []).length
+        ? <p className="empty-inline">Belum ada tingkatan penilaian untuk event ini.</p>
+        : <div className="leaderboard-selection-grid leaderboard-tier-grid">
+          {scoring.tiers.map((tier) => <article className="leaderboard-selection-card" key={tier.id}>
+            <span className="leaderboard-selection-icon"><ClipboardList size={21} /></span>
+            <h4>{tier.name}{tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}</h4>
+            <div className="admin-score-tier-actions">
+              <button className="button button-primary" type="button" onClick={() => { setTierId(tier.id); setSelectedParticipantId(""); setTab("recap"); setScoreEditorStage("roster"); }}>
+                <ClipboardList size={15} /> Edit nilai / input waktu &amp; penalti
+              </button>
+              <button className="button button-outline" type="button" onClick={() => { setTierId(tier.id); setTab("master"); setScoreEditorStage("master"); }}>
+                <Download size={15} /> Lihat master data keseluruhan
+              </button>
+              <button className="button button-outline" type="button" onClick={() => { setTierId(tier.id); setTab("master"); setScoreEditorStage("judge-selection"); }}>
+                <ClipboardList size={15} /> Lihat master data per juri
+              </button>
+            </div>
+          </article>)}
+        </div>}
+    </section>}
+
+    {isAdminScoreEditor && eventDetailOpen && scoreEditorStage === "roster" && <section className="dashboard-panel scoring-panel hud-card">
+      <div className="leaderboard-page-heading">
+        <div><span className="eyebrow">{activeTier?.name || "TINGKATAN"}</span><h3>{scoring?.event.name || selectedEvent?.name || "Daftar peserta"}</h3></div>
+        <button className="button button-outline button-small" type="button" onClick={() => setScoreEditorStage("tiers")}><ArrowLeft size={14} /> Kembali ke tingkatan</button>
+      </div>
+      {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat daftar peserta...</p> : !participants.length
+        ? <p className="empty-inline">Belum ada peserta pada tingkatan ini.</p>
+        : <div className="scoring-participant-list">
+          {participants.map((participant) => {
+            const status = statusFor(participant);
+            return <div className="scoring-participant-row" key={participant.registrationId}>
+              <div><strong>{participant.teamName || participant.participantName}</strong><small>{participant.teamName ? participant.participantName : "Peserta event"}</small></div>
+              <span className={`scoring-entry-status ${status.className}`}>{status.label}</span>
+              <div className="admin-score-row-actions">
+                <button className="button button-outline button-small" type="button" onClick={() => { setSelectedParticipantId(participant.registrationId); setTab("recap"); setScoreEditHistory([]); setScoreEditFuture([]); setScoreEditorStage("scores"); }}><Pencil size={14} /> Edit nilai</button>
+                <button className="button button-outline button-small" type="button" onClick={() => { setSelectedParticipantId(participant.registrationId); setScoreEditorStage("penalties"); }}><Clock3 size={14} /> Input waktu &amp; penalti</button>
+              </div>
+            </div>;
+          })}
+        </div>}
+    </section>}
+
+    {isAdminScoreEditor && eventDetailOpen && scoreEditorStage === "judge-selection" && <section className="dashboard-panel scoring-panel leaderboard-selection-panel hud-card">
+      <div className="leaderboard-page-heading">
+        <div><span className="eyebrow">MASTER DATA PER JURI</span><h3>{scoring?.event.name || selectedEvent?.name || "Pilih juri"}</h3></div>
+        <button className="button button-outline button-small" type="button" onClick={() => setScoreEditorStage("tiers")}><ArrowLeft size={14} /> Kembali ke tingkatan</button>
+      </div>
+      {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat daftar juri...</p> : !judges.length
+        ? <p className="empty-inline">Belum ada juri yang ditugaskan.</p>
+        : <div className="leaderboard-selection-grid leaderboard-tier-grid">
+          {judges.map((judge) => <article className="leaderboard-selection-card" key={judge.id}>
+            <span className="leaderboard-selection-icon"><ClipboardList size={21} /></span>
+            <h4>{labelOf(judge)}</h4>
+            <p>{(judge.categoryIds || []).map((categoryId) => config?.categories?.find((category) => category.id === categoryId)?.name).filter(Boolean).join(", ")}</p>
+            <button className="button button-outline" type="button" onClick={() => { setSelectedJudgeId(judge.id); setScoreEditorStage("judge-master"); }}><Download size={15} /> Tampilkan master data juri</button>
+          </article>)}
+        </div>}
+    </section>}
+
+    {isRankedResultView && eventDetailOpen && leaderboardStage === "tiers" && <section className="dashboard-panel scoring-panel leaderboard-selection-panel hud-card">
+      <div className="leaderboard-page-heading">
+        <div><span className="eyebrow">PILIH TINGKATAN</span><h3>{isAnnouncementView ? "Pengumuman penilaian" : "Leaderboard penilaian"} {scoring?.event.name || selectedEvent?.name || "event"}</h3></div>
+        <button className="button button-outline button-small" type="button" onClick={() => { setEventDetailOpen(false); setLeaderboardStage("events"); }}>Kembali</button>
+      </div>
+      <p className="leaderboard-selection-description">{isAnnouncementView
+        ? <>Berikut ini pengumuman dari <strong>{scoring?.event.name || selectedEvent?.name || "event"}</strong> yang disusun berdasarkan tingkatan.</>
+        : "Berikut leaderboard event yang disusun berdasarkan tingkatan."}</p>
+      {!scoring ? <p className="empty-inline">Memuat tingkatan event...</p> : !(scoring.tiers || []).length
+        ? <p className="empty-inline">Belum ada tingkatan penilaian untuk event ini.</p>
+        : <div className="leaderboard-selection-grid leaderboard-tier-grid">
+          {scoring.tiers.map((tier) => <article className="leaderboard-selection-card hud-card" key={tier.id}>
+            <span className="leaderboard-selection-icon"><Trophy size={21} /></span>
+            <h4>{tier.name}{tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}</h4>
+            {isAdminLeaderboard && <div className="leaderboard-publication-settings">
+              <div>
+                <span>Aktivasi Leaderboard</span>
+                <strong>{tier.leaderboardPublic === true ? "Publik" : "Privat"}</strong>
+                <button className="button button-outline button-small" type="button" disabled={busy}
+                  aria-pressed={tier.leaderboardPublic === true}
+                  onClick={() => savePublicationSetting(tier, "leaderboardPublic")}>
+                  {tier.leaderboardPublic === true ? "Jadikan Privat" : "Aktifkan Publik"}
+                </button>
+              </div>
+              <div>
+                <span>Umumkan Hasil Perlombaan</span>
+                <strong>{tier.announcementPublished === true ? "Sudah diumumkan" : "Belum diumumkan"}</strong>
+                <button className="button button-outline button-small" type="button" disabled={busy}
+                  aria-pressed={tier.announcementPublished === true}
+                  onClick={() => savePublicationSetting(tier, "announcementPublished")}>
+                  {tier.announcementPublished === true ? "Batalkan Pengumuman" : "Umumkan Hasil"}
+                </button>
+              </div>
+            </div>}
+            <button className="button button-outline" type="button" onClick={() => { setTierId(tier.id); setLeaderboardStage("types"); }}>
+              {isAnnouncementView ? "Tampilkan Pengumuman" : "Tampilkan Leaderboard"} <ExternalLink size={15} />
+            </button>
+          </article>)}
+        </div>}
+    </section>}
+
+    {isRankedResultView && eventDetailOpen && leaderboardStage === "types" && <section className="dashboard-panel scoring-panel leaderboard-selection-panel hud-card">
+      <div className="leaderboard-page-heading">
+        <div><span className="eyebrow">{isAnnouncementView ? "PILIH KATEGORI PENGUMUMAN" : "PILIH JENIS NILAI"}</span><h3>{isAnnouncementView ? "Pengumuman penilaian" : "Leaderboard penilaian"} {scoring?.event.name || selectedEvent?.name || "event"}</h3></div>
+        <button className="button button-outline button-small" type="button" onClick={() => setLeaderboardStage("tiers")}>Kembali</button>
+      </div>
+      <p className="leaderboard-selection-description">{isAnnouncementView
+        ? "Kategori dan nomor juara mengikuti susunan pada Konfigurasi Peringkat. Jika nilai sama, urutan mengikuti tie-break yang telah diatur."
+        : "Jenis nilai mengikuti kategori dan formula pada Konfigurasi Nilai event. Jika nilai sama, urutan mengikuti tie-break yang telah diatur."}</p>
+        {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat kategori peringkat untuk tingkatan yang dipilih...</p> : !selectableLeaderboardTypes.length
+          ? <p className="empty-inline">{isAnnouncementView ? "Belum ada susunan kategori peringkat yang dikonfigurasi untuk tingkatan ini." : "Belum ada kategori atau jenis nilai yang dikonfigurasi untuk tingkatan ini."}</p>
+        : <div className="leaderboard-selection-grid leaderboard-type-grid">
+          {isAnnouncementView && <article className="leaderboard-selection-card">
+            <h4>Pengumuman Seluruh Kejuaraan</h4>
+            <button className="button button-outline" type="button" onClick={() => { setTab("all"); setLeaderboardStage("table"); }}>
+              Tampilkan Pengumuman <ExternalLink size={15} />
+            </button>
+          </article>}
+          {selectableLeaderboardTypes.map((card) => <article className="leaderboard-selection-card hud-card" key={card.id}>
+            <h4>{card.categoryName}</h4>
+            <button className="button button-outline" type="button" onClick={() => { setTab(card.tabId); setLeaderboardStage("table"); }}>
+              {isAnnouncementView ? "Tampilkan Pengumuman" : "Tampilkan Leaderboard"} <ExternalLink size={15} />
+            </button>
+          </article>)}
+        </div>}
+    </section>}
+
     {tab === "configuration" && <>
-      {eventId && scoring && <section className="dashboard-panel scoring-tier-config">
-        <div className="panel-heading"><div><span className="eyebrow">TINGKATAN EVENT</span><h3>Atur tingkatan dan format penilaian</h3></div><span>{tierDrafts.length}/3 tingkatan</span></div>
-        <div className="scoring-tier-config-list">
-          {tierDrafts.map((tier, index) => <div className="scoring-tier-config-row" key={tier.id}>
-            <label className="scoring-config-field">Tingkatan {index + 1}
-              <input maxLength="80" value={tier.name} onChange={(event) => setTierDrafts((current) => current.map((item) => item.id === tier.id ? { ...item, name: event.target.value } : item))} />
-            </label>
-            <button className="reject-button" type="button" disabled={tierDrafts.length < 2 || tierBusy} aria-label={`Hapus ${tier.name}`} onClick={() => setTierDrafts((current) => current.filter((item) => item.id !== tier.id))}>Hapus</button>
-          </div>)}
-        </div>
-        <div className="scoring-tier-actions">
-          <button className="button button-outline button-small" type="button" disabled={tierDrafts.length >= 3 || tierBusy} onClick={() => setTierDrafts((current) => [...current, { id: `tier-${crypto.randomUUID()}`, name: `Tingkat ${current.length + 1}` }])}>Tambah tingkatan</button>
-          <button className="button button-primary button-small" type="button" disabled={tierBusy} onClick={saveTiers}>{tierBusy ? "Menyimpan..." : "Simpan tingkatan"}</button>
-        </div>
-        <div className="scoring-tier-picker" role="tablist" aria-label="Pilih tingkatan untuk dikonfigurasi">
-          {tierDrafts.map((tier) => <button className={tier.id === tierId ? "is-active" : ""} key={tier.id} type="button" role="tab" aria-selected={tier.id === tierId} onClick={() => { setTierId(tier.id); setFormatId(""); }}>{tier.name}</button>)}
-        </div>
-      </section>}
-      <ScoringFormatConfiguration
+      {eventId && !scoring && !error && <p className="empty-inline">Memuat konfigurasi event...</p>}
+      {eventId && scoring && tierId && scoring.activeTier?.id !== tierId && <p className="empty-inline">Memuat konfigurasi tingkatan...</p>}
+      {eventId && scoring && (!tierId || scoring.activeTier?.id === tierId) && (isRankingConfiguration ? <RankingConfiguration
+        events={events}
+        key={`${eventId}:${tierId || activeTier?.id || "default"}`}
+        eventId={eventId}
+        eventName={scoring.event.name}
         configuration={config}
         formats={formats}
-        tiers={scoring?.tiers || []}
+        tiers={tierDrafts}
+        activeTier={activeTier}
+        scoringRankings={scoring.rankings || []}
+        formatId={formatId}
+        onSave={saveFormat}
+        onTierSelect={(nextTierId) => {
+          setRankingStage("categories");
+          if (nextTierId !== tierId) {
+            setTierId(nextTierId);
+            setFormatId("");
+          }
+        }}
+        onTiersChange={setTierDrafts}
+        onSaveTiers={saveTiers}
+        tierBusy={tierBusy}
+        busy={busy}
+        onReturnEventList={onReturnEventList}
+        onReturnDashboard={onReturnDashboard}
+        onConfigurationSaved={onConfigurationSaved}
+        initialStage={rankingStage}
+        onStageChange={setRankingStage}
+      /> : <ScoringFormatConfiguration
+        key={`${eventId}:${tierId || activeTier?.id || "default"}`}
+        configuration={config}
+        eventName={scoring.event.name}
+        initialCard={initialConfigCard}
+        formats={formats}
+        tiers={tierDrafts}
+        sourceTiers={scoring.tiers || []}
         activeTier={activeTier}
         eventId={eventId}
         formatId={formatId}
@@ -590,45 +1222,44 @@ export default function ScoringModule({ events = [] }) {
         onDeleteFormat={deleteFormat}
         onSave={saveFormat}
         onApply={applyFormat}
+        onApplyTierFormat={applyTierFormat}
         participants={participants}
         onAddParticipant={addManualParticipant}
         busy={busy}
-      />
-      {!events.length && <p className="empty-inline">Format dapat disimpan sekarang dan diterapkan setelah event tersedia.</p>}
+        onTiersChange={setTierDrafts}
+        onTierSelect={(nextTierId) => {
+          if (nextTierId !== tierId) {
+            setTierId(nextTierId);
+            setFormatId("");
+          }
+        }}
+        onSaveTiers={saveTiers}
+        tierBusy={tierBusy}
+        saveActionRef={saveActionRef}
+        onSaveActionReady={onSaveActionReady}
+        onConfigurationSaved={onConfigurationSaved}
+        onReturnEventList={onReturnEventList}
+        onReturnDashboard={onReturnDashboard}
+      />)}
     </>}
 
-    {tab === announcementTab.id && eventDetailOpen && <section className="dashboard-panel scoring-panel">
-      <div className="panel-heading"><div><span className="eyebrow">PENGUMUMAN LOMBA</span><h3>{scoring?.event.name || selectedEvent?.name || "Pengaturan pengumuman"}</h3></div><button className="button button-outline button-small" type="button" onClick={() => setEventDetailOpen(false)}>Kembali ke daftar event</button></div>
-      {!scoring && !error ? <p className="empty-inline">Memuat konfigurasi event...</p> : <ScoringFormatConfiguration
-        configuration={config}
-        formats={formats}
-        eventId={eventId}
-        formatId={formatId}
-        onFormatChange={setFormatId}
-        onDeleteFormat={deleteFormat}
-        onSave={saveFormat}
-        onApply={applyFormat}
-        participants={participants}
-        onAddParticipant={addManualParticipant}
-        busy={busy}
-        announcementOnly
-      />}
-    </section>}
-
-    {tab === "recap" && eventDetailOpen && <section className="dashboard-panel scoring-panel">
-      <div className="panel-heading"><div><span className="eyebrow">REKAP NILAI EVENT</span><h3>{scoring?.event.name || selectedEvent?.name || "Input nilai"}</h3></div><button className="button button-outline button-small" type="button" onClick={() => { setEventDetailOpen(false); setSelectedParticipantId(""); }}>Kembali ke daftar event</button></div>
+    {(tab === "recap" || (isAdminScoreEditor && scoreEditorStage === "scores")) && eventDetailOpen && (!isAdminScoreEditor || scoreEditorStage === "scores") && <section className="dashboard-panel scoring-panel hud-card">
+      <div className="panel-heading"><div><span className="eyebrow">{isAdminScoreEditor ? "EDIT NILAI" : "REKAP NILAI EVENT"}</span><h3>{scoring?.event.name || selectedEvent?.name || "Input nilai"}</h3></div><button className="button button-outline button-small" type="button" onClick={() => {
+        if (isAdminScoreEditor) { setSelectedParticipantId(""); setScoreEditorStage("roster"); }
+        else { setEventDetailOpen(false); setSelectedParticipantId(""); }
+      }}>{isAdminScoreEditor ? "Kembali ke daftar peserta" : "Kembali ke daftar event"}</button></div>
       {!eventId && <p className="empty-inline">Pilih atau buat event terlebih dahulu.</p>}
       {eventId && !scoring && !error && <p className="empty-inline">Memuat konfigurasi penilaian...</p>}
       {scoring && <>
-        <div className="scoring-tier-picker" role="tablist" aria-label="Pilih tingkatan rekap nilai">
-          {(scoring.tiers || []).map((tier) => <button className={tier.id === tierId ? "is-active" : ""} key={tier.id} type="button" role="tab" aria-selected={tier.id === tierId} onClick={() => { setSelectedParticipantId(""); setTierId(tier.id); }}>{tier.name}</button>)}
-        </div>
-        {participantAssignments.length > 0 && <details className="scoring-tier-assignment">
+        {!isAdminScoreEditor && <div className="scoring-tier-picker" role="tablist" aria-label="Pilih tingkatan rekap nilai">
+          {(scoring.tiers || []).map((tier) => <button className={tier.id === tierId ? "is-active" : ""} key={tier.id} type="button" role="tab" aria-selected={tier.id === tierId} onClick={() => { setSelectedParticipantId(""); setTierId(tier.id); }}>{tier.name}{tier.system === "GRAND_FINAL" ? " · Grand Final" : ""}</button>)}
+        </div>}
+        {!isAdminScoreEditor && participantAssignments.length > 0 && <details className="scoring-tier-assignment">
           <summary>Atur tingkatan peserta ({participantAssignments.length})</summary>
           <div>{participantAssignments.map((participant) => <label key={participant.registrationId}>
             <span>{participant.teamName || participant.participantName}</span>
             <select value={participant.tierId} disabled={tierBusy} onChange={(event) => assignParticipantTier(participant.registrationId, event.target.value)}>
-              {(scoring.tiers || []).map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}
+              {(scoring.tiers || []).map((tier) => <option key={tier.id} value={tier.id}>{tier.name}{tier.system === "GRAND_FINAL" ? " · Grand Final" : ""}</option>)}
             </select>
           </label>)}</div>
         </details>}
@@ -637,12 +1268,12 @@ export default function ScoringModule({ events = [] }) {
           : !criteria.length || !judges.length
             ? <p className="empty-inline">Terapkan konfigurasi kategori dan label juri terlebih dahulu.</p>
             : <>
-            <div className="scoring-upload-actions">
+          {!isAdminScoreEditor && <div className="scoring-upload-actions">
               <p>{deviceSaved ? "Draft sudah tersimpan di perangkat." : "Simpan draft di perangkat sebelum meng-upload nilai ke data event."}</p>
               <button className="button button-outline" type="button" disabled={busy} onClick={saveToDevice}>Simpan di perangkat</button>
               <button className="button button-primary" type="button" disabled={busy || !deviceSaved} onClick={uploadScores}>Upload nilai</button>
-            </div>
-            {!selectedParticipantId ? <div className="scoring-participant-list">
+          </div>}
+          {!selectedParticipantId && !isAdminScoreEditor ? <div className="scoring-participant-list">
               {participants.map((participant) => {
                 const status = statusFor(participant);
                 return <div className="scoring-participant-row" key={participant.registrationId}>
@@ -652,9 +1283,45 @@ export default function ScoringModule({ events = [] }) {
                 </div>;
               })}
             </div> : <div className="scoring-rows">
-            <button className="text-link scoring-back-to-roster" type="button" onClick={() => setSelectedParticipantId("")}>← Kembali ke daftar peserta</button>
+            {!isAdminScoreEditor && <button className="text-link scoring-back-to-roster" type="button" onClick={() => setSelectedParticipantId("")}>← Kembali ke daftar peserta</button>}
+            {isAdminScoreEditor && <div className="admin-score-editor-toolbar" aria-label="Aksi edit nilai">
+              <button className="button button-outline button-small" type="button" disabled={!scoreEditHistory.length} onClick={undoScoreEdit} title="Batalkan edit terakhir"><Undo2 size={14} /> Undo</button>
+              <button className="button button-outline button-small" type="button" disabled={!scoreEditFuture.length} onClick={redoScoreEdit} title="Ulangi edit"><Redo2 size={14} /> Redo</button>
+              <button className="button button-outline button-small" type="button" onClick={() => updateScoreDrafts((current) => {
+                const next = { ...current };
+                for (const criterion of criteria) {
+                  for (const judge of judges.filter((item) => (item.categoryIds || []).includes(criterion.categoryId))) {
+                    next[`${selectedParticipantId}:${criterion.id}:${labelOf(judge)}`] = "";
+                  }
+                }
+                return next;
+              })}><Eraser size={14} /> Kosongkan form</button>
+              <button className="button button-outline button-small" type="button" onClick={() => updateScoreDrafts((current) => {
+                const next = { ...current };
+                for (const criterion of criteria) {
+                  for (const judge of judges.filter((item) => (item.categoryIds || []).includes(criterion.categoryId))) {
+                    const saved = scoring.scoreEntries.find((entry) => entry.registrationId === selectedParticipantId
+                      && entry.criterionId === criterion.id && entry.judgeLabel === labelOf(judge));
+                    next[`${selectedParticipantId}:${criterion.id}:${labelOf(judge)}`] = saved ? String(saved.value) : "";
+                  }
+                }
+                return next;
+              })}><RotateCcw size={14} /> Reset ke hasil input juri</button>
+              <button className="button button-outline button-small" type="button" onClick={() => printScoringSheet("#admin-score-sheet", "Lembar Edit Nilai", "Edit nilai")}>
+                <Printer size={14} /> Cetak / PDF
+              </button>
+              <button className="button button-primary button-small" type="button" disabled={busy} onClick={() => uploadScores({ requireDeviceDraft: false })}>
+                <Download size={14} /> Simpan editan
+              </button>
+            </div>}
             {participants.filter((participant) => participant.registrationId === selectedParticipantId).map((participant) => (
-              <article className="scoring-participant-card" key={participant.registrationId}>
+              <article className="scoring-participant-card" id={isAdminScoreEditor ? "admin-score-sheet" : undefined} key={participant.registrationId}>
+                {isAdminScoreEditor && <div className="admin-score-participant-meta">
+                  <span>Event: <strong>{scoring.event.name}</strong></span>
+                  <span>Tingkatan: <strong>{activeTier?.name || "—"}</strong></span>
+                  <span>Nomor tampil: <strong>{participant.teamName || "—"}</strong></span>
+                  <span>Nama peserta: <strong>{participant.participantName}</strong></span>
+                </div>}
                 <div className="panel-heading">
                   <div><span className="eyebrow">PESERTA</span><h3>{participant.teamName || participant.participantName}</h3></div>
                   <strong><span className={`scoring-entry-status ${statusFor(participant).className}`}>{statusFor(participant).label}</span> Total sementara: {scoreText(totals[participant.registrationId] ?? 0)}</strong>
@@ -691,22 +1358,47 @@ export default function ScoringModule({ events = [] }) {
                                       {category.judges.map((judge) => {
                                         const judgeLabel = labelOf(judge);
                                         const key = `${participant.registrationId}:${criterion.id}:${judgeLabel}`;
-                                        return <td key={judge.id}>
-                                          <input
-                                            type="number"
-                                            data-score-input
-                                            min={criterion.minScore}
-                                            max={criterion.maxScore}
-                                              step="1"
-                                            value={drafts[key] ?? ""}
-                                            onChange={(event) => {
-                                              setDrafts((current) => ({ ...current, [key]: event.target.value }));
-                                              setDeviceSaved(false);
-                                              setDirtyDraft(true);
-                                            }}
-                                            onKeyDown={handleScoreNavigation}
-                                            aria-label={`${criterion.name}, ${judgeLabel}`}
-                                          />
+                                        const categorySettings = config?.categories?.find((item) => item.id === criterion.categoryId);
+                                        const minScore = Number.isFinite(Number(criterion.minScore)) ? Number(criterion.minScore) : 0;
+                                        const maxScore = Number.isFinite(Number(criterion.maxScore)) ? Number(criterion.maxScore) : 100000;
+                                        const scale = categorySettings?.scoreScales?.[criterion.name] || {
+                                          minScore,
+                                          columnCount: Math.max(1, Math.min(101, maxScore - minScore + 1)),
+                                          increment: 1
+                                        };
+                                        const levels = expandScoreLevels(columnNames.scoreLevels);
+                                        const scaleMinimum = Number.isFinite(Number(scale.minScore)) ? Number(scale.minScore) : minScore;
+                                        const scaleIncrement = Number.isInteger(Number(scale.increment)) && Number(scale.increment) > 0
+                                          ? Number(scale.increment) : 1;
+                                        const scoreChoices = [
+                                          { value: 0, level: null },
+                                          ...Array.from({ length: Math.max(1, Math.min(101, Number(scale.columnCount) || 1)) }, (_, scoreIndex) => ({
+                                            value: scaleMinimum + scoreIndex * scaleIncrement,
+                                            level: levels[scoreIndex % levels.length]
+                                          })).filter((choice) => choice.value > 0 && choice.value <= maxScore)
+                                        ];
+                                        const currentValue = drafts[key];
+                                        const hasCurrentValue = currentValue !== "" && currentValue !== undefined;
+                                        const selectedChoice = scoreChoices.findIndex((choice) => hasCurrentValue && Number(currentValue) === choice.value);
+                                        return <td key={judge.id} className="scoring-score-choice-cell">
+                                          <div className="scoring-score-choice-grid" role="radiogroup" aria-label={`${criterion.name}, juri ${judgeLabel}`}>
+                                            {scoreChoices.map(({ value, level }, choiceIndex) => {
+                                              const selected = hasCurrentValue && Number(currentValue) === value;
+                                              return <button
+                                                key={value}
+                                                type="button"
+                                                role="radio"
+                                                aria-checked={selected}
+                                                aria-label={`Nilai ${value} untuk ${criterion.name}, juri ${judgeLabel}`}
+                                                tabIndex={selected ? 0 : selectedChoice < 0 && choiceIndex === 0 ? 0 : -1}
+                                                data-score-input
+                                                className={`scoring-score-choice${selected ? " is-selected" : ""}${level ? "" : " is-zero"}`}
+                                                style={{ "--score-choice-color": level?.color || "#e5e7eb" }}
+                                                onClick={() => updateScoreDrafts((current) => ({ ...current, [key]: String(value) }))}
+                                                onKeyDown={handleScoreChoiceNavigation}
+                                              ><span className="scoring-score-choice-level">{level?.name || "NOL"}</span><span>{value}</span></button>;
+                                            })}
+                                          </div>
                                         </td>;
                                       })}
                                       <td className="scoring-table-total">{itemTotal}</td>
@@ -743,9 +1435,9 @@ export default function ScoringModule({ events = [] }) {
                     </div>}</Fragment>;
                   })}
                 </div>
-                <div className="scoring-sheet-footer">
+                {!isAdminScoreEditor && <div className="scoring-sheet-footer">
                   <section className="scoring-penalty-sheet">
-                    <h4>PENALTI / PENGURANGAN</h4>
+                    <h4>PINALTI / INPUT MANUAL ADMIN</h4>
                     <div className="scoring-table-scroll">
                       <table className="scoring-sheet-table scoring-penalty-table">
                         <thead><tr><th>Jenis</th><th>QTY</th><th>JML MINUS</th></tr></thead>
@@ -775,7 +1467,7 @@ export default function ScoringModule({ events = [] }) {
                     </div>
                   </section>
                   <div className="scoring-final-summary">
-                    <label>Waktu tampil
+                    <label>Waktu tampil <small>Input manual Admin</small>
                       <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} onChange={(event) => {
                         const nextTime = event.target.value.replace(/[^0-9:]/g, "").slice(0, 5);
                         const maximumTime = parseTimeSeconds(config?.settings?.maxPerformanceTime);
@@ -792,7 +1484,7 @@ export default function ScoringModule({ events = [] }) {
                     </label>
                     <p>Nilai akhir sementara <strong>{scoreText(totals[participant.registrationId] ?? 0)}</strong></p>
                   </div>
-                </div>
+                </div>}
               </article>
             ))}
           </div>}
@@ -800,17 +1492,111 @@ export default function ScoringModule({ events = [] }) {
       </>}
     </section>}
 
-    {isResultTab && eventDetailOpen && <section className="dashboard-panel scoring-panel">
-      <div className="panel-heading"><div><span className="eyebrow">{resultTabLabel}</span><h3>{scoring?.event.name || selectedEvent?.name || resultTabLabel}</h3></div><div className="scoring-result-actions"><button className="button button-outline button-small" type="button" onClick={() => exportResults(tab === "master" ? scoring?.masterParticipants || participants : (scoring?.rankings || []).find((item) => item.id === tab)?.participants || [])}><Download size={15} /> Unduh CSV</button><a className="button button-outline button-small" href="/?view=account" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Akun peserta</a><button className="button button-outline button-small" type="button" onClick={() => setEventDetailOpen(false)}>Kembali ke daftar event</button></div></div>
-      <div className="scoring-tier-picker" role="tablist" aria-label="Pilih tingkatan hasil">
-        {(scoring?.tiers || []).map((tier) => <button className={tier.id === tierId ? "is-active" : ""} key={tier.id} type="button" role="tab" aria-selected={tier.id === tierId} onClick={() => setTierId(tier.id)}>{tier.name}</button>)}
+    {isAdminScoreEditor && eventDetailOpen && scoreEditorStage === "penalties" && <section className="dashboard-panel scoring-panel admin-penalty-editor hud-card">
+      <div className="panel-heading">
+        <div><span className="eyebrow">INPUT MANUAL ADMIN · {activeTier?.name || "TINGKATAN"}</span><h3>{scoring?.event.name || selectedEvent?.name || "Waktu tampil & penalti"}</h3></div>
+        <button className="button button-outline button-small" type="button" onClick={() => setScoreEditorStage("roster")}><ArrowLeft size={14} /> Kembali ke daftar peserta</button>
       </div>
-      {!scoring && !error ? <p className="empty-inline">Memuat hasil penilaian...</p> : !participants.length ? <p className="empty-inline">Belum ada data peserta untuk ditampilkan.</p> : (() => {
+      {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat data peserta...</p>
+        : participants.filter((participant) => participant.registrationId === selectedParticipantId).map((participant) => {
+          const currentPenalties = penaltyDrafts[participant.registrationId] || {};
+          const penaltyTotal = penalties.reduce((sum, penalty) => sum + (Number(currentPenalties[penalty.id] || 0) * penalty.value), 0);
+          return <div key={participant.registrationId} className="admin-penalty-sheet" id="admin-penalty-sheet">
+            <div className="admin-penalty-participant">
+              <span>Event: <strong>{scoring.event.name}</strong></span>
+              <span>Tingkatan: <strong>{activeTier?.name || "—"}</strong></span>
+              <span>Nomor tampil: <strong>{participant.teamName || "—"}</strong></span>
+              <span>Nama peserta: <strong>{participant.participantName}</strong></span>
+            </div>
+            <label className="admin-performance-time">Waktu tampil (MM:SS)
+              <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} onChange={(event) => {
+                const nextTime = event.target.value.replace(/[^0-9:]/g, "").slice(0, 5);
+                const maximumTime = parseTimeSeconds(config?.settings?.maxPerformanceTime);
+                const nextTimeValue = parseTimeSeconds(nextTime);
+                if (nextTimeValue !== null && maximumTime !== null && nextTimeValue > maximumTime) {
+                  setError(`Waktu tampil tidak boleh melebihi ${config.settings.maxPerformanceTime}.`);
+                  return;
+                }
+                setError("");
+                setPerformanceTimeDrafts((current) => ({ ...current, [participant.registrationId]: nextTime }));
+                setDeviceSaved(false);
+                setDirtyDraft(true);
+              }} />
+            </label>
+            <div className="scoring-table-scroll">
+              <table className="scoring-sheet-table scoring-penalty-table">
+                <thead><tr><th>Jenis penalti</th><th>Jumlah kejadian</th><th>Pengurangan nilai</th></tr></thead>
+                <tbody>
+                  {penalties.map((penalty) => {
+                    const quantity = Number(currentPenalties[penalty.id] || 0);
+                    return <tr key={penalty.id}>
+                      <td>{penalty.name}<small>{penalty.value} poin per kejadian</small></td>
+                      <td><input type="number" min="0" step="1" value={currentPenalties[penalty.id] ?? 0} aria-label={`Jumlah ${penalty.name}`} onChange={(event) => {
+                        setPenaltyDrafts((current) => ({
+                          ...current,
+                          [participant.registrationId]: {
+                            ...(current[participant.registrationId] || {}),
+                            [penalty.id]: event.target.value
+                          }
+                        }));
+                        setDeviceSaved(false);
+                        setDirtyDraft(true);
+                      }} /></td>
+                      <td>{quantity * penalty.value}</td>
+                    </tr>;
+                  })}
+                  {!penalties.length && <tr><td colSpan="3" className="scoring-table-empty">Belum ada jenis penalti pada konfigurasi event.</td></tr>}
+                  <tr className="scoring-table-summary"><th colSpan="2">TOTAL PENGURANGAN NILAI</th><th>{penaltyTotal}</th></tr>
+                </tbody>
+              </table>
+            </div>
+            <div className="admin-score-editor-toolbar">
+              <button className="button button-outline button-small" type="button" onClick={() => {
+                setPerformanceTimeDrafts((current) => ({ ...current, [participant.registrationId]: "" }));
+                setPenaltyDrafts((current) => ({ ...current, [participant.registrationId]: Object.fromEntries(penalties.map((penalty) => [penalty.id, 0])) }));
+                setDeviceSaved(false);
+                setDirtyDraft(true);
+              }}><Eraser size={14} /> Kosongkan form</button>
+              <button className="button button-outline button-small" type="button" onClick={() => printScoringSheet("#admin-penalty-sheet", "Lembar Waktu Tampil & Penalti", "Input manual admin")}>
+                <Printer size={14} /> Cetak / PDF
+              </button>
+              <button className="button button-primary button-small" type="button" disabled={busy} onClick={() => uploadScores({ requireDeviceDraft: false })}>
+                <Download size={14} /> Simpan editan
+              </button>
+            </div>
+          </div>;
+        })}
+    </section>}
+
+    {(isAdminScoreEditor ? ["master", "judge-master"].includes(scoreEditorStage) : (isResultTab || isRankedResultView)) && eventDetailOpen && (!isRankedResultView || leaderboardStage === "table") && <section className={`dashboard-panel scoring-panel hud-card${isRankedResultView ? " leaderboard-print-sheet" : ""}`}>
+      <div className="panel-heading leaderboard-screen-heading"><div><span className="eyebrow">{isAdminScoreEditor ? scoreEditorStage === "judge-master" ? "MASTER DATA PER JURI" : "MASTER DATA KESELURUHAN" : isRankedResultView ? selectedLeaderboardType?.name || resultTabLabel : resultTabLabel}</span><h3>{scoring?.event.name || selectedEvent?.name || resultTabLabel}</h3></div><div className="scoring-result-actions">
+        {isRankedResultView ? <button className="button button-outline button-small" type="button" onClick={() => setLeaderboardStage("types")}><ArrowLeft size={14} /> Kembali ke jenis nilai</button> : <>
+          {isAdminScoreEditor ? <>
+            <button className="button button-outline button-small" type="button" onClick={() => setScoreEditorStage("tiers")}><ArrowLeft size={14} /> Kembali ke tingkatan</button>
+            <button className="button button-outline button-small" type="button" onClick={() => printScoringSheet("#admin-master-table", scoreEditorStage === "judge-master" ? "Master Data Per Juri" : "Master Data Keseluruhan", scoreEditorStage === "judge-master" ? `Master data juri ${labelOf(judges.find((judge) => judge.id === selectedJudgeId) || {})}` : "Master data keseluruhan")}><Printer size={15} /> Cetak / PDF</button>
+          </> : <>
+            <button className="button button-outline button-small" type="button" onClick={() => exportResults(tab === "master" ? scoring?.masterParticipants || participants : (scoring?.rankings || []).find((item) => item.id === tab)?.participants || [])}><Download size={15} /> Unduh CSV</button><a className="button button-outline button-small" href="/?view=account" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Akun peserta</a><button className="button button-outline button-small" type="button" onClick={() => setEventDetailOpen(false)}>Kembali ke daftar event</button>
+          </>}
+        </>}
+      </div></div>
+      {!isRankedResultView && !isAdminScoreEditor && <div className="scoring-tier-picker" role="tablist" aria-label="Pilih tingkatan hasil">
+        {(scoring?.tiers || []).map((tier) => <button className={tier.id === tierId ? "is-active" : ""} key={tier.id} type="button" role="tab" aria-selected={tier.id === tierId} onClick={() => setTierId(tier.id)}>{tier.name}{tier.system === "GRAND_FINAL" ? " · Grand Final" : ""}</button>)}
+      </div>}
+      {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat hasil penilaian...</p> : !participants.length && !(isAnnouncementView && (manualPlacementsForType.length || (tab === "all" && manualRankingPlacements.length))) ? <p className="empty-inline">Belum ada data peserta untuk ditampilkan.</p> : (() => {
           const resultParticipants = tab === "master"
             ? scoring.masterParticipants || participants
             : (scoring.rankings || []).find((item) => item.id === tab)?.participants || [];
           const group = (scoring.rankings || []).find((item) => item.id === tab);
-          const shownCategories = resultCategories;
+          const shownCategories = isAdminScoreEditor && scoreEditorStage === "judge-master"
+            ? resultCategories.map((category) => ({
+              ...category,
+              judges: category.judges.filter((judge) => judge.id === selectedJudgeId),
+              sourceCategories: category.sourceCategories?.map((sourceCategory) => ({
+                ...sourceCategory,
+                judges: sourceCategory.judges.filter((judge) => judge.id === selectedJudgeId)
+              }))
+            }))
+            : resultCategories;
           const categoryJudges = (category) => judges.filter((judge) => (judge.categoryIds || []).includes(category.id));
           const categoryValueForJudge = (participant, category, judge) => {
             const sourceCategoryIds = new Set((category.sourceCategories || [category]).map((item) => item.id));
@@ -820,35 +1606,298 @@ export default function ScoringModule({ events = [] }) {
           };
           const categoryTotalFor = (participant, category) => {
             const sourceCategoryIds = new Set((category.sourceCategories || [category]).map((item) => item.id));
+            if (isAdminScoreEditor && scoreEditorStage === "judge-master") {
+              const selectedJudge = judges.find((judge) => judge.id === selectedJudgeId);
+              const selectedLabel = selectedJudge ? labelOf(selectedJudge) : "";
+              return participant.scores.filter((criterion) => sourceCategoryIds.has(criterion.categoryId))
+                .reduce((sum, criterion) => sum + (criterion.judgeScores.find((score) => score.label === selectedLabel)?.value || 0) * criterion.weight, 0);
+            }
             return participant.categoryTotals.filter((item) => sourceCategoryIds.has(item.id)).reduce((sum, item) => sum + item.total, 0);
           };
+          if (isAnnouncementView) {
+            const rankingAwards = config?.settings?.rankingAwards?.categories || [];
+            const showPerformanceDetails = announcementTableColumnCount(tab, 0) > 6;
+            const orderedResultParticipants = sortParticipantsByConfiguredRank(resultParticipants);
+            const getManualResult = (placement) => manualRankingDraft.find((result) => result.placementId === placement.id) || {};
+            if (tab === "all") {
+              const isManualPlacement = (placement) => placement.scoreType === "manual" || placement.rankOrder === "manual";
+              const allManualPlacements = rankingAwardCards.flatMap((card) => card.placements.filter(isManualPlacement));
+              const announcementTables = rankingAwardCards.map((card) => {
+                const placements = [...card.placements].sort((a, b) => {
+                  const rankA = Number(a.rankOrder === "manual" ? getManualResult(a).displayNumber : a.rankOrder);
+                  const rankB = Number(b.rankOrder === "manual" ? getManualResult(b).displayNumber : b.rankOrder);
+                  return (Number.isFinite(rankA) ? rankA : Number.MAX_SAFE_INTEGER)
+                    - (Number.isFinite(rankB) ? rankB : Number.MAX_SAFE_INTEGER);
+                });
+                const tableCategories = [...new Map(placements.flatMap((placement) => {
+                  const typeId = rankingIdForType(placement.scoreType);
+                  return mergeDantonCategories(scoreCategories.filter((category) => (
+                    typeId === "overall" || rankingGroupOfCategory(category) === typeId
+                  )));
+                }).map((category) => [category.id, category])).values()];
+                const includesOverall = placements.some((placement) => rankingIdForType(placement.scoreType) === "overall");
+                const rows = placements.map((placement, index) => {
+                  if (isManualPlacement(placement)) return { placement, index, participant: null, manual: getManualResult(placement) };
+                  const rankingId = rankingIdForType(placement.scoreType);
+                  const ranking = (scoring.rankings || []).find((item) => item.id === rankingId);
+                  const participant = ranking?.participants?.find((item) => item.rank === Number(placement.rankOrder));
+                  return { placement, index, participant, manual: null };
+                });
+                return { ...card, placements, categories: tableCategories, includesOverall, rows };
+              });
+              return <>
+                <div className="announcement-result-scroll announcement-all-tables">
+                  {announcementTables.map((table) => <section className="announcement-all-table-section" key={table.id}>
+                    <div className="scoring-table-scroll">
+                      <div className="scoring-result-table-head"><span>{table.categoryName}</span><span>{activeTier?.name || "Tingkatan"}</span></div>
+                      <table className="scoring-master-table scoring-result-grid announcement-result-table">
+                        <colgroup>
+                          <col className="announcement-col-no" />
+                          <col className="announcement-col-display-number" />
+                          <col className="announcement-col-team" />
+                          {table.categories.map((category) => <col className="announcement-col-score" key={category.id} />)}
+                          {table.includesOverall && <><col className="announcement-col-time" /><col className="announcement-col-penalty" /></>}
+                          <col className="announcement-col-total" />
+                          <col className="announcement-col-award" />
+                        </colgroup>
+                        <thead>
+                          <tr className="leaderboard-print-heading"><th colSpan={announcementTableColumnCount(table.includesOverall ? "overall" : table.tabId, table.categories.length)}>
+                            <div className="leaderboard-print-brand"><img src="/assets/logo.png" alt="Logo Rekap Baris" /><div>
+                              <strong>{scoring?.event.name || "Pengumuman Event"}</strong>
+                              <span>Tingkatan: {activeTier?.name || "—"}</span>
+                            </div></div>
+                          </th></tr>
+                          <tr>
+                            <th>No.</th><th>No. tampil</th><th>NAMA SEKOLAH/TIM</th>
+                            {table.categories.map((category) => <th key={category.id}>{category.name}</th>)}
+                            {table.includesOverall && <><th>Waktu tampil</th><th>Pinalti</th></>}
+                            <th>Total</th><th className="championship-number-heading">NOMOR<br />KEJUARAAN</th>
+                          </tr>
+                        </thead>
+                        <tbody>{table.rows.map(({ placement, index, participant, manual }) => {
+                          const editable = isManualPlacement(placement);
+                          return <tr key={placement.id} className={editable && manualAnnouncementEditing ? "announcement-editing-row" : ""}>
+                            <td>{index + 1}</td>
+                            <td>{editable && manualAnnouncementEditing
+                              ? <input aria-label={`Nomor tampil untuk ${placement.placementName}`} value={manual.displayNumber || ""}
+                                onChange={(event) => updateManualRankingField(placement.id, "displayNumber", event.target.value)} />
+                              : manual?.displayNumber || participant?.number || "—"}</td>
+                            <td>{editable && manualAnnouncementEditing
+                              ? <input aria-label={`Nama sekolah/tim untuk ${placement.placementName}`} value={manual.schoolName || ""}
+                                onChange={(event) => updateManualRankingField(placement.id, "schoolName", event.target.value)} />
+                              : manual?.schoolName || formatSchoolTeamName(participant || {}) || "—"}</td>
+                            {table.categories.map((category) => <td key={category.id}>{participant ? scoreText(categoryTotalFor(participant, category)) : "—"}</td>)}
+                            {table.includesOverall && <><td>{participant?.performanceTime || "—"}</td><td>{participant ? scoreText(participant.penaltyTotal ?? 0) : "—"}</td></>}
+                            <td>{editable && manualAnnouncementEditing
+                              ? <input aria-label={`Total nilai untuk ${placement.placementName}`} inputMode="decimal" value={manual.totalScore || ""}
+                                onChange={(event) => updateManualRankingField(placement.id, "totalScore", event.target.value)} />
+                              : manual?.totalScore || scoreText(participant?.rankingTotal ?? participant?.total)}</td>
+                            <td>{placement.placementName}</td>
+                          </tr>;
+                        })}</tbody>
+                      </table>
+                    </div>
+                    {table.placements.some(isManualPlacement) && <button className="button button-outline button-small announcement-edit-button" type="button" onClick={() => setManualAnnouncementEditing((current) => !current)}>
+                      <Pencil size={14} /> {manualAnnouncementEditing ? "Selesai mengedit" : "Edit tabel"}
+                    </button>}
+                  </section>)}
+                  <div className="announcement-signatures">
+                    {judges.map((judge) => <div key={judge.id || judge.label || judge.name}>
+                      <strong>Dewan Juri</strong><span>{labelOf(judge)}</span><i aria-hidden="true" /><small>Tanda tangan</small>
+                    </div>)}
+                  </div>
+                </div>
+                {allManualPlacements.length > 0 && <div className="leaderboard-print-actions">
+                  <button className="button button-primary" type="button" disabled={busy} onClick={() => saveManualAnnouncementResults(allManualPlacements)}>
+                    <Download size={16} /> Simpan hasil manual
+                  </button>
+                </div>}
+              </>;
+            }
+            const orderedManualPlacements = [...manualPlacementsForType].sort((a, b) => {
+              const aResult = getManualResult(a);
+              const bResult = getManualResult(b);
+              const aRank = Number(a.rankOrder === "manual" ? aResult.displayNumber : a.rankOrder);
+              const bRank = Number(b.rankOrder === "manual" ? bResult.displayNumber : b.rankOrder);
+              return (Number.isFinite(aRank) ? aRank : Number.MAX_SAFE_INTEGER)
+                - (Number.isFinite(bRank) ? bRank : Number.MAX_SAFE_INTEGER);
+            });
+            return <>
+              <div className="scoring-table-scroll announcement-result-scroll">
+                <div className="scoring-result-table-head"><span>PENGUMUMAN · {selectedLeaderboardType?.name || "Hasil"}</span><span>{group?.comparisonLabel ? `Pembanding: ${group.comparisonLabel}` : "Nilai terbesar ke terkecil"}</span></div>
+                {orderedManualPlacements.length > 0 && <button className="button button-outline button-small announcement-edit-button" type="button" onClick={() => setManualAnnouncementEditing((current) => !current)}>
+                  <Pencil size={14} /> {manualAnnouncementEditing ? "Selesai mengedit" : "Edit tabel"}
+                </button>}
+                <table className="scoring-master-table scoring-result-grid announcement-result-table">
+                  <colgroup>
+                    <col className="announcement-col-no" />
+                    <col className="announcement-col-display-number" />
+                    <col className="announcement-col-team" />
+                    {resultCategories.map((category) => <col className="announcement-col-score" key={category.id} />)}
+                    {showPerformanceDetails && <><col className="announcement-col-time" /><col className="announcement-col-penalty" /></>}
+                    <col className="announcement-col-total" />
+                    <col className="announcement-col-award" />
+                  </colgroup>
+                  <thead>
+                    <tr className="leaderboard-print-heading">
+                      <th colSpan={announcementTableColumnCount(tab, resultCategories.length)}>
+                        <div className="leaderboard-print-brand">
+                          <img src="/assets/logo.png" alt="Logo Rekap Baris" />
+                          <div>
+                            <strong>{scoring?.event.name || selectedEvent?.name || "Pengumuman Event"}</strong>
+                            <span>Tingkatan: {activeTier?.name || "—"}</span>
+                            <span>Jenis penilaian: {selectedLeaderboardType?.name || "—"}</span>
+                          </div>
+                        </div>
+                      </th>
+                    </tr>
+                    <tr>
+                      <th>No.</th><th>No. tampil</th><th>NAMA SEKOLAH/TIM</th>
+                      {resultCategories.map((category) => <th key={category.id}>{category.name}</th>)}
+                      {showPerformanceDetails && <><th>Waktu tampil</th><th>Pinalti</th></>}
+                      <th>Total</th><th className="championship-number-heading">NOMOR<br />KEJUARAAN</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orderedResultParticipants.map((participant, index) => <tr key={participant.registrationId}>
+                      <td>{index + 1}</td>
+                      <td>{participant.number || index + 1}</td>
+                      <td>{formatSchoolTeamName(participant) || "—"}</td>
+                      {resultCategories.map((category) => <td key={category.id}>{scoreText(categoryTotalFor(participant, category))}</td>)}
+                      {showPerformanceDetails && <><td>{participant.performanceTime || "—"}</td><td>{scoreText(participant.penaltyTotal ?? 0)}</td></>}
+                      <td>{scoreText(participant.rankingTotal)}</td>
+                      <td>{placementNameForRank(rankingAwards, tab, participant.rank)}</td>
+                    </tr>)}
+                    {orderedManualPlacements.map((placement, index) => {
+                      const result = getManualResult(placement);
+                      return <tr key={`manual-${placement.id}`}>
+                        <td>{resultParticipants.length + index + 1}</td>
+                        <td>{manualAnnouncementEditing
+                          ? <input aria-label={`Nomor tampil untuk ${placement.name}`} value={result.displayNumber || ""}
+                            onChange={(event) => updateManualRankingField(placement.id, "displayNumber", event.target.value)} />
+                          : result.displayNumber || "—"}</td>
+                        <td>{manualAnnouncementEditing
+                          ? <input aria-label={`Nama sekolah/tim untuk ${placement.name}`} value={result.schoolName || ""}
+                            onChange={(event) => updateManualRankingField(placement.id, "schoolName", event.target.value)} />
+                          : result.schoolName || "—"}</td>
+                        {resultCategories.map((category) => <td key={category.id}>—</td>)}
+                        {showPerformanceDetails && <><td>—</td><td>—</td></>}
+                        <td>{manualAnnouncementEditing
+                          ? <input aria-label={`Total nilai untuk ${placement.name}`} inputMode="decimal" value={result.totalScore || ""}
+                            onChange={(event) => updateManualRankingField(placement.id, "totalScore", event.target.value)} />
+                          : result.totalScore || "—"}</td>
+                        <td>{placement.name || "—"}</td>
+                      </tr>;
+                    })}
+                    {!orderedResultParticipants.length && !orderedManualPlacements.length && <tr><td colSpan={announcementTableColumnCount(tab, resultCategories.length)}>Belum ada hasil untuk ditampilkan.</td></tr>}
+                  </tbody>
+                </table>
+                <div className="announcement-signatures">
+                  {judges.map((judge) => <div key={judge.id || judge.label || judge.name}>
+                    <strong>Dewan Juri</strong>
+                    <span>{labelOf(judge)}</span>
+                    <i aria-hidden="true" />
+                    <small>Tanda tangan</small>
+                  </div>)}
+                </div>
+              </div>
+              {orderedManualPlacements.length > 0 && <div className="leaderboard-print-actions">
+                <button className="button button-primary" type="button" disabled={busy} onClick={saveManualAnnouncementResults}>
+                  <Download size={16} /> Simpan hasil manual
+                </button>
+              </div>}
+            </>;
+          }
+          if (isAdminLeaderboard) {
+            return <div className="scoring-table-scroll">
+              <div className="scoring-result-table-head"><span>PERINGKAT {selectedLeaderboardType?.name || resultTabLabel}</span><span>{group?.comparisonLabel ? `Pembanding: ${group.comparisonLabel}` : "Nilai terbesar ke terkecil"}</span></div>
+              <LeaderboardCards items={resultParticipants.map((participant) => ({
+                id: participant.registrationId,
+                rank: participant.rank,
+                number: participant.number,
+                logoUrl: participant.hasTeamLogo ? `/api/events/${encodeURIComponent(scoring?.event?.id || selectedEvent?.id || eventId)}/participants/${encodeURIComponent(participant.registrationId)}/logo` : "",
+                tierName: activeTier?.name,
+                teamName: participant.teamName || participant.participantName,
+                participantName: participant.teamName ? participant.participantName : "",
+                institution: participant.institution,
+                score: participant.rankingTotal
+              }))} />
+              <table className="scoring-master-table scoring-result-grid leaderboard-result-table leaderboard-export-table">
+                <thead>
+                  <tr className="leaderboard-print-heading">
+                    <th colSpan={resultCategories.length + 7}>
+                      <div className="leaderboard-print-brand">
+                        <img src="/assets/logo.png" alt="Logo Rekap Baris" />
+                        <div><strong>{scoring?.event.name || selectedEvent?.name || "Leaderboard Event"}</strong>
+                          <span>Tingkatan: {activeTier?.name || "—"}</span>
+                          <span>Jenis penilaian: {selectedLeaderboardType?.name || "—"}</span>
+                        </div>
+                      </div>
+                    </th>
+                  </tr>
+                  <tr>
+                    <th>No.</th><th>Rank</th><th>No. tampil</th><th>NAMA SEKOLAH/TIM</th>
+                    {resultCategories.map((category) => <th key={category.id}>{category.name}</th>)}
+                    <th>Waktu tampil</th><th>Pinalti</th><th>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resultParticipants.map((participant, index) => <tr key={participant.registrationId}>
+                    <td className="font-mono tabular-nums">{index + 1}</td><td className="font-mono tabular-nums">{participant.rank ?? "—"}</td><td className="font-mono tabular-nums">{participant.number || index + 1}</td>
+                    <td>{formatSchoolTeamName(participant) || "—"}</td>
+                    {resultCategories.map((category) => <td className="font-mono tabular-nums" key={category.id}>{scoreText(categoryTotalFor(participant, category))}</td>)}
+                    <td className="font-mono tabular-nums">{participant.performanceTime || "—"}</td><td className="font-mono tabular-nums">{scoreText(participant.penaltyTotal ?? 0)}</td>
+                    <td className="font-mono tabular-nums">{scoreText(participant.rankingTotal)}</td>
+                  </tr>)}
+                  {!resultParticipants.length && <tr><td colSpan={resultCategories.length + 8}>Belum ada hasil untuk ditampilkan.</td></tr>}
+                </tbody>
+              </table>
+            </div>;
+          }
           return <div className="scoring-table-scroll">
-            {tab !== "master" && <div className="scoring-result-table-head"><span>PERINGKAT {resultTabLabel}</span><span>{group?.comparisonLabel ? `Pembanding: ${group.comparisonLabel}` : "Nilai terbesar ke terkecil"}</span></div>}
-            <table className="scoring-master-table scoring-result-grid">
+            {tab !== "master" && <div className="scoring-result-table-head"><span>PERINGKAT {isAdminLeaderboard ? selectedLeaderboardType?.name || resultTabLabel : resultTabLabel}</span><span>{group?.comparisonLabel ? `Pembanding: ${group.comparisonLabel}` : "Nilai terbesar ke terkecil"}</span></div>}
+            <table className={`scoring-master-table scoring-result-grid${isAdminScoreEditor ? " admin-master-table" : ""}`} id={isAdminScoreEditor ? "admin-master-table" : undefined}>
               <thead>
+                {isAdminLeaderboard && <tr className="leaderboard-print-heading">
+                  <th colSpan={(tab !== "master" ? 1 : 0) + 2
+                    + shownCategories.reduce((count, category) => count + (category.sourceCategories ? category.judges : categoryJudges(category)).length + 1, 0)
+                    + (tab !== "master" ? 1 : 0) + 2}>
+                    <div className="leaderboard-print-brand">
+                      <img src="/assets/logo.png" alt="Logo Rekap Baris" />
+                      <div><strong>{scoring?.event.name || selectedEvent?.name || "Leaderboard Event"}</strong>
+                        <span>Tingkatan: {activeTier?.name || scoring?.tiers?.find((tier) => tier.id === tierId)?.name || "—"}</span>
+                        <span>Jenis penilaian: {selectedLeaderboardType?.name || resultTabLabel || "—"}</span>
+                      </div>
+                    </div>
+                  </th>
+                </tr>}
                 <tr>
-                  <th rowSpan="2">No.</th>
-                  {tab !== "master" && <th rowSpan="2">Peringkat</th>}
-                  <th rowSpan="2">Nama peserta / pleton</th>
-                  <th rowSpan="2">Asal sekolah</th>
+                  <th rowSpan="2">{columnNames.number || "No."}</th>
+                  {tab !== "master" &&                   <th rowSpan="2">{columnNames.rank || "Peringkat"}</th>}
+                  <th rowSpan="2">NAMA SEKOLAH/TIM</th>
                   {shownCategories.map((category) => <th key={category.id} colSpan={(category.sourceCategories ? category.judges : categoryJudges(category)).length + 1}>{category.name}</th>)}
-                  {tab !== "master" && <th rowSpan="2">{group?.comparisonLabel || "Pembanding"}</th>}
-                  <th rowSpan="2">{tab === "master" ? "Nilai akhir" : "Total"}</th>
+                  {tab !== "master" && <th rowSpan="2">{columnNames.comparison || group?.comparisonLabel || "Pembanding"}</th>}
+                  <th rowSpan="2">{tab === "master" ? columnNames.total || "Nilai akhir" : columnNames.total || "Total"}</th>
+                  <th rowSpan="2">{columnNames.performanceTime || "Waktu tampil"}</th>
                 </tr>
                 <tr>{shownCategories.flatMap((category) => [...(category.sourceCategories ? category.judges : categoryJudges(category)).map((judge) => <th key={`${category.id}-${judge.id}`}>{labelOf(judge)}</th>), <th key={`${category.id}-total`}>Total</th>])}</tr>
               </thead>
               <tbody>{resultParticipants.map((participant, index) => <tr key={participant.registrationId}>
-                <td>{index + 1}</td>
-                {tab !== "master" && <td>{participant.rank ?? "—"}</td>}
-                <td>{participant.teamName || participant.participantName}</td>
-                <td>{participant.institution || "—"}</td>
-                {shownCategories.flatMap((category) => [...(category.sourceCategories ? category.judges : categoryJudges(category)).map((judge) => <td key={`${category.id}-${judge.id}`}>{scoreText(categoryValueForJudge(participant, category, judge))}</td>), <td key={`${category.id}-total`}>{scoreText(categoryTotalFor(participant, category))}</td>])}
-                {tab !== "master" && <td>{comparisonText(participant.comparisonValue, group)}</td>}
-                <td>{scoreText(tab === "master" ? participant.total : participant.rankingTotal)}</td>
+                <td className="font-mono tabular-nums">{index + 1}</td>
+                {tab !== "master" && <td className="font-mono tabular-nums">{participant.rank ?? "—"}</td>}
+                <td>{formatSchoolTeamName(participant) || "—"}</td>
+                {shownCategories.flatMap((category) => [...(category.sourceCategories ? category.judges : categoryJudges(category)).map((judge) => <td className="font-mono tabular-nums" key={`${category.id}-${judge.id}`}>{scoreText(categoryValueForJudge(participant, category, judge))}</td>), <td className="font-mono tabular-nums" key={`${category.id}-total`}>{scoreText(categoryTotalFor(participant, category))}</td>])}
+                {tab !== "master" && <td className="font-mono tabular-nums">{comparisonText(participant.comparisonValue, group)}</td>}
+                <td className="font-mono tabular-nums">{scoreText(tab === "master" ? participant.total : participant.rankingTotal)}</td>
+                <td className="font-mono tabular-nums">{participant.performanceTime || "—"}</td>
               </tr>)}</tbody>
             </table>
           </div>;
         })()}
+      {isRankedResultView && <div className="leaderboard-print-actions">
+        <button className="button button-outline" type="button" onClick={printLeaderboard}><Printer size={16} /> Cetak</button>
+        <button className="button button-primary" type="button" onClick={printLeaderboard}><Download size={16} /> Ekspor sebagai PDF</button>
+      </div>}
     </section>}
   </div>;
 }

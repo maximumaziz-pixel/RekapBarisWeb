@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Eye, EyeOff, Flag, ShieldCheck, UserRound, X } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Flag, Gavel, ShieldCheck, UserRound, X } from "lucide-react";
 
 const roles = [
   { id: "PARTICIPANT", label: "Peserta", icon: UserRound },
   { id: "ORGANIZER", label: "Penyelenggara", icon: Flag },
+  { id: "DEWAN_JURI", label: "Dewan Juri", icon: Gavel },
 ];
 
 export default function AuthModal({ mode, setMode, close, error, resetToken, eventRegistration = false, joinedEventName = "", onCredentialAuth }) {
@@ -51,7 +52,7 @@ export default function AuthModal({ mode, setMode, close, error, resetToken, eve
         : mode === "reset-password"
           ? { token: resetToken, password }
           : {
-            ...(mode === "login" ? { role } : {}),
+            ...(mode === "login" && email.includes("@") ? { role } : {}),
             ...(mode === "register" ? {
           name: name.trim(),
           role,
@@ -90,10 +91,10 @@ export default function AuthModal({ mode, setMode, close, error, resetToken, eve
     <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-heading">
       <button className="modal-close" onClick={close} type="button" aria-label="Tutup"><X size={19} /></button>
       <div className="auth-art">
-        <div className="auth-brand"><img src="/logo.svg" alt="" /><span>rekap<span>baris</span></span></div>
-        <img className="auth-watermark" src="/logo.svg" alt="" aria-hidden="true" />
+        <div className="auth-brand"><img src="/assets/logo.png" alt="Rekap Baris" /></div>
+        <img className="auth-watermark" src="/assets/logo.png" alt="" aria-hidden="true" />
         <div className="auth-art-copy"><span className="eyebrow">RUANG UNTUK SEMUA BARIS</span><h2>Yang penting,<br /><em>bergerak bersama.</em></h2><p>Satu platform untuk menyatukan energi di setiap event.</p></div>
-        <div className="auth-art-footer"><ShieldCheck size={15} /> Login aman dengan email atau Google</div>
+        <div className="auth-art-footer"><ShieldCheck size={15} /> Login aman dengan username dan password</div>
       </div>
       <div className="auth-panel">
         <div className="auth-heading">
@@ -104,7 +105,7 @@ export default function AuthModal({ mode, setMode, close, error, resetToken, eve
             : "Lengkapi data sesuai peran, atau buat akun peserta melalui Google."
             : mode === "forgot-password" ? "Masukkan nomor WhatsApp yang terdaftar di akun Anda."
               : mode === "reset-password" ? "Tautan reset berlaku selama 60 menit."
-                : "Masuk dengan email, nomor HP, atau username Admin/Tim Rekap."}</p>
+              : "Masuk dengan username dan password. Akun peserta juga dapat memakai email atau nomor HP."}</p>
         </div>
         {(formError || error) && <div className="form-alert form-alert-error" role="alert">{formError || error}</div>}
         <form className="auth-form" onSubmit={submitWithPassword}>
@@ -116,14 +117,13 @@ export default function AuthModal({ mode, setMode, close, error, resetToken, eve
             <label className="auth-field">Nama lengkap<input autoComplete="name" maxLength="120" minLength="2" onChange={(event) => setName(event.target.value)} required value={name} /></label>
             <label className="auth-field">Nomor HP<input autoComplete="tel" maxLength="30" onChange={(event) => setPhone(event.target.value)} pattern="[+0-9 ()-]{8,30}" required title="Gunakan 8–15 digit nomor telepon." type="tel" value={phone} /></label>
             <small className="field-caption">Gunakan nomor WhatsApp aktif; format internasional disarankan, contoh +62812...</small>
-            <label className="auth-field">Asal satuan<input autoComplete="organization" maxLength="120" onChange={(event) => setInstitution(event.target.value)} required value={institution} /></label>
+            <label className="auth-field">{role === "DEWAN_JURI" ? "Asosiasi / Instansi Juri" : role === "ORGANIZER" ? "Instansi / Organisasi" : "Asal satuan"}<input autoComplete="organization" maxLength="120" onChange={(event) => setInstitution(event.target.value)} required value={institution} /></label>
             {role === "ORGANIZER" && <label className="auth-field">Nama event<input maxLength="150" onChange={(event) => setEventName(event.target.value)} required value={eventName} /></label>}
           </>}
-          {mode === "login" && !email.includes("@") && <div className="role-picker"><span>Masuk sebagai</span><div>{roles.map(({ id, label, icon: Icon }) => <button type="button" onClick={() => setRole(id)} className={role === id ? "is-active" : ""} key={id}><Icon size={17} />{label}</button>)}</div></div>}
-          {mode === "login" && email.includes("@") && <div className="role-picker"><span>Masuk sebagai</span><div>{roles.map(({ id, label, icon: Icon }) => <button type="button" onClick={() => setRole(id)} className={role === id ? "is-active" : ""} key={id}><Icon size={17} />{label}</button>)}</div></div>}
+          {mode === "login" && email.includes("@") && <div className="role-picker"><span>Jenis akun</span><div>{roles.map(({ id, label, icon: Icon }) => <button type="button" onClick={() => setRole(id)} className={role === id ? "is-active" : ""} key={id}><Icon size={17} />{label}</button>)}</div></div>}
           {(mode === "login" || mode === "register") && <label className="auth-field">
-            {mode === "login" ? "Email, nomor HP, atau username staf" : "Email"}
-            <input autoComplete={mode === "login" ? "username" : "email"} maxLength="254" onChange={(event) => setEmail(event.target.value)} required type={mode === "login" ? "text" : "email"} value={email} />
+            {mode === "login" ? "Username / email / nomor HP" : "Email"}
+            <input autoComplete={mode === "login" ? "username" : "email"} maxLength="254" onChange={(event) => setEmail(event.target.value)} placeholder={mode === "login" ? "Contoh: admin atau timrekap01" : ""} required type={mode === "login" ? "text" : "email"} value={email} />
           </label>}
           {mode === "forgot-password" && <label className="auth-field">Nomor WhatsApp terdaftar
             <input autoComplete="tel" maxLength="30" onChange={(event) => setPhone(event.target.value)} pattern="[+0-9 ()-]{8,30}" required title="Gunakan nomor HP terdaftar, idealnya dengan kode negara (contoh +62812...)." type="tel" value={phone} />
@@ -148,7 +148,7 @@ export default function AuthModal({ mode, setMode, close, error, resetToken, eve
               <span className="google-mark" aria-hidden="true">G</span>{mode === "register" ? "Daftar dengan Google sebagai peserta" : "Masuk dengan Google"}<ArrowRight size={16} />
             </button>
           </>}
-          {mode === "register" && <p className="auth-consent">{eventRegistration ? "Setelah mendaftar, Anda akan langsung masuk dan terdaftar pada event ini." : "Akun peserta langsung aktif; akun penyelenggara menunggu persetujuan Admin/Tim Rekap."}</p>}
+          {mode === "register" && <p className="auth-consent">{eventRegistration ? "Setelah masuk atau membuat akun, Anda akan mengisi data regu dan mengunggah bukti pembayaran untuk melanjutkan." : role === "PARTICIPANT" ? "Akun peserta langsung aktif; akun penyelenggara dan Dewan Juri menunggu persetujuan Admin/Tim Rekap." : "Akun " + (role === "DEWAN_JURI" ? "Dewan Juri" : "penyelenggara") + " menunggu persetujuan Admin/Tim Rekap."}</p>}
           {mode !== "reset-password" && <p className="auth-switch">
             {mode === "register" ? "Sudah punya akun?" : mode === "login" ? "Belum punya akun?" : "Ingat password?"}{" "}
             <button type="button" onClick={() => mode === "register" ? switchMode() : setMode("login")}>{mode === "register" ? "Masuk" : "Kembali ke masuk"}</button>

@@ -1,0 +1,123 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { Minus, Plus, Search, ShoppingBag, ShoppingCart } from 'lucide-react';
+
+const products = [
+  { id: 'kaos-event', name: 'Kaos Event Rekap Baris', price: 125000, stock: 48, accent: 'from-[#071b3d] to-[#174a82]' },
+  { id: 'gantungan-kunci', name: 'Gantungan Kunci Gold Edition', price: 25000, stock: 120, accent: 'from-[#b8903d] to-[#e9cf87]' },
+  { id: 'medali', name: 'Medali Juara Rekap Baris', price: 95000, stock: 36, accent: 'from-[#4d3a16] to-[#d8b968]' },
+  { id: 'stiker', name: 'Paket Stiker Batik', price: 15000, stock: 200, accent: 'from-[#102f62] to-[#5a87af]' },
+  { id: 'topi', name: 'Topi Snapback Royal Blue', price: 75000, stock: 64, accent: 'from-[#061a38] to-[#0d3f78]' },
+];
+
+export default function MerchandisePage() {
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [quantity, setQuantity] = useState(1);
+  const [customer, setCustomer] = useState({ name: '', email: '', phone: '' });
+  const [error, setError] = useState('');
+  const [processing, setProcessing] = useState(false);
+
+  const filteredProducts = useMemo(() => {
+    const query = search.toLowerCase().trim();
+    return products.filter((product) => !query || product.name.toLower().includes(query));
+  }, [search]);
+
+  async function buyProduct() {
+    setError('');
+    if (!customer.name.trim() || !customer.email.trim()) {
+      setError('Nama dan email pembeli wajib diisi.');
+      return;
+    }
+    setProcessing(true);
+    try {
+      const response = await fetch('/api/payments/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'MERCH',
+          amount: selected.price * quantity,
+          customerName: customer.name,
+          customerEmail: customer.email,
+          phone: customer.phone,
+          itemName: selected.name,
+          quantity,
+          metadata: { merchandiseId: selected.id },
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error?.message || 'Pesanan tidak dapat diproses.');
+      window.location.assign(result.redirectUrl || `/payment/finish?transaction=${result.transactionId}`);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  return (
+    <main className="min-h-screen bg-brand-bg public-merch-page">
+      <section className="relative overflow-hidden bg-brand-blue py-12 text-white public-hud-hero sm:py-16">
+        <div className="bg-batik-pattern absolute inset-0 opacity-20" />
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-gold">Merchandise Resmi</p>
+          <h1 className="mt-3 text-3xl font-bold font-display sm:text-5xl">Toko Rekap Baris</h1>
+          <p className="mt-4 max-w-xl text-white/75">Bawa semangat kompetisi melalui koleksi official Royal Blue & Gold.</p>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <label className="relative block max-w-xl">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-gold" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari merchandise..." className="hud-input min-h-11 w-full border-brand-border bg-brand-card pl-10 pr-3 text-sm text-brand-text outline-none focus:border-brand-gold" />
+        </label>
+
+        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {filteredProducts.map((product) => (
+            <article key={product.id} className="group overflow-hidden border border-brand-border bg-brand-card hud-card transition duration-200 hover:-translate-y-1 hover:border-brand-gold/70 hover:shadow-gold">
+              <div className={`relative aspect-square bg-gradient-to-br ${product.accent}`}>
+                <div className="bg-batik-pattern absolute inset-0 opacity-20" />
+                <ShoppingBag className="absolute inset-0 m-auto h-16 w-16 text-white/80 transition-transform duration-200 group-hover:scale-110" />
+              </div>
+              <div className="p-5">
+                <h2 className="min-h-12 font-bold text-brand-text">{product.name}</h2>
+                <p className="mt-2 text-lg font-bold text-brand-gold">Rp{product.price.toLocaleString('id-ID')}</p>
+                <p className="mt-1 text-xs text-brand-muted">Sisa stok: <span className="font-bold text-brand-text">{product.stock}</span></p>
+                <button type="button" disabled={!product.stock} onClick={() => { setSelected(product); setQuantity(1); setError(''); }} className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand-blue px-4 text-sm font-bold text-white public-hud-button disabled:opacity-50 hover:brightness-110">
+                  <ShoppingCart className="h-4 w-4" />{product.stock ? 'Beli Sekarang' : 'Stok Habis'}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {selected && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/70 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
+          <section className="max-h-[92vh] w-full max-w-md overflow-y-auto border border-brand-gold/30 bg-brand-surface p-6 shadow-2xl hud-card" role="dialog" aria-modal="true" aria-labelledby="merch-order-title">
+            <p className="text-xs font-bold uppercase text-brand-gold">Pesanan Produk</p>
+            <h2 id="merch-order-title" className="mt-1 text-xl font-bold text-brand-text">{selected.name}</h2>
+            <p className="mt-1 text-brand-gold">Rp{selected.price.toLocaleString('id-ID')}</p>
+            <div className="mt-5 flex items-center justify-between rounded-lg border border-brand-border p-3">
+              <span className="text-sm font-semibold text-brand-muted">Jumlah</span>
+              <div className="flex items-center gap-3">
+                <button type="button" aria-label="Kurangi jumlah" onClick={() => setQuantity((value) => Math.max(1, value - 1))} className="grid h-9 w-9 place-items-center rounded-md border border-brand-border"><Minus className="h-4 w-4" /></button>
+                <strong className="min-w-5 text-center text-brand-text">{quantity}</strong>
+                <button type="button" aria-label="Tambah jumlah" onClick={() => setQuantity((value) => Math.min(selected.stock, value + 1))} className="grid h-9 w-9 place-items-center rounded-md border border-brand-border"><Plus className="h-4 w-4" /></button>
+              </div>
+            </div>
+            <div className="mt-5 space-y-3">
+              <input aria-label="Nama pembeli" value={customer.name} onChange={(event) => setCustomer({ ...customer, name: event.target.value })} placeholder="Nama lengkap" className="hud-input min-h-11 w-full px-3 text-sm" />
+              <input aria-label="Email pembeli" type="email" value={customer.email} onChange={(event) => setCustomer({ ...customer, email: event.target.value })} placeholder="Email" className="hud-input min-h-11 w-full px-3 text-sm" />
+              <input aria-label="Nomor WhatsApp" value={customer.phone} onChange={(event) => setCustomer({ ...customer, phone: event.target.value })} placeholder="No. WhatsApp" className="hud-input min-h-11 w-full px-3 text-sm" />
+            </div>
+            <div className="mt-5 flex justify-between border-t border-brand-border pt-4"><span className="text-sm text-brand-muted">Total pembayaran</span><strong className="text-brand-gold">Rp{(selected.price * quantity).toLocaleString('id-ID')}</strong></div>
+            {error && <p className="mt-3 rounded-md bg-red-500/10 p-3 text-sm text-red-500">{error}</p>}
+            <button type="button" disabled={processing} onClick={buyProduct} className="mt-5 min-h-12 w-full rounded-md bg-brand-blue px-4 font-bold text-white public-hud-button disabled:opacity-60">{processing ? 'Menyiapkan pembayaran...' : 'Bayar dengan QRIS'}</button>
+          </section>
+        </div>
+      )}
+    </main>
+  );
+}

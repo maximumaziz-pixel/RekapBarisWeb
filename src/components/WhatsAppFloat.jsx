@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { X } from "lucide-react";
+import { adminWhatsAppUrl } from "../utils/admin-whatsapp.js";
 
-const configuredPhone = (import.meta.env.VITE_ADMIN_WHATSAPP || "").replace(/\D/g, "");
-const adminPhone = /^\d{8,15}$/.test(configuredPhone) ? configuredPhone : "";
+const chatUrl = adminWhatsAppUrl(
+  import.meta.env.VITE_ADMIN_WHATSAPP,
+  "Halo Admin Rekap Baris, saya ingin bertanya."
+);
 
 export default function WhatsAppFloat() {
   const [open, setOpen] = useState(false);
-  const chatUrl = adminPhone ? `https://wa.me/${adminPhone}?text=${encodeURIComponent("Halo Admin Rekap Baris, saya ingin bertanya.")}` : "";
 
   return <aside className="whatsapp-float" aria-label="Hubungi Admin Rekap Baris">
     {open && <section className="whatsapp-popover" aria-live="polite">

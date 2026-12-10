@@ -1,0 +1,374 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { io } from 'socket.io-client';
+import { Award, CalendarDays, CheckCircle2, ChevronRight, MapPin, Minus, Plus, School, Search, Users, Vote, X } from 'lucide-react';
+import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi } from '../utils/publicCheckout.js';
+import { announceVoteSuccess, orderVotingParticipants } from '../utils/publicVotingLive.js';
+import CompetitionParticipantCard from '../components/CompetitionParticipantCard.jsx';
+import PublicLiveSupportMarquee from '../components/PublicLiveSupportMarquee.jsx';
+
+function getEventStatus(event) {
+  if (event.status === 'COMPLETED') return { value: 'completed', label: 'Event Telah Terlaksana' };
+  const now = Date.now();
+  const startsAt = event.startsAt ? new Date(event.startsAt).getTime() : null;
+  const endsAt = event.endsAt ? new Date(event.endsAt).getTime() : null;
+  if (startsAt && now < startsAt) return { value: 'upcoming', label: 'Akan Datang' };
+  if (endsAt && now > endsAt) return { value: 'completed', label: 'Selesai' };
+  return { value: 'ongoing', label: 'Berlangsung' };
+}
+
+export default function EVotingPage() {
+  const [events, setEvents] = useState([]);
+  const [search, setSearch] = useState('');
+  const [eventStatusFilter, setEventStatusFilter] = useState('all');
+  const [eventSort, setEventSort] = useState('default');
+  const [selectedEventId, setSelectedEventId] = useState('');
+  const [selectedTierId, setSelectedTierId] = useState('');
+  const [eventDetail, setEventDetail] = useState(null);
+  const [selectedParticipant, setSelectedParticipant] = useState(null);
+  const [quantity, setQuantity] = useState(1);
+  const [customer, setCustomer] = useState({ name: '', message: '' });
+  const [loadingEvents, setLoadingEvents] = useState(true);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [error, setError] = useState('');
+  const [pageError, setPageError] = useState('');
+  const [paymentMessage, setPaymentMessage] = useState('');
+  const spokenVoteIds = useRef(new Set());
+  const processedRealtimeVoteIds = useRef(new Set());
+  const ownVoteIds = useRef(new Set());
+
+  useEffect(() => {
+    const controller = new AbortController();
+    requestPublicApi('/api/events', { signal: controller.signal })
+      .then(({ events: publicEvents = [] }) => {
+        setEvents(publicEvents.filter((event) => event.votingEnabled === true || event.status === 'COMPLETED'));
+      })
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') setPageError(requestError.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingEvents(false);
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedEventId) {
+      setEventDetail(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    setLoadingDetail(true);
+    setEventDetail(null);
+    requestPublicApi(`/api/events/${encodeURIComponent(selectedEventId)}`, { signal: controller.signal })
+      .then(({ event }) => setEventDetail(event))
+      .catch((requestError) => {
+        if (requestError.name !== 'AbortError') setPageError(requestError.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingDetail(false);
+      });
+    return () => controller.abort();
+  }, [selectedEventId]);
+
+  const filteredEvents = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const filtered = events.filter((event) => {
+      const matchesSearch = !query || `${event.name} ${event.institution || ''} ${event.location || ''}`.toLowerCase().includes(query);
+      return matchesSearch && (eventStatusFilter === 'all' || getEventStatus(event).value === eventStatusFilter);
+    });
+    if (eventSort === 'name') return filtered.sort((left, right) => left.name.localeCompare(right.name, 'id'));
+    if (eventSort === 'date') return filtered.sort((left, right) => new Date(left.startsAt || 0) - new Date(right.startsAt || 0));
+    return filtered;
+  }, [events, eventSort, eventStatusFilter, search]);
+
+  const total = (eventDetail?.votePrice || 0) * quantity;
+  const currentStep = selectedEventId ? selectedTierId ? 3 : 2 : 1;
+  const votingTiers = (eventDetail?.tiers || []).filter((tier) => (
+    eventDetail?.votingParticipants?.some((participant) => participant.tierId === tier.id)
+  ));
+  const visibleParticipants = useMemo(() => {
+    return orderVotingParticipants((eventDetail?.votingParticipants || [])
+      .filter((participant) => selectedTierId && participant.tierId === selectedTierId));
+  }, [eventDetail, selectedTierId]);
+  const hasVotingStandings = visibleParticipants.some((participant) => Number(participant.votes) > 0);
+
+  useEffect(() => {
+    if (!selectedEventId || !selectedTierId) return undefined;
+
+    const socket = io();
+    socket.emit('voting:subscribe', { eventId: selectedEventId });
+    const handleVote = (vote) => {
+      if (vote?.eventId !== selectedEventId || !vote.paymentId || !vote.registrationId) return;
+
+      if (!processedRealtimeVoteIds.current.has(vote.paymentId)) {
+        processedRealtimeVoteIds.current.add(vote.paymentId);
+        setEventDetail((current) => current && ({
+          ...current,
+          votingParticipants: current.votingParticipants.map((participant) => (
+            participant.id === vote.registrationId
+              ? { ...participant, votes: (Number(participant.votes) || 0) + vote.quantity }
+              : participant
+          )),
+        }));
+      }
+
+      if (!spokenVoteIds.current.has(vote.paymentId)) {
+        spokenVoteIds.current.add(vote.paymentId);
+        announceVoteSuccess({
+          participantName: vote.participantName,
+          supporterName: vote.supporterName,
+          supportMessage: vote.supportMessage,
+          quantity: vote.quantity,
+          own: ownVoteIds.current.has(vote.paymentId),
+        });
+      }
+    };
+    const handleSupportMessage = (message) => {
+      if (message?.eventId !== selectedEventId || !message.paymentId) return;
+      setEventDetail((current) => current && ({
+        ...current,
+        supportMessages: [
+          message,
+          ...(current.supportMessages || []).filter((item) => item.id !== message.paymentId),
+        ].slice(0, 30),
+      }));
+    };
+    socket.on('public-voting:vote', handleVote);
+    socket.on('public-support:message', handleSupportMessage);
+
+    return () => {
+      socket.off('public-voting:vote', handleVote);
+      socket.off('public-support:message', handleSupportMessage);
+      socket.disconnect();
+    };
+  }, [selectedEventId, selectedTierId]);
+
+  function announceOwnVote(paymentId, participantName, voteQuantity) {
+    if (!paymentId || spokenVoteIds.current.has(paymentId)) return;
+    spokenVoteIds.current.add(paymentId);
+    announceVoteSuccess({
+      participantName,
+      supporterName: customer.name.trim(),
+      supportMessage: customer.message.trim(),
+      quantity: voteQuantity,
+      own: true,
+    });
+  }
+
+  async function payVote(event) {
+    event.preventDefault();
+    setError('');
+    setPaymentMessage('');
+    if (eventDetail?.status === 'COMPLETED') {
+      setError('Event telah terlaksana. Voting sudah ditutup.');
+      return;
+    }
+    if (!customer.name.trim() || customer.name.trim().length < 2) {
+      setError('Nama lengkap minimal 2 karakter.');
+      return;
+    }
+    setProcessing(true);
+    try {
+      const checkout = await requestPublicApi('/api/payments/vote', {
+        method: 'POST',
+        body: JSON.stringify({
+          eventId: eventDetail.id,
+          registrationId: selectedParticipant.id,
+          tierId: selectedTierId,
+          quantity,
+          buyerName: customer.name.trim(),
+          supportMessage: customer.message.trim(),
+        }),
+      });
+      if (checkout.paymentId) ownVoteIds.current.add(checkout.paymentId);
+      await openMidtransSnap(checkout.token, checkout.clientKey, checkout.isProduction, {
+        onSuccess: () => {
+          setPaymentMessage('Pembayaran berhasil diterima. Terima kasih telah memberikan suara!');
+          announceOwnVote(checkout.paymentId, selectedParticipant.teamName || selectedParticipant.name, quantity);
+        },
+        onPending: () => setPaymentMessage('Pembayaran menunggu konfirmasi. Selesaikan QRIS pada jendela pembayaran.'),
+        onError: () => {
+          ownVoteIds.current.delete(checkout.paymentId);
+          setError('Pembayaran gagal diproses. Silakan coba kembali atau pilih metode pembayaran lain.');
+        },
+        onClose: () => setPaymentMessage('Jendela pembayaran ditutup. Anda dapat melanjutkan pembayaran kembali.'),
+      });
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  function chooseParticipant(participant) {
+    setSelectedParticipant(participant);
+    setQuantity(1);
+    setCustomer((current) => ({ ...current, message: '' }));
+    setError('');
+    setPaymentMessage('');
+  }
+
+  return (
+    <main className="public-voting-page">
+      <div className="public-page-shell">
+        <PublicLiveSupportMarquee messages={(eventDetail?.supportMessages || [])
+          .filter((message) => visibleParticipants.some((participant) => participant.id === message.registrationId))} />
+        <header className="public-page-heading">
+          <div className="public-page-heading-top">
+            <p className="public-brand-line">REKAP BARIS / E-VOTING</p>
+            <span className="public-directory-badge"><i /> DIREKTORI EVENT</span>
+          </div>
+          <div className="public-page-title-row">
+            <div>
+              {eventDetail && <button type="button" className="public-breadcrumb" onClick={() => {
+                if (selectedTierId) { setSelectedTierId(''); setSelectedParticipant(null); }
+                else { setSelectedEventId(''); setEventDetail(null); }
+              }}>← Kembali ke {selectedTierId ? 'Tingkatan' : 'Daftar Event'}</button>}
+              {eventDetail && <p className="public-selected-event"><CalendarDays size={17} /> Event Terpilih: {eventDetail.name}{selectedTierId ? ` — ${votingTiers.find((tier) => tier.id === selectedTierId)?.name || ''}` : ''}</p>}
+              <h1>{!selectedEventId ? 'Dukung Pasukan Pilihanmu.' : !selectedTierId ? 'Pilih Tingkatan Kompetisi' : 'Beri Vote Pasukan Pilihanmu'}</h1>
+              <p>{!selectedEventId
+                ? 'Jelajahi event dan kompetisi yang bekerja sama.'
+                : !selectedTierId
+                  ? `Pilih tingkatan peserta pada event ${eventDetail?.name || ''} untuk melihat daftar tim dan memberi vote.`
+                  : `Pilih tim jagoanmu di tingkat ${votingTiers.find((tier) => tier.id === selectedTierId)?.name || ''}. Voting bisa dilakukan langsung tanpa login.`}</p>
+            </div>
+            {!selectedEventId && <div className="public-event-count"><strong>{String(filteredEvents.length).padStart(2, '0')}</strong><span>event terkurasi</span></div>}
+          </div>
+        </header>
+
+        {pageError && <p role="alert" className="public-page-error">{pageError}</p>}
+        <nav className="public-checkout-steps" aria-label="Tahapan E-Voting">
+          {['Pilih Event Aktif', 'Pilih Tingkatan', 'Beri Vote'].map((label, index) => {
+            const step = index + 1;
+            return <div key={label} className={`public-checkout-step${step === currentStep ? ' is-active' : ''}${step < currentStep ? ' is-complete' : ''}`} aria-current={step === currentStep ? 'step' : undefined}>
+              <span>{step < currentStep ? <CheckCircle2 size={18} /> : String(step).padStart(2, '0')}</span>
+              <strong>Langkah {step}: {label}</strong>
+              {step < 3 && <ChevronRight size={18} className="public-step-arrow" />}
+            </div>;
+          })}
+        </nav>
+        {!selectedEventId ? (
+          <section className="public-event-section">
+            <div className="public-event-toolbar">
+              <label className="public-search-field"><Search size={20} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari event atau penyelenggara..." /></label>
+              <label className="public-filter-field">Status
+                <select value={eventStatusFilter} onChange={(event) => setEventStatusFilter(event.target.value)}>
+                  <option value="all">Semua</option><option value="ongoing">Berlangsung</option><option value="upcoming">Akan Datang</option><option value="completed">Selesai</option>
+                </select>
+              </label>
+              <label className="public-filter-field">Urutkan
+                <select value={eventSort} onChange={(event) => setEventSort(event.target.value)}>
+                  <option value="default">Default</option><option value="date">Tanggal</option><option value="name">Nama Event</option>
+                </select>
+              </label>
+            </div>
+            <div className="voting-event-choices">
+              {loadingEvents && <p className="public-empty-state">Memuat daftar event...</p>}
+              {!loadingEvents && filteredEvents.map((event) => {
+                const status = getEventStatus(event);
+                return <button key={event.id} type="button" className="voting-event-choice" onClick={() => { setSelectedEventId(event.id); setSelectedTierId(''); setSelectedParticipant(null); setPageError(''); setError(''); setPaymentMessage(''); }}>
+                  <span className="voting-event-mark">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <Vote size={34} />}</span>
+                  <span className={`public-event-status status-${status.value}`}><i />{status.label}</span>
+                  <span className="voting-event-copy"><strong>{event.name}</strong><small>{event.institution || 'Penyelenggara Rekap Baris'}</small></span>
+                  <span className="public-event-metadata"><small><CalendarDays size={15} />{formatPublicDate(event.startsAt)}</small><small><Users size={15} />{event.participants || 0} Peserta</small><small><MapPin size={15} />{event.location || 'Lokasi Menyusul'}</small></span>
+                  <span className="voting-event-action">Pilih Event <ChevronRight size={17} /></span>
+                </button>;
+              })}
+              {!loadingEvents && filteredEvents.length === 0 && <p className="public-empty-state">Event voting belum tersedia.</p>}
+            </div>
+            <p className="public-verification-note"><CheckCircle2 size={16} /> Event ditampilkan setelah melewati verifikasi tim Rekap Baris.</p>
+          </section>
+        ) : loadingDetail ? <p className="public-empty-state">Memuat detail event...</p> : eventDetail && !selectedTierId ? (
+          <section className="public-tier-section">
+            <div className="public-tier-grid">
+              {!votingTiers.length && <p className="public-empty-state">Belum ada peserta nominasi untuk event ini.</p>}
+              {votingTiers.map((tier, index) => {
+                const participantCount = eventDetail.votingParticipants.filter((participant) => participant.tierId === tier.id).length;
+                const badge = tier.system === 'GRAND_FINAL' || /purna|umum/i.test(tier.name) ? 'PURNA / UMUM' : tier.name.toUpperCase();
+                return <button key={tier.id} type="button" className={`public-tier-card tier-color-${index % 4}`} disabled={eventDetail.status === 'COMPLETED'} onClick={() => { setSelectedTierId(tier.id); setSelectedParticipant(null); }}>
+                  <span className="public-tier-icon">{tier.system === 'GRAND_FINAL' || /purna|umum/i.test(tier.name) ? <Award size={28} /> : <School size={28} />}</span>
+                  <span className="public-tier-badge">{badge}</span>
+                  <strong>{tier.name}</strong>
+                  <small>{tier.description || `Kompetisi lomba baris-berbaris tingkat ${tier.name}`}</small>
+                  <span className="public-tier-meta"><span><Users size={15} /> {participantCount} Tim Terdaftar</span><span>Status: Terbuka</span></span>
+                  <span className="voting-event-action">{eventDetail.status === 'COMPLETED' ? 'Event Telah Terlaksana' : 'Pilih Tingkatan'} <ChevronRight size={16} /></span>
+                </button>;
+              })}
+            </div>
+            <p className="public-verification-note"><CheckCircle2 size={16} /> Event ditampilkan setelah melewati verifikasi tim Rekap Baris.</p>
+          </section>
+        ) : eventDetail && (
+          <section className="public-voting-results">
+            {eventDetail.status === 'COMPLETED' && <p className="public-page-error" role="status">Event Telah Terlaksana · E-Voting ditutup.</p>}
+            <div className="public-results-heading">
+              <div><p>{eventDetail.name} · {votingTiers.find((tier) => tier.id === selectedTierId)?.name}</p><h2>Daftar Pasukan</h2></div>
+              <span>Harga per vote <strong>{formatPublicPrice(eventDetail.votePrice)}</strong></span>
+            </div>
+            <div className="leaderboard-card-list">
+              {visibleParticipants.map((participant, index) => <CompetitionParticipantCard
+                key={`${participant.id}-${participant.tierId}`}
+                participant={participant}
+                rank={index + 1}
+                showRankMedal={hasVotingStandings}
+                displayNumber
+                tierName={participant.tierName}
+                metricLabel="Perolehan Sementara"
+                metricValue={participant.votes}
+                actionLabel="Beri Vote"
+                actionDisabled={eventDetail.status === 'COMPLETED'}
+                onAction={() => chooseParticipant(participant)}
+              />)}
+              {!visibleParticipants.length && <p className="public-empty-state">Belum ada peserta yang dikonfigurasi untuk tingkatan ini.</p>}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {selectedParticipant && eventDetail && (
+        <div className="public-checkout-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !processing) setSelectedParticipant(null); }}>
+          <section className="public-checkout-panel" role="dialog" aria-modal="true" aria-labelledby="vote-checkout-title">
+            <header className="public-checkout-heading">
+              <div><p className="text-xs font-bold uppercase tracking-wider text-brand-gold">Guest Checkout · Tanpa Login</p><h2 id="vote-checkout-title">Beri Vote</h2></div>
+              <button type="button" aria-label="Tutup form" disabled={processing} onClick={() => setSelectedParticipant(null)} className="public-checkout-close"><X size={20} /></button>
+            </header>
+            <div className="public-checkout-choice">
+              <span>Beri Vote:</span>
+              <strong>{selectedParticipant.teamName || selectedParticipant.name}</strong>
+              <small>No. Tampil: {selectedParticipant.number == null ? '—' : String(selectedParticipant.number).padStart(2, '0')} · {selectedParticipant.tierName}</small>
+            </div>
+            <form onSubmit={payVote}>
+              <div className="public-quantity-section">
+                <span>Jumlah Vote</span>
+                <div className="public-quantity-control" role="group" aria-label="Jumlah vote">
+                  <button type="button" aria-label="Kurangi jumlah vote" disabled={quantity <= 1 || processing} onClick={() => setQuantity((current) => Math.max(1, current - 1))}><Minus size={16} /></button>
+                  <output aria-live="polite">{quantity}</output>
+                  <button type="button" aria-label="Tambah jumlah vote" disabled={quantity >= 10 || processing} onClick={() => setQuantity((current) => Math.min(10, current + 1))}><Plus size={16} /></button>
+                  <span>Vote</span>
+                </div>
+                <small>Harga per Vote: {formatPublicPrice(eventDetail.votePrice)}</small>
+              </div>
+              <div className="public-checkout-fields">
+                <label>Nama Lengkap (Pembeli/Pendukung)
+                  <input autoComplete="name" required minLength="2" maxLength="120" value={customer.name} onChange={(event) => setCustomer((current) => ({ ...current, name: event.target.value }))} placeholder="Masukkan nama Anda" className="hud-input" />
+                </label>
+                <label>Pesan Dukungan
+                  <textarea maxLength={280} value={customer.message} onChange={(event) => setCustomer((current) => ({ ...current, message: event.target.value }))} placeholder="Tulis pesan dukungan untuk pasukan" className="hud-input" rows={3} />
+                </label>
+              </div>
+              <div className="public-checkout-total"><span>Total Pembayaran:</span><strong>{formatPublicPrice(total)}</strong></div>
+              <p className="public-checkout-validation">Total akhir dihitung dan divalidasi Express dari harga vote event.</p>
+              {error && <p role="alert" className="mt-4 rounded-md bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
+              {paymentMessage && <p role="status" className="mt-4 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-700">{paymentMessage}</p>}
+              <button type="submit" disabled={processing || !eventDetail.votePrice || !selectedTierId} className="public-checkout-submit">
+                <CheckCircle2 size={18} />{processing ? 'Menyiapkan Pembayaran...' : 'Lanjutkan Pembayaran'}
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
+    </main>
+  );
+}

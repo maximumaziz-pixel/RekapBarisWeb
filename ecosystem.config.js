@@ -1,26 +1,38 @@
-module.exports = {
-  apps: [{
-    name: "rekapbaris-web",
-    script: "server.js",
-    cwd: __dirname,
+export const apps = [
+  {
+    name: 'rekapbaris-next',
+    script: './node_modules/next/dist/bin/next',
+    args: 'start -p 3001',
+    cwd: '/var/www/rekapbaris',
     instances: 1,
-    exec_mode: "fork",
+    exec_mode: 'fork',
     autorestart: true,
     watch: false,
-    max_memory_restart: "512M",
+    max_memory_restart: '1G',
+    listen_timeout: 30000,
+    kill_timeout: 5000,
+    time: true,
     env_production: {
-      NODE_ENV: "production",
-      PORT: 5000
-    }
-  }],
-  deploy: {
-    production: {
-      user: "root",
-      host: "139.190.103.51",
-      ref: "origin/main",
-      repo: "git@github.com:maximumaziz-pixel/RekapBarisWeb.git",
-      path: "/var/www/RekapBarisWeb",
-      "post-deploy": "npm install && npx prisma generate && npm run build && pm2 reload ecosystem.config.js --env production"
-    }
-  }
-};
+      NODE_ENV: 'production',
+      PORT: 3001,
+      AUTH_TRUST_HOST: 'true',
+    },
+  },
+  {
+    name: 'rekapbaris-web',
+    script: './server.js',
+    cwd: '/var/www/rekapbaris',
+    instances: 1,
+    exec_mode: 'fork',
+    autorestart: true,
+    watch: false,
+    max_memory_restart: '1G',
+    listen_timeout: 10000,
+    kill_timeout: 5000,
+    time: true,
+    env_production: {
+      NODE_ENV: 'production',
+      PORT: 3000,
+    },
+  },
+];
