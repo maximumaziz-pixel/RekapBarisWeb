@@ -36,7 +36,7 @@ jobs:
             git pull origin main
 
             # 3. Install, sinkronisasi Prisma aman, build, dan restart PM2
-            npm install
+            npm install --include=dev
             npx prisma generate
             npx prisma db push
             npm run build
