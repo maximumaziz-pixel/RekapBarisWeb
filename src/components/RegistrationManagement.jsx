@@ -4,6 +4,7 @@ import {
   Clock3, Download, Eye, FileText, Image, MapPin, RefreshCw, Search, ShieldCheck,
   Users, X
 } from "lucide-react";
+import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
 const dateLabel = (value) => value
   ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value))
@@ -226,13 +227,12 @@ export default function RegistrationManagement({
       {busy && <div className="registration-loading"><span className="loader-orbit" />Memuat data event...</div>}
       {!busy && events.length
         ? <div className="registration-event-grid">{events.map((event) => {
-          const date = event.schedules?.[0]?.startsAt || event.startsAt;
           const status = event.status === "APPROVED" ? "Aktif" : event.status === "COMPLETED" ? "Event Telah Terlaksana" : event.status === "REJECTED" ? "Ditolak" : "Menunggu Verifikasi";
           return <article className="registration-event-card" key={event.id}>
             <div className="registration-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <CalendarDays size={28} />}</div>
             <div className="registration-event-content"><div className="registration-event-title"><h3>{event.name}</h3><span className={`registration-status-pill ${event.status === "APPROVED" ? "is-active" : ""}`}>{status}</span></div>
               <p>{event.category || event.description || "Pendaftaran peserta event"}</p>
-              {date && <span><CalendarDays size={15} />{dateLabel(date)}</span>}
+              <span><CalendarDays size={15} />{formatEventCompetitionDates(event)}</span>
               <span><MapPin size={15} />{event.location || event.institution || "Lokasi belum ditentukan"}</span>
               <span><Users size={15} />{event._count?.registrations ?? 0} Tim Terdaftar</span>
             </div>
@@ -286,7 +286,7 @@ export default function RegistrationManagement({
           return <article className="registration-participant-card" key={registration.id}>
             <div className="registration-display-number"><strong>{String(number).padStart(2, "0")}</strong><small>Nomor Tampil</small></div>
             <div className="registration-team-logo">{registration.teamLogoUrl ? <img src={registration.teamLogoUrl} alt={`Logo ${registration.teamName || school}`} loading="lazy" /> : <Users size={26} />}</div>
-            <div className="registration-team-identity"><strong>{school}</strong><span>{registration.teamName || registration.participantName}</span><small className="registration-tier-badge">{selectedTier?.name}</small></div>
+            <div className="registration-team-identity"><strong>{school}</strong><span>{registration.teamName || registration.participantName}</span><span className="registration-tier-badge"><ShieldCheck size={12} />{selectedTier?.name || registration.tierName}</span><span className="registration-tier-date-badge"><CalendarDays size={12} />{selectedTier?.competitionDate || "Tanggal belum ditentukan"}</span></div>
             <div className="registration-status-column registration-verification-column"><span>Status Verifikasi</span><strong className={`registration-status-badge ${registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{registration.status === "APPROVED" ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{registrationStatusText(registration.status)}</strong>
               {registration.status !== "APPROVED" && <button type="button" className="registration-verify-button" disabled={busy} onClick={() => updateRegistration(registration.id, "APPROVED")}><ShieldCheck size={15} />Verifikasi Tim</button>}
               {registration.status === "APPROVED" && registration.updatedAt && <small>Terdaftar {dateLabel(registration.createdAt)}</small>}
@@ -342,7 +342,8 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
             <div><dt>Nama Tim</dt><dd>{registration.teamName || registration.participantName || "—"}</dd></div>
             <div><dt>Sekolah</dt><dd>{participant.institution || "—"}</dd></div>
             <div><dt>Kategori</dt><dd>{tierName || registration.tierName || "—"}</dd></div>
-            <div><dt>Pelatih/Official</dt><dd>{supportingPeople}{participant.phone ? ` (${participant.phone})` : ""}</dd></div>
+            <div><dt>Tanggal Perlombaan</dt><dd>{registration.competitionDate || "—"}</dd></div>
+            <div><dt>Pelatih/Official</dt><dd>{registration.coachName || supportingPeople}{registration.contactWhatsApp ? ` (${registration.contactWhatsApp})` : participant.phone ? ` (${participant.phone})` : ""}</dd></div>
             <div><dt>Status</dt><dd className={registration.status === "APPROVED" ? "is-approved" : "is-pending"}>{registrationStatusText(registration.status)}</dd></div>
             <div><dt>Daftar Ulang</dt><dd>{reregistrationStatusText(displayedReregistrationStatus)}</dd></div>
             <div><dt>Nama penanggung jawab</dt><dd>{registration.participantName || "—"}</dd></div>

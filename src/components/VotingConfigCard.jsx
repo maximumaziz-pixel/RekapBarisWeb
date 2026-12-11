@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, ChevronRight, MapPin, Settings2, Users, Vote } from "lucide-react";
 import CompetitionParticipantCard from "./CompetitionParticipantCard.jsx";
+import {
+  formatEventCompetitionDates,
+  formatWibDateTime,
+  formatWibDateTimeInput,
+  parseWibDateTimeInput
+} from "../utils/eventDates.js";
 
 export default function VotingConfigCard({ events = [], onRequest, organizerMode = false, canSetPrice = false }) {
   const canManagePrice = canSetPrice && !organizerMode;
@@ -11,6 +17,9 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
   const [selectedIds, setSelectedIds] = useState([]);
   const [savedIdsByTier, setSavedIdsByTier] = useState({});
   const [votesByRegistration, setVotesByRegistration] = useState({});
+  const [votingCloseInput, setVotingCloseInput] = useState("");
+  const [savedVotingCloseAt, setSavedVotingCloseAt] = useState("");
+  const [currentTime, setCurrentTime] = useState(Date.now());
   const [price, setPrice] = useState("1000");
   const [showPriceSettings, setShowPriceSettings] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -49,6 +58,8 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
       setTiers(availableTiers);
       setAssignments(roster);
       setVotesByRegistration(config.votesByRegistration || {});
+      setVotingCloseInput(formatWibDateTimeInput(config.votingClosedAt));
+      setSavedVotingCloseAt(config.votingClosedAt || "");
       setTierId("");
       setSelectedIds([]);
       setSavedIdsByTier(idsByTier);
@@ -60,6 +71,12 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
     });
     return () => { active = false; };
   }, [eventId, onRequest, canManagePrice]);
+
+  useEffect(() => {
+    if (!savedVotingCloseAt) return undefined;
+    const timer = window.setInterval(() => setCurrentTime(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [savedVotingCloseAt]);
 
   const activeTier = tiers.find((tier) => tier.id === tierId);
   const selectedEvent = events.find((event) => event.id === eventId);
@@ -117,19 +134,89 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
     }
   };
 
+  const saveVotingCloseTime = async (event) => {
+    event.preventDefault();
+    await persistVotingCloseTime(votingCloseInput);
+  };
+
+  const persistVotingCloseTime = async (value) => {
+    const normalized = value.trim();
+    const parsedDate = normalized ? parseWibDateTimeInput(normalized) : null;
+    if (normalized && !parsedDate) {
+      setError("Gunakan tanggal dan waktu WIB yang valid dengan format dd-mm-yyyy HH:mm.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await onRequest(`/admin/events/${encodeURIComponent(eventId)}/voting-config`, {
+        method: "PUT",
+        body: JSON.stringify({ votingClosedAt: parsedDate ? normalized : null })
+      });
+      setVotingCloseInput(formatWibDateTimeInput(result.votingClosedAt));
+      setSavedVotingCloseAt(result.votingClosedAt || "");
+      setCurrentTime(Date.now());
+      setNotice(parsedDate ? "Jadwal penutupan E-Voting tersimpan." : "Batas waktu E-Voting dikosongkan.");
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const closeAtTimestamp = savedVotingCloseAt ? new Date(savedVotingCloseAt).getTime() : null;
+  const votingIsClosed = selectedEvent?.status === "COMPLETED"
+    || (closeAtTimestamp !== null && Number.isFinite(closeAtTimestamp) && currentTime >= closeAtTimestamp);
+
   return <section className="dashboard-config-card">
     <header className="dashboard-config-heading dashboard-flow-heading">
       <span className="dashboard-config-icon"><Vote size={19} /></span>
       <div><span className="eyebrow">KONFIGURASI E-VOTING</span><h2>Nominasi Pasukan Terpopuler</h2><p>{organizerMode ? "Atur nominasi hanya untuk event milik Anda." : "Pilih event, tingkatan, dan peserta dari konfigurasi peserta lomba."}</p></div>
       {canManagePrice && <button className="button button-outline button-small dashboard-flow-settings" type="button" disabled={!eventId} onClick={() => setShowPriceSettings((visible) => !visible)}><Settings2 size={15} />Pengaturan E-Voting</button>}
     </header>
+    {eventId && <form className="voting-price-settings" onSubmit={saveVotingCloseTime}>
+      <label>Tanggal &amp; Waktu Penutupan E-Voting (WIB)
+        <input
+          type="text"
+          inputMode="numeric"
+          maxLength="16"
+          pattern="\d{2}-\d{2}-\d{4} \d{2}:\d{2}"
+          placeholder="24-12-2026 21:00"
+          value={votingCloseInput}
+          onChange={(event) => setVotingCloseInput(event.target.value)}
+        />
+        <small>Format dd-mm-yyyy HH:mm, menggunakan zona waktu WIB.</small>
+      </label>
+      <div className="voting-close-controls">
+        <span className={`scoring-config-status${votingIsClosed ? "" : " is-configured"}`} role="status">
+          {selectedEvent?.status === "COMPLETED"
+            ? "E-Voting ditutup karena event telah selesai"
+            : votingIsClosed
+              ? `E-Voting ditutup otomatis${savedVotingCloseAt ? ` pada ${formatWibDateTime(savedVotingCloseAt)}` : ""}`
+            : savedVotingCloseAt
+              ? `E-Voting aktif sampai ${formatWibDateTime(savedVotingCloseAt)}`
+              : "E-Voting aktif tanpa batas waktu"}
+        </span>
+        <button className="button button-primary button-small" type="submit" disabled={busy}>
+          {busy ? "Menyimpan..." : "Simpan Jadwal"}
+        </button>
+        <button className="button button-outline button-small" type="button" disabled={busy || (!votingCloseInput && !savedVotingCloseAt)} onClick={() => {
+          setVotingCloseInput("");
+          void persistVotingCloseTime("");
+        }}>
+          Kosongkan Batas Waktu
+        </button>
+      </div>
+    </form>}
     <div className="event-flow-picker">
       <span className="eyebrow">1 · PILIH EVENT</span>
       {!eventId ? <>
         <div className="event-flow-grid">{events.map((event) => <button key={event.id} type="button" className="event-flow-choice" onClick={() => { setEventId(event.id); setTierId(""); setShowPriceSettings(false); }}>
           <span className="event-flow-choice-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <Vote size={24} />}</span>
           <strong>{event.name}</strong>
-          <small>{event.institution || "Event Rekap Baris"}{event.startsAt ? ` · ${new Date(event.startsAt).toLocaleDateString("id-ID")}` : ""}</small>
+          <small>{event.institution || "Event Rekap Baris"} · {formatEventCompetitionDates(event)}</small>
           <span className="event-flow-choice-action">Pilih Event <ChevronRight size={13} /></span>
         </button>)}</div>
         {!events.length && <p className="empty-inline">Belum ada event yang dapat dikonfigurasi.</p>}

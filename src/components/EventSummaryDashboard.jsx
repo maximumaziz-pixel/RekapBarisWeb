@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, CalendarDays, CreditCard, MapPin, Ticket, Trophy, Users, Vote } from "lucide-react";
 import { formatSchoolTeamName } from "../utils/ranking-awards.js";
+import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
 function money(value) {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value || 0);
@@ -47,7 +48,7 @@ export default function EventSummaryDashboard({ events = [], onLoadSummary }) {
       <header className="event-management-heading"><div><span className="eyebrow">RINGKASAN TERINTEGRASI</span><h2>Ringkasan Per Event</h2><p>Pilih poster untuk melihat data peserta, hasil penilaian, tiket, dan e-voting dalam satu dashboard.</p></div></header>
       {events.length ? <div className="event-summary-poster-grid">{events.map((event) => <button className="event-summary-poster event-card-consistent" type="button" key={event.id} onClick={() => setSelectedId(event.id)}>
         {event.posterUrl ? <img src={event.posterUrl} alt={`Poster ${event.name}`} loading="lazy" /> : <span className="event-summary-poster-fallback"><CalendarDays size={28} />Poster event</span>}
-        <span className="event-summary-poster-info"><span className={`event-availability event-availability-${eventAvailability(event).toLowerCase()}`}>{eventAvailability(event)}</span><strong>{event.name}</strong><small>{event.category || "Kategori event"} · {event.institution}</small></span>
+        <span className="event-summary-poster-info"><span className={`event-availability event-availability-${eventAvailability(event).toLowerCase()}`}>{eventAvailability(event)}</span><strong>{event.name}</strong><small>{event.category || "Kategori event"} · {event.institution}</small><small>{formatEventCompetitionDates(event)}</small></span>
       </button>)}</div> : <div className="event-empty-state"><CalendarDays size={22} /><p>Belum ada event untuk diringkas.</p></div>}
     </section>
   );

@@ -18,9 +18,9 @@ function normalizeScoringTiers(sourceTiers, fallbackConfiguration = null) {
     ? sourceTiers
     : [{ id: "default", name: "Tingkat 1", configuration: fallbackConfiguration }];
   const regularTiers = tiers
-    .filter((tier) => (tier.system || "REGULAR") !== "GRAND_FINAL")
-    .map((tier) => ({ ...tier, system: "REGULAR" }));
-  const grandFinalTiers = tiers.filter((tier) => tier.system === "GRAND_FINAL");
+    .filter((tier) => (tier.system || tier.systemType || "REGULAR") !== "GRAND_FINAL")
+    .map((tier) => ({ ...tier, system: "REGULAR", systemType: "REGULAR" }));
+  const grandFinalTiers = tiers.filter((tier) => (tier.system || tier.systemType) === "GRAND_FINAL");
   const result = [...regularTiers];
   const usedFinalIds = new Set(result.map((tier) => tier.id));
 
@@ -35,12 +35,12 @@ function normalizeScoringTiers(sourceTiers, fallbackConfiguration = null) {
     if (parent) {
       if (usedFinalIds.has(grandFinalTier.id)) return;
       usedFinalIds.add(grandFinalTier.id);
-      result.push({ ...grandFinalTier, parentTierId: parent.id, system: "GRAND_FINAL" });
+      result.push({ ...grandFinalTier, parentTierId: parent.id, system: "GRAND_FINAL", systemType: "GRAND_FINAL" });
       return;
     }
 
     const baseName = stripPhaseLabel(grandFinalTier.name) || grandFinalTier.name;
-    const baseTier = { ...grandFinalTier, name: baseName, system: "REGULAR" };
+    const baseTier = { ...grandFinalTier, name: baseName, system: "REGULAR", systemType: "REGULAR" };
     result.push(baseTier);
     const generatedId = `gf-${String(baseTier.id).slice(0, 68)}`;
     if (usedFinalIds.has(generatedId)) return;
@@ -49,6 +49,7 @@ function normalizeScoringTiers(sourceTiers, fallbackConfiguration = null) {
       id: generatedId,
       name: `Grand Final · ${baseName}`,
       system: "GRAND_FINAL",
+      systemType: "GRAND_FINAL",
       parentTierId: baseTier.id,
       maxPerformanceTime: "",
       formatId: null,
@@ -73,6 +74,7 @@ function getRegistrationTiers(configuration) {
     registrationFee: tier.registrationFee ?? null,
     maxPerformanceTime: tier.maxPerformanceTime || "",
     system: "REGULAR",
+    systemType: "REGULAR",
     hasGrandFinal: tiers.some((candidate) => candidate.parentTierId === tier.id)
   }));
 }

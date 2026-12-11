@@ -2,6 +2,7 @@ import { auth } from '../../../auth';
 import { prisma } from '../../../lib/prisma';
 import { buildJudgeScoringForm, getAssignedCategoryLabels } from '../../api/juri/scoring-config.js';
 import JuriDashboard from './JuriDashboard';
+import { formatDateDdMmYyyy, formatEventCompetitionDates } from '@/utils/eventDates.js';
 
 export default async function JuriDashboardPage() {
   const session = await auth();
@@ -71,6 +72,12 @@ export default async function JuriDashboardPage() {
       institution: event.institution,
       date: event.date?.toISOString() || null,
       startsAt: event.startsAt?.toISOString() || null,
+      competitionDateRange: formatEventCompetitionDates({
+        scoringConfiguration: event.scoringConfiguration,
+        startsAt: event.startsAt,
+      }),
+      tiers: (event.scoringConfiguration?.eventDetails?.registrationTiers || event.scoringConfiguration?.tiers || [])
+        .map((tier) => ({ ...tier, competitionDate: formatDateDdMmYyyy(tier.competitionDate) })),
       assignedCategories: getAssignedCategoryLabels(event, judge),
       scoringReady: registrations.some(({ form }) => form.fields?.length || form.timeAssigned),
       participants: registrations.map(({ registration, form }, index) => {

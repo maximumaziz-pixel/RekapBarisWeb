@@ -1,0 +1,12 @@
+# Keep shell scripts and Linux-side config as LF so they never break on the VPS.
+*.sh text eol=lf
+*.sql text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+Dockerfile text eol=lf
+*.conf text eol=lf
+
+# Windows-local tooling keeps CRLF.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf

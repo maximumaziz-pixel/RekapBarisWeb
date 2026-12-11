@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { CalendarDays, ChevronDown, MapPin, Search, SlidersHorizontal, Trophy, Users } from 'lucide-react';
+import { formatDateDdMmYyyy } from '../utils/eventDates.js';
 
 const demoEvents = [
   {
@@ -53,8 +54,7 @@ const statusStyle = {
 };
 
 function formatDate(value) {
-  return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
-    .format(new Date(`${value}T00:00:00`));
+  return formatDateDdMmYyyy(value) || 'Tanggal belum ditentukan';
 }
 
 export default function EventsPage() {

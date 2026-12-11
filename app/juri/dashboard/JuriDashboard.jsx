@@ -8,13 +8,9 @@ import {
 } from 'lucide-react';
 import DashboardWelcomeBanner from '../../../src/components/DashboardWelcomeBanner.jsx';
 import { formatSchoolTeamName } from '../../../src/utils/ranking-awards.js';
+import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 
 const DRAFT_PREFIX = 'rekapbaris:juri-score-draft:';
-
-function formatDate(value) {
-  if (!value) return 'Jadwal belum ditentukan';
-  return new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(new Date(value));
-}
 
 export default function JuriDashboard({ judgeName, judgeImage, events }) {
   const router = useRouter();
@@ -123,7 +119,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
             <div className="juri-event-card-copy">
               <strong>{event.name}</strong>
               <span><MapPin size={14} />{event.institution || 'Penyelenggara'}</span>
-              <span><CalendarDays size={14} />{formatDate(event.startsAt || event.date)}</span>
+              <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
               {event.assignedCategories?.length > 0 && <span className="juri-assigned-categories">Materi: {event.assignedCategories.join(', ')}</span>}
             </div>
             <div className="juri-event-card-footer">

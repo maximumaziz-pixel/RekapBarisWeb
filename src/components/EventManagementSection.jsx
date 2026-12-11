@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, ChevronRight, CalendarDays, Eye, FileText, ImagePlus, MapPin, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "../utils/eventDates.js";
 
 const MAX_EVENT_TIERS = 10;
 
@@ -8,6 +9,7 @@ function createTier() {
     id: `tier-${globalThis.crypto.randomUUID()}`,
     name: "",
     registrationFee: "",
+    competitionDate: "",
     maxPerformanceTime: "",
     system: "REGULAR"
   };
@@ -25,7 +27,7 @@ function parseRupiahInput(value) {
 
 function dateLabel(value) {
   if (!value) return "Tanggal belum ditentukan";
-  return new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
+  return formatDateDdMmYyyy(value) || "Tanggal belum ditentukan";
 }
 
 function eventStatusLabel(event) {
@@ -81,6 +83,11 @@ export default function EventManagementSection({
   const openEdit = (event) => {
     setRosterError("");
     setEditEventId(event.id);
+    const eventDetails = event.scoringConfiguration?.eventDetails || {};
+    const eventTiers = mergeEventTierDetails(
+      event.scoringConfiguration?.tiers,
+      eventDetails.registrationTiers
+    );
     setEventForm({
       name: event.name || "",
       category: event.category || "",
@@ -95,22 +102,18 @@ export default function EventManagementSection({
       location: event.location || "",
       quota: event.scoringConfiguration?.eventDetails?.quota ?? "",
       rulesUrl: event.scoringConfiguration?.eventDetails?.rulesUrl ?? event.rulesUrl ?? "",
-      schedules: event.schedules?.length
-        ? event.schedules.map((schedule) => ({
-          startsAt: schedule.startsAt ? new Date(schedule.startsAt).toISOString().slice(0, 10) : "",
-          endsAt: schedule.endsAt ? new Date(schedule.endsAt).toISOString().slice(0, 10) : ""
-        }))
-        : [{ startsAt: event.startsAt ? new Date(event.startsAt).toISOString().slice(0, 10) : "", endsAt: event.endsAt ? new Date(event.endsAt).toISOString().slice(0, 10) : "" }],
-      tiers: Array.isArray(event.scoringConfiguration?.tiers) && event.scoringConfiguration.tiers.length
-        ? event.scoringConfiguration.tiers.map((tier) => ({
+      tiers: eventTiers.length
+        ? eventTiers.map((tier) => ({
           ...tier,
-          registrationFee: tier.registrationFee ?? event.scoringConfiguration?.eventDetails?.registrationFee ?? event.registrationFee ?? event.ticketPrice ?? ""
+          competitionDate: formatDateDdMmYyyy(tier.competitionDate || event.startsAt),
+          registrationFee: tier.registrationFee ?? eventDetails.registrationFee ?? event.registrationFee ?? event.ticketPrice ?? ""
         }))
         : [{
           id: "default",
           name: "Tingkat 1",
           maxPerformanceTime: "",
           system: "REGULAR",
+          competitionDate: formatDateDdMmYyyy(event.startsAt),
           registrationFee: event.scoringConfiguration?.eventDetails?.registrationFee ?? event.registrationFee ?? event.ticketPrice ?? ""
         }]
     });
@@ -182,9 +185,15 @@ export default function EventManagementSection({
   const submitEdit = async (event) => {
     event.preventDefault();
     setRosterError("");
-    const tierNames = (eventForm.tiers || []).map((tier) => tier.name.trim().toLocaleLowerCase("id-ID"));
-    if (new Set(tierNames).size !== tierNames.length) {
-      setRosterError("Nama tingkatan tidak boleh duplikat.");
+    const tierNameSystems = (eventForm.tiers || []).map((tier) =>
+      `${tier.name.trim().toLocaleLowerCase("id-ID")}|${tier.system || tier.systemType || "REGULAR"}`
+    );
+    if (new Set(tierNameSystems).size !== tierNameSystems.length) {
+      setRosterError("Nama tingkatan dalam sistem yang sama tidak boleh duplikat.");
+      return;
+    }
+    if ((eventForm.tiers || []).some((tier) => !isValidDateDdMmYyyy(tier.competitionDate))) {
+      setRosterError("Tanggal Perlombaan setiap tingkatan wajib diisi dengan format dd-mm-yyyy.");
       return;
     }
     try {
@@ -197,9 +206,15 @@ export default function EventManagementSection({
   const submitCreate = async (event) => {
     event.preventDefault();
     setRosterError("");
-    const tierNames = (eventForm.tiers || []).map((tier) => tier.name.trim().toLocaleLowerCase("id-ID"));
-    if (new Set(tierNames).size !== tierNames.length) {
-      setRosterError("Nama tingkatan tidak boleh duplikat.");
+    const tierNameSystems = (eventForm.tiers || []).map((tier) =>
+      `${tier.name.trim().toLocaleLowerCase("id-ID")}|${tier.system || tier.systemType || "REGULAR"}`
+    );
+    if (new Set(tierNameSystems).size !== tierNameSystems.length) {
+      setRosterError("Nama tingkatan dalam sistem yang sama tidak boleh duplikat.");
+      return;
+    }
+    if ((eventForm.tiers || []).some((tier) => !isValidDateDdMmYyyy(tier.competitionDate))) {
+      setRosterError("Tanggal Perlombaan setiap tingkatan wajib diisi dengan format dd-mm-yyyy.");
       return;
     }
     try {
@@ -279,6 +294,22 @@ export default function EventManagementSection({
                     </div>
                     <small>Isi 0 jika gratis.</small>
                   </label>
+                  <label>Tanggal Perlombaan Tingkatan {index + 1}
+                    <input
+                      required
+                      type="text"
+                      inputMode="numeric"
+                      maxLength="10"
+                      pattern="\d{2}-\d{2}-\d{4}"
+                      placeholder="dd-mm-yyyy"
+                      value={tier.competitionDate || ""}
+                      onChange={(inputEvent) => setEventForm({
+                        ...eventForm,
+                        tiers: eventForm.tiers.map((item) => item.id === tier.id ? { ...item, competitionDate: inputEvent.target.value } : item)
+                      })}
+                    />
+                    <small>Gunakan format dd-mm-yyyy.</small>
+                  </label>
                   {(eventForm.tiers || []).length > 1 && <button type="button" className="event-tier-remove" aria-label={`Hapus ${tier.name}`} onClick={() => setEventForm({
                     ...eventForm,
                     tiers: eventForm.tiers.filter((item) => item.id !== tier.id)
@@ -287,30 +318,7 @@ export default function EventManagementSection({
               ))}
             </div>
             <label>Kuota peserta<input type="number" min="0" max="100000" value={eventForm.quota ?? ""} onChange={(event) => setEventForm({ ...eventForm, quota: event.target.value })} /></label>
-            <div className="event-draft-wide event-draft-schedule">
-              <span>Tanggal Pelaksanaan</span>
-              {(eventForm.schedules || []).map((date, index) => (
-                <div className="event-draft-date-row" key={`date-${index}`}>
-                  <label>Tanggal mulai<input required type="date" value={date.startsAt} onChange={(inputEvent) => setEventForm({
-                    ...eventForm,
-                    schedules: eventForm.schedules.map((item, itemIndex) => itemIndex === index ? { ...item, startsAt: inputEvent.target.value } : item)
-                  })} /></label>
-                  <label>Tanggal selesai<input type="date" min={date.startsAt || undefined} value={date.endsAt} onChange={(inputEvent) => setEventForm({
-                    ...eventForm,
-                    schedules: eventForm.schedules.map((item, itemIndex) => itemIndex === index ? { ...item, endsAt: inputEvent.target.value } : item)
-                  })} /></label>
-                  {(eventForm.schedules || []).length > 1 && <button type="button" aria-label="Hapus tanggal" onClick={() => setEventForm({
-                    ...eventForm,
-                    schedules: eventForm.schedules.filter((_, itemIndex) => itemIndex !== index)
-                  })}><Trash2 size={15} /></button>}
-                </div>
-              ))}
-              <button type="button" className="event-draft-add-date" onClick={() => setEventForm({
-                ...eventForm,
-                schedules: [...(eventForm.schedules || []), { startsAt: "", endsAt: "" }]
-              })}><Plus size={14} /> Tambah tanggal</button>
-            </div>
-            <label>Link Google Drive Juknis<input type="url" value={eventForm.rulesUrl || ""} onChange={(event) => setEventForm({ ...eventForm, rulesUrl: event.target.value })} /></label>
+              <label>Link Google Drive Juknis<input type="url" value={eventForm.rulesUrl || ""} onChange={(event) => setEventForm({ ...eventForm, rulesUrl: event.target.value })} /></label>
             <label className="event-draft-wide">Deskripsi<textarea rows="4" maxLength="3000" value={eventForm.description} onChange={(event) => setEventForm({ ...eventForm, description: event.target.value })} /></label>
           </div>
           <div className="event-draft-actions">
@@ -343,7 +351,7 @@ export default function EventManagementSection({
       ["Event", event.name],
       ["Kategori", event.category],
       ["Penyelenggara", event.institution],
-      ["Jadwal", event.startsAt ? new Date(event.startsAt).toLocaleDateString("id-ID", { dateStyle: "long" }) : "Belum ditentukan"],
+      ["Jadwal", formatEventCompetitionDates(event)],
       ["Lokasi", event.location]
     ];
     const renderFiles = (snapshot, label) => <div className="event-registration-preview-files">
@@ -505,9 +513,7 @@ export default function EventManagementSection({
                 <div className="admin-registration-event-copy">
                   <span className="eyebrow">EVENT TERDAFTAR</span>
                   <h3>{event.name}</h3>
-                  <span><CalendarDays size={14} />{event.schedules?.length
-                    ? event.schedules.map((schedule) => dateLabel(schedule.startsAt)).join(" · ")
-                    : dateLabel(event.startsAt)}</span>
+                  <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
                   <span><MapPin size={14} />{event.location || event.institution || "Lokasi belum ditentukan"}</span>
                 </div>
                 <span className="admin-registration-count"><Users size={15} />{event._count?.registrations ?? 0} tim</span>
@@ -539,7 +545,7 @@ export default function EventManagementSection({
               <strong>{event.name}</strong>
               <span className="event-list-card-institution">{event.institution || event.category || "Penyelenggara belum tersedia"}</span>
               <span className="event-list-card-meta">
-                {event.startsAt && <span><CalendarDays size={14} />{dateLabel(event.startsAt)}</span>}
+                <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
                 {event.location && <span><MapPin size={14} />{event.location}</span>}
               </span>
             </span>
@@ -575,7 +581,7 @@ export default function EventManagementSection({
               <strong>{event.name}</strong>
               <span className="event-list-card-institution">{[event.category, event.institution].filter(Boolean).join(" · ") || "Penyelenggara belum tersedia"}</span>
               <span className="event-list-card-meta">
-                {event.startsAt && <span><CalendarDays size={14} />{dateLabel(event.startsAt)}</span>}
+                <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
                 {event.location && <span><MapPin size={14} />{event.location}</span>}
                 <span><Users size={14} />{event._count?.registrations ?? 0} regu terdaftar</span>
               </span>

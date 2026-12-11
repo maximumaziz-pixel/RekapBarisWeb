@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireParticipant } from '@/lib/participant-api';
+import { formatDateDdMmYyyy, formatEventCompetitionDates } from '@/utils/eventDates.js';
 
 export async function GET() {
   const { user, response } = await requireParticipant();
@@ -32,14 +33,23 @@ export async function GET() {
         const eventDetails = configuration.eventDetails && typeof configuration.eventDetails === 'object'
           ? configuration.eventDetails as Record<string, unknown>
           : {};
-        const tiers = Array.isArray(configuration.tiers) && configuration.tiers.length
-          ? configuration.tiers
+        const eventTiers = Array.isArray(eventDetails.registrationTiers) && eventDetails.registrationTiers.length
+          ? eventDetails.registrationTiers
+          : Array.isArray(configuration.tiers) && configuration.tiers.length
+            ? configuration.tiers
           : [{ id: 'default', name: 'Tingkat 1', registrationFee: ticketPrice || 0 }];
+        const tiers = eventTiers.map((item) => {
+          const tier = item && typeof item === 'object' && !Array.isArray(item)
+            ? item as Record<string, unknown>
+            : {};
+          return { ...tier, competitionDate: formatDateDdMmYyyy(tier.competitionDate || event.startsAt) };
+        });
         const quota = typeof eventDetails.quota === 'number' ? eventDetails.quota : null;
         const participantCount = _count.registrations;
         return {
           ...event,
           tiers,
+          competitionDateRange: formatEventCompetitionDates({ tiers, startsAt: event.startsAt }),
           registrationDetails: {
             quota,
             availableQuota: quota === null ? null : Math.max(0, quota - participantCount),

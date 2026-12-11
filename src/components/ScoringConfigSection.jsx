@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CalendarDays, CheckCircle2, MapPin, Minimize2, SlidersHorizontal, Trophy, Users } from "lucide-react";
 import ScoringModule from "./ScoringModule.jsx";
 import DashboardConfigModal from "./DashboardConfigModal.jsx";
+import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
 export default function ScoringConfigSection({ events = [], saveActionRef, onSaveActionReady, initialCard = "", onReturnDashboard, variant = "scoring" }) {
   const isRanking = variant === "ranking";
@@ -44,7 +45,7 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
             <h3>{event.name}</h3>
             <p>{event.category || "Kategori event"} · {event.institution}</p>
             <div className="scoring-config-event-meta">
-              {event.startsAt && <span><CalendarDays size={14} />{new Date(event.startsAt).toLocaleDateString("id-ID", { dateStyle: "medium" })}</span>}
+              <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
               {event.location && <span><MapPin size={14} />{event.location}</span>}
               <span><Users size={14} />{event._count?.registrations ?? 0} regu terdaftar</span>
             </div>

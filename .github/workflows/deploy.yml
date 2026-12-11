@@ -1,13 +1,29 @@
-name: Auto Deploy RekapBarisWeb to VPS
+name: Deploy RekapBarisWeb to VPS
+
+# Deploy otomatis ke VPS Helipod (43.173.53.91) saat push ke `main`.
+# Aturan keamanan data yang WAJIB dipertahankan:
+#   1. Backup `pg_dump` dijalankan SEBELUM menyentuh kode atau database.
+#   2. `.env` dan `uploads/` TIDAK PERNAH ditimpa (keduanya ada di .gitignore).
+#   3. Migrasi memakai `prisma migrate deploy` (non-destruktif) - DILARANG `db push`/`migrate reset`.
+#   4. Restart PM2 secara mulus tanpa pernah mereset PostgreSQL.
 
 on:
   push:
     branches:
       - main
 
+permissions:
+  contents: read
+
+concurrency:
+  group: rekapbaris-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
+    name: Deploy production (aman data)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Deploy ke VPS via SSH
         uses: appleboy/ssh-action@v1.2.0
@@ -15,12 +31,53 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT }}
+          command_timeout: 20m
           script: |
-            set -e
-            export PATH=$PATH:/usr/local/bin:~/.nvm/versions/node/$(ls ~/.nvm/versions/node 2>/dev/null | tail -n 1)/bin
-            cd /var/www/rekapbaris
+            set -euo pipefail
+            export PATH="$PATH:/usr/local/bin:$HOME/.nvm/versions/node/$(ls "$HOME/.nvm/versions/node" 2>/dev/null | tail -n 1)/bin"
+
+            APP_DIR=/var/www/rekapbaris
+            BACKUP_DIR=/var/www/backups
+            cd "$APP_DIR"
+
+            # --- 1. BACKUP DATABASE lebih dulu, sebelum kode/database disentuh ---
+            mkdir -p "$BACKUP_DIR"
+            STAMP="$(date +%Y%m%d-%H%M%S)"
+            DATABASE_URL="$(grep -E '^DATABASE_URL=' .env | head -n1 | cut -d= -f2-)"
+            if [ -z "$DATABASE_URL" ]; then
+              echo "FATAL: DATABASE_URL tidak ditemukan di .env; deploy dibatalkan tanpa perubahan."
+              exit 1
+            fi
+            DUMP="$BACKUP_DIR/db-$STAMP.dump"
+            pg_dump --format=custom --no-owner --no-acl --file="$DUMP" "$DATABASE_URL"
+            test -s "$DUMP"                       # wajib: dump tidak boleh kosong
+            pg_restore --list "$DUMP" >/dev/null  # wajib: dump harus dapat dibaca
+            echo "Backup database OK: $DUMP"
+
+            # --- 2. Tarik kode terbaru tanpa mengganggu .env dan uploads/ ---
+            # `.env` dan `uploads/`/`private-uploads/` ada di .gitignore, sehingga
+            # operasi git berikut tidak menyentuhnya.
             git pull origin main
+            mkdir -p uploads private-uploads
+            if [ ! -f .env ]; then
+              echo "FATAL: .env hilang setelah update kode; deploy dibatalkan."
+              exit 1
+            fi
+
+            # --- 3. Dependency + Prisma (NON-DESTRUKTIF) ---
             npm install
-            npx prisma db push
+            npx prisma generate
+            # migrate deploy hanya menerapkan migrasi aditif yang tersimpan di repo.
+            # TIDAK memakai `prisma db push` maupun `migrate reset`.
+            npx prisma migrate deploy
+
+            # --- 4. Build ulang lalu restart PM2 secara mulus ---
             npm run build
-            pm2 restart all
+            pm2 startOrReload ecosystem.config.js --env production --update-env
+            pm2 save
+
+            # --- 5. Verifikasi kesehatan layanan ---
+            curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused http://127.0.0.1:3000/api/health
+            curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused http://127.0.0.1:3001/login
+            echo "Deploy selesai tanpa reset database."

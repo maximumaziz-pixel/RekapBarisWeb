@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, ChevronRight, MapPin, Settings2, Ticket, Users } from "lucide-react";
 import CompetitionParticipantCard from "./CompetitionParticipantCard.jsx";
+import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
 const initialCategory = () => ({ id: "regular", name: "Reguler", price: 25000, quota: 100, active: true });
 
@@ -102,7 +103,7 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
         <div className="event-flow-grid">{events.map((event) => <button key={event.id} type="button" className="event-flow-choice" onClick={() => { setEventId(event.id); setTierId(""); setShowPriceSettings(false); }}>
           <span className="event-flow-choice-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <Ticket size={24} />}</span>
           <strong>{event.name}</strong>
-          <small>{event.institution || "Event Rekap Baris"}{event.startsAt ? ` · ${new Date(event.startsAt).toLocaleDateString("id-ID")}` : ""}</small>
+          <small>{event.institution || "Event Rekap Baris"} · {formatEventCompetitionDates(event)}</small>
           <span className="event-flow-choice-action">Pilih Event <ChevronRight size={13} /></span>
         </button>)}</div>
         {!events.length && <p className="empty-inline">Belum ada event yang dapat dikonfigurasi.</p>}

@@ -41,6 +41,15 @@ const {
 const { isOrganizerRole, isStaffRole } = require("./roles.cjs");
 const { accountDeletionBlockers, canDeleteAccountRole, registrationAccountStatus } = require("./account-policy.cjs");
 const { eventSchema, eventPatchSchema } = require("./event-schema.cjs");
+const {
+  competitionDateRange,
+  eventDateBounds,
+  eventCompetitionTiers,
+  formatDateDdMmYyyy,
+  parseDateDdMmYyyy,
+  parseWibDateTime,
+  scheduledDatesFromTiers
+} = require("./event-dates.cjs");
 const { scoringSettingsSchema } = require("./scoring-settings-schema.cjs");
 const {
   getRegistrationTiers,
@@ -674,6 +683,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
             posterUrl: true,
             startsAt: true,
             endsAt: true,
+            votingClosedAt: true,
             location: true,
             scoringConfiguration: true,
             scoringFormat: { select: { configuration: true } }
@@ -729,19 +739,27 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
     const participantRegistrations = registrations.map((registration) => {
       const { scoringConfiguration, scoringFormat, ...event } = registration.event;
       const { paymentProofKey, reRegistrationRequest, ...registrationData } = registration;
-      const tierName = scoringConfiguration?.tiers?.find((tier) => tier.id === registration.scoringTierId)?.name || "Tingkat 1";
-      const tierSystem = scoringConfiguration?.tiers?.find((tier) => tier.id === registration.scoringTierId)?.system || "REGULAR";
+      const configuredTiers = getRegistrationTiers(scoringConfiguration || scoringFormat?.configuration || {});
+      const tier = configuredTiers.find((item) => item.id === registration.scoringTierId);
       const settings = (scoringConfiguration || scoringFormat?.configuration)?.settings;
       const announcement = settings?.announcement;
       return {
         ...registrationData,
-        tierName,
-        tierSystem,
+        tierName: tier?.name || "Tingkat 1",
+        tierSystem: tier?.system || "REGULAR",
         reRegistrationStatus: registration.reregisteredAt ? "APPROVED" : reRegistrationRequest?.status || "",
         hasPaymentProof: Boolean(paymentProofKey),
         assessment: assessmentByRegistration.get(registration.id) || null,
         event: {
           ...event,
+          competitionDateRange: competitionDateRange(
+            eventCompetitionTiers(scoringConfiguration || scoringFormat?.configuration || {}),
+            event.startsAt
+          ),
+          tiers: configuredTiers.map((item) => ({
+            ...item,
+            competitionDate: formatDateDdMmYyyy(item.competitionDate)
+          })),
           announcement: announcement?.enabled && (announcement.title || announcement.message)
             ? { title: announcement.title || "Pengumuman lomba", message: announcement.message || "" }
             : null
@@ -766,16 +784,28 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
         posterUrl: true,
         startsAt: true,
         endsAt: true,
+        votingClosedAt: true,
         location: true,
         status: true,
         createdAt: true,
-        schedules: { orderBy: { startsAt: "asc" } },
+        schedules: { where: { active: true }, orderBy: { startsAt: "asc" } },
         _count: { select: { registrations: true } },
         scoringConfiguration: true,
         votingConfiguration: true
       }
     });
-    return res.json({ role: "ORGANIZER", institution, events });
+    return res.json({
+      role: "ORGANIZER",
+      institution,
+      events: events.map((event) => ({
+        ...event,
+        competitionDateRange: competitionDateRange(
+          eventCompetitionTiers(event.scoringConfiguration || {}),
+          event.startsAt
+        ),
+        votingClosed: isVotingClosed(event)
+      }))
+    });
   }
   if (role === "DEWAN_JURI") {
     const assignments = await prisma.judgeAssignment.findMany({
@@ -1314,7 +1344,7 @@ app.get("/api/participant/voice-notes/:noteId/audio", requireAuth, asyncRoute(as
 }));
 
 function publicVotingEnabled(event, registrationCount, tiers) {
-  if (event.status !== "APPROVED" || Number(event.votePrice) < 1 || registrationCount < 1) return false;
+  if (isVotingClosed(event) || event.status !== "APPROVED" || Number(event.votePrice) < 1 || registrationCount < 1) return false;
   const nominationsByTier = event.votingConfiguration?.registrationIdsByTier;
   const legacyNominations = event.votingConfiguration?.registrationIds;
   return tiers.some((tier) => {
@@ -1323,6 +1353,37 @@ function publicVotingEnabled(event, registrationCount, tiers) {
       : legacyNominations;
     return Array.isArray(nominations) ? nominations.length > 0 : true;
   });
+}
+
+function isVotingClosed(event, now = new Date()) {
+  return event.status === "COMPLETED"
+    || Boolean(event.votingClosedAt && now.getTime() >= new Date(event.votingClosedAt).getTime());
+}
+
+function votingClosedError(event) {
+  const message = event.status === "COMPLETED"
+    ? "Sesi E-Voting telah ditutup karena event sudah selesai."
+    : event.votingClosedAt
+      ? `Sesi E-Voting telah ditutup otomatis sesuai jadwal ${formatWibDateTime(event.votingClosedAt)}.`
+      : "Sesi E-Voting telah ditutup.";
+  const error = apiError(409, message);
+  error.code = "VOTING_CLOSED";
+  return error;
+}
+
+function formatWibDateTime(value) {
+  if (!value) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(new Date(value));
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.day}-${values.month}-${values.year} ${values.hour}:${values.minute} WIB`;
 }
 
 function publicTicketingEnabled(event, registrationCount, tiers) {
@@ -1341,7 +1402,7 @@ app.get("/api/events", publicLimiter, asyncRoute(async (req, res) => {
     where: { status: { in: ["APPROVED", "COMPLETED"] } },
     orderBy: [{ startsAt: "asc" }, { createdAt: "desc" }],
     include: {
-      schedules: { orderBy: { startsAt: "asc" } },
+      schedules: { where: { active: true }, orderBy: { startsAt: "asc" } },
       scoringFormat: { select: { configuration: true } },
       _count: { select: { registrations: { where: { status: "APPROVED" } } } }
     }
@@ -1368,16 +1429,25 @@ app.get("/api/events", publicLimiter, asyncRoute(async (req, res) => {
       posterUrl: event.posterUrl,
       startsAt: event.startsAt,
       endsAt: event.endsAt,
+      competitionDateRange: competitionDateRange(
+        eventCompetitionTiers(event.scoringConfiguration || event.scoringFormat?.configuration || {}),
+        event.startsAt
+      ),
       schedules: event.schedules,
       createdAt: event.createdAt,
       location: event.location,
       ticketPrice: event.ticketPrice,
       votePrice: event.votePrice,
-      tiers,
+      tiers: tiers.map((tier) => ({
+        ...tier,
+        competitionDate: formatDateDdMmYyyy(tier.competitionDate)
+      })),
       ticketCategories,
       participants: event._count.registrations,
       votes: voteMap.get(event.id) || 0,
       votingEnabled: publicVotingEnabled(event, event._count.registrations, tiers),
+      votingClosed: isVotingClosed(event),
+      votingClosedAt: event.votingClosedAt,
       ticketingEnabled: publicTicketingEnabled(event, event._count.registrations, tiers)
     };
   }) });
@@ -1387,7 +1457,7 @@ app.get("/api/events/:id", publicLimiter, asyncRoute(async (req, res) => {
   const event = await prisma.event.findFirst({
     where: { id: req.params.id, status: { in: ["APPROVED", "COMPLETED"] } },
     include: {
-      schedules: { orderBy: { startsAt: "asc" } },
+      schedules: { where: { active: true }, orderBy: { startsAt: "asc" } },
       scoringFormat: { select: { configuration: true } },
       registrations: {
         where: { status: "APPROVED" },
@@ -1483,12 +1553,19 @@ app.get("/api/events/:id", publicLimiter, asyncRoute(async (req, res) => {
     posterUrl: event.posterUrl,
     startsAt: event.startsAt,
     endsAt: event.endsAt,
+    competitionDateRange: competitionDateRange(
+      eventCompetitionTiers(scoringConfiguration),
+      event.startsAt
+    ),
     schedules: event.schedules,
     location: event.location,
     ticketPrice: event.ticketPrice,
     votePrice: event.votePrice,
+    votingClosedAt: event.votingClosedAt,
+    votingClosed: isVotingClosed(event),
     tiers: tiers.map((tier) => ({
       ...tier,
+      competitionDate: formatDateDdMmYyyy(tier.competitionDate),
       registrationFee: tier.registrationFee ?? event.ticketPrice ?? 0
     })),
     registrationDetails: {
@@ -1545,7 +1622,6 @@ app.post("/api/events", requireAuth, asyncRoute(async (req, res) => {
   }
   const input = parse(eventSchema, req.body);
   const {
-    schedules = [],
     tiers = [],
     quota,
     rulesUrl,
@@ -1556,8 +1632,9 @@ app.post("/api/events", requireAuth, asyncRoute(async (req, res) => {
     bankAccountNumber,
     ...fields
   } = input;
-  const dates = schedules.length ? schedules : input.startsAt ? [{ startsAt: input.startsAt, endsAt: input.endsAt || "" }] : [];
-  const orderedDates = dates.map((date) => ({ ...date, start: new Date(date.startsAt), end: date.endsAt ? new Date(date.endsAt) : null })).sort((a, b) => a.start - b.start);
+  const tierDates = scheduledDatesFromTiers(tiers);
+  const orderedDates = tierDates;
+  const dateBounds = eventDateBounds(orderedDates);
   const eventDetails = {
     quota: quota ?? null,
     rulesUrl: rulesUrl || "",
@@ -1565,8 +1642,10 @@ app.post("/api/events", requireAuth, asyncRoute(async (req, res) => {
       id: tier.id,
       name: tier.name,
       registrationFee: tier.registrationFee,
+      competitionDate: tier.competitionDate,
       maxPerformanceTime: tier.maxPerformanceTime || "",
-      system: tier.system || "REGULAR"
+      system: tier.system,
+      systemType: tier.systemType
     })),
     ...(registrationFee !== undefined ? { registrationFee } : {}),
     contactPersonName: contactPersonName || "",
@@ -1577,8 +1656,8 @@ app.post("/api/events", requireAuth, asyncRoute(async (req, res) => {
   const event = await prisma.$transaction(async (tx) => {
     const created = await tx.event.create({ data: {
       ...fields,
-      startsAt: orderedDates[0]?.start || (input.startsAt ? new Date(input.startsAt) : null),
-      endsAt: orderedDates.at(-1)?.end || (input.endsAt ? new Date(input.endsAt) : null),
+      startsAt: dateBounds.startsAt,
+      endsAt: dateBounds.endsAt,
       organizerId: req.user.id,
       status: req.user.role === "ADMIN" ? "APPROVED" : "PENDING",
       scoringConfiguration: {
@@ -1586,10 +1665,12 @@ app.post("/api/events", requireAuth, asyncRoute(async (req, res) => {
         eventDetails
       }
     } });
-    if (orderedDates.length) await tx.eventSchedule.createMany({ data: orderedDates.map((date) => ({ eventId: created.id, startsAt: date.start, endsAt: date.end })) });
+    if (orderedDates.length) await tx.eventSchedule.createMany({ data: orderedDates.map((date) => ({ eventId: created.id, startsAt: date.startsAt, endsAt: date.endsAt })) });
     return created;
   });
-  res.status(201).json({ event });
+  res.status(201).json({
+    event: { ...event, competitionDateRange: competitionDateRange(tiers, dateBounds.startsAt) }
+  });
 }));
 
 app.patch("/api/events/:id", requireAuth, asyncRoute(async (req, res) => {
@@ -1613,7 +1694,6 @@ app.patch("/api/events/:id", requireAuth, asyncRoute(async (req, res) => {
   });
   if (!existing || (isOrganizerRole(req.user.role) && existing.organizerId !== req.user.id)) throw apiError(404, "Event tidak ditemukan atau bukan milik akun Anda.");
   const {
-    schedules,
     tiers,
     quota,
     rulesUrl,
@@ -1624,8 +1704,10 @@ app.patch("/api/events/:id", requireAuth, asyncRoute(async (req, res) => {
     bankAccountNumber,
     ...fields
   } = input;
-  if (fields.startsAt && fields.endsAt && new Date(fields.endsAt) <= new Date(fields.startsAt)) throw apiError(400, "Waktu selesai event harus setelah waktu mulai.");
-  const updateData = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, ["startsAt", "endsAt"].includes(key) ? value ? new Date(value) : null : value]));
+  const updateData = { ...fields };
+  const tierDates = tiers ? scheduledDatesFromTiers(tiers) : null;
+  const requestedDates = tierDates;
+  const dateBounds = requestedDates ? eventDateBounds(requestedDates) : null;
   if (tiers) {
     const existingConfiguration = existing.scoringConfiguration && typeof existing.scoringConfiguration === "object" ? existing.scoringConfiguration : {};
     const existingTiers = normalizeScoringTiers(existingConfiguration.tiers, existingConfiguration);
@@ -1664,8 +1746,10 @@ app.patch("/api/events/:id", requireAuth, asyncRoute(async (req, res) => {
           id: tier.id,
           name: tier.name,
           registrationFee: tier.registrationFee,
+          competitionDate: tier.competitionDate,
           maxPerformanceTime: tier.maxPerformanceTime || "",
-          system: tier.system || "REGULAR"
+          system: tier.system,
+          systemType: tier.systemType
         }))
       }
     };
@@ -1693,16 +1777,50 @@ app.patch("/api/events/:id", requireAuth, asyncRoute(async (req, res) => {
     };
   }
   const event = await prisma.$transaction(async (tx) => {
-    if (schedules) {
-      await tx.eventSchedule.deleteMany({ where: { eventId: existing.id } });
-      const orderedDates = schedules.map((date) => ({ ...date, start: new Date(date.startsAt), end: date.endsAt ? new Date(date.endsAt) : null })).sort((a, b) => a.start - b.start);
-      if (orderedDates.length) await tx.eventSchedule.createMany({ data: orderedDates.map((date) => ({ eventId: existing.id, startsAt: date.start, endsAt: date.end })) });
-      updateData.startsAt = orderedDates[0]?.start || null;
-      updateData.endsAt = orderedDates.at(-1)?.end || null;
+    if (requestedDates) {
+      const currentSchedules = await tx.eventSchedule.findMany({
+        where: { eventId: existing.id },
+        include: { _count: { select: { payments: true, tickets: true } } }
+      });
+      const requestedByStart = new Map(requestedDates.map((date) => [date.startsAt.getTime(), date]));
+      const existingByStart = new Map(currentSchedules.map((schedule) => [schedule.startsAt.getTime(), schedule]));
+      for (const date of requestedDates) {
+        const current = existingByStart.get(date.startsAt.getTime());
+        if (current) {
+          await tx.eventSchedule.update({
+            where: { id: current.id },
+            data: { endsAt: date.endsAt, active: true }
+          });
+        } else {
+          await tx.eventSchedule.create({ data: { eventId: existing.id, ...date, active: true } });
+        }
+      }
+      for (const schedule of currentSchedules) {
+        if (requestedByStart.has(schedule.startsAt.getTime())) continue;
+        if (schedule._count.payments || schedule._count.tickets) {
+          await tx.eventSchedule.update({ where: { id: schedule.id }, data: { active: false } });
+        } else {
+          await tx.eventSchedule.delete({ where: { id: schedule.id } });
+        }
+      }
+      updateData.startsAt = dateBounds.startsAt;
+      updateData.endsAt = dateBounds.endsAt;
     }
-    return tx.event.update({ where: { id: existing.id }, data: updateData, include: { schedules: { orderBy: { startsAt: "asc" } } } });
+    return tx.event.update({
+      where: { id: existing.id },
+      data: updateData,
+      include: { schedules: { where: { active: true }, orderBy: { startsAt: "asc" } } }
+    });
   });
-  res.json({ event });
+  res.json({
+    event: {
+      ...event,
+      competitionDateRange: competitionDateRange(
+        eventCompetitionTiers(event.scoringConfiguration || {}),
+        dateBounds?.startsAt || event.startsAt
+      )
+    }
+  });
 }));
 
 const posterMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -1791,6 +1909,8 @@ app.post("/api/events/:id/register", requireAuth, registrationLimiter, parseRegi
     teams: z.array(z.object({
       teamName: z.string().trim().min(2).max(120),
       tierId: z.string().trim().min(1).max(80),
+      coachName: z.string().trim().max(120).optional().default(""),
+      contactWhatsApp: z.string().trim().max(30).regex(/^[+\d\s()-]*$/).optional().default(""),
       members: z.array(z.object({
         name: z.string().trim().min(2).max(120),
         nisn: z.string().max(20).regex(/^\d*$/).optional().default(""),
@@ -1853,12 +1973,11 @@ app.post("/api/events/:id/register", requireAuth, registrationLimiter, parseRegi
       photos.set(Number(match[2]), file);
     }
     if (team.members) {
-      if (!teamLogo) throw apiError(400, `Logo atau foto pasukan ${team.teamName} wajib diunggah.`);
       if (team.members.some((_, memberIndex) => !photos.has(memberIndex))) {
         throw apiError(400, `Foto setiap personil ${team.teamName} wajib diunggah.`);
       }
-    } else if (teamLogo || supportingDocument || photos.size) {
-      throw apiError(400, "Data personil harus disertakan bersama berkas tim.");
+    } else if (photos.size) {
+      throw apiError(400, "Data personil harus disertakan bersama foto personil.");
     }
     if (teamLogo && (teamLogo.size < 1 || teamLogo.size > 3 * 1024 * 1024
       || !["image/jpeg", "image/png", "image/webp"].includes(teamLogo.mimetype)
@@ -1913,22 +2032,25 @@ app.post("/api/events/:id/register", requireAuth, registrationLimiter, parseRegi
     for (let teamIndex = 0; teamIndex < input.teams.length; teamIndex += 1) {
       const team = input.teams[teamIndex];
       const files = teamFiles[teamIndex];
-      if (!team.members) {
+      if (!files) {
         storedTeamFiles.push({});
         continue;
       }
-      const teamLogoKey = await saveRosterFile(files.teamLogo);
+      const teamLogoKey = files.teamLogo ? await saveRosterFile(files.teamLogo) : null;
       const supportingDocumentKey = files.supportingDocument ? await saveRosterFile(files.supportingDocument) : null;
       const members = [];
-      for (let memberIndex = 0; memberIndex < team.members.length; memberIndex += 1) {
-        const member = team.members[memberIndex];
-        members.push({
-          name: member.name.trim(),
-          nisn: member.nisn?.trim() || null,
-          gender: member.gender,
-          position: member.position,
-          photoKey: await saveRosterFile(files.photos.get(memberIndex))
-        });
+      if (Array.isArray(team.members)) {
+        for (let memberIndex = 0; memberIndex < team.members.length; memberIndex += 1) {
+          const member = team.members[memberIndex];
+          const photo = files.photos.get(memberIndex);
+          members.push({
+            name: member.name.trim(),
+            nisn: member.nisn?.trim() || null,
+            gender: member.gender,
+            position: member.position,
+            photoKey: photo ? await saveRosterFile(photo) : null
+          });
+        }
       }
       storedTeamFiles.push({ teamLogoKey, supportingDocumentKey, members });
     }
@@ -1947,12 +2069,14 @@ app.post("/api/events/:id/register", requireAuth, registrationLimiter, parseRegi
             participantName: req.user.name || team.teamName,
             teamName: team.teamName,
             scoringTierId: team.tierId,
+            coachName: team.coachName?.trim() || "",
+            contactWhatsApp: team.contactWhatsApp?.trim() || "",
             registrationFee: Number(tierById.get(team.tierId).registrationFee || 0),
             paymentProofKey,
-            ...(teamFilesData.teamLogoKey ? {
-              teamLogoKey: teamFilesData.teamLogoKey,
-              supportingDocumentKey: teamFilesData.supportingDocumentKey,
-              rosterMembers: { create: teamFilesData.members }
+            ...((teamFilesData.teamLogoKey || teamFilesData.supportingDocumentKey) ? {
+              ...(teamFilesData.teamLogoKey ? { teamLogoKey: teamFilesData.teamLogoKey } : {}),
+              ...(teamFilesData.supportingDocumentKey ? { supportingDocumentKey: teamFilesData.supportingDocumentKey } : {}),
+              ...(teamFilesData.members.length ? { rosterMembers: { create: teamFilesData.members } } : {})
             } : {})
           }
         });
@@ -2368,7 +2492,6 @@ app.post("/api/merch/orders", requireAuth, asyncRoute(async (req, res) => {
 }));
 
 async function createPayment(req, res, type) {
-  await requireMidtrans();
   const input = parse(z.object({
     quantity: z.number().int().min(1).max(10).default(1),
     eventId: z.string().optional(),
@@ -2399,11 +2522,13 @@ async function createPayment(req, res, type) {
     if (!buyerName) throw apiError(400, "Nama pembeli wajib diisi.");
     if (input.buyerPhone && !buyerPhone) throw apiError(400, "Nomor WhatsApp Indonesia tidak valid.");
     if (!input.eventId) throw apiError(400, "Event wajib dipilih.");
-    event = await prisma.event.findFirst({
-      where: { id: input.eventId, status: "APPROVED" },
+    event = await prisma.event.findUnique({
+      where: { id: input.eventId },
       include: { scoringFormat: { select: { configuration: true } } }
     });
-    if (!event) throw apiError(404, "Event tidak ditemukan atau belum tersedia.");
+    if (!event || !["APPROVED", "COMPLETED"].includes(event.status)) throw apiError(404, "Event tidak ditemukan atau belum tersedia.");
+    if (type === "VOTE" && isVotingClosed(event)) throw votingClosedError(event);
+    if (event.status !== "APPROVED") throw apiError(409, "Event tidak lagi menerima transaksi.");
     if (type === "TICKET") {
       if (!input.registrationId || !input.tierId) throw apiError(400, "Peserta dan tingkatan yang akan ditonton wajib dipilih.");
       if (!input.scheduleId) throw apiError(400, "Tanggal pelaksanaan tiket wajib dipilih.");
@@ -2421,7 +2546,7 @@ async function createPayment(req, res, type) {
         : registration.scoringTierId || regularTier?.id;
       if (assignedTierId !== selectedTier.id) throw apiError(400, "Peserta tidak terdaftar pada tingkatan yang dipilih.");
       ticketParticipantName = registration.teamName || registration.participantName;
-      schedule = await prisma.eventSchedule.findFirst({ where: { id: input.scheduleId, eventId: event.id } });
+      schedule = await prisma.eventSchedule.findFirst({ where: { id: input.scheduleId, eventId: event.id, active: true } });
       if (!schedule) throw apiError(400, "Tanggal tiket tidak tersedia untuk event ini.");
       const categories = Array.isArray(event.ticketConfiguration) && event.ticketConfiguration.length
         ? event.ticketConfiguration
@@ -2477,6 +2602,7 @@ async function createPayment(req, res, type) {
     unitPrice = product.price;
   }
   if (unitPrice < 1) throw apiError(400, "Harga belum tersedia untuk transaksi ini.");
+  await requireMidtrans();
   const amount = unitPrice * input.quantity;
   const orderId = `rb_${Date.now()}_${crypto.randomBytes(6).toString("hex")}`;
   let payment;
@@ -2491,11 +2617,14 @@ async function createPayment(req, res, type) {
             votePrice: true,
             ticketConfiguration: true,
             votingConfiguration: true,
+            votingClosedAt: true,
             scoringConfiguration: true,
             scoringFormat: { select: { configuration: true } }
           }
         });
-        if (!currentEvent || currentEvent.status !== "APPROVED") throw apiError(409, "Event tidak lagi menerima transaksi.");
+        if (!currentEvent) throw apiError(409, "Event tidak lagi menerima transaksi.");
+        if (type === "VOTE" && isVotingClosed(currentEvent)) throw votingClosedError(currentEvent);
+        if (currentEvent.status !== "APPROVED") throw apiError(409, "Event tidak lagi menerima transaksi.");
         if (input.registrationId) {
           const currentRegistration = await tx.eventRegistration.findFirst({
             where: { id: input.registrationId, eventId: event.id, status: "APPROVED" },
@@ -3077,11 +3206,16 @@ app.get("/api/results", asyncRoute(async (req, res) => {
           posterUrl: event.posterUrl,
           status: event.status,
           startsAt: event.startsAt,
+          competitionDateRange: competitionDateRange(
+            eventCompetitionTiers(configuration),
+            event.startsAt
+          ),
           location: event.location,
           participantCount: event._count.registrations,
           tiers: tiers.map(({ id, name, system, leaderboardPublic, announcementPublished }) => ({
             id,
             name,
+            competitionDate: formatDateDdMmYyyy(tiers.find((tier) => tier.id === id)?.competitionDate),
             system: system || "REGULAR",
             leaderboardPublic: leaderboardPublic === true,
             announcementPublished: announcementPublished === true
@@ -4357,25 +4491,44 @@ app.get("/api/admin/events", requireAuth, asyncRoute(async (req, res) => {
         posterUrl: true,
         startsAt: true,
         endsAt: true,
+        votingClosedAt: true,
         location: true,
         status: true,
         scoringConfiguration: true,
-        schedules: { orderBy: { startsAt: "asc" } },
+        schedules: { where: { active: true }, orderBy: { startsAt: "asc" } },
         _count: { select: { registrations: true } }
       }
     });
-    return res.json({ events });
+    return res.json({
+      events: events.map((event) => ({
+        ...event,
+        competitionDateRange: competitionDateRange(
+          eventCompetitionTiers(event.scoringConfiguration || {}),
+          event.startsAt
+        ),
+        votingClosed: isVotingClosed(event)
+      }))
+    });
   }
   const events = await prisma.event.findMany({
     where,
     orderBy: { createdAt: "desc" },
     include: {
-      schedules: { orderBy: { startsAt: "asc" } },
+      schedules: { where: { active: true }, orderBy: { startsAt: "asc" } },
       organizer: { select: { name: true, email: true } },
       _count: { select: { registrations: true } }
     }
   });
-  res.json({ events });
+  res.json({
+    events: events.map((event) => ({
+      ...event,
+      competitionDateRange: competitionDateRange(
+        eventCompetitionTiers(event.scoringConfiguration || event.scoringFormat?.configuration || {}),
+        event.startsAt
+      ),
+      votingClosed: isVotingClosed(event)
+    }))
+  });
 }));
 
 app.patch("/api/admin/events/:id/status", requireAuth, asyncRoute(async (req, res) => {
@@ -4438,9 +4591,18 @@ app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req
     }
   });
   const tierNames = new Map((event.scoringConfiguration?.tiers || []).map((tier) => [tier.id, tier.name]));
+  const savedTiers = Array.isArray(event.scoringConfiguration?.eventDetails?.registrationTiers)
+    ? event.scoringConfiguration.eventDetails.registrationTiers
+    : [];
+  const savedTierDates = new Map(savedTiers.map((tier) => [tier.id, tier.competitionDate]));
   const tiers = Array.isArray(event.scoringConfiguration?.tiers)
-    ? event.scoringConfiguration.tiers.map(({ id, name, system }) => ({ id, name, system }))
-    : [{ id: "default", name: "Tingkat 1", system: "REGULAR" }];
+    ? event.scoringConfiguration.tiers.map(({ id, name, system }) => ({
+        id,
+        name,
+        system,
+        competitionDate: formatDateDdMmYyyy(savedTierDates.get(id))
+      }))
+    : [{ id: "default", name: "Tingkat 1", system: "REGULAR", competitionDate: "" }];
   res.json({
     tiers,
     registrations: registrations.map(({ paymentProofKey, teamLogoKey, rosterMembers, reRegistrationRequest, ...registration }) => ({
@@ -4458,7 +4620,7 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
     where: { id: req.params.id },
     include: {
       user: { select: { id: true, name: true, username: true, email: true, phone: true, institution: true, eventName: true } },
-      event: { select: { id: true, organizerId: true, name: true, category: true, institution: true, startsAt: true, location: true } },
+      event: { select: { id: true, organizerId: true, name: true, category: true, institution: true, startsAt: true, location: true, scoringConfiguration: true } },
       rosterMembers: {
         select: { id: true, name: true, nisn: true, gender: true, position: true, photoKey: true },
         orderBy: { createdAt: "asc" }
@@ -4498,9 +4660,13 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
       photoUrl: fileUrl(member.photoKey)
     }))
   };
+  const { scoringConfiguration, ...eventPublic } = event;
   res.json({
     registration: {
       ...registrationDetails,
+      competitionDate: formatDateDdMmYyyy(
+        (scoringConfiguration?.eventDetails?.registrationTiers || []).find((tier) => tier.id === registration.scoringTierId)?.competitionDate
+      ) || "",
       teamLogoUrl: fileUrl(teamLogoKey),
       supportingDocumentUrl: fileUrl(supportingDocumentKey),
       paymentProofUrl: paymentProofKey
@@ -4512,7 +4678,7 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
         : ""
     },
     participant: user,
-    event: { ...event, organizerId: undefined },
+    event: { ...eventPublic, organizerId: undefined },
     rosterMembers: rosterMembers.map(({ photoKey, ...member }) => ({
       ...member,
       photoUrl: fileUrl(photoKey)
@@ -4569,7 +4735,7 @@ app.get("/api/admin/registrations/:id/files/:key", requireAuth, asyncRoute(async
 app.get("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
   const event = await prisma.event.findUnique({
     where: { id: req.params.id },
-    select: { id: true, votePrice: true, votingConfiguration: true }
+    select: { id: true, status: true, votePrice: true, votingClosedAt: true, votingConfiguration: true }
   });
   if (!event) throw apiError(404, "Event tidak ditemukan.");
   const registrationIds = Array.isArray(event.votingConfiguration?.registrationIds) ? event.votingConfiguration.registrationIds : [];
@@ -4586,6 +4752,9 @@ app.get("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
   const votesByRegistration = Object.fromEntries(voteSales.map((row) => [row.registrationId, row._sum.quantity || 0]));
   res.json({
     ...(req.user.role === "ADMIN" ? { pricePerVote: event.votePrice } : {}),
+    votingClosedAt: event.votingClosedAt,
+    votingClosed: isVotingClosed(event),
+    votingStatus: isVotingClosed(event) ? "CLOSED" : "OPEN",
     registrationIds,
     registrationIdsByTier,
     votesByRegistration
@@ -4600,22 +4769,34 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
   const input = isOrganizer
     ? parse(z.object({
       tierId: z.string().min(1).optional(),
-      registrationIds: z.array(z.string().min(1)).max(1000)
+      registrationIds: z.array(z.string().min(1)).max(1000).optional(),
+      votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable().optional()
+    }).refine((value) => value.registrationIds !== undefined || value.votingClosedAt !== undefined, {
+      message: "Perbarui nominasi atau jadwal penutupan E-Voting."
     }), req.body)
     : parse(z.object({
       pricePerVote: z.number().int().min(1).max(10000000).optional(),
       tierId: z.string().min(1).optional(),
-      registrationIds: z.array(z.string().min(1)).max(1000).optional()
-    }).refine((value) => value.pricePerVote !== undefined || value.registrationIds !== undefined, {
-      message: "Perbarui harga atau pembagian nominasi."
+      registrationIds: z.array(z.string().min(1)).max(1000).optional(),
+      votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable().optional()
+    }).refine((value) => value.pricePerVote !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined, {
+      message: "Perbarui harga, pembagian nominasi, atau jadwal penutupan E-Voting."
     }).refine((value) => !value.tierId || value.registrationIds !== undefined, {
       message: "Pilih daftar nominasi untuk tingkatan yang diperbarui."
     }), req.body);
   const event = await prisma.event.findUnique({
     where: { id: req.params.id },
-    select: { id: true, scoringConfiguration: true, scoringFormat: { select: { configuration: true } }, votingConfiguration: true }
+    select: { id: true, status: true, votePrice: true, votingClosedAt: true, scoringConfiguration: true, scoringFormat: { select: { configuration: true } }, votingConfiguration: true }
   });
   if (!event) throw apiError(404, "Event tidak ditemukan.");
+  const parsedVotingClosedAt = input.votingClosedAt === undefined
+    ? undefined
+    : input.votingClosedAt === null
+      ? null
+      : parseWibDateTime(input.votingClosedAt);
+  if (input.votingClosedAt && !parsedVotingClosedAt) {
+    throw apiError(400, "Jadwal penutupan harus menggunakan tanggal dan waktu WIB yang valid dengan format dd-mm-yyyy HH:mm.");
+  }
   const selectedTier = input.tierId && input.registrationIds !== undefined
     ? getRegistrationTiers(event.scoringConfiguration || event.scoringFormat?.configuration || {}).find((tier) => tier.id === input.tierId)
     : null;
@@ -4681,13 +4862,27 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
     where: { id: event.id },
     data: {
       ...(!isOrganizer && input.pricePerVote !== undefined ? { votePrice: input.pricePerVote } : {}),
+      ...(parsedVotingClosedAt !== undefined ? { votingClosedAt: parsedVotingClosedAt } : {}),
       ...(input.registrationIds !== undefined ? { votingConfiguration: updatedVotingConfiguration } : {})
     },
-    select: { id: true, votePrice: true, votingConfiguration: true }
+    select: { id: true, status: true, votePrice: true, votingClosedAt: true, votingConfiguration: true }
   });
   res.json(isOrganizer
-    ? { registrationIds: updated.votingConfiguration.registrationIds, registrationIdsByTier: updated.votingConfiguration.registrationIdsByTier }
-    : { pricePerVote: updated.votePrice, registrationIds: updated.votingConfiguration.registrationIds, registrationIdsByTier: updated.votingConfiguration.registrationIdsByTier });
+    ? {
+      registrationIds: updated.votingConfiguration?.registrationIds || [],
+      registrationIdsByTier: updated.votingConfiguration?.registrationIdsByTier || {},
+      votingClosedAt: updated.votingClosedAt,
+      votingClosed: isVotingClosed(updated),
+      votingStatus: isVotingClosed(updated) ? "CLOSED" : "OPEN"
+    }
+    : {
+      pricePerVote: updated.votePrice,
+      registrationIds: updated.votingConfiguration?.registrationIds || [],
+      registrationIdsByTier: updated.votingConfiguration?.registrationIdsByTier || {},
+      votingClosedAt: updated.votingClosedAt,
+      votingClosed: isVotingClosed(updated),
+      votingStatus: isVotingClosed(updated) ? "CLOSED" : "OPEN"
+    });
 }));
 
 app.get("/api/admin/events/:id/ticket-config", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
@@ -5135,7 +5330,10 @@ app.use((error, req, res, next) => {
   if (error.code === "LIMIT_FILE_SIZE") error.message = "Ukuran bukti pembayaran maksimal 5 MB.";
   else if (status === 413) error.message = "Ukuran permintaan maksimal 5 MB.";
   if (status >= 500) console.error("Request failed:", error);
-  res.status(status).json({ error: status === 500 ? "Terjadi kesalahan pada server." : error.message });
+  res.status(status).json({
+    ...(error.code === "VOTING_CLOSED" ? { status: "VOTING_CLOSED", code: "VOTING_CLOSED" } : {}),
+    error: status === 500 ? "Terjadi kesalahan pada server." : error.message
+  });
 });
 
 const voiceNoteCleanupTimer = setInterval(() => {

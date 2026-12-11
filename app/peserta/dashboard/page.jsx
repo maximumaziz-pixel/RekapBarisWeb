@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CalendarDays, MapPin, Plus, Trophy } from 'lucide-react';
 import DashboardWelcomeBanner from '../../../src/components/DashboardWelcomeBanner.jsx';
+import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 
 const statusLabel = { PENDING: 'Menunggu verifikasi', APPROVED: 'Terdaftar', REJECTED: 'Ditolak' };
 
@@ -97,7 +98,7 @@ export default function ParticipantDashboardPage() {
             <div className="participant-joined-copy">
               <span className="participant-eyebrow">{event.institution || 'Event Paskibra'}</span>
               <h2>{event.name}</h2>
-              <span><CalendarDays size={14} />{event.startsAt ? new Date(event.startsAt).toLocaleDateString('id-ID', { dateStyle: 'long' }) : 'Jadwal segera diumumkan'}</span>
+              <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
               <span><MapPin size={14} />{event.location || 'Lokasi segera diumumkan'}</span>
               <div className="participant-joined-teams">
                 {registrations.map((registration) => <span key={registration.id}>

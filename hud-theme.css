@@ -2341,18 +2341,6 @@ th,
   position: relative;
 }
 
-.home-hero-content::after {
-  position: absolute;
-  right: 0;
-  bottom: -42px;
-  color: var(--hud-muted);
-  content: "[SYS_OK: 100%]  //  [EVENT_STREAM]";
-  font-family: var(--font-numeric) !important;
-  font-size: 9px;
-  letter-spacing: .08em;
-  opacity: .8;
-}
-
 .home-hero-content::before {
   position: absolute;
   top: 50%;
@@ -2373,43 +2361,143 @@ th,
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
 }
 
-.home-hero h1 {
-  position: relative;
-  isolation: isolate;
+/* Hero wordmark: dual-tone robotic 3D (REKAP = steel/cyan, BARIS = copper-gold) */
+.home-hero h1.hero-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(14px, 2vw, 30px);
+  width: min(100%, 1040px);
+  margin-inline: auto;
   color: transparent !important;
-  font-size: clamp(56px, 7vw, 72px) !important;
-  -webkit-text-stroke: 1.4px var(--hud-primary);
-  text-shadow: 0 0 20px var(--hud-glow), 0 0 42px var(--hud-glow) !important;
+  font-size: clamp(44px, 8.4vw, 100px) !important;
+  letter-spacing: -.03em;
 }
 
-.home-hero h1::before,
-.home-hero h1::after {
+.home-hero h1.hero-title::before,
+.home-hero h1.hero-title::after {
+  content: none !important;
+}
+
+.hero-word {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: .1em .22em;
+  line-height: .96;
+}
+
+.hero-word-text {
+  position: relative;
+  z-index: 1;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 1.5px transparent;
+}
+
+.hero-word--rekap .hero-word-text {
+  background-image: linear-gradient(168deg, #f8fbff 0%, #aebfd6 30%, #4a6790 55%, #1d3a63 74%, #0f2444 100%);
+  -webkit-text-stroke-color: #cfe6ff;
+  filter: drop-shadow(0 1px 0 #dbe8f6) drop-shadow(0 12px 22px rgb(8 47 94 / .38)) drop-shadow(0 0 26px rgb(34 211 238 / .42));
+}
+
+.hero-word--baris .hero-word-text {
+  background-image: linear-gradient(168deg, #fff5da 0%, #f4cd74 30%, #d19a2f 55%, #a9701c 74%, #6d4310 100%);
+  -webkit-text-stroke-color: #ffe6b0;
+  filter: drop-shadow(0 1px 0 #ffedc4) drop-shadow(0 12px 22px rgb(120 66 6 / .36)) drop-shadow(0 0 26px rgb(245 179 46 / .44));
+}
+
+.hero-word--rekap::before,
+.hero-word--baris::before {
   position: absolute;
-  top: 50%;
-  width: 36px;
-  height: 36px;
-  border-color: var(--hud-primary);
-  border-style: solid;
+  inset: -.16em -.34em;
+  border-radius: 16px;
   content: "";
-  opacity: .72;
-  transform: translateY(-50%);
+  z-index: 0;
   pointer-events: none;
 }
 
-.home-hero h1::before {
-  left: -48px;
-  border-width: 1px 0 0 1px;
+.hero-word--rekap::before {
+  background: radial-gradient(60% 66% at 30% 42%, rgb(34 211 238 / .24), transparent 72%);
 }
 
-.home-hero h1::after {
-  right: -48px;
-  border-width: 1px 1px 0 0;
+.hero-word--baris::before {
+  background: radial-gradient(60% 66% at 70% 42%, rgb(245 179 46 / .26), transparent 72%);
 }
 
-.home-hero h1 .batik-title {
-  color: transparent !important;
-  -webkit-text-stroke-color: #d97706;
-  text-shadow: 0 0 18px rgb(217 119 6 / .22), 0 0 38px rgb(217 119 6 / .16) !important;
+/* HUD corner brackets */
+.hero-frame {
+  position: absolute;
+  inset: -.02em -.28em;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .85;
+  background-repeat: no-repeat;
+}
+
+.hero-frame--cyan {
+  background-image:
+    linear-gradient(#22d3ee, #22d3ee), linear-gradient(#22d3ee, #22d3ee),
+    linear-gradient(#22d3ee, #22d3ee), linear-gradient(#22d3ee, #22d3ee);
+  background-position: left top, left top, left bottom, left bottom;
+  background-size: 22px 2px, 2px 22px, 22px 2px, 2px 22px;
+  filter: drop-shadow(0 0 8px rgb(34 211 238 / .8));
+}
+
+.hero-frame--gold {
+  background-image:
+    linear-gradient(#f5b32e, #f5b32e), linear-gradient(#f5b32e, #f5b32e),
+    linear-gradient(#f5b32e, #f5b32e), linear-gradient(#f5b32e, #f5b32e);
+  background-position: right top, right top, right bottom, right bottom;
+  background-size: 22px 2px, 2px 22px, 22px 2px, 2px 22px;
+  filter: drop-shadow(0 0 8px rgb(245 179 46 / .8));
+}
+
+/* Accent gear for the BARIS wordmark */
+.hero-gear {
+  position: absolute;
+  top: -.26em;
+  right: -.12em;
+  width: .46em;
+  height: .46em;
+  z-index: 2;
+  border-radius: 50%;
+  background:
+    repeating-conic-gradient(#f5b32e 0deg 22deg, transparent 22deg 45deg);
+  -webkit-mask: radial-gradient(circle, transparent 34%, #000 35%);
+  mask: radial-gradient(circle, transparent 34%, #000 35%);
+  opacity: .9;
+  filter: drop-shadow(0 0 6px rgb(245 179 46 / .75));
+  animation: hero-gear-spin 9s linear infinite;
+}
+
+.hero-gear::after {
+  position: absolute;
+  inset: 38%;
+  background: #f5b32e;
+  border-radius: 50%;
+  content: "";
+}
+
+@keyframes hero-gear-spin {
+  to { transform: rotate(360deg); }
+}
+
+.home-hero-hud-line {
+  width: min(520px, 74vw);
+  height: 8px;
+  margin: 22px auto 0;
+  background:
+    linear-gradient(90deg, transparent, #22d3ee 22%, #f5b32e 78%, transparent);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 14px, transparent 14px 22px);
+  mask: repeating-linear-gradient(90deg, #000 0 14px, transparent 14px 22px);
+  opacity: .7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-gear { animation: none; }
 }
 
 .home-hero-subtitle {

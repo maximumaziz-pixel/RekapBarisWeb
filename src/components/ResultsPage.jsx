@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Award, ArrowLeft, CalendarDays, Download, MapPin, Trophy, Users } from "lucide-react";
 import { formatSchoolTeamName, rankingIdForAwardScoreType } from "../utils/ranking-awards.js";
 import LeaderboardCards from "./LeaderboardCards.jsx";
+import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
 async function request(path) {
   const response = await fetch(`/api${path}`);
@@ -163,7 +164,7 @@ export default function ResultsPage({ onHome }) {
               <strong>{event.name}</strong>
               <span>{[event.category, event.institution].filter(Boolean).join(" · ") || "Penyelenggara belum tersedia"}</span>
               <span className="results-event-meta">
-                {event.startsAt && <span><CalendarDays size={14} />{new Date(event.startsAt).toLocaleDateString("id-ID", { dateStyle: "medium" })}</span>}
+                <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
                 {event.location && <span><MapPin size={14} />{event.location}</span>}
                 <span><Users size={14} />{event.participantCount || 0} regu</span>
               </span>

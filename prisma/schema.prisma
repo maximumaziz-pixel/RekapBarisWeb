@@ -155,6 +155,7 @@ model Event {
   ticketPrice            Int                 @default(0)
   votePrice              Int                 @default(1000)
   votingConfiguration    Json?
+  votingClosedAt         DateTime?           @map("voting_closed_at")
   ticketConfiguration    Json?
   createdAt              DateTime            @default(now())
   updatedAt              DateTime            @updatedAt
@@ -185,6 +186,8 @@ model EventRegistration {
   user                  User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
   participantName       String
   teamName              String             @default("")
+  coachName             String             @default("")
+  contactWhatsApp       String             @default("")
   status                RegistrationStatus @default(PENDING)
   scoringPenalties      Json               @default("{}")
   scoringTime           String             @default("")
@@ -247,6 +250,7 @@ model EventSchedule {
   event     Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   startsAt  DateTime
   endsAt    DateTime?
+  active    Boolean   @default(true)
   createdAt DateTime  @default(now())
   payments  Payment[]
   tickets   Ticket[]

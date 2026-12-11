@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, CalendarDays, ImagePlus, LoaderCircle, MapPin, Save, Trash2, Trophy, Users, X } from "lucide-react";
 import ScoringPhaseSelector from "./ScoringPhaseSelector.jsx";
 import { resolveScoringPhaseTier } from "../utils/scoring-phases.js";
+import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
 async function request(path, options = {}) {
   const response = await fetch(`/api${path}`, {
@@ -205,7 +206,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
           <strong>{event.name}</strong>
           <span>{[event.category, event.institution].filter(Boolean).join(" · ") || "Detail penyelenggara belum tersedia"}</span>
           <span className="participant-config-event-meta">
-            {event.startsAt && <span><CalendarDays size={14} />{new Date(event.startsAt).toLocaleDateString("id-ID", { dateStyle: "medium" })}</span>}
+            <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
             {event.location && <span><MapPin size={14} />{event.location}</span>}
             <span><Users size={14} />{event._count?.registrations ?? event.participants ?? 0} regu terdaftar</span>
           </span>

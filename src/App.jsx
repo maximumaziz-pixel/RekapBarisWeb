@@ -8,6 +8,10 @@ import {
   Menu, X
 } from "lucide-react";
 import HeroSection from "./components/HeroSection.jsx";
+import HomeEventsSection from "./components/HomeEventsSection.jsx";
+import HomeServicesSection from "./components/HomeServicesSection.jsx";
+import HomeContactSection from "./components/HomeContactSection.jsx";
+import PublicRegistrationFlow from "./components/PublicRegistrationFlow.jsx";
 import LoadingScreen from "./components/LoadingScreen.jsx";
 import WhatsAppFloat from "./components/WhatsAppFloat.jsx";
 import SectionErrorBoundary from "./components/SectionErrorBoundary.jsx";
@@ -20,6 +24,7 @@ import ScoringPhaseSelector from "./components/ScoringPhaseSelector.jsx";
 import ParticipantRosterEditor from "./components/ParticipantRosterEditor.jsx";
 import { parseParticipantHistoryRoute, participantHistoryUrl } from "./utils/participant-history-route.js";
 import { formatSchoolTeamName } from "./utils/ranking-awards.js";
+import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "./utils/eventDates.js";
 
 const GoogleAuthModal = lazy(() => import("./components/AuthModal.jsx"));
 const UserManagementDashboard = lazy(() => import("./components/UserManagementDashboard.jsx"));
@@ -35,6 +40,9 @@ const ResultsPage = lazy(() => import("./components/ResultsPage.jsx"));
 const ParticipantConfigurationSection = lazy(() => import("./components/ParticipantConfigurationSection.jsx"));
 const EVotingPage = lazy(() => import("./views/EVotingPage.jsx"));
 const TicketingPage = lazy(() => import("./views/TicketingPage.jsx"));
+const TermsPage = lazy(() => import("./views/TermsPage.jsx"));
+const PrivacyPage = lazy(() => import("./views/PrivacyPage.jsx"));
+const RefundPolicyPage = lazy(() => import("./views/RefundPolicyPage.jsx"));
 
 const navigation = [
   { id: "home", label: "Home", icon: House },
@@ -42,6 +50,7 @@ const navigation = [
   { id: "results", label: "Result", icon: Trophy },
   { id: "voting", label: "E-Voting", icon: Vote },
   { id: "tickets", label: "E-Ticketing", icon: TicketCheck },
+  { id: "payments", label: "Pendaftaran", icon: ClipboardList },
   { id: "merch", label: "Merch", icon: Shirt },
   { id: "about", label: "Tentang", icon: Info }
 ];
@@ -52,8 +61,13 @@ const isResultsPath = (pathname) => /^\/results?(?:\/|$)/.test(pathname);
 const tabFromLocation = () => {
   if (["/dashboard", "/admin"].includes(window.location.pathname)) return "dashboard";
   if (isResultsPath(window.location.pathname) || new URLSearchParams(window.location.search).get("view") === "results") return "results";
+  if (window.location.pathname === "/terms") return "terms";
+  if (window.location.pathname === "/privacy") return "privacy";
+  if (window.location.pathname === "/refund-policy") return "refund";
+  if (window.location.pathname === "/pendaftaran") return "payments";
   return "home";
 };
+const PATH_BY_TAB = { terms: "/terms", privacy: "/privacy", refund: "/refund-policy", payments: "/pendaftaran" };
 
 async function api(path, options = {}) {
   let response;
@@ -105,21 +119,6 @@ function formatDate(value) {
   return new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(new Date(value));
 }
 
-function dateInputValue(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-function dateInputToIso(value, isEndDate = false) {
-  if (!value) return "";
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-  if (isEndDate) date.setHours(23, 59, 59, 999);
-  return date.toISOString();
-}
-
 function App() {
   const [activeTab, setActiveTab] = useState(tabFromLocation);
   const [user, setUser] = useState(null);
@@ -154,7 +153,7 @@ function App() {
   const [memberDashboard, setMemberDashboard] = useState(null);
   const [productForm, setProductForm] = useState({ name: "", description: "", imageUrl: "", price: "", stock: "", variants: "" });
   const [productImageFile, setProductImageFile] = useState(null);
-  const emptyEventForm = { name: "", category: "", institution: "", contactPersonName: "", contactPersonPhone: "", bankName: "", bankAccountNumber: "", description: "", posterFile: null, startsAt: "", endsAt: "", schedules: [{ startsAt: "", endsAt: "" }], location: "", quota: "", rulesUrl: "", tiers: [{ id: "tier-1", name: "Tingkat 1", registrationFee: "", maxPerformanceTime: "" }] };
+  const emptyEventForm = { name: "", category: "", institution: "", contactPersonName: "", contactPersonPhone: "", bankName: "", bankAccountNumber: "", description: "", posterFile: null, location: "", quota: "", rulesUrl: "", tiers: [{ id: "tier-1", name: "Tingkat 1", registrationFee: 0, competitionDate: "", system: "REGULAR", maxPerformanceTime: "" }] };
   const [eventForm, setEventForm] = useState(emptyEventForm);
   const transitionTo = useCallback((updateView) => {
     if (transitionTimer.current) window.clearTimeout(transitionTimer.current);
@@ -205,7 +204,9 @@ function App() {
       window.history.pushState({}, "", "/dashboard");
     } else if (activeTab === "results" && !isCurrentResultsPath) {
       window.history.pushState({}, "", "/result");
-    } else if (activeTab !== "dashboard" && activeTab !== "results" && (isDashboardPath || isCurrentResultsPath)) {
+    } else if (PATH_BY_TAB[activeTab]) {
+      if (window.location.pathname !== PATH_BY_TAB[activeTab]) window.history.pushState({}, "", PATH_BY_TAB[activeTab]);
+    } else if (activeTab !== "dashboard" && activeTab !== "results" && (isDashboardPath || isCurrentResultsPath || PATH_BY_TAB[tabFromLocation()])) {
       window.history.replaceState({}, "", "/");
     }
   }, [activeTab]);
@@ -493,6 +494,21 @@ function App() {
     }
   };
 
+  const registerPublicContingent = async ({ eventId, tierId, teamName, coachName, contactWhatsApp, teamLogo, supportingDocument, paymentProof }) => {
+    const formData = new FormData();
+    formData.set("teams", JSON.stringify([{ teamName, tierId, coachName, contactWhatsApp }]));
+    if (teamLogo) formData.set("teamLogo-0", teamLogo);
+    if (supportingDocument) formData.set("supportingDocument-0", supportingDocument);
+    if (paymentProof) formData.set("paymentProof", paymentProof);
+    setBusyId("participant-register");
+    try {
+      await api(`/events/${encodeURIComponent(eventId)}/register`, { method: "POST", body: formData });
+      setNotice("Pendaftaran kontingen berhasil dikirim dan menunggu verifikasi penyelenggara/Admin.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
   const registerParticipant = async ({ event, teams, paymentProof }) => {
     const formData = new FormData();
     formData.set("teams", JSON.stringify(teams));
@@ -586,6 +602,10 @@ function App() {
 
   const createEvent = async (event) => {
     event.preventDefault();
+    if (eventForm.tiers.some((tier) => !isValidDateDdMmYyyy(tier.competitionDate))) {
+      setError("Tanggal Perlombaan setiap tingkatan wajib menggunakan format dd-mm-yyyy.");
+      return;
+    }
     setBusyId("event-create");
     try {
       const { posterFile, ...eventFields } = eventForm;
@@ -593,16 +613,11 @@ function App() {
       eventFields.quota = eventForm.quota === "" ? null : Number(eventForm.quota);
       eventFields.tiers = eventForm.tiers.map((tier) => ({
         ...tier,
-        registrationFee: tier.registrationFee === "" ? null : Number(tier.registrationFee)
+        registrationFee: tier.registrationFee === "" ? 0 : Number(tier.registrationFee)
       }));
       const result = await api("/events", {
         method: "POST",
-        body: JSON.stringify({
-          ...eventFields,
-          startsAt: dateInputToIso(eventForm.schedules[0]?.startsAt),
-          endsAt: dateInputToIso(eventForm.schedules.at(-1)?.endsAt, true),
-          schedules: eventForm.schedules.filter((date) => date.startsAt).map((date) => ({ startsAt: dateInputToIso(date.startsAt), endsAt: dateInputToIso(date.endsAt, true) }))
-        })
+        body: JSON.stringify(eventFields)
       });
       let posterError = "";
       if (posterFile) {
@@ -626,6 +641,11 @@ function App() {
   };
 
   const updateEvent = async (eventId) => {
+    if (eventForm.tiers.some((tier) => !isValidDateDdMmYyyy(tier.competitionDate))) {
+      const message = "Tanggal Perlombaan setiap tingkatan wajib menggunakan format dd-mm-yyyy.";
+      setError(message);
+      throw new Error(message);
+    }
     setBusyId(`event-update-${eventId}`);
     try {
       const { posterFile, ...eventFields } = eventForm;
@@ -633,19 +653,11 @@ function App() {
       eventFields.quota = eventForm.quota === "" ? null : Number(eventForm.quota);
       eventFields.tiers = eventForm.tiers.map((tier) => ({
         ...tier,
-        registrationFee: tier.registrationFee === "" ? null : Number(tier.registrationFee)
+        registrationFee: tier.registrationFee === "" ? 0 : Number(tier.registrationFee)
       }));
       const result = await api(`/events/${encodeURIComponent(eventId)}`, {
         method: "PATCH",
-        body: JSON.stringify({
-          ...eventFields,
-          startsAt: dateInputToIso(eventForm.schedules[0]?.startsAt),
-          endsAt: dateInputToIso(eventForm.schedules.at(-1)?.endsAt, true),
-          schedules: eventForm.schedules.filter((date) => date.startsAt).map((date) => ({
-            startsAt: dateInputToIso(date.startsAt),
-            endsAt: dateInputToIso(date.endsAt, true)
-          }))
-        })
+        body: JSON.stringify(eventFields)
       });
       if (posterFile) {
         try {
@@ -859,9 +871,18 @@ function App() {
 
       <main className={`main-content ${transitioning ? "page-exit" : "page-enter"}`}>
           <>
-            {activeTab === "home" && <HomePage events={events} loading={loading} onSelect={openEvent} onRegister={() => startAuth("register")} onLogin={() => startAuth("login")} onExplore={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })} onBrowse={() => openTab("events")} />}
+            {activeTab === "home" && <HomePage events={events} loading={loading} onSelect={openEvent} onRegister={() => startAuth("register")} onLogin={() => startAuth("login")} onExplore={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })} onBrowse={() => openTab("events")} onOpenVoting={() => openTab("voting")} onOpenTicketing={() => openTab("tickets")} onTerms={() => openTab("terms")} onPrivacy={() => openTab("privacy")} onRefund={() => openTab("refund")} />}
             {activeTab === "voting" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat E-Voting...</span></div>}><EVotingPage /></Suspense>}
             {activeTab === "tickets" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat E-Tiketing...</span></div>}><TicketingPage /></Suspense>}
+            {activeTab === "payments" && <PublicRegistrationFlow
+              events={visibleEvents}
+              loading={loading}
+              user={user}
+              onLoadEventDetail={(id) => api(`/events/${encodeURIComponent(id)}`)}
+              onSubmit={registerPublicContingent}
+              onRequireAuth={() => startAuth(user ? "login" : "register")}
+              onBrowseEvents={() => openTab("events")}
+            />}
             {activeTab === "events" && (
               <EventPage
                 events={visibleEvents}
@@ -893,6 +914,9 @@ function App() {
               />
             )}
             {activeTab === "about" && <AboutPage onJoin={() => startAuth("register")} />}
+            {activeTab === "terms" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat...</span></div>}><TermsPage onBack={() => openTab("home")} /></Suspense>}
+            {activeTab === "privacy" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat...</span></div>}><PrivacyPage onBack={() => openTab("home")} /></Suspense>}
+            {activeTab === "refund" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat...</span></div>}><RefundPolicyPage onBack={() => openTab("home")} /></Suspense>}
             {activeTab === "dashboard" && isStaff(user) && <SectionErrorBoundary><DashboardPage
               user={user}
               summary={dashboard}
@@ -970,12 +994,12 @@ function App() {
   );
 }
 
-function HomePage({ events, loading, onSelect, onRegister, onLogin, onExplore, onBrowse }) {
+function HomePage({ events, loading, onSelect, onRegister, onLogin, onExplore, onBrowse, onOpenVoting, onOpenTicketing, onTerms, onPrivacy, onRefund }) {
   return (
     <>
       <HeroSection onOrganizeEvent={onRegister} onLogin={onLogin} onExplore={onExplore} />
       <section className="trust-strip">
-        <div className="section-wrap trust-inner"><span>DIRANCANG UNTUK KOMUNITAS</span><div><Users size={16} /> Penyelenggara</div><div><Trophy size={16} /> Peserta & juri</div><div><CreditCard size={16} /> Penonton</div></div>
+        <div className="section-wrap trust-inner"><span>DIRANCANG UNTUK KOMUNITAS</span><div><Users size={16} /> Penyelenggara</div><div><Trophy size={16} /> Peserta &amp; juri</div><div><CreditCard size={16} /> Penonton</div></div>
       </section>
       <section className="section-wrap feature-section" id="features">
         <div className="section-heading"><span className="eyebrow">DARI AWAL SAMPAI AKHIR</span><h2>Fokus pada acaranya.<br /><em>Urusan digital kami.</em></h2><p>Perangkat event yang menyatukan penyelenggara, peserta, dan penonton—tanpa proses yang berbelit.</p></div>
@@ -987,13 +1011,9 @@ function HomePage({ events, loading, onSelect, onRegister, onLogin, onExplore, o
         </div>
         <div className="feature-cta"><span>Siap menyusun baris berikutnya?</span><button className="button button-dark" type="button" onClick={onRegister}>Mulai bersama kami <ArrowRight size={16} /></button></div>
       </section>
-      <section className="section-wrap home-events" aria-labelledby="home-events-title">
-        <div className="section-heading"><span className="eyebrow">EVENT TERSEDIA</span><h2 id="home-events-title">Jelajahi Event</h2><p>Pilih event untuk melihat detail, mendaftar sebagai peserta, membeli tiket, atau memberi dukungan.</p></div>
-        {loading ? <CardSkeletons /> : events.length
-          ? <div className="event-grid">{events.slice(0, 4).map((event, index) => <EventCard key={event.id} event={event} index={index} onClick={() => onSelect(event)} action="Lihat detail" />)}</div>
-          : <EmptyState icon={CalendarDays} title="Belum ada event dipublikasikan" text="Event akan muncul di sini setelah disetujui dan dipublikasikan." />}
-        {events.length > 4 && <div className="home-events-more"><button className="button button-outline" onClick={onBrowse} type="button">Lihat semua event <ArrowRight size={15} /></button></div>}
-      </section>
+      <HomeEventsSection events={events} loading={loading} onSelect={onSelect} onRegister={onRegister} onOpenVoting={onOpenVoting} onOpenTicketing={onOpenTicketing} onBrowse={onBrowse} />
+      <HomeServicesSection onContact={onRegister} />
+      <HomeContactSection onTerms={onTerms} onPrivacy={onPrivacy} onRefund={onRefund} onContact={onRegister} />
       <section className="manifesto">
         <div className="section-wrap manifesto-inner"><div className="manifesto-mark">“</div><div><span className="eyebrow">TUMBUH BERSAMA KOMUNITAS</span><h2>Lebih dari sekadar<br /><em>mengelola acara.</em></h2><p>Rekap Baris membantu setiap momen, dukungan, dan semangat kebersamaan terasa lebih dekat—di dalam maupun di luar lapangan.</p><button className="text-link" type="button" onClick={onBrowse}>Jelajahi event <ArrowRight size={15} /></button></div><div className="manifesto-stamp"><span>RB</span><small>REKAP<br />BARIS</small></div></div>
       </section>
@@ -1033,7 +1053,7 @@ function EventCard({ event, index, onClick, action }) {
         <span className={`event-status ${state === "Berlangsung" ? "status-live" : ""}`}><i />{state}</span>
       </button>
       <div className="event-card-body">
-        <div className="event-meta"><span><CalendarDays size={14} />{event.schedules?.length ? `${event.schedules.length} tanggal pelaksanaan` : formatDate(event.startsAt)}</span><span><Users size={14} />{event.participants} peserta</span></div>
+        <div className="event-meta"><span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span><span><Users size={14} />{event.participants} peserta</span></div>
         <h3>{event.name}</h3><p>{event.institution}{event.location ? ` · ${event.location}` : ""}</p>
         <div className="event-card-bottom"><span className="event-social"><Heart size={14} /> {event.votes} dukungan</span><button className="rounded border border-brand-sky/40 bg-brand-sky px-3 py-2 font-bold text-slate-950 shadow-sm duration-150 hover:bg-brand-sky/90 active:bg-brand-sky/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-sky" type="button" onClick={onClick}>{action} <ArrowRight size={14} /></button></div>
       </div>
@@ -1279,7 +1299,7 @@ function MemberDashboard({ user, data, eventForm, setEventForm, onEventCreate, o
             {item.event.posterUrl
               ? <img src={item.event.posterUrl} alt={`Poster ${item.event.name}`} loading="lazy" />
               : <div className="member-event-poster-fallback" aria-hidden="true"><CalendarDays size={20} /></div>}
-            <div className="member-event-copy"><strong>{item.event.name}</strong><small>{item.event.institution || "Penyelenggara"} · {formatDate(item.event.startsAt)}</small><small>{item.teamName && item.teamName !== item.participantName ? `${item.participantName} · ${item.teamName}` : item.teamName || item.participantName}</small><small>{item.tierName} · {rupiah(item.registrationFee || 0)}</small>{item.event.announcement && <div className="participant-announcement"><strong>{item.event.announcement.title}</strong><p>{item.event.announcement.message}</p></div>}</div>
+            <div className="member-event-copy"><strong>{item.event.name}</strong><small>{item.event.institution || "Penyelenggara"} · {formatEventCompetitionDates(item.event)}</small><small>{item.teamName && item.teamName !== item.participantName ? `${item.participantName} · ${item.teamName}` : item.teamName || item.participantName}</small><small>{item.tierName} · {rupiah(item.registrationFee || 0)}</small>{item.event.announcement && <div className="participant-announcement"><strong>{item.event.announcement.title}</strong><p>{item.event.announcement.message}</p></div>}</div>
             <span className={`state-badge state-${item.status.toLowerCase()}`}>{item.status}</span>
           </div>)}
           {!data.registrations.length && <EmptyState icon={CalendarDays} title="Belum mengikuti event" text="Event yang Anda ikuti akan muncul di menu ini." />}
@@ -1490,7 +1510,7 @@ function JuriDashboard({ user, data, onRefresh }) {
             participant.scored || Boolean(localDrafts[`${event.id}:${participant.id}:${participant.phaseTierId || participant.tierId || "default"}`])).length;
           return <article className={`juri-event-card event-card-consistent hud-card${selectedEventId === event.id ? " is-active" : ""}`} key={event.id}>
             <div className="juri-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" /> : <span>{event.name}</span>}</div>
-            <div className="juri-event-card-details"><span className="eyebrow">{event.institution || "PENYELENGGARA"}</span><h3>{event.name}</h3><p><CalendarDays size={14} /> {formatDate(event.startsAt || event.date)}</p><span className="juri-event-participant-count">{scoredCount} dari {event.participants.length} peserta sudah dinilai</span></div>
+            <div className="juri-event-card-details"><span className="eyebrow">{event.institution || "PENYELENGGARA"}</span><h3>{event.name}</h3><p><CalendarDays size={14} /> {formatEventCompetitionDates(event)}</p><span className="juri-event-participant-count">{scoredCount} dari {event.participants.length} peserta sudah dinilai</span></div>
             <div className="juri-assigned-categories">
               <strong>Tugas:</strong>
               {event.assignedCategories.map((category) => <span className="juri-category-badge" key={category}><Trophy size={12} />{category}</span>)}
@@ -1673,7 +1693,7 @@ function ParticipantDashboard({ user, data, onExploreEvents, onLogout, onRefresh
           <header className="participant-history-title">
             <span className="eyebrow">RIWAYAT NILAI EVENT</span>
             <h2>{selectedEventGroup.event.name || "Event"}{selectedTier ? ` · ${selectedTier.name}${selectedTier.system === "GRAND_FINAL" ? " · Grand Final" : ""}` : ""}</h2>
-            <p>{selectedEventGroup.event.institution || "Penyelenggara"} · {formatDate(selectedEventGroup.event.startsAt)}{selectedEventGroup.event.location ? ` · ${selectedEventGroup.event.location}` : ""}</p>
+            <p>{selectedEventGroup.event.institution || "Penyelenggara"} · {formatEventCompetitionDates(selectedEventGroup.event)}{selectedEventGroup.event.location ? ` · ${selectedEventGroup.event.location}` : ""}</p>
           </header>
           {historyStage === "tiers" && <>
             <div className="participant-history-step-heading"><span>01</span><div><h3>Pilih Tingkatan</h3><p>Pilih tingkatan yang ingin dilihat penilaiannya.</p></div></div>
@@ -1726,7 +1746,7 @@ function ParticipantDashboard({ user, data, onExploreEvents, onLogout, onRefresh
               {registrationDetail.event?.posterUrl ? <img src={registrationDetail.event.posterUrl} alt="" /> : <Trophy size={25} />}
             </div>
             <div><span className="eyebrow">DATA DAN DAFTAR ULANG</span><h2>{registrationDetail.event?.name || "Event"}</h2><p>{registrationDetail.teamName || registrationDetail.participantName}</p>
-              <span><CalendarDays size={14} />{formatDate(registrationDetail.event?.startsAt)}</span>
+              <span><CalendarDays size={14} />{formatEventCompetitionDates(registrationDetail.event)}</span>
               <span><MapPin size={14} />{registrationDetail.event?.location || registrationDetail.event?.institution || "Lokasi segera diumumkan"}</span>
             </div>
           </div>
@@ -1758,7 +1778,7 @@ function ParticipantDashboard({ user, data, onExploreEvents, onLogout, onRefresh
                 <div className="participant-registration-event-copy">
                   <span className="eyebrow">EVENT TERDAFTAR</span>
                   <h3>{group.event.name || "Event"}</h3>
-                  <span><CalendarDays size={14} />{formatDate(group.event.startsAt)}</span>
+                  <span><CalendarDays size={14} />{formatEventCompetitionDates(group.event)}</span>
                   <span><MapPin size={14} />{group.event.location || group.event.institution || "Lokasi segera diumumkan"}</span>
                 </div>
               </div>
@@ -1793,7 +1813,7 @@ function ParticipantJoinedEventCard({ group, onHistory }) {
     </div>
     <div className="participant-joined-copy">
       <h2>{group.event.name || "Event"}</h2>
-      <span><CalendarDays size={14} />{formatDate(group.event.startsAt)}</span>
+      <span><CalendarDays size={14} />{formatEventCompetitionDates(group.event)}</span>
       <span><MapPin size={14} />{group.event.location || group.event.institution || "Lokasi segera diumumkan"}</span>
       <div className="participant-joined-teams">{group.registrations.map((registration) => <span key={registration.id}>
         <button className="participant-joined-team-link" type="button" onClick={() => onHistory(group, registration)}>{registration.teamName || registration.participantName}</button>
@@ -2009,7 +2029,25 @@ function OrganizerEventRow({ event, onSaved }) {
     description: event.description,
     location: event.location,
     posterUrl: event.posterUrl,
-    schedules: event.schedules?.length ? event.schedules.map((date) => ({ startsAt: localDateValue(date.startsAt), endsAt: localDateValue(date.endsAt) })) : event.startsAt ? [{ startsAt: localDateValue(event.startsAt), endsAt: localDateValue(event.endsAt) }] : [{ startsAt: "", endsAt: "" }]
+    tiers: (mergeEventTierDetails(
+      event.scoringConfiguration?.tiers,
+      event.scoringConfiguration?.eventDetails?.registrationTiers
+    ).length
+      ? mergeEventTierDetails(
+        event.scoringConfiguration?.tiers,
+        event.scoringConfiguration?.eventDetails?.registrationTiers
+      )
+      : [{
+      id: "default",
+      name: "Tingkat 1",
+      system: "REGULAR",
+      registrationFee: 0,
+      competitionDate: formatDateDdMmYyyy(event.startsAt)
+    }]).map((tier) => ({
+      ...tier,
+      competitionDate: formatDateDdMmYyyy(tier.competitionDate || event.startsAt),
+      registrationFee: tier.registrationFee ?? 0
+    }))
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -2042,11 +2080,28 @@ function OrganizerEventRow({ event, onSaved }) {
     }
   };
   const save = async (e) => {
-    e.preventDefault(); setBusy(true); setError("");
+    e.preventDefault(); setError("");
+    const tierNameSystems = form.tiers.map((tier) =>
+      `${tier.name.trim().toLocaleLowerCase("id-ID")}|${tier.system || tier.systemType || "REGULAR"}`
+    );
+    if (new Set(tierNameSystems).size !== tierNameSystems.length) {
+      setError("Nama tingkatan dalam sistem yang sama tidak boleh duplikat.");
+      return;
+    }
+    if (form.tiers.some((tier) => !isValidDateDdMmYyyy(tier.competitionDate))) {
+      setError("Tanggal Perlombaan setiap tingkatan wajib menggunakan format dd-mm-yyyy.");
+      return;
+    }
+    setBusy(true);
     try {
-      const schedules = form.schedules.filter((date) => date.startsAt).map((date) => ({ startsAt: dateInputToIso(date.startsAt), endsAt: dateInputToIso(date.endsAt, true) }));
       const { posterFile, ...fields } = form;
-      await api(`/events/${event.id}`, { method: "PATCH", body: JSON.stringify({ ...fields, schedules }) });
+      await api(`/events/${event.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          ...fields,
+          tiers: form.tiers.map((tier) => ({ ...tier, registrationFee: Number(tier.registrationFee || 0) }))
+        })
+      });
       if (posterFile) {
         try {
           if (posterFile.size > 5 * 1024 * 1024) throw new Error("Ukuran poster maksimal 5 MB.");
@@ -2086,16 +2141,24 @@ function OrganizerEventRow({ event, onSaved }) {
       {form.posterUrl && <img className="event-poster-preview" src={form.posterUrl} alt={`Poster ${form.name}`} />}
       <label className="form-wide">Poster event<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setForm({ ...form, posterFile: e.target.files?.[0] || null })} /><small>Unggah JPEG, PNG, atau WebP; maksimal 5 MB.</small></label>
       <label>Deskripsi<textarea maxLength="3000" rows="3" value={form.description || ""} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
-      <div className="event-date-list">{form.schedules.map((date, index) => <div className="event-date-row" key={index}><label>Tanggal mulai<input type="date" value={date.startsAt} onChange={(e) => setForm({ ...form, schedules: form.schedules.map((item, i) => i === index ? { ...item, startsAt: e.target.value } : item) })} /></label><label>Tanggal selesai<input type="date" value={date.endsAt} onChange={(e) => setForm({ ...form, schedules: form.schedules.map((item, i) => i === index ? { ...item, endsAt: e.target.value } : item) })} /></label>{form.schedules.length > 1 && <button type="button" className="reject-button" aria-label={`Hapus tanggal ${index + 1}`} onClick={() => setForm({ ...form, schedules: form.schedules.filter((_, i) => i !== index) })}><X size={15} /></button>}</div>)}<button className="text-link" type="button" onClick={() => setForm({ ...form, schedules: [...form.schedules, { startsAt: "", endsAt: "" }] })}><CalendarDays size={14} /> Tambah tanggal</button></div>
+      <div className="event-date-list">
+        <strong>Tingkatan Perlombaan</strong>
+        {form.tiers.map((tier, index) => <div className="event-tier-draft-row" key={tier.id}>
+          <label>Nama Tingkatan<input required maxLength="80" value={tier.name} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((item) => item.id === tier.id ? { ...item, name: e.target.value } : item) })} /></label>
+          <label>Sistem Tingkatan<select value={tier.system || "REGULAR"} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((item) => item.id === tier.id ? { ...item, system: e.target.value } : item) })}><option value="REGULAR">Reguler</option><option value="GRAND_FINAL">Grand Final</option></select><small>Grand Final Menjadi Babak Penilaian Terpisah. Gunakan Nama Tingkatan Reguler Yang Sama Agar Kedua Babak Berpasangan.</small></label>
+          <label>Biaya Pendaftaran<input type="number" min="0" max="100000000" value={tier.registrationFee} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((item) => item.id === tier.id ? { ...item, registrationFee: e.target.value } : item) })} /></label>
+          <label>Tanggal Perlombaan Tingkatan {index + 1}<input required type="text" inputMode="numeric" maxLength="10" pattern="\d{2}-\d{2}-\d{4}" placeholder="dd-mm-yyyy" value={tier.competitionDate} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((item) => item.id === tier.id ? { ...item, competitionDate: e.target.value } : item) })} /></label>
+        </div>)}
+      </div>
       <button className="button button-primary" type="submit" disabled={busy}>{busy ? "Menyimpan..." : "Simpan perubahan"}</button>
     </form>}
   </div>;
 }
 
 function OrganizerEventForm({ eventForm, setEventForm, onEventCreate, busyId }) {
-  const updateDate = (index, key, value) => setEventForm({
+  const updateTier = (tierId, field, value) => setEventForm({
     ...eventForm,
-    schedules: eventForm.schedules.map((date, dateIndex) => dateIndex === index ? { ...date, [key]: value } : date)
+    tiers: eventForm.tiers.map((tier) => tier.id === tierId ? { ...tier, [field]: value } : tier)
   });
   return <article className="dashboard-panel organizer-event-panel"><PanelTitle kicker="PENGELOLAAN PENYELENGGARA" title="Ajukan event" text="Event baru ditinjau Tim Rekap sebelum dipublikasikan. Kamu hanya dapat mengubah event milik akun ini." />
     <form className="event-admin-form" onSubmit={onEventCreate}>
@@ -2103,7 +2166,19 @@ function OrganizerEventForm({ eventForm, setEventForm, onEventCreate, busyId }) 
       <label>Asal satuan<input required minLength="2" maxLength="120" value={eventForm.institution} onChange={(event) => setEventForm({ ...eventForm, institution: event.target.value })} /></label>
       <label>Lokasi<input maxLength="200" value={eventForm.location} onChange={(event) => setEventForm({ ...eventForm, location: event.target.value })} /></label>
       <label className="form-wide">Poster event<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setEventForm({ ...eventForm, posterFile: event.target.files?.[0] || null })} /><small>Unggah JPEG, PNG, atau WebP; maksimal 5 MB.</small></label>
-      <div className="event-date-list">{eventForm.schedules.map((date, index) => <div className="event-date-row" key={index}><label>Tanggal mulai<input type="date" value={date.startsAt} onChange={(event) => updateDate(index, "startsAt", event.target.value)} /></label><label>Tanggal selesai<input type="date" value={date.endsAt} onChange={(event) => updateDate(index, "endsAt", event.target.value)} /></label>{eventForm.schedules.length > 1 && <button type="button" className="reject-button" aria-label={`Hapus tanggal ${index + 1}`} onClick={() => setEventForm({ ...eventForm, schedules: eventForm.schedules.filter((_, i) => i !== index) })}><X size={15} /></button>}</div>)}<button className="text-link" type="button" onClick={() => setEventForm({ ...eventForm, schedules: [...eventForm.schedules, { startsAt: "", endsAt: "" }] })}><CalendarDays size={14} /> Tambah tanggal</button></div>
+      <div className="event-date-list">
+        <strong>Tingkatan Perlombaan</strong>
+        {eventForm.tiers.map((tier, index) => <div className="event-tier-draft-row" key={tier.id}>
+          <label>Nama Tingkatan<input required maxLength="80" value={tier.name} onChange={(event) => updateTier(tier.id, "name", event.target.value)} /></label>
+          <label>Sistem Tingkatan<select value={tier.system || "REGULAR"} onChange={(event) => updateTier(tier.id, "system", event.target.value)}><option value="REGULAR">Reguler</option><option value="GRAND_FINAL">Grand Final</option></select><small>Grand Final Menjadi Babak Penilaian Terpisah. Gunakan Nama Tingkatan Reguler Yang Sama Agar Kedua Babak Berpasangan.</small></label>
+          <label>Biaya Pendaftaran<input type="number" min="0" max="100000000" value={tier.registrationFee} onChange={(event) => updateTier(tier.id, "registrationFee", event.target.value)} /></label>
+          <label>Tanggal Perlombaan Tingkatan {index + 1}<input required type="text" inputMode="numeric" maxLength="10" pattern="\d{2}-\d{2}-\d{4}" placeholder="dd-mm-yyyy" value={tier.competitionDate} onChange={(event) => updateTier(tier.id, "competitionDate", event.target.value)} /></label>
+        </div>)}
+        <button className="text-link" type="button" disabled={eventForm.tiers.length >= 10} onClick={() => setEventForm({
+          ...eventForm,
+          tiers: [...eventForm.tiers, { id: `tier-${globalThis.crypto.randomUUID()}`, name: "", system: "REGULAR", registrationFee: 0, competitionDate: "" }]
+        })}><Plus size={14} /> Tambah tingkatan</button>
+      </div>
       <label className="event-description-field">Deskripsi<textarea maxLength="3000" rows="3" value={eventForm.description} onChange={(event) => setEventForm({ ...eventForm, description: event.target.value })} /></label>
       <button className="button button-primary" type="submit" disabled={busyId === "event-create"}>{busyId === "event-create" ? "Menyimpan..." : "Ajukan event"}<ArrowRight size={15} /></button>
     </form>
@@ -2286,7 +2361,7 @@ function EventModal({ event, loading, close, onRegister, onCopy }) {
           <span className="live-pill"><i /> {eventState(event)}</span>
           <h2 id="event-modal-title">{event.name}</h2>
           <p className="modal-institution">{event.institution}{event.location ? ` · ${event.location}` : ""}</p>
-          <div className="modal-meta"><span><CalendarDays size={15} />{event.schedules?.length ? event.schedules.map((date) => formatDate(date.startsAt)).join(" / ") : formatDate(event.startsAt)}</span><span><Users size={15} />{Number(event.registrationDetails?.approvedRegistrationCount ?? event.participants?.length ?? event.participants ?? 0).toLocaleString("id-ID")} regu terverifikasi</span></div>
+          <div className="modal-meta"><span><CalendarDays size={15} />{formatEventCompetitionDates(event)}</span><span><Users size={15} />{Number(event.registrationDetails?.approvedRegistrationCount ?? event.participants?.length ?? event.participants ?? 0).toLocaleString("id-ID")} regu terverifikasi</span></div>
           <p className="modal-description">{event.description || "Informasi event ini disediakan oleh penyelenggara Rekap Baris."}</p>
           <section className="event-registration-details" aria-label="Informasi pendaftaran event">
             <header className="event-registration-details-heading">
@@ -2482,7 +2557,7 @@ function EmptyState({ icon: Icon, title, text }) {
 }
 
 function Footer({ onNavigate }) {
-  return <footer className="site-footer"><div className="section-wrap footer-main"><div className="footer-brand"><button className="brand" type="button" onClick={() => onNavigate("home")}><img src="/assets/logo.png" alt="Rekap Baris" /></button><p>Solusi digital untuk energi event yang menyatukan.</p><a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={17} /></a></div><div className="footer-column"><span>JELAJAHI</span>{navigation.slice(1, 5).map(({ id, label }) => <button key={id} onClick={() => onNavigate(id)} type="button">{label}</button>)}</div><div className="footer-column"><span>PLATFORM</span><button onClick={() => onNavigate("about")} type="button">Tentang kami</button><button onClick={() => onNavigate("events")} type="button">Untuk komunitas</button><button onClick={() => onNavigate("about")} type="button">Pusat bantuan</button></div><div className="footer-note"><span className="eyebrow">MOMEN BESAR DIMULAI DI SINI</span><p>Rancang pengalaman event yang bermakna.</p><button className="text-link" onClick={() => onNavigate("events")} type="button">Mulai menjelajah <ArrowRight size={14} /></button></div></div><div className="section-wrap footer-bottom"><span>© {new Date().getFullYear()} Rekap Baris. Dibuat untuk kebersamaan.</span><span>Privasi · Ketentuan · Bantuan</span></div></footer>;
+  return <footer className="site-footer"><div className="section-wrap footer-main"><div className="footer-brand"><button className="brand" type="button" onClick={() => onNavigate("home")}><img src="/assets/logo.png" alt="Rekap Baris" /></button><p>Solusi digital untuk energi event yang menyatukan.</p><a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={17} /></a></div><div className="footer-column"><span>JELAJAHI</span>{navigation.slice(1, 5).map(({ id, label }) => <button key={id} onClick={() => onNavigate(id)} type="button">{label}</button>)}</div><div className="footer-column"><span>PLATFORM</span><button onClick={() => onNavigate("about")} type="button">Tentang kami</button><button onClick={() => onNavigate("events")} type="button">Untuk komunitas</button><button onClick={() => onNavigate("about")} type="button">Pusat bantuan</button></div><div className="footer-note"><span className="eyebrow">MOMEN BESAR DIMULAI DI SINI</span><p>Rancang pengalaman event yang bermakna.</p><button className="text-link" onClick={() => onNavigate("events")} type="button">Mulai menjelajah <ArrowRight size={14} /></button></div></div><div className="section-wrap footer-bottom"><span>© {new Date().getFullYear()} Rekap Baris. Dibuat untuk kebersamaan.</span><nav className="footer-legal"><button type="button" onClick={() => onNavigate("terms")}>Syarat &amp; Ketentuan</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("privacy")}>Kebijakan Privasi</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("refund")}>Kebijakan Pengembalian Dana</button></nav></div></footer>;
 }
 
 export default App;

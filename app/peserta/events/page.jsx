@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CalendarDays, MapPin, Plus, Trash2, Users, X } from 'lucide-react';
+import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
@@ -151,7 +152,7 @@ export default function ParticipantEventsPage() {
         : <div className="participant-event-grid">{visibleEvents.map((event) => <article className="participant-event-card event-card-consistent hud-card" key={event.id}>
           <div className="participant-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt={`Poster ${event.name}`} /> : <span>REKAP BARIS</span>}<span className={`participant-event-category event-${eventAvailability(event).toLowerCase()}`}>{eventAvailability(event)}</span></div>
           <div className="participant-event-copy"><span className="participant-eyebrow">{event.institution}</span><h2>{event.name}</h2>
-            <div className="participant-event-meta"><span><CalendarDays size={14} />{event.startsAt ? new Date(event.startsAt).toLocaleDateString('id-ID', { dateStyle: 'long' }) : 'Jadwal segera diumumkan'}</span><span><MapPin size={14} />{event.location || 'Lokasi segera diumumkan'}</span><span><Users size={14} />{event.participantCount} pasukan disetujui</span></div>
+            <div className="participant-event-meta"><span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span><span><MapPin size={14} />{event.location || 'Lokasi segera diumumkan'}</span><span><Users size={14} />{event.participantCount} pasukan disetujui</span></div>
             {event.registration && <span className={`participant-status status-${event.registration.status.toLowerCase()}`}>Pendaftaran: {event.registration.status}</span>}
             <button className="participant-button participant-event-register" type="button" disabled={event.status === 'COMPLETED' || event.registrationDetails?.availableQuota === 0} onClick={() => startRegistration(event)}>{event.status === 'COMPLETED' ? 'Event Telah Terlaksana' : event.registrationDetails?.availableQuota === 0 ? 'Kuota Penuh' : event.registration ? 'Tambahkan Tim' : 'Daftar Event Ini'}<ArrowRight size={15} /></button>
           </div>

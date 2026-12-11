@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays, CheckCircle2, ChevronDown, Download, FileText, MapPin, Users, X } from 'lucide-react';
 import ParticipantRosterEditor from '../../../src/components/ParticipantRosterEditor.jsx';
+import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 
 const statusLabel = { PENDING: 'Menunggu Persetujuan', APPROVED: 'Disetujui', REJECTED: 'Ditolak' };
 const paymentLabel = { PENDING: 'Menunggu Pembayaran', PAID: 'Dibayar', SETTLED: 'Lunas', EXPIRED: 'Kedaluwarsa', FAILED: 'Gagal', CANCELLED: 'Dibatalkan' };
@@ -69,7 +70,7 @@ export default function ParticipantRegistrationsPage() {
                 <span className={`participant-status status-${item.status.toLowerCase()}`}>{statusLabel[item.status] || item.status}</span>
                 <h2>{item.event.name}</h2>
                 <div className="participant-registration-meta">
-                  <span><CalendarDays size={14} />{item.event.startsAt ? new Date(item.event.startsAt).toLocaleDateString('id-ID', { dateStyle: 'medium' }) : 'Jadwal segera diumumkan'}</span>
+                  <span><CalendarDays size={14} />{formatEventCompetitionDates(item.event)}</span>
                   <span><MapPin size={14} />{item.event.location || item.event.institution || 'Lokasi segera diumumkan'}</span>
                   <span><Users size={14} />{item.teamName || item.participantName}</span>
                 </div>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { io } from 'socket.io-client';
 import { Award, CalendarDays, CheckCircle2, ChevronRight, MapPin, Minus, Plus, School, Search, Ticket, Users, X } from 'lucide-react';
 import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi } from '../utils/publicCheckout.js';
+import { formatEventCompetitionDates } from '../utils/eventDates.js';
 import { orderTicketParticipants } from '../utils/publicVotingLive.js';
 import CompetitionParticipantCard from '../components/CompetitionParticipantCard.jsx';
 import PublicLiveSupportMarquee from '../components/PublicLiveSupportMarquee.jsx';
@@ -279,7 +280,7 @@ export default function TicketingPage() {
                   <span className="voting-event-mark">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <Ticket size={34} />}</span>
                   <span className={`public-event-status status-${status.value}`}><i />{status.label}</span>
                   <span className="voting-event-copy"><strong>{event.name}</strong><small>{event.institution || 'Penyelenggara Rekap Baris'}</small></span>
-                  <span className="public-event-metadata"><small><CalendarDays size={15} />{formatPublicDate(event.startsAt)}</small><small><Users size={15} />{event.participants || 0} Peserta</small><small><MapPin size={15} />{event.location || 'Lokasi Menyusul'}</small></span>
+                  <span className="public-event-metadata"><small><CalendarDays size={15} />{formatEventCompetitionDates(event)}</small><small><Users size={15} />{event.participants || 0} Peserta</small><small><MapPin size={15} />{event.location || 'Lokasi Menyusul'}</small></span>
                   <span className="voting-event-action">Pilih Event <ChevronRight size={17} /></span>
                 </button>;
               })}

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown, MapPin, Trophy, Users } from 'lucide-react';
 import AssessmentHistory from '../assessment-history/[eventSlug]/[registrationId]/AssessmentHistory.jsx';
+import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 
 const statusNames = { PENDING: 'Menunggu verifikasi', APPROVED: 'Terdaftar', REJECTED: 'Ditolak' };
 
@@ -26,6 +27,8 @@ function groupRegistrations(registrations) {
         name: registration.event?.name || 'Event',
         posterUrl: registration.event?.posterUrl,
         startsAt: registration.event?.startsAt,
+        competitionDateRange: registration.event?.competitionDateRange,
+        tiers: registration.event?.tiers || [],
         location: registration.event?.location,
         tiers: new Map(),
       });
@@ -107,7 +110,7 @@ export default function ParticipantHistoryPage() {
       <header className="participant-history-title">
         <span className="participant-eyebrow">HASIL PENILAIAN EVENT</span>
         <h1>{selectedEvent.name}</h1>
-        <p><CalendarDays size={14} />{selectedEvent.startsAt ? new Date(selectedEvent.startsAt).toLocaleDateString('id-ID', { dateStyle: 'long' }) : 'Jadwal segera diumumkan'}<MapPin size={14} />{selectedEvent.location || 'Lokasi segera diumumkan'}</p>
+        <p><CalendarDays size={14} />{formatEventCompetitionDates(selectedEvent)}<MapPin size={14} />{selectedEvent.location || 'Lokasi segera diumumkan'}</p>
       </header>
       {!selectedRegistration && <section className="participant-history-selection-panel">
         <div className="participant-history-step-heading"><span>01</span><div><h2>Tingkatan yang diikuti</h2><p>Pilih tingkatan untuk melihat pasukan dan hasilnya.</p></div></div>
