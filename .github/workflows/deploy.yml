@@ -21,25 +21,21 @@ jobs:
             export PATH=$PATH:/usr/local/bin:~/.nvm/versions/node/$(ls ~/.nvm/versions/node 2>/dev/null | tail -n 1)/bin
             cd /var/www/rekapbaris
 
-            # 1. Muat variabel .env produksi agar DATABASE_URL terbaca
-            if [ -f .env ]; then
-              set -a
-              source .env
-              set +a
-            fi
-
-            # 2. Backup database otomatis ke folder home ubuntu (~/backups)
+            # 1. Ambil DATABASE_URL saja dari .env tanpa source seluruh file
             mkdir -p ~/backups
-            if [ -n "$DATABASE_URL" ]; then
-              CLEAN_DB_URL=$(echo "$DATABASE_URL" | sed 's/?.*//')
-              pg_dump "$CLEAN_DB_URL" > "$HOME/backups/db_$(date +%Y%m%d_%H%M%S).sql" || echo "Skip backup warning"
+            if [ -f .env ]; then
+              RAW_DB_URL=$(grep -E '^DATABASE_URL=' .env | head -n 1 | cut -d '=' -f2- | tr -d '"' | tr -d "'")
+              if [ -n "$RAW_DB_URL" ]; then
+                CLEAN_DB_URL=$(echo "$RAW_DB_URL" | sed 's/?.*//')
+                pg_dump "$CLEAN_DB_URL" > "$HOME/backups/db_$(date +%Y%m%d_%H%M%S).sql" || echo "Skip backup warning"
+              fi
             fi
 
-            # 3. Tarik pembaruan kode tanpa mengganggu .env dan uploads/
+            # 2. Tarik pembaruan kode tanpa mengganggu .env dan uploads/
             git stash --include-untracked || true
             git pull origin main
 
-            # 4. Install, sinkronisasi Prisma aman, build, dan restart PM2
+            # 3. Install, sinkronisasi Prisma aman, build, dan restart PM2
             npm install
             npx prisma generate
             npx prisma db push
