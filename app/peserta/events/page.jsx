@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CalendarDays, MapPin, Plus, Trash2, Users, X } from 'lucide-react';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
+import { compressImageFile } from '../../../src/utils/compress-image.js';
 
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
@@ -114,14 +115,20 @@ export default function ParticipantEventsPage() {
           name: name.trim(), nisn: nisn.trim(), gender, position
         }))
       }))));
-      teams.forEach((team, teamIndex) => {
-        formData.set(`teamLogo-${teamIndex}`, team.teamLogo);
-        if (team.supportingDocument) formData.set(`supportingDocument-${teamIndex}`, team.supportingDocument);
-        team.members.forEach((member, memberIndex) => {
-          formData.set(`photo-${teamIndex}-${memberIndex}`, member.photo);
-        });
-      });
-      if (paymentProof) formData.set('paymentProof', paymentProof);
+      for (const [teamIndex, team] of teams.entries()) {
+        formData.set(`teamLogo-${teamIndex}`, await compressImageFile(team.teamLogo));
+        if (team.supportingDocument) {
+          formData.set(`supportingDocument-${teamIndex}`, team.supportingDocument.type.startsWith('image/')
+            ? await compressImageFile(team.supportingDocument)
+            : team.supportingDocument);
+        }
+        for (const [memberIndex, member] of team.members.entries()) {
+          formData.set(`photo-${teamIndex}-${memberIndex}`, await compressImageFile(member.photo));
+        }
+      }
+      if (paymentProof) formData.set('paymentProof', paymentProof.type.startsWith('image/')
+        ? await compressImageFile(paymentProof)
+        : paymentProof);
       const response = await fetch(`/api/participant/events/${encodeURIComponent(selected.id)}/register`, {
         method: 'POST',
         credentials: 'include',

@@ -2,11 +2,87 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown, MapPin, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown, CreditCard, MapPin, Receipt, Ticket, Trophy, Users } from 'lucide-react';
 import AssessmentHistory from '../assessment-history/[eventSlug]/[registrationId]/AssessmentHistory.jsx';
-import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
+import { formatDateDdMmYyyy, formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 
 const statusNames = { PENDING: 'Menunggu verifikasi', APPROVED: 'Terdaftar', REJECTED: 'Ditolak' };
+const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+
+function orderStatus(order) {
+  if (order.type === 'REGISTRATION') {
+    if (order.reRegistrationStatus === 'USED') return 'Terpakai';
+    if (order.reRegistrationStatus === 'APPROVED') return 'Siap Daftar Ulang';
+    if (order.amount > 0 && ['PENDING', 'PAYMENT_PENDING'].includes(order.paymentStatus)) return 'Menunggu Pembayaran';
+    if (order.status === 'APPROVED') return order.paymentStatus === 'SETTLED' || order.amount === 0 ? 'Terverifikasi / Lunas' : 'Terverifikasi';
+    return 'Menunggu Verifikasi';
+  }
+  if (order.status === 'PENDING' || order.status === 'PAYMENT_PENDING' || (order.type === 'MERCH_ORDER' && order.status === 'APPROVED')) return 'Menunggu Pembayaran';
+  if (order.type === 'MERCH_ORDER' && order.status === 'PAID') return 'Lunas · Siap Diambil';
+  if (order.status === 'SETTLED' || order.status === 'PAID') {
+    if (order.type === 'TICKET') {
+      return order.tickets?.length && order.tickets.every((ticket) => ticket.isUsed || ticket.status === 'CHECKED_IN')
+        ? 'Terpakai' : 'Lunas · Tiket Siap Digunakan';
+    }
+    return order.type === 'MERCH' ? 'Lunas · Siap Diambil' : 'Lunas';
+  }
+  return ({ EXPIRED: 'Kedaluwarsa', FAILED: 'Gagal', CANCELLED: 'Dibatalkan', REFUNDED: 'Dikembalikan' })[order.status] || order.status;
+}
+
+function OrderHistory() {
+  const [orders, setOrders] = useState([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/participant/orders', { credentials: 'include', cache: 'no-store' })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Riwayat transaksi tidak dapat dimuat.');
+        if (active) {
+          setOrders([
+            ...(result.registrations || []),
+            ...(result.payments || []),
+            ...(result.unpaidOrders || []),
+          ].sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt)));
+        }
+      })
+      .catch((requestError) => { if (active) setError(requestError.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  if (loading) return <div className="participant-loading"><span className="loader-orbit" />Memuat riwayat transaksi...</div>;
+  if (error) return <div className="participant-alert" role="alert">{error}</div>;
+  if (!orders.length) return <div className="participant-panel participant-empty"><Receipt size={22} /><p>Transaksi dan pendaftaran Anda akan tampil di sini.</p></div>;
+
+  return <div className="participant-order-history">
+    {orders.map((order) => {
+      const state = orderStatus(order);
+      const tickets = order.tickets || [];
+      return <article className="participant-panel participant-order-card" key={`${order.type}:${order.id}`}>
+        <div className="participant-order-heading">
+          <span className="participant-order-icon">{order.type === 'TICKET' ? <Ticket size={18} /> : order.type === 'MERCH' || order.type === 'MERCH_ORDER' ? <CreditCard size={18} /> : <Receipt size={18} />}</span>
+          <div><span className="participant-eyebrow">{order.type === 'REGISTRATION' ? 'PENDAFTARAN LOMBA' : order.type === 'TICKET' ? 'E-TICKETING' : order.type === 'VOTE' ? 'E-VOTING' : 'MERCHANDISE'}</span><h2>{order.title}</h2><p>{order.detail || order.eventName || `${order.quantity || 1} transaksi`}</p></div>
+          <span className={`participant-order-status${state === 'Menunggu Pembayaran' ? ' is-pending' : state === 'Terpakai' ? ' is-used' : ' is-paid'}`}>{state}</span>
+        </div>
+        <div className="participant-order-meta">
+          <span>Tanggal: {formatDateDdMmYyyy(order.createdAt) || '—'}</span>
+          <span>Jumlah: {order.amount === null ? 'Menunggu tagihan' : currency.format(order.amount || 0)}</span>
+          <span>Resi: <strong>{order.orderId || order.id}</strong></span>
+          {order.receiptUrl && <a className="participant-outline-button" href={order.receiptUrl}>Bukti / detail pendaftaran</a>}
+        </div>
+        {!!tickets.length && <div className="participant-order-tickets">
+          {tickets.map((ticket) => <div key={ticket.ticketCode}>
+            <img src={ticket.qrUrl} alt={`QR tiket ${ticket.ticketCode}`} loading="lazy" />
+            <span><strong>{ticket.ticketCode}</strong><small>{ticket.isUsed || ticket.status === 'CHECKED_IN' ? 'Terpakai' : `Berlaku ${formatDateDdMmYyyy(ticket.validDate) || 'sesuai jadwal'}`}</small></span>
+          </div>)}
+        </div>}
+      </article>;
+    })}
+  </div>;
+}
 
 function historyHref(registration) {
   const params = new URLSearchParams({
@@ -53,6 +129,7 @@ export default function ParticipantHistoryPage() {
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState({});
   const [selection, setSelection] = useState(null);
+  const [historyTab, setHistoryTab] = useState('scores');
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -162,6 +239,11 @@ export default function ParticipantHistoryPage() {
 
   return <section className="participant-page participant-history-page">
     <div className="participant-page-heading"><div><span className="participant-eyebrow">HASIL PENILAIAN</span><h1>Riwayat Nilai</h1><p>Pilih event untuk membuka tingkatan, pasukan, dan rincian nilai juri.</p></div></div>
+    <div className="participant-history-tabs" role="tablist" aria-label="Riwayat akun">
+      <button type="button" role="tab" aria-selected={historyTab === 'scores'} className={historyTab === 'scores' ? 'is-active' : ''} onClick={() => setHistoryTab('scores')}><Trophy size={15} />Riwayat Nilai</button>
+      <button type="button" role="tab" aria-selected={historyTab === 'orders'} className={historyTab === 'orders' ? 'is-active' : ''} onClick={() => setHistoryTab('orders')}><Receipt size={15} />Transaksi &amp; Pendaftaran</button>
+    </div>
+    {historyTab === 'orders' ? <OrderHistory /> : <>
     {error && <div className="participant-alert" role="alert">{error}</div>}
     {!events.length
       ? <div className="participant-panel participant-empty"><Trophy size={22} /><p>Riwayat nilai akan muncul setelah tim Anda terdaftar pada event.</p></div>
@@ -188,5 +270,6 @@ export default function ParticipantHistoryPage() {
           {firstApproved && <Link className="participant-history-open-event" href={historyHref(firstApproved)}>Buka halaman nilai event<ArrowRight size={15} /></Link>}
         </article>;
       })}</div>}
+    </>}
   </section>;
 }

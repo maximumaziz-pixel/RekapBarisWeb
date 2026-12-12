@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, ClipboardCheck, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
+import { compressImageFile } from '../../src/utils/compress-image.js';
 
 export default function JuriShell({ user, children }) {
   const [collapsed, setCollapsed] = useState(false);
@@ -24,7 +25,7 @@ export default function JuriShell({ user, children }) {
     setProfileError('');
     try {
       const body = new FormData();
-      body.set('photo', photo);
+      body.set('photo', await compressImageFile(photo));
       const response = await fetch('/api/account/profile/photo', { method: 'POST', credentials: 'include', body });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Foto profil tidak dapat disimpan.');

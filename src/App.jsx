@@ -25,6 +25,7 @@ import ParticipantRosterEditor from "./components/ParticipantRosterEditor.jsx";
 import { parseParticipantHistoryRoute, participantHistoryUrl } from "./utils/participant-history-route.js";
 import { formatSchoolTeamName } from "./utils/ranking-awards.js";
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "./utils/eventDates.js";
+import { compressImageFile } from "./utils/compress-image.js";
 import ProfileSettingsModal from "./components/ProfileSettingsModal.jsx";
 import QRScanner from "./components/QRScanner.jsx";
 
@@ -630,9 +631,10 @@ function App() {
       let posterError = "";
       if (posterFile) {
         try {
-          if (posterFile.size > 5 * 1024 * 1024) throw new Error("Ukuran poster maksimal 5 MB.");
           if (!["image/jpeg", "image/png", "image/webp"].includes(posterFile.type)) throw new Error("Poster harus JPEG, PNG, atau WebP.");
-          await api(`/events/${result.event.id}/poster`, { method: "PUT", headers: { "Content-Type": posterFile.type }, body: posterFile });
+          const compressedPoster = await compressImageFile(posterFile);
+          if (compressedPoster.size > 5 * 1024 * 1024) throw new Error("Ukuran poster maksimal 5 MB.");
+          await api(`/events/${result.event.id}/poster`, { method: "PUT", headers: { "Content-Type": compressedPoster.type }, body: compressedPoster });
         }
         catch (uploadError) { posterError = ` Event tersimpan, tetapi poster gagal diunggah: ${uploadError.message}`; }
       }
@@ -669,12 +671,13 @@ function App() {
       });
       if (posterFile) {
         try {
-          if (posterFile.size > 5 * 1024 * 1024) throw new Error("Ukuran poster maksimal 5 MB.");
           if (!["image/jpeg", "image/png", "image/webp"].includes(posterFile.type)) throw new Error("Poster harus JPEG, PNG, atau WebP.");
+          const compressedPoster = await compressImageFile(posterFile);
+          if (compressedPoster.size > 5 * 1024 * 1024) throw new Error("Ukuran poster maksimal 5 MB.");
           await api(`/events/${encodeURIComponent(eventId)}/poster`, {
             method: "PUT",
-            headers: { "Content-Type": posterFile.type },
-            body: posterFile
+            headers: { "Content-Type": compressedPoster.type },
+            body: compressedPoster
           });
         } catch (uploadError) {
           setError(`Event diperbarui, tetapi poster gagal diunggah: ${uploadError.message}`);
@@ -797,16 +800,6 @@ function App() {
               <Icon size={24} strokeWidth={1.8} /> {label}
             </button>
           ))}
-          {isStaff(user) && (
-            <button className={`nav-link capitalize ${activeTab === "dashboard" ? "is-active" : ""}`} type="button" onClick={() => openTab("dashboard")}>
-              <LayoutDashboard size={24} /> Dashboard
-            </button>
-          )}
-          {user && !isStaff(user) && (
-            <button className={`nav-link capitalize ${activeTab === "dashboard" ? "is-active" : ""}`} type="button" onClick={() => openTab("dashboard")}>
-              <LayoutDashboard size={24} /> Dashboard
-            </button>
-          )}
         </nav>
         <div className="top-actions">
           <ThemeSwitcher compact className="hud-theme-switcher--nav" />
@@ -2130,9 +2123,10 @@ function OrganizerEventRow({ event, onSaved }) {
       });
       if (posterFile) {
         try {
-          if (posterFile.size > 5 * 1024 * 1024) throw new Error("Ukuran poster maksimal 5 MB.");
           if (!["image/jpeg", "image/png", "image/webp"].includes(posterFile.type)) throw new Error("Poster harus JPEG, PNG, atau WebP.");
-          await api(`/events/${event.id}/poster`, { method: "PUT", headers: { "Content-Type": posterFile.type }, body: posterFile });
+          const compressedPoster = await compressImageFile(posterFile);
+          if (compressedPoster.size > 5 * 1024 * 1024) throw new Error("Ukuran poster maksimal 5 MB.");
+          await api(`/events/${event.id}/poster`, { method: "PUT", headers: { "Content-Type": compressedPoster.type }, body: compressedPoster });
         } catch (uploadError) {
           setEditing(false); setError(`Detail event tersimpan, tetapi poster gagal diunggah: ${uploadError.message}`); await onSaved(); return;
         }

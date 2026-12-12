@@ -3,14 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
-import { CalendarDays, ChevronLeft, ChevronRight, ClipboardList, LayoutDashboard, LogOut, Trophy, UserRound } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, ClipboardList, LayoutDashboard, LogOut, Receipt, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const links = [
   { href: '/peserta/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/peserta/events', label: 'Daftar Event', icon: CalendarDays },
   { href: '/peserta/registrations', label: 'Pendaftaran', icon: ClipboardList },
-  { href: '/peserta/history', label: 'Riwayat Nilai', icon: Trophy },
+  { href: '/peserta/history', label: 'Riwayat & Transaksi', icon: Receipt },
 ];
 
 export default function ParticipantShell({ user, children }) {

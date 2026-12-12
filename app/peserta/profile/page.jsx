@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { signOut } from 'next-auth/react';
 import { Camera, LockKeyhole, Save, ShieldCheck, UserRound } from 'lucide-react';
+import { compressImageFile } from '../../../src/utils/compress-image.js';
 
 export default function ParticipantProfilePage() {
   const [profile, setProfile] = useState(null);
@@ -42,7 +43,7 @@ export default function ParticipantProfilePage() {
     try {
       if (photo && activeTab === 'profile') {
         const imageData = new FormData();
-        imageData.set('photo', photo);
+        imageData.set('photo', await compressImageFile(photo));
         const photoResponse = await fetch('/api/participant/profile/photo', { method: 'POST', credentials: 'include', body: imageData });
         const photoResult = await photoResponse.json();
         if (!photoResponse.ok) throw new Error(photoResult.error || 'Foto profil tidak dapat disimpan.');

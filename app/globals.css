@@ -1531,6 +1531,32 @@ a.bg-brand-blue:hover,
 .participant-history-event > header { display: flex; align-items: center; gap: 13px; padding: 14px; background: #fff; border-bottom: 1px solid #edf0f3; }
 .participant-history-event > header > img, .participant-history-poster { display: grid; width: 70px; height: 58px; flex: 0 0 auto; place-items: center; color: #b91c1c; background: #fff1f1; border-radius: 7px; object-fit: cover; }
 .participant-history-event > header h2 { margin: 4px 0 0; color: #1d2737; font-size: 15px; }
+.participant-history-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.participant-history-tabs button { display: inline-flex; min-height: 38px; align-items: center; gap: 7px; padding: 0 13px; color: #536176; background: #fff; border: 1px solid #dfe5ec; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.participant-history-tabs button.is-active { color: #1f5fbf; background: #eff6ff; border-color: #b8d2f5; }
+.participant-order-history { display: grid; gap: 11px; }
+.participant-order-card { display: grid; gap: 12px; padding: 14px; }
+.participant-order-heading { display: flex; align-items: center; gap: 11px; }
+.participant-order-icon { display: grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; color: #245fb6; background: #eef5ff; border-radius: 9px; }
+.participant-order-heading > div { min-width: 0; flex: 1; }
+.participant-order-heading h2 { margin: 3px 0; color: #253148; font-size: 14px; }
+.participant-order-heading p { margin: 0; color: #6b7688; font-size: 11px; }
+.participant-order-status { flex: 0 0 auto; padding: 6px 9px; color: #166534; background: #eaf8ef; border-radius: 20px; font-size: 10px; font-weight: 750; }
+.participant-order-status.is-pending { color: #92400e; background: #fff7e6; }
+.participant-order-status.is-used { color: #475569; background: #eef1f5; }
+.participant-order-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 10px; color: #697589; border-top: 1px solid #edf0f3; font-size: 10px; }
+.participant-order-meta strong { color: #3b4658; font-family: var(--font-mono, monospace); }
+.participant-order-meta .participant-outline-button { min-height: 30px; padding: 0 9px; font-size: 10px; text-decoration: none; }
+.participant-order-tickets { display: flex; flex-wrap: wrap; gap: 9px; }
+.participant-order-tickets > div { display: flex; align-items: center; gap: 8px; padding: 7px; background: #f8fafc; border: 1px solid #e8edf2; border-radius: 8px; }
+.participant-order-tickets img { width: 58px; height: 58px; background: #fff; }
+.participant-order-tickets span { display: grid; gap: 4px; color: #354156; font-size: 10px; }
+.participant-order-tickets small { color: #6b7688; }
+@media (max-width: 600px) {
+  .participant-order-heading { align-items: flex-start; flex-wrap: wrap; }
+  .participant-order-status { margin-left: 49px; }
+  .participant-order-meta { display: grid; grid-template-columns: 1fr; }
+}
 .participant-history-tier { border-bottom: 1px solid #edf0f3; }
 .participant-history-tier:last-child { border-bottom: 0; }
 .participant-history-tier > button { display: flex; width: 100%; align-items: center; justify-content: space-between; padding: 12px 15px; color: #273449; background: #f8fafc; border: 0; font-size: 11px; font-weight: 750; text-align: left; cursor: pointer; }

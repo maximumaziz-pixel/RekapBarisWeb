@@ -26,7 +26,9 @@ const { normalizePhone, normalizeIndonesianCheckoutPhone, phoneLookupCandidates,
 const {
   getFonnteConfig,
   sendAccountRejectionWhatsApp,
+  sendOrderStatusWhatsApp,
   sendPasswordResetWhatsApp,
+  sendRegistrationStatusWhatsApp,
   sendTicketConfirmationWhatsApp,
   sendVoteConfirmationWhatsApp
 } = require("./whatsapp.cjs");
@@ -183,6 +185,78 @@ const publicCheckoutLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Terlalu banyak percobaan checkout. Silakan coba lagi dalam 15 menit." }
 });
+const publicVotingLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 12,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Permintaan e-voting terlalu sering. Tunggu sebentar sebelum mencoba kembali." }
+});
+const publicResultsLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 90,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Terlalu banyak permintaan hasil. Coba kembali beberapa saat lagi." }
+});
+
+function createPublicJsonCache(ttlMs, maxEntries = 100) {
+  const entries = new Map();
+  const pendingResponses = new Map();
+  return (req, res, next) => {
+    const key = req.originalUrl;
+    const cached = entries.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.set("Cache-Control", "public, max-age=3, stale-while-revalidate=5");
+      return res.type("application/json").send(cached.body);
+    }
+    if (cached) entries.delete(key);
+    const pending = pendingResponses.get(key);
+    if (pending) {
+      pending.push(res);
+      res.once("close", () => {
+        const index = pending.indexOf(res);
+        if (index >= 0) pending.splice(index, 1);
+      });
+      return;
+    }
+    pendingResponses.set(key, []);
+    const releasePending = (status, body) => {
+      const waiting = pendingResponses.get(key);
+      if (!waiting) return;
+      pendingResponses.delete(key);
+      for (const waitingResponse of waiting) {
+        if (waitingResponse.destroyed || waitingResponse.headersSent) continue;
+        waitingResponse.status(status).type("application/json").send(body);
+      }
+    };
+    const sendJson = res.json.bind(res);
+    res.json = (value) => {
+      const body = JSON.stringify(value);
+      const status = res.statusCode;
+      if (res.statusCode < 400 && Buffer.byteLength(body) <= 512 * 1024) {
+        entries.set(key, { body, expiresAt: Date.now() + ttlMs });
+        while (entries.size > maxEntries) entries.delete(entries.keys().next().value);
+        res.set("Cache-Control", "public, max-age=3, stale-while-revalidate=5");
+      }
+      releasePending(status, body);
+      return sendJson(value);
+    };
+    res.once("finish", () => {
+      if (pendingResponses.has(key)) {
+        releasePending(503, JSON.stringify({ error: "Permintaan publik tidak dapat diselesaikan. Silakan coba kembali." }));
+      }
+    });
+    res.once("close", () => {
+      if (pendingResponses.has(key)) {
+        releasePending(503, JSON.stringify({ error: "Permintaan publik terputus. Silakan coba kembali." }));
+      }
+    });
+    next();
+  };
+}
+const publicEventCache = createPublicJsonCache(3000, 100);
+const publicResultCache = createPublicJsonCache(3000, 100);
 
 const midtrans = new midtransClient.Snap({
   isProduction: process.env.MIDTRANS_IS_PRODUCTION === "true",
@@ -1107,7 +1181,13 @@ async function getJuriScoringContext(req, eventId, participantId) {
     fields,
     scores: participantScores,
     response: {
-      event: { id: event.id, name: event.name, tierName: event.activeTier?.name || "Tingkat 1", tierId },
+    event: {
+      id: event.id,
+      name: event.name,
+      tierName: event.activeTier?.name || "Tingkat 1",
+      tierId,
+      scoresLocked: event.activeTier?.scoresLocked === true
+    },
       participant: {
         id: participant.id,
         name: participant.participantName,
@@ -1177,6 +1257,9 @@ app.post("/api/juri/scoring/:eventId/:participantId", requireAuth, parseJudgeVoi
     }).strict()).min(1).max(500)
   }).strict(), { scores: submittedScores });
   const context = await getJuriScoringContext(req, req.params.eventId, req.params.participantId);
+  if (context.event.activeTier?.scoresLocked === true) {
+    throw apiError(423, `Nilai tingkat ${context.event.activeTier.name} sedang terkunci final.`);
+  }
   const expectedFields = new Map(context.fields.map((field) => [field.id, field]));
   const submittedIds = new Set();
   for (const score of input.scores) {
@@ -1211,30 +1294,6 @@ app.post("/api/juri/scoring/:eventId/:participantId", requireAuth, parseJudgeVoi
   let voiceNotePath = null;
   let voiceNoteFileKey = null;
   try {
-    const operations = input.scores.map((score) => prisma.competitionScore.upsert({
-    where: {
-      registrationId_criterionId_judgeId: {
-        registrationId: context.participant.id,
-        criterionId: score.criterionId,
-        judgeId: req.user.id
-      }
-    },
-    create: {
-      eventId: context.event.id,
-      registrationId: context.participant.id,
-      criterionId: score.criterionId,
-      judgeId: req.user.id,
-      judgeLabel: context.response.judge.label,
-      value: score.value,
-      zeroReason: score.value === 0 ? score.zeroReason : null
-    },
-    update: {
-      judgeLabel: context.response.judge.label,
-      value: score.value,
-      zeroReason: score.value === 0 ? score.zeroReason : null
-    }
-    }));
-
     if (uploadedVoiceNote) {
       const extension = voiceMimeExtensions.get(uploadedVoiceMimeType);
       voiceNoteFileKey = `${crypto.randomUUID()}.${extension}`;
@@ -1242,25 +1301,72 @@ app.post("/api/juri/scoring/:eventId/:participantId", requireAuth, parseJudgeVoi
       if (!voiceNotePath) throw apiError(500, "Lokasi penyimpanan voice note tidak valid.");
       await fs.mkdir(judgeVoiceNoteDirectory, { recursive: true });
       await fs.writeFile(voiceNotePath, uploadedVoiceNote.buffer, { flag: "wx", mode: 0o600 });
-      const createdAt = new Date();
-      operations.push(prisma.judgeVoiceNote.create({
-        data: {
-          eventId: context.event.id,
-          registrationId: context.participant.id,
-          judgeId: req.user.id,
-          judgeName: req.user.name || req.user.username || "Dewan Juri",
-          judgeLabel: context.response.judge.label,
-          categoryLabel: [...new Set(context.response.fields.map((field) => field.categoryName))].join(", "),
-          fileKey: voiceNoteFileKey,
-          mimeType: uploadedVoiceMimeType,
-          originalName: path.basename(uploadedVoiceNote.originalname).slice(0, 120),
-          createdAt,
-          expiresAt: new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000)
-        }
-      }));
     }
 
-    await prisma.$transaction(operations);
+    await prisma.$transaction(async (tx) => {
+      for (const score of input.scores) {
+        const where = {
+          registrationId_criterionId_judgeId: {
+            registrationId: context.participant.id,
+            criterionId: score.criterionId,
+            judgeId: req.user.id
+          }
+        };
+        const existing = await tx.competitionScore.findUnique({ where });
+        const nextReason = score.value === 0 ? score.zeroReason : null;
+        await tx.competitionScore.upsert({
+          where,
+          create: {
+            eventId: context.event.id,
+            registrationId: context.participant.id,
+            criterionId: score.criterionId,
+            judgeId: req.user.id,
+            judgeLabel: context.response.judge.label,
+            value: score.value,
+            zeroReason: nextReason
+          },
+          update: {
+            judgeLabel: context.response.judge.label,
+            value: score.value,
+            zeroReason: nextReason
+          }
+        });
+        if (existing?.value !== score.value || (existing?.zeroReason || null) !== (nextReason || null)) {
+          await tx.scoringAuditLog.create({
+            data: {
+              eventId: context.event.id,
+              tierId: context.event.activeTier.id,
+              registrationId: context.participant.id,
+              criterionId: score.criterionId,
+              actorId: req.user.id,
+              actorName: req.user.name || req.user.username || req.user.id,
+              actorRole: req.user.role,
+              field: `score:${score.criterionId}`,
+              oldValue: { value: existing?.value ?? null, zeroReason: existing?.zeroReason ?? null },
+              newValue: { value: score.value, zeroReason: nextReason }
+            }
+          });
+        }
+      }
+      if (voiceNoteFileKey) {
+        const createdAt = new Date();
+        await tx.judgeVoiceNote.create({
+          data: {
+            eventId: context.event.id,
+            registrationId: context.participant.id,
+            judgeId: req.user.id,
+            judgeName: req.user.name || req.user.username || "Dewan Juri",
+            judgeLabel: context.response.judge.label,
+            categoryLabel: [...new Set(context.response.fields.map((field) => field.categoryName))].join(", "),
+            fileKey: voiceNoteFileKey,
+            mimeType: uploadedVoiceMimeType,
+            originalName: path.basename(uploadedVoiceNote.originalname).slice(0, 120),
+            createdAt,
+            expiresAt: new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000)
+          }
+        });
+      }
+    });
     io.to(liveScoreRoom).emit("scoring:master-updated", {
       eventId: context.event.id,
       registrationId: context.participant.id,
@@ -1495,7 +1601,7 @@ function publicTicketingEnabled(event, registrationCount, tiers) {
     && categories.some((category) => category.active !== false && Number(category.price) > 0);
 }
 
-app.get("/api/events", publicLimiter, asyncRoute(async (req, res) => {
+app.get("/api/events", publicLimiter, publicEventCache, asyncRoute(async (req, res) => {
   // Poin 2 & 4: urutkan dari tanggal pelaksanaan terbaru -> terlama (DESC).
   const events = await prisma.event.findMany({
     where: { status: { in: ["APPROVED", "COMPLETED"] } },
@@ -1559,7 +1665,7 @@ app.get("/api/events", publicLimiter, asyncRoute(async (req, res) => {
   }) });
 }));
 
-app.get("/api/events/:id", publicLimiter, asyncRoute(async (req, res) => {
+app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (req, res) => {
   const event = await prisma.event.findFirst({
     where: { id: req.params.id, status: { in: ["APPROVED", "COMPLETED"] } },
     include: {
@@ -2958,7 +3064,7 @@ async function createPayment(req, res, type) {
 }
 
 app.post("/api/payments/ticket", publicCheckoutLimiter, asyncRoute((req, res) => createPayment(req, res, "TICKET")));
-app.post("/api/payments/vote", publicCheckoutLimiter, asyncRoute((req, res) => createPayment(req, res, "VOTE")));
+app.post("/api/payments/vote", publicVotingLimiter, publicCheckoutLimiter, asyncRoute((req, res) => createPayment(req, res, "VOTE")));
 app.post("/api/payments/merch", requireAuth, asyncRoute((req, res) => createPayment(req, res, "MERCH")));
 
 app.get("/api/payments/:id", requireAuth, asyncRoute(async (req, res) => {
@@ -2998,6 +3104,83 @@ app.get("/api/tickets/:ticketCode/qr", publicLimiter, asyncRoute(async (req, res
 }));
 
 // Poin 9: validasi QR daftar ulang peserta terverifikasi di meja daftar ulang.
+app.post("/api/scan/search", requireAuth, asyncRoute(async (req, res) => {
+  if (!isStaffRole(req.user.role) && !isOrganizerRole(req.user.role)) throw apiError(403, "Akses pencarian khusus Admin, Tim Rekap, dan penyelenggara.");
+  const input = parse(z.object({
+    type: z.enum(["registration", "ticket"]),
+    query: z.string().trim().min(2).max(120)
+  }), req.body);
+  const organizerFilter = isOrganizerRole(req.user.role) ? { organizerId: req.user.id } : undefined;
+  if (input.type === "registration") {
+    const registrations = await prisma.eventRegistration.findMany({
+      where: {
+        reregisteredAt: { not: null },
+        reRegistrationQrToken: { not: null },
+        ...(organizerFilter ? { event: organizerFilter } : {}),
+        OR: [
+          { teamName: { contains: input.query, mode: "insensitive" } },
+          { participantName: { contains: input.query, mode: "insensitive" } },
+          { reRegistrationQrToken: input.query }
+        ]
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      select: {
+        teamName: true,
+        participantName: true,
+        reRegistrationQrToken: true,
+        reRegistrationScannedAt: true,
+        event: { select: { name: true } }
+      }
+    });
+    return res.json({
+      matches: registrations.map((registration) => ({
+        token: registration.reRegistrationQrToken,
+        code: registration.reRegistrationQrToken,
+        name: registration.teamName || registration.participantName,
+        eventName: registration.event.name,
+        usedAt: registration.reRegistrationScannedAt,
+        alreadyUsed: Boolean(registration.reRegistrationScannedAt)
+      }))
+    });
+  }
+
+  const tickets = await prisma.ticket.findMany({
+    where: {
+      ...(organizerFilter ? { event: organizerFilter } : {}),
+      OR: [
+        { ticketCode: { contains: input.query, mode: "insensitive" } },
+        { qrToken: input.query },
+        { buyerName: { contains: input.query, mode: "insensitive" } }
+      ]
+    },
+    orderBy: { createdAt: "desc" },
+    take: 10,
+    select: {
+      ticketCode: true,
+      qrToken: true,
+      buyerName: true,
+      isUsed: true,
+      isRedeemed: true,
+      usedAt: true,
+      validDate: true,
+      status: true,
+      event: { select: { name: true } }
+    }
+  });
+  res.json({
+    matches: tickets.map((ticket) => ({
+      token: ticket.qrToken || ticket.ticketCode,
+      code: ticket.ticketCode,
+      name: ticket.buyerName,
+      eventName: ticket.event.name,
+      usedAt: ticket.usedAt,
+      validDate: ticket.validDate,
+      alreadyUsed: ticket.isUsed || ticket.isRedeemed || ticket.status !== "VALID"
+    }))
+  });
+}));
+
 app.post("/api/scan/re-registration", requireAuth, asyncRoute(async (req, res) => {
   if (!isStaffRole(req.user.role) && !isOrganizerRole(req.user.role)) throw apiError(403, "Akses pemindaian khusus Admin, Tim Rekap, dan penyelenggara.");
   const input = parse(z.object({ token: z.string().trim().min(8).max(128) }), req.body);
@@ -3009,6 +3192,7 @@ app.post("/api/scan/re-registration", requireAuth, asyncRoute(async (req, res) =
       participantName: true,
       reregisteredAt: true,
       reRegistrationQrToken: true,
+      reRegistrationScannedAt: true,
       event: { select: { id: true, name: true, organizerId: true } },
       user: { select: { institution: true, name: true } }
     }
@@ -3019,15 +3203,34 @@ app.post("/api/scan/re-registration", requireAuth, asyncRoute(async (req, res) =
   if (isOrganizerRole(req.user.role) && registration.event.organizerId !== req.user.id) {
     throw apiError(404, "QR daftar ulang tidak ditemukan untuk event milik Anda.");
   }
+  if (registration.reRegistrationScannedAt) {
+    throw apiError(409, `Peserta sudah pernah di-scan pada ${formatWibDateTime(registration.reRegistrationScannedAt)}.`);
+  }
+  const scannedAt = new Date();
+  const claimed = await prisma.eventRegistration.updateMany({
+    where: {
+      id: registration.id,
+      reregisteredAt: { not: null },
+      reRegistrationScannedAt: null
+    },
+    data: {
+      reRegistrationScannedAt: scannedAt,
+      reRegistrationScannedById: req.user.id
+    }
+  });
+  if (claimed.count !== 1) {
+    throw apiError(409, "QR daftar ulang baru saja digunakan di perangkat lain.");
+  }
   res.json({
     valid: true,
-    message: "QR daftar ulang valid. Peserta terverifikasi daftar ulang.",
+    message: "QR daftar ulang valid dan berhasil dipindai.",
     registration: {
       id: registration.id,
       teamName: registration.teamName || registration.participantName,
       institution: registration.user?.institution || "",
       event: registration.event,
-      reregisteredAt: registration.reregisteredAt
+      reregisteredAt: registration.reregisteredAt,
+      scannedAt
     }
   });
 }));
@@ -3113,15 +3316,122 @@ app.post("/api/public/ticket-payments/:id/receipt", publicLimiter, asyncRoute(as
   });
 }));
 
+function sendWhatsAppNonBlocking(label, delivery) {
+  void Promise.resolve()
+    .then(delivery)
+    .catch((error) => console.warn(`WhatsApp ${label} notification failed:`, error.message));
+}
+
+function notifyRegistrationStatusNonBlocking(registrationId, status, reRegistration = false) {
+  sendWhatsAppNonBlocking(reRegistration ? "re-registration" : "registration", async () => {
+    const registration = await prisma.eventRegistration.findUnique({
+      where: { id: registrationId },
+      select: {
+        participantName: true,
+        teamName: true,
+        contactWhatsApp: true,
+        user: { select: { name: true, phone: true } },
+        event: { select: { name: true } }
+      }
+    });
+    const phone = registration?.contactWhatsApp || registration?.user?.phone;
+    if (!phone) return;
+    await sendRegistrationStatusWhatsApp({
+      phone,
+      name: registration.user?.name || registration.participantName,
+      eventName: registration.event.name,
+      teamName: registration.teamName || registration.participantName,
+      status: reRegistration
+        ? status === "APPROVED" ? "Daftar ulang terverifikasi — siap daftar ulang" : "Pengajuan daftar ulang ditolak"
+        : status === "APPROVED" ? "Terverifikasi" : "Pendaftaran ditolak"
+    });
+  });
+}
+
+async function deliverPaymentWhatsApp(paymentId) {
+  const now = new Date();
+  const staleClaim = new Date(now.getTime() - 5 * 60 * 1000);
+  const claim = await prisma.payment.updateMany({
+    where: {
+      id: paymentId,
+      buyerNotifiedAt: null,
+      OR: [{ notificationClaimedAt: null }, { notificationClaimedAt: { lt: staleClaim } }]
+    },
+    data: { notificationClaimedAt: now }
+  });
+  if (claim.count !== 1) return;
+
+  try {
+    const payment = await prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: {
+        event: { select: { name: true, startsAt: true } },
+        schedule: { select: { startsAt: true } },
+        registration: { select: { participantName: true, teamName: true } },
+        user: { select: { phone: true, name: true } },
+        tickets: { where: { status: "VALID", isRedeemed: false }, orderBy: { createdAt: "asc" } },
+        product: { select: { name: true } }
+      }
+    });
+    if (!payment) throw new Error("Settled payment disappeared before notification delivery.");
+    const phone = payment.buyerPhone || payment.user?.phone;
+    if (phone) {
+      if (payment.type === "TICKET" && payment.tickets.length) {
+        const eventDate = payment.schedule?.startsAt || payment.event?.startsAt;
+        await sendTicketConfirmationWhatsApp({
+          phone,
+          buyerName: payment.buyerName || payment.user?.name,
+          eventName: payment.event?.name,
+          eventDate: eventDate
+            ? new Intl.DateTimeFormat("id-ID", { dateStyle: "full", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(eventDate)
+            : "Jadwal menyusul",
+          quantity: payment.tickets.length,
+          tickets: payment.tickets.map((ticket) => ({
+            ticketCode: ticket.ticketCode,
+            qrCodeUrl: ticket.qrCodeUrl || new URL(`/api/tickets/${encodeURIComponent(ticket.ticketCode)}/qr`, process.env.PUBLIC_APP_URL || appUrl).toString()
+          }))
+        });
+      } else if (payment.type === "VOTE" && payment.registration) {
+        await sendVoteConfirmationWhatsApp({
+          phone,
+          buyerName: payment.buyerName || payment.user?.name,
+          eventName: payment.event?.name,
+          participantName: payment.registration.teamName || payment.registration.participantName,
+          quantity: payment.quantity
+        });
+      } else {
+        await sendOrderStatusWhatsApp({
+          phone,
+          name: payment.buyerName || payment.user?.name,
+          item: payment.itemName || payment.product?.name || "Merchandise",
+          orderId: payment.orderId,
+          status: "Lunas",
+          amount: payment.amount
+        });
+      }
+    }
+    await prisma.payment.update({
+      where: { id: payment.id },
+      data: { buyerNotifiedAt: new Date(), notificationClaimedAt: null }
+    });
+  } catch (error) {
+    await prisma.payment.updateMany({
+      where: { id: paymentId },
+      data: { notificationClaimedAt: null }
+    });
+    throw error;
+  }
+}
+
 app.post("/api/payments/midtrans/notification", asyncRoute(async (req, res) => {
   const body = parse(z.object({
-    order_id: z.string().min(1),
-    status_code: z.string().min(1),
-    gross_amount: z.string().min(1),
+    order_id: z.string().min(1).max(100).refine((value) => value.trim() === value),
+    status_code: z.string().regex(/^\d{3}$/),
+    gross_amount: z.string().regex(/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/),
     signature_key: z.string().regex(/^[a-f\d]{128}$/i),
-    transaction_status: z.string(),
-    fraud_status: z.string().optional(),
-    transaction_id: z.string().optional()
+    transaction_status: z.enum(["settlement", "capture", "pending", "deny", "cancel", "expire", "failure", "refund", "partial_refund", "chargeback", "partial_chargeback", "authorize"]),
+    fraud_status: z.enum(["accept", "challenge"]).optional(),
+    transaction_id: z.string().max(100).optional()
   }), req.body);
   const serverKey = process.env.MIDTRANS_SERVER_KEY;
   if (!serverKey) throw apiError(503, "Webhook pembayaran belum dikonfigurasi.");
@@ -3143,6 +3453,9 @@ app.post("/api/payments/midtrans/notification", asyncRoute(async (req, res) => {
     const amount = Number(body.gross_amount);
     if (!Number.isSafeInteger(amount) || amount !== payment.amount) {
       throw apiError(400, "Nilai pembayaran tidak sesuai dengan transaksi.");
+    }
+    if (payment.status === "SETTLED" || payment.status === "PAID") {
+      return { paymentId: null, newlySettledVote: null, newlySettledSupportMessage: null };
     }
     let newlySettledVote = null;
     let newlySettledSupportMessage = null;
@@ -3257,7 +3570,7 @@ app.post("/api/payments/midtrans/notification", asyncRoute(async (req, res) => {
     }
     const isSettled = payment.status === "PENDING" || payment.status === "SETTLED" || payment.status === "PAID";
     return {
-      paymentId: settled && isSettled && (payment.type === "TICKET" || payment.type === "VOTE") ? payment.id : null,
+      paymentId: settled && isSettled ? payment.id : null,
       newlySettledVote,
       newlySettledSupportMessage
     };
@@ -3274,71 +3587,7 @@ app.post("/api/payments/midtrans/notification", asyncRoute(async (req, res) => {
   }
 
   if (paymentId) {
-    const now = new Date();
-    const staleClaim = new Date(now.getTime() - 5 * 60 * 1000);
-    const notificationClaim = await prisma.payment.updateMany({
-      where: {
-        id: paymentId,
-        buyerNotifiedAt: null,
-        OR: [
-          { notificationClaimedAt: null },
-          { notificationClaimedAt: { lt: staleClaim } }
-        ]
-      },
-      data: { notificationClaimedAt: now }
-    });
-    if (notificationClaim.count === 1) {
-      try {
-        const payment = await prisma.payment.findUnique({
-          where: { id: paymentId },
-          include: {
-            event: { select: { name: true, startsAt: true } },
-            schedule: { select: { startsAt: true } },
-            registration: { select: { participantName: true, teamName: true } },
-            tickets: { where: { status: "VALID", isRedeemed: false }, orderBy: { createdAt: "asc" } }
-          }
-        });
-        if (!payment) throw apiError(404, "Transaksi tidak ditemukan untuk konfirmasi pembayaran.");
-        if (payment.type === "TICKET") {
-          if (!payment.tickets.length) throw apiError(503, "Pembayaran lunas tetapi data tiket belum berhasil diterbitkan.");
-          if (payment.buyerPhone) {
-            const eventDate = payment.schedule?.startsAt || payment.event?.startsAt;
-            await sendTicketConfirmationWhatsApp({
-              phone: payment.buyerPhone,
-              buyerName: payment.buyerName,
-              eventName: payment.event?.name,
-              eventDate: eventDate
-                ? new Intl.DateTimeFormat("id-ID", { dateStyle: "full", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(eventDate)
-                : "Jadwal menyusul",
-              quantity: payment.tickets.length,
-              tickets: payment.tickets.map((ticket) => ({
-                ticketCode: ticket.ticketCode,
-                qrCodeUrl: ticket.qrCodeUrl || new URL(`/api/tickets/${encodeURIComponent(ticket.ticketCode)}/qr`, process.env.PUBLIC_APP_URL || appUrl).toString()
-              }))
-            });
-          }
-        } else if (payment.buyerPhone) {
-          if (!payment.registration) throw apiError(503, "Data pasukan pilihan tidak ditemukan untuk konfirmasi vote.");
-          await sendVoteConfirmationWhatsApp({
-            phone: payment.buyerPhone,
-            buyerName: payment.buyerName,
-            eventName: payment.event?.name,
-            participantName: payment.registration.teamName || payment.registration.participantName,
-            quantity: payment.quantity
-          });
-        }
-        await prisma.payment.update({
-          where: { id: payment.id },
-          data: { buyerNotifiedAt: new Date(), notificationClaimedAt: null }
-        });
-      } catch (deliveryError) {
-        await prisma.payment.update({
-          where: { id: paymentId },
-          data: { notificationClaimedAt: null }
-        });
-        throw deliveryError;
-      }
-    }
+    sendWhatsAppNonBlocking("payment", () => deliverPaymentWhatsApp(paymentId));
   }
   res.json({ ok: true });
 }));
@@ -3468,7 +3717,7 @@ async function getScoringEvent(eventId, requestedTierId) {
   };
 }
 
-app.get("/api/results", asyncRoute(async (req, res) => {
+app.get("/api/results", publicResultsLimiter, publicResultCache, asyncRoute(async (req, res) => {
   const eventId = typeof req.query.eventId === "string" ? req.query.eventId : "";
   if (!eventId) {
     const events = await prisma.event.findMany({
@@ -3628,6 +3877,32 @@ app.patch("/api/admin/scoring/:eventId/publication", requireAuth, requireStaffOr
  res.json({ tier: updatedTier });
 }));
 
+app.patch("/api/admin/scoring/:eventId/tiers/:tierId/lock", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
+  const input = parse(z.object({ locked: z.boolean() }), req.body);
+  const event = await prisma.event.findUnique({
+    where: { id: req.params.eventId },
+    include: { scoringFormat: { select: { configuration: true } } }
+  });
+  if (!event) throw apiError(404, "Event tidak ditemukan.");
+  const configuration = event.scoringConfiguration || event.scoringFormat?.configuration || {};
+  const sourceTiers = Array.isArray(configuration.tiers) && configuration.tiers.length
+    ? configuration.tiers
+    : [{ id: "default", name: "Tingkat 1", configuration }];
+  const tiers = normalizeScoringTiers(sourceTiers, configuration);
+  const targetTier = tiers.find((tier) => tier.id === req.params.tierId);
+  if (!targetTier) throw apiError(404, "Tingkatan event tidak ditemukan.");
+  const updatedTiers = tiers.map((tier) => tier.id === targetTier.id
+    ? { ...tier, scoresLocked: input.locked }
+    : tier);
+  const updatedConfiguration = { ...configuration, tiers: updatedTiers };
+  await prisma.event.update({
+    where: { id: event.id },
+    data: { scoringConfiguration: updatedConfiguration }
+  });
+  emitScoringConfigurationUpdate(event.id, targetTier.id);
+  res.json({ tier: { ...targetTier, scoresLocked: input.locked } });
+}));
+
 app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
   const event = await getScoringEvent(req.params.eventId, typeof req.query.tierId === "string" ? req.query.tierId : undefined);
   const summary = scoringSummary(event);
@@ -3653,6 +3928,32 @@ app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, as
     settings: summary.settings,
     scoreEntries: event.scores.map(({ registrationId, criterionId, judgeLabel, value }) => ({ registrationId, criterionId, judgeLabel, value }))
   });
+}));
+
+app.get("/api/admin/scoring/:eventId/audit", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
+  const tierId = typeof req.query.tierId === "string" ? req.query.tierId : "";
+  const registrationId = typeof req.query.registrationId === "string" ? req.query.registrationId : "";
+  if (!tierId || !registrationId) throw apiError(400, "tierId dan registrationId wajib diisi.");
+  const registration = await prisma.eventRegistration.findFirst({
+    where: { id: registrationId, eventId: req.params.eventId },
+    select: { id: true }
+  });
+  if (!registration) throw apiError(404, "Peserta tidak ditemukan pada event ini.");
+  const entries = await prisma.scoringAuditLog.findMany({
+    where: { eventId: req.params.eventId, tierId, registrationId },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    select: {
+      id: true,
+      actorName: true,
+      actorRole: true,
+      field: true,
+      oldValue: true,
+      newValue: true,
+      createdAt: true
+    }
+  });
+  res.json({ entries });
 }));
 
 app.post("/api/admin/scoring/:eventId/participants", requireAuth, requireStaff, asyncRoute(async (req, res) => {
@@ -3697,7 +3998,7 @@ app.post("/api/admin/scoring/:eventId/participants", requireAuth, requireStaff, 
   res.status(201).json({ participants: registrations });
 }));
 
-app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireStaff, asyncRoute(async (req, res) => {
+app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
   const input = parse(z.object({
     scores: z.array(z.object({
       registrationId: z.string().min(1),
@@ -3712,6 +4013,9 @@ app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireStaff, asyncR
     })).max(500)
   }), req.body);
   const event = await getScoringEvent(req.params.eventId, typeof req.query.tierId === "string" ? req.query.tierId : undefined);
+  if (event.activeTier.scoresLocked === true) {
+    throw apiError(423, `Nilai tingkat ${event.activeTier.name} sedang terkunci final.`);
+  }
   const configuration = event.scoringConfiguration;
   const maxPerformanceTime = configuration?.settings?.maxPerformanceTime;
   const timeToSeconds = (value) => {
@@ -3756,33 +4060,60 @@ app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireStaff, asyncR
     if (timeSeconds !== null && maximumSeconds !== null && timeSeconds > maximumSeconds) throw apiError(400, `Waktu tampil tidak boleh melebihi ${maxPerformanceTime}.`);
     recapIds.add(recap.registrationId);
   }
-  const uploadOperations = [
-    ...input.scores.map((score) => score.value === null
-      ? prisma.competitionScore.deleteMany({
-        where: {
+  await prisma.$transaction(async (tx) => {
+    for (const score of input.scores) {
+      const where = {
+        registrationId_criterionId_judgeLabel: {
           registrationId: score.registrationId,
           criterionId: score.criterionId,
           judgeLabel: score.judgeLabel
         }
-      })
-      : prisma.competitionScore.upsert({
-        where: {
-          registrationId_criterionId_judgeLabel: {
+      };
+      const existing = await tx.competitionScore.findUnique({ where });
+      if (score.value === null) {
+        await tx.competitionScore.deleteMany({
+          where: {
             registrationId: score.registrationId,
             criterionId: score.criterionId,
             judgeLabel: score.judgeLabel
           }
-        },
-        create: { eventId: event.id, judgeId: allowedJudges.get(score.judgeLabel).judgeId, ...score },
-        update: { value: score.value }
-      })),
-    ...input.recaps.map((recap) => {
+        });
+      } else {
+        await tx.competitionScore.upsert({
+          where,
+          create: { eventId: event.id, judgeId: allowedJudges.get(score.judgeLabel).judgeId, ...score },
+          update: { value: score.value }
+        });
+      }
+      const changed = score.value === null
+        ? Boolean(existing)
+        : existing?.value !== score.value;
+      if (changed) {
+        await tx.scoringAuditLog.create({
+          data: {
+            eventId: event.id,
+            tierId: event.activeTier.id,
+            registrationId: score.registrationId,
+            criterionId: score.criterionId,
+            actorId: req.user.id,
+            actorName: req.user.name || req.user.username || req.user.id,
+            actorRole: req.user.role,
+            field: `score:${score.criterionId}:${score.judgeLabel}`,
+            oldValue: { value: existing?.value ?? null },
+            newValue: score.value === null ? { value: null } : { value: score.value }
+          }
+        });
+      }
+    }
+
+    for (const recap of input.recaps) {
       const registration = event.allRegistrations.find((item) => item.id === recap.registrationId);
       const phaseRecap = {
         penaltyQuantities: recap.penaltyQuantities,
         performanceTime: recap.performanceTime
       };
-      return prisma.eventRegistration.update({
+      const oldRecap = recapForTier(registration || {}, event.activeTier);
+      await tx.eventRegistration.update({
         where: { id: recap.registrationId },
         data: {
           scoringPhaseRecaps: {
@@ -3795,9 +4126,30 @@ app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireStaff, asyncR
           } : {})
         }
       });
-    })
-  ];
-  await prisma.$transaction(uploadOperations);
+      const penaltyIdsToAudit = new Set([
+        ...Object.keys(oldRecap.scoringPenalties || {}),
+        ...Object.keys(recap.penaltyQuantities)
+      ]);
+      for (const penaltyId of penaltyIdsToAudit) {
+        const oldQuantity = Number(oldRecap.scoringPenalties?.[penaltyId]) || 0;
+        const newQuantity = Number(recap.penaltyQuantities[penaltyId]) || 0;
+        if (oldQuantity === newQuantity) continue;
+        await tx.scoringAuditLog.create({
+          data: {
+            eventId: event.id,
+            tierId: event.activeTier.id,
+            registrationId: recap.registrationId,
+            actorId: req.user.id,
+            actorName: req.user.name || req.user.username || req.user.id,
+            actorRole: req.user.role,
+            field: `penalty:${penaltyId}`,
+            oldValue: { quantity: oldQuantity },
+            newValue: { quantity: newQuantity }
+          }
+        });
+      }
+    }
+  });
   if (input.scores.length || input.recaps.length) {
     io.to(liveScoreRoom).emit("scoring:master-updated", {
       eventId: event.id,
@@ -4488,6 +4840,7 @@ app.post("/api/events/:eventId/scores", requireAuth, asyncRoute(async (req, res)
       where: { id: req.params.eventId },
       select: {
         id: true,
+        scoringConfiguration: true,
         judgeAssignments: {
           include: { judge: { select: { id: true, name: true, username: true } } }
         }
@@ -4497,6 +4850,10 @@ app.post("/api/events/:eventId/scores", requireAuth, asyncRoute(async (req, res)
   if (!registration) throw apiError(404, "Peserta tidak terdaftar atau belum disetujui pada event ini.");
   if (!criterion) throw apiError(404, "Kriteria aktif tidak ditemukan pada event ini.");
   if (!event) throw apiError(404, "Event tidak ditemukan.");
+  const tierConfiguration = (event.scoringConfiguration?.tiers || []).find((tier) => tier.id === criterion.tierId);
+  if (tierConfiguration?.scoresLocked === true) {
+    throw apiError(423, `Nilai tingkat ${tierConfiguration.name || criterion.tierId} sedang terkunci final.`);
+  }
   const judge = event.judgeAssignments.find((assignment) => {
     const label = assignment.judge.name && assignment.judge.username
       ? `${assignment.judge.name} (${assignment.judge.username})`
@@ -4505,10 +4862,37 @@ app.post("/api/events/:eventId/scores", requireAuth, asyncRoute(async (req, res)
   });
   if (!judge) throw apiError(403, "Juri tidak ditugaskan untuk menilai kategori ini pada event tersebut.");
   if (input.value < criterion.minScore || input.value > criterion.maxScore) throw apiError(400, `Nilai harus berada pada rentang ${criterion.minScore} sampai ${criterion.maxScore}.`);
-  const score = await prisma.competitionScore.upsert({
-    where: { registrationId_criterionId_judgeLabel: { registrationId: registration.id, criterionId: criterion.id, judgeLabel: input.judgeLabel } },
-    create: { eventId: req.params.eventId, registrationId: registration.id, criterionId: criterion.id, judgeId: judge.judgeId, judgeLabel: input.judgeLabel, value: input.value },
-    update: { value: input.value }
+  const score = await prisma.$transaction(async (tx) => {
+    const where = {
+      registrationId_criterionId_judgeLabel: {
+        registrationId: registration.id,
+        criterionId: criterion.id,
+        judgeLabel: input.judgeLabel
+      }
+    };
+    const existing = await tx.competitionScore.findUnique({ where });
+    const saved = await tx.competitionScore.upsert({
+      where,
+      create: { eventId: req.params.eventId, registrationId: registration.id, criterionId: criterion.id, judgeId: judge.judgeId, judgeLabel: input.judgeLabel, value: input.value },
+      update: { value: input.value }
+    });
+    if (existing?.value !== input.value) {
+      await tx.scoringAuditLog.create({
+        data: {
+          eventId: req.params.eventId,
+          tierId: criterion.tierId,
+          registrationId: registration.id,
+          criterionId: criterion.id,
+          actorId: req.user.id,
+          actorName: req.user.name || req.user.username || req.user.id,
+          actorRole: req.user.role,
+          field: `score:${criterion.id}:${input.judgeLabel}`,
+          oldValue: { value: existing?.value ?? null },
+          newValue: { value: input.value }
+        }
+      });
+    }
+    return saved;
   });
   io.to(liveScoreRoom).emit("scoring:master-updated", {
     eventId: req.params.eventId,
@@ -4518,7 +4902,7 @@ app.post("/api/events/:eventId/scores", requireAuth, asyncRoute(async (req, res)
   res.json({ score });
 }));
 
-app.put("/api/admin/scoring/:eventId/participants/:registrationId/recap", requireAuth, requireStaff, asyncRoute(async (req, res) => {
+app.put("/api/admin/scoring/:eventId/participants/:registrationId/recap", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
   const input = parse(z.object({
     penaltyQuantities: z.record(z.number().int().min(0).max(100000)),
     performanceTime: z.string().trim().max(5).regex(/^$|^\d{2}:[0-5]\d$/)
@@ -4530,6 +4914,9 @@ app.put("/api/admin/scoring/:eventId/participants/:registrationId/recap", requir
   if (!targetRegistration) throw apiError(404, "Peserta tidak terdaftar atau belum disetujui pada event ini.");
   const selectedTierId = typeof req.query.tierId === "string" ? req.query.tierId : targetRegistration.scoringTierId;
   const event = await getScoringEvent(req.params.eventId, selectedTierId || undefined);
+  if (event.activeTier.scoresLocked === true) {
+    throw apiError(423, `Nilai tingkat ${event.activeTier.name} sedang terkunci final.`);
+  }
   const registration = event.registrations.find((item) => item.id === req.params.registrationId);
   if (!registration) throw apiError(404, "Peserta tidak terdaftar atau belum disetujui pada event ini.");
   const configuration = event.scoringConfiguration;
@@ -4551,18 +4938,40 @@ app.put("/api/admin/scoring/:eventId/participants/:registrationId/recap", requir
     penaltyQuantities: input.penaltyQuantities,
     performanceTime: input.performanceTime
   };
-  const updated = await prisma.eventRegistration.update({
-    where: { id: registration.id },
-    data: {
-      scoringPhaseRecaps: {
-        ...(originalRegistration?.scoringPhaseRecaps || {}),
-        [event.activeTier.id]: recap
-      },
-      ...(event.activeTier.system !== "GRAND_FINAL" ? {
-        scoringPenalties: input.penaltyQuantities,
-        scoringTime: input.performanceTime
-      } : {})
+  const updated = await prisma.$transaction(async (tx) => {
+    const saved = await tx.eventRegistration.update({
+      where: { id: registration.id },
+      data: {
+        scoringPhaseRecaps: {
+          ...(originalRegistration?.scoringPhaseRecaps || {}),
+          [event.activeTier.id]: recap
+        },
+        ...(event.activeTier.system !== "GRAND_FINAL" ? {
+          scoringPenalties: input.penaltyQuantities,
+          scoringTime: input.performanceTime
+        } : {})
+      }
+    });
+    const oldQuantities = recapForTier(originalRegistration || {}, event.activeTier).scoringPenalties || {};
+    for (const penaltyId of new Set([...Object.keys(oldQuantities), ...Object.keys(input.penaltyQuantities)])) {
+      const oldQuantity = Number(oldQuantities[penaltyId]) || 0;
+      const newQuantity = Number(input.penaltyQuantities[penaltyId]) || 0;
+      if (oldQuantity === newQuantity) continue;
+      await tx.scoringAuditLog.create({
+        data: {
+          eventId: event.id,
+          tierId: event.activeTier.id,
+          registrationId: registration.id,
+          actorId: req.user.id,
+          actorName: req.user.name || req.user.username || req.user.id,
+          actorRole: req.user.role,
+          field: `penalty:${penaltyId}`,
+          oldValue: { quantity: oldQuantity },
+          newValue: { quantity: newQuantity }
+        }
+      });
     }
+    return saved;
   });
   io.to(liveScoreRoom).emit("scoring:master-updated", {
     eventId: event.id,
@@ -5515,6 +5924,7 @@ app.get("/api/admin/events/:id/summary", requireAuth, requireStaff, asyncRoute(a
 app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (req, res) => {
   const input = parse(z.object({ status: z.enum(["APPROVED", "REJECTED"]) }), req.body);
   let registration;
+  let statusChanged = false;
   try {
     registration = await prisma.$transaction(async (tx) => {
       const existing = await tx.eventRegistration.findUnique({
@@ -5530,6 +5940,7 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
       if (!isStaffRole(req.user.role) && !(isOrganizerRole(req.user.role) && existing.event.organizerId === req.user.id)) {
         throw apiError(403, "Anda tidak memiliki akses untuk memverifikasi pendaftaran ini.");
       }
+      statusChanged = existing.status !== input.status;
 
       const quota = existing.event.scoringConfiguration?.eventDetails?.quota;
       if (input.status === "APPROVED" && existing.status !== "APPROVED" && quota !== null && quota !== undefined) {
@@ -5548,6 +5959,7 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
     if (error.code === "P2034") throw apiError(409, "Kuota event sedang diperbarui oleh proses lain. Muat ulang pendaftar lalu coba kembali.");
     throw error;
   }
+  if (statusChanged) notifyRegistrationStatusNonBlocking(registration.id, input.status);
   res.json({ registration });
 }));
 
@@ -5578,6 +5990,7 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
       },
       select: { reregisteredAt: true }
     });
+    if (!existing.reregisteredAt) notifyRegistrationStatusNonBlocking(existing.id, "APPROVED", true);
     return res.json({ reRegistrationStatus: "APPROVED", reregisteredAt: updated.reregisteredAt });
   }
 
@@ -5649,6 +6062,7 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
   if (input.status === "APPROVED") {
     await removeRegistrationFiles(previousKeys.filter((key) => !nextKeys.includes(key)));
   }
+  notifyRegistrationStatusNonBlocking(existing.id, input.status, true);
   res.json({ reRegistrationStatus: input.status, reregisteredAt: input.status === "APPROVED" ? new Date() : null });
 }));
 

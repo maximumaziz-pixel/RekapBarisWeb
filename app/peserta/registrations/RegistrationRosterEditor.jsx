@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Plus, Save, Trash2, Upload, UserRound } from 'lucide-react';
+import { compressImageFile } from '../../../src/utils/compress-image.js';
 
 const maxMembers = 30;
 
@@ -42,12 +43,11 @@ export default function RegistrationRosterEditor({ registrationId, members, onSa
 
     const formData = new FormData();
     formData.set('members', JSON.stringify(roster.map(({ id, name, nisn }) => ({ ...(id ? { id } : {}), name: name.trim(), nisn: nisn.trim() }))));
-    roster.forEach((member, index) => {
-      if (member.photo) formData.set(`photo-${index}`, member.photo);
-    });
-
     setBusy(true);
     try {
+      for (const [index, member] of roster.entries()) {
+        if (member.photo) formData.set(`photo-${index}`, await compressImageFile(member.photo));
+      }
       const response = await fetch(`/api/participant/registrations/${encodeURIComponent(registrationId)}/roster`, {
         method: 'POST',
         credentials: 'include',

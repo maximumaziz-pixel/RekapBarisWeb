@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Camera, Save, UserRound, X } from "lucide-react";
+import { compressImageFile } from "../utils/compress-image.js";
 
 export default function ProfileSettingsModal({ user, onRequest, onClose, onSaved }) {
   const [name, setName] = useState(user?.name || "");
@@ -26,10 +27,11 @@ export default function ProfileSettingsModal({ user, onRequest, onClose, onSaved
     setNotice("");
     try {
       if (photo) {
+        const compressedPhoto = await compressImageFile(photo);
         const photoResult = await onRequest("/profile/photo", {
           method: "POST",
-          headers: { "Content-Type": photo.type },
-          body: photo
+          headers: { "Content-Type": compressedPhoto.type },
+          body: compressedPhoto
         });
         onSaved({ avatarUrl: photoResult.avatarUrl, image: photoResult.avatarUrl });
       }

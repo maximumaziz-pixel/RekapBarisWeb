@@ -1,9 +1,9 @@
-const FONNTE_SEND_URL = "https://api.fonnte.com/send";
+const DEFAULT_FONNTE_SEND_URL = "https://api.fonnte.com/send";
 const { whatsappRecipient } = require("./phone.cjs");
 
 function getFonnteConfig(env = process.env) {
   const token = env.FONNTE_TOKEN?.trim();
-  return token ? { token } : null;
+  return token ? { token, apiUrl: env.FONNTE_API_URL?.trim() || DEFAULT_FONNTE_SEND_URL } : null;
 }
 
 function buildResetMessage(name, resetUrl) {
@@ -51,6 +51,31 @@ function buildVoteConfirmationMessage({ buyerName, eventName, participantName, q
   ].join("\n");
 }
 
+function buildOrderStatusMessage({ name, item, orderId, status, amount }) {
+  return [
+    `Halo ${safeMessageText(name, "Pengguna")}, status transaksi Rekap Baris Anda diperbarui.`,
+    "",
+    `Transaksi: ${safeMessageText(item, "Pesanan")}`,
+    `Status: ${safeMessageText(status)}`,
+    `Nomor resi: ${safeMessageText(orderId)}`,
+    `Total: Rp${Number(amount || 0).toLocaleString("id-ID")}`,
+    "",
+    "Simpan nomor resi ini sebagai bukti transaksi."
+  ].join("\n");
+}
+
+function buildRegistrationStatusMessage({ name, eventName, teamName, status }) {
+  return [
+    `Halo ${safeMessageText(name, "Peserta")}, status pendaftaran Rekap Baris Anda diperbarui.`,
+    "",
+    `Event: ${safeMessageText(eventName, "Event")}`,
+    `Tim: ${safeMessageText(teamName, "Peserta")}`,
+    `Status: ${safeMessageText(status)}`,
+    "",
+    "Silakan periksa halaman Pendaftaran Saya untuk melihat detail dan bukti pendaftaran."
+  ].join("\n");
+}
+
 async function sendFonnteMessage({ phone, message }) {
   const config = getFonnteConfig();
   if (!config) throw new Error("Fonnte API is not configured.");
@@ -63,7 +88,7 @@ async function sendFonnteMessage({ phone, message }) {
   body.set("countryCode", "0");
   body.set("preview", "false");
 
-  const response = await fetch(FONNTE_SEND_URL, {
+  const response = await fetch(config.apiUrl, {
     method: "POST",
     headers: { Authorization: config.token },
     body,
@@ -91,6 +116,14 @@ async function sendVoteConfirmationWhatsApp(details) {
   });
 }
 
+async function sendOrderStatusWhatsApp({ phone, ...details }) {
+  await sendFonnteMessage({ phone, message: buildOrderStatusMessage(details) });
+}
+
+async function sendRegistrationStatusWhatsApp({ phone, ...details }) {
+  await sendFonnteMessage({ phone, message: buildRegistrationStatusMessage(details) });
+}
+
 async function sendPasswordResetWhatsApp({ phone, name, resetUrl }) {
   const config = getFonnteConfig();
   if (!config) throw new Error("Fonnte API is not configured.");
@@ -101,7 +134,7 @@ async function sendPasswordResetWhatsApp({ phone, name, resetUrl }) {
   body.set("countryCode", "0");
   body.set("preview", "false");
 
-  const response = await fetch(FONNTE_SEND_URL, {
+  const response = await fetch(config.apiUrl, {
     method: "POST",
     headers: { Authorization: config.token },
     body,
@@ -122,7 +155,7 @@ async function sendAccountRejectionWhatsApp({ phone, name, reason }) {
   body.set("message", buildAccountRejectionMessage(name, reason));
   body.set("countryCode", "0");
 
-  const response = await fetch(FONNTE_SEND_URL, {
+  const response = await fetch(config.apiUrl, {
     method: "POST",
     headers: { Authorization: config.token },
     body,
@@ -136,12 +169,16 @@ async function sendAccountRejectionWhatsApp({ phone, name, reason }) {
 
 module.exports = {
   buildAccountRejectionMessage,
+  buildOrderStatusMessage,
+  buildRegistrationStatusMessage,
   buildResetMessage,
   buildTicketConfirmationMessage,
   buildVoteConfirmationMessage,
   getFonnteConfig,
   sendAccountRejectionWhatsApp,
+  sendOrderStatusWhatsApp,
   sendPasswordResetWhatsApp,
+  sendRegistrationStatusWhatsApp,
   sendTicketConfirmationWhatsApp,
   sendVoteConfirmationWhatsApp
 };

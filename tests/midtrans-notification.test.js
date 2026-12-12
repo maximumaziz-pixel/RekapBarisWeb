@@ -23,6 +23,8 @@ test("Midtrans notification states only settle successful payments", () => {
   assert.deepEqual(classifyNotification("settlement"), { settled: true, failed: false, status: "SETTLED" });
   assert.deepEqual(classifyNotification("capture", "accept"), { settled: true, failed: false, status: "SETTLED" });
   assert.deepEqual(classifyNotification("capture", "challenge"), { settled: false, failed: true, status: "FAILED" });
+  assert.deepEqual(classifyNotification("capture"), { settled: false, failed: false, status: null });
+  assert.deepEqual(classifyNotification("capture", "unknown"), { settled: false, failed: false, status: null });
   assert.deepEqual(classifyNotification("expire"), { settled: false, failed: true, status: "EXPIRED" });
   assert.deepEqual(classifyNotification("cancel"), { settled: false, failed: true, status: "CANCELLED" });
   assert.deepEqual(classifyNotification("pending"), { settled: false, failed: false, status: null });

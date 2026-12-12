@@ -74,12 +74,35 @@ test("vote confirmation includes event, selected team, and vote quantity", () =>
 
 test("Fonnte is disabled until a server-side API token is configured", () => {
   assert.equal(getFonnteConfig({}), null);
-  assert.deepEqual(getFonnteConfig({ FONNTE_TOKEN: " token " }), { token: "token" });
+  assert.deepEqual(getFonnteConfig({ FONNTE_TOKEN: " token " }), {
+    token: "token",
+    apiUrl: "https://api.fonnte.com/send"
+  });
+  assert.equal(getFonnteConfig({ FONNTE_TOKEN: "token", FONNTE_API_URL: "https://wa.example.test/send" }).apiUrl, "https://wa.example.test/send");
+});
+
+test("order and registration status notifications include transaction references and clear statuses", () => {
+  const { buildOrderStatusMessage, buildRegistrationStatusMessage } = require("../backend/whatsapp.cjs");
+  assert.match(buildOrderStatusMessage({
+    name: "Nama",
+    item: "Tiket Event",
+    orderId: "rb-order-1",
+    status: "Lunas",
+    amount: 25000
+  }), /rb-order-1/);
+  assert.match(buildRegistrationStatusMessage({
+    name: "Nama",
+    eventName: "Event",
+    teamName: "Garuda",
+    status: "Terverifikasi"
+  }), /Terverifikasi/);
 });
 
 test("reset message is submitted to Fonnte with token authorization and international target", async (t) => {
   const originalToken = process.env.FONNTE_TOKEN;
+  const originalApiUrl = process.env.FONNTE_API_URL;
   process.env.FONNTE_TOKEN = "test-fonnte-token";
+  process.env.FONNTE_API_URL = "https://fonnte.example.test/message";
   const fetchMock = t.mock.method(globalThis, "fetch", async () => ({
     ok: true,
     status: 200,
@@ -93,7 +116,7 @@ test("reset message is submitted to Fonnte with token authorization and internat
       resetUrl: "https://rekapbaris.com/?resetToken=random-token"
     });
     assert.equal(fetchMock.mock.calls.length, 1);
-    assert.equal(fetchMock.mock.calls[0].arguments[0], "https://api.fonnte.com/send");
+    assert.equal(fetchMock.mock.calls[0].arguments[0], "https://fonnte.example.test/message");
     const options = fetchMock.mock.calls[0].arguments[1];
     assert.equal(options.headers.Authorization, "test-fonnte-token");
     assert.ok(options.body instanceof FormData);
@@ -103,6 +126,8 @@ test("reset message is submitted to Fonnte with token authorization and internat
   } finally {
     if (originalToken === undefined) delete process.env.FONNTE_TOKEN;
     else process.env.FONNTE_TOKEN = originalToken;
+    if (originalApiUrl === undefined) delete process.env.FONNTE_API_URL;
+    else process.env.FONNTE_API_URL = originalApiUrl;
   }
 });
 

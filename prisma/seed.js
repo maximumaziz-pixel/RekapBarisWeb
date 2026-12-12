@@ -123,6 +123,11 @@ export async function seedAccount(prisma, { username, email, name, role, passwor
       `Akun ${username} / ${email} sudah ada dengan role ${existing.role}; seed mengharapkan role ${role}. Periksa akun tersebut sebelum melanjutkan.`,
     );
   }
+  if (existing) {
+    throw new Error(
+      `Akun seed ${username} / ${email} sudah ada. Seed tidak mengubah akun atau password yang sudah tersimpan.`,
+    );
+  }
 
   const accountData = {
     username,
@@ -136,14 +141,6 @@ export async function seedAccount(prisma, { username, email, name, role, passwor
     isApproved: true,
     approvalStatus: 'APPROVED',
   };
-
-  if (existing) {
-    await prisma.user.update({
-      where: { id: existing.id },
-      data: { ...accountData, authVersion: { increment: 1 } },
-    });
-    return;
-  }
 
   await prisma.user.create({ data: accountData });
 }

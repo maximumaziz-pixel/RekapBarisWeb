@@ -24,6 +24,8 @@ export default function ScoreEntry({ eventId, participantId }) {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [hasLocalChanges, setHasLocalChanges] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [reasonFieldId, setReasonFieldId] = useState('');
   const [voiceNote, setVoiceNote] = useState(null);
@@ -33,6 +35,7 @@ export default function ScoreEntry({ eventId, participantId }) {
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const fieldRefs = useRef({});
   const mounted = useRef(false);
+  const syncingDraft = useRef(false);
   const formTierId = useRef('');
   const mediaRecorder = useRef(null);
   const mediaStream = useRef(null);
@@ -40,13 +43,58 @@ export default function ScoreEntry({ eventId, participantId }) {
   const recordingTimer = useRef(null);
   const recordingStartedAt = useRef(0);
 
+  const syncPendingDraft = useCallback(async () => {
+    if (!mounted.current || !navigator.onLine || !data || data.event.scoresLocked || voiceNote || syncingDraft.current) return;
+    let draft;
+    try {
+      draft = JSON.parse(window.localStorage.getItem(getDraftKey(eventId, participantId)) || 'null');
+    } catch (storageError) {
+      console.error('Antrean penilaian lokal tidak dapat dibaca.', storageError);
+      return;
+    }
+    if (!draft?.queued || !Array.isArray(draft.scores)
+      || data.fields.some((field) => !draft.scores.some((score) => score.criterionId === field.id))
+      || data.fields.some((field) => {
+        const score = draft.scores.find((item) => item.criterionId === field.id);
+        return score.value === 0 && !score.zeroReason;
+      })) return;
+
+    syncingDraft.current = true;
+    setSaving(true);
+    try {
+      const response = await fetch('/api/juri/score', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eventId, participantId, scores: draft.scores }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Antrean penilaian tidak dapat dikirim.');
+      window.localStorage.removeItem(getDraftKey(eventId, participantId));
+      window.dispatchEvent(new Event('juri-draft-updated'));
+      setNotice(result.message || 'Antrean nilai berhasil disinkronkan.');
+      setError('');
+      setHasLocalChanges(false);
+    } catch (syncError) {
+      if (syncError instanceof TypeError || syncError?.name === 'TimeoutError' || syncError?.name === 'AbortError') {
+        setNotice('Koneksi belum stabil. Nilai tetap tersimpan lokal dan akan dicoba lagi saat online.');
+        return;
+      }
+      setError(syncError instanceof Error ? syncError.message : 'Antrean penilaian tidak dapat dikirim.');
+    } finally {
+      syncingDraft.current = false;
+      setSaving(false);
+    }
+  }, [data, eventId, participantId, voiceNote]);
+
   const loadForm = useCallback(async ({ preserveCurrent = false } = {}) => {
     try {
       const response = await fetch(`/api/juri/score?eventId=${encodeURIComponent(eventId)}&participantId=${encodeURIComponent(participantId)}`, {
         credentials: 'include',
         cache: 'no-store',
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Data dan konfigurasi penilaian gagal dimuat.');
       if (!mounted.current) return;
       formTierId.current = result.event.tierId || '';
@@ -92,9 +140,50 @@ export default function ScoreEntry({ eventId, participantId }) {
 
   useEffect(() => {
     mounted.current = true;
+    setIsOnline(navigator.onLine);
     loadForm();
-    return () => { mounted.current = false; };
+    const updateNetworkStatus = () => setIsOnline(navigator.onLine);
+    window.addEventListener('online', updateNetworkStatus);
+    window.addEventListener('offline', updateNetworkStatus);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener('online', updateNetworkStatus);
+      window.removeEventListener('offline', updateNetworkStatus);
+    };
   }, [loadForm]);
+
+  useEffect(() => {
+    if (!data || !mounted.current || !hasLocalChanges) return;
+    const scores = data.fields
+      .filter((field) => values[field.id] !== undefined && values[field.id] !== '')
+      .map((field) => ({
+        criterionId: field.id,
+        value: Number(values[field.id]),
+        ...(Number(values[field.id]) === 0 && zeroReasons[field.id] ? { zeroReason: zeroReasons[field.id] } : {}),
+      }));
+    try {
+      const key = getDraftKey(eventId, participantId);
+      const existing = JSON.parse(window.localStorage.getItem(key) || 'null');
+      window.localStorage.setItem(key, JSON.stringify({
+        eventId,
+        participantId,
+        scores,
+        queued: Boolean(existing?.queued),
+        savedAt: new Date().toISOString(),
+      }));
+      window.dispatchEvent(new Event('juri-draft-updated'));
+    } catch (storageError) {
+      console.error('Nilai juri tidak dapat dicadangkan ke penyimpanan lokal.', storageError);
+      setError('Cadangan lokal gagal disimpan. Periksa ruang penyimpanan browser sebelum melanjutkan.');
+    }
+  }, [data, eventId, hasLocalChanges, participantId, values, zeroReasons]);
+
+  useEffect(() => {
+    if (!isOnline || !data) return undefined;
+    void syncPendingDraft();
+    const retryTimer = window.setInterval(() => void syncPendingDraft(), 15000);
+    return () => window.clearInterval(retryTimer);
+  }, [data, isOnline, syncPendingDraft]);
 
   useEffect(() => {
     const socket = io();
@@ -267,6 +356,7 @@ export default function ScoreEntry({ eventId, participantId }) {
         eventId,
         participantId,
         scores,
+        queued: true,
         savedAt: new Date().toISOString(),
       }));
       window.dispatchEvent(new Event('juri-draft-updated'));
@@ -284,6 +374,10 @@ export default function ScoreEntry({ eventId, participantId }) {
   function saveDraft() {
     setError('');
     setNotice('');
+    if (data.event.scoresLocked) {
+      setError(`Nilai tingkat ${data.event.tierName} sedang terkunci final.`);
+      return;
+    }
     if (!validateAndFocus()) return;
     if (!navigator.onLine) {
       if (voiceNote) {
@@ -300,6 +394,10 @@ export default function ScoreEntry({ eventId, participantId }) {
     event.preventDefault();
     setError('');
     setNotice('');
+    if (data.event.scoresLocked) {
+      setError(`Nilai tingkat ${data.event.tierName} sedang terkunci final.`);
+      return;
+    }
     if (recording) {
       setError('Selesaikan rekaman koreksian sebelum mengirim penilaian.');
       return;
@@ -317,6 +415,11 @@ export default function ScoreEntry({ eventId, participantId }) {
   }
 
   async function submitScores() {
+    if (data.event.scoresLocked) {
+      setError(`Nilai tingkat ${data.event.tierName} sedang terkunci final.`);
+      setConfirmOpen(false);
+      return;
+    }
     if (recording) {
       setError('Selesaikan rekaman koreksian sebelum mengirim penilaian.');
       return;
@@ -339,8 +442,9 @@ export default function ScoreEntry({ eventId, participantId }) {
         credentials: 'include',
         ...(!voiceNote ? { headers: { 'Content-Type': 'application/json' } } : {}),
         body,
+        signal: AbortSignal.timeout(10000),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         if (response.status >= 500 && !voiceNote) {
           saveLocalDraft('Server tidak tersedia. Penilaian tersimpan di perangkat dan dapat dikirim ulang nanti.');
@@ -352,10 +456,11 @@ export default function ScoreEntry({ eventId, participantId }) {
       window.dispatchEvent(new Event('juri-draft-updated'));
       setVoiceNote(null);
       setVoiceNoteError('');
+      setHasLocalChanges(false);
       setNotice(result.message || 'Nilai berhasil disimpan.');
       setConfirmOpen(false);
     } catch (requestError) {
-      if (requestError instanceof TypeError) {
+      if (requestError instanceof TypeError || requestError?.name === 'TimeoutError' || requestError?.name === 'AbortError') {
         if (voiceNote) {
           setError('Koneksi terputus. Voice note tetap tersimpan pada form ini; coba kirim lagi saat koneksi tersedia.');
         } else {
@@ -378,7 +483,12 @@ export default function ScoreEntry({ eventId, participantId }) {
   const recordingTime = `${String(Math.floor(recordingSeconds / 60)).padStart(2, '0')}:${String(recordingSeconds % 60).padStart(2, '0')}`;
 
   return <section className="juri-score-page">
-    <div className="juri-score-toolbar"><Link className="juri-back-link" href="/juri/dashboard"><ArrowLeft size={16} />Kembali ke Peserta</Link></div>
+    <div className="juri-score-toolbar">
+      <Link className="juri-back-link" href="/juri/dashboard"><ArrowLeft size={16} />Kembali ke Peserta</Link>
+      <span className={`juri-connection-status${isOnline ? ' is-online' : ' is-offline'}`} role="status">
+        <span aria-hidden="true" />{isOnline ? 'Online' : 'Offline — Tersimpan Lokal'}
+      </span>
+    </div>
     <header className="juri-score-identity hud-card">
       <img className="juri-score-cover-logo" src="/assets/logo.png" alt="Rekap Baris" />
       <div className="juri-score-cover-identity">
@@ -393,6 +503,7 @@ export default function ScoreEntry({ eventId, participantId }) {
       </div>
     </header>
 
+    {data.event.scoresLocked && <div className="participant-alert" role="status">Nilai tingkat ini terkunci final. Nilai yang sudah tersimpan tetap dapat dilihat, tetapi perubahan dan pengiriman baru dinonaktifkan.</div>}
     <form className="participant-panel juri-score-form" onSubmit={requestSend}>
       <div className="juri-score-overview">
         <div className="juri-voice-note">
@@ -412,9 +523,11 @@ export default function ScoreEntry({ eventId, participantId }) {
         values={values}
         reasons={zeroReasons}
         fieldRefs={fieldRefs}
+        readOnly={data.event.scoresLocked}
         showSubtotals
         onZero={(field) => setReasonFieldId(field.id)}
         onSelect={(field, option) => {
+          setHasLocalChanges(true);
           setValues((current) => ({ ...current, [field.id]: String(option.value) }));
           setZeroReasons((current) => {
             const next = { ...current };
@@ -426,8 +539,8 @@ export default function ScoreEntry({ eventId, participantId }) {
 
       <p className="juri-score-help">Pilih satu nilai pada setiap item. Nilai 0 memerlukan alasan. Penilaian tersimpan di server saat memilih Simpan Penilaian atau Kirim Penilaian.</p>
       <div className="juri-score-actions">
-        <button className="participant-button juri-save-score" type="submit" disabled={saving || recording}><Send size={16} />Kirim Penilaian</button>
-        <button className="juri-save-local" type="button" onClick={saveDraft} disabled={saving || recording}><Save size={16} />Simpan Penilaian</button>
+        <button className="participant-button juri-save-score" type="submit" disabled={saving || recording || data.event.scoresLocked}><Send size={16} />Kirim Penilaian</button>
+        <button className="juri-save-local" type="button" onClick={saveDraft} disabled={saving || recording || data.event.scoresLocked}><Save size={16} />Simpan Penilaian</button>
       </div>
     </form>
 
@@ -439,6 +552,7 @@ export default function ScoreEntry({ eventId, participantId }) {
         <span className="participant-eyebrow">NILAI 0 · {activeReasonField.name}</span>
         <h2 id="juri-zero-reason-title">Pilih alasan nilai nol</h2>
         <div className="juri-zero-reason-options">{zeroScoreReasons.map((reason) => <button key={reason} type="button" onClick={() => {
+          setHasLocalChanges(true);
           setValues((current) => ({ ...current, [reasonFieldId]: '0' }));
           setZeroReasons((current) => ({ ...current, [reasonFieldId]: reason }));
           setReasonFieldId('');

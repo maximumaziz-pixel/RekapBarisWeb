@@ -10,23 +10,53 @@ export const runtime = 'nodejs';
 const notificationClaimTtlMs = 5 * 60 * 1000;
 
 type MidtransPayload = {
-  order_id?: string;
-  status_code?: string;
-  gross_amount?: string;
-  signature_key?: string;
-  transaction_status?: string;
+  order_id: string;
+  status_code: string;
+  gross_amount: string;
+  signature_key: string;
+  transaction_status: string;
   fraud_status?: string;
   transaction_id?: string;
   [key: string]: unknown;
 };
 
+const transactionStatuses = new Set([
+  'settlement', 'capture', 'pending', 'deny', 'cancel', 'expire', 'failure',
+  'refund', 'partial_refund', 'chargeback', 'partial_chargeback', 'authorize',
+]);
+
+function parseMidtransPayload(value: unknown): MidtransPayload | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const payload = value as Record<string, unknown>;
+  const { order_id, status_code, gross_amount, signature_key, transaction_status, fraud_status, transaction_id } = payload;
+  if (
+    typeof order_id !== 'string' || !order_id || order_id.length > 100 || order_id.trim() !== order_id ||
+    typeof status_code !== 'string' || !/^\d{3}$/.test(status_code) ||
+    typeof gross_amount !== 'string' || !/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(gross_amount) ||
+    typeof signature_key !== 'string' || !/^[a-f\d]{128}$/i.test(signature_key) ||
+    typeof transaction_status !== 'string' || !transactionStatuses.has(transaction_status.toLowerCase()) ||
+    (fraud_status !== undefined && (typeof fraud_status !== 'string' || !['accept', 'challenge'].includes(fraud_status.toLowerCase()))) ||
+    (transaction_id !== undefined && (typeof transaction_id !== 'string' || transaction_id.length > 100))
+  ) return null;
+  return {
+    ...payload,
+    order_id,
+    status_code,
+    gross_amount,
+    signature_key,
+    transaction_status: transaction_status.toLowerCase(),
+    ...(typeof fraud_status === 'string' ? { fraud_status: fraud_status.toLowerCase() } : {}),
+    ...(typeof transaction_id === 'string' ? { transaction_id } : {}),
+  };
+}
+
 function validSignature(payload: MidtransPayload, serverKey: string | undefined) {
-  if (!serverKey || !payload.order_id || !payload.status_code || !payload.gross_amount || !payload.signature_key) return false;
+  if (!serverKey) return false;
   const expected = createHash('sha512')
     .update(`${payload.order_id}${payload.status_code}${payload.gross_amount}${serverKey}`)
     .digest('hex');
   const expectedBuffer = Buffer.from(expected, 'utf8');
-  const receivedBuffer = Buffer.from(payload.signature_key, 'utf8');
+  const receivedBuffer = Buffer.from(payload.signature_key.toLowerCase(), 'utf8');
   return expectedBuffer.length === receivedBuffer.length && timingSafeEqual(expectedBuffer, receivedBuffer);
 }
 
@@ -60,10 +90,11 @@ async function settleTransaction(payload: MidtransPayload) {
   if (!Number.isSafeInteger(grossAmount) || grossAmount !== transaction.amount) {
     throw Object.assign(new Error('Nominal notifikasi Midtrans tidak sesuai transaksi.'), { status: 400 });
   }
+  if (transaction.paymentStatus === 'PAID' || transaction.paymentStatus === 'SETTLED') return;
 
   const status = text(payload.transaction_status).toLowerCase();
   const fraudStatus = text(payload.fraud_status).toLowerCase();
-  const settled = status === 'settlement' || (status === 'capture' && (!fraudStatus || fraudStatus === 'accept'));
+  const settled = status === 'settlement' || (status === 'capture' && fraudStatus === 'accept');
 
   if (settled && transaction.paymentStatus === 'PENDING') {
     const checkout = checkoutDetails(transaction.paymentPayload);
@@ -233,12 +264,18 @@ async function deliverTransactionWhatsApp(transactionId: string) {
 
 export async function POST(request: Request) {
   try {
-    const payload = await request.json() as MidtransPayload;
+    let rawPayload: unknown;
+    try {
+      rawPayload = await request.json();
+    } catch {
+      return NextResponse.json({ error: { code: 'INVALID_WEBHOOK_PAYLOAD', message: 'Payload webhook tidak valid.' } }, { status: 400 });
+    }
+    const payload = parseMidtransPayload(rawPayload);
+    if (!payload) {
+      return NextResponse.json({ error: { code: 'INVALID_WEBHOOK_PAYLOAD', message: 'Payload webhook tidak valid.' } }, { status: 400 });
+    }
     if (!validSignature(payload, process.env.MIDTRANS_SERVER_KEY)) {
       return NextResponse.json({ error: { code: 'INVALID_SIGNATURE', message: 'Signature key Midtrans tidak valid.' } }, { status: 401 });
-    }
-    if (!payload.transaction_status || !payload.order_id) {
-      return NextResponse.json({ error: { code: 'INVALID_WEBHOOK_PAYLOAD', message: 'Payload webhook tidak lengkap.' } }, { status: 400 });
     }
     await settleTransaction(payload);
     return NextResponse.json({ status: 'ok' }, { status: 200 });

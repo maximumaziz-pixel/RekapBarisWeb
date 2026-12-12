@@ -13,7 +13,7 @@ import LeaderboardCards from "./LeaderboardCards.jsx";
 import {
   ArrowLeft, CalendarDays, Check, ChevronRight, ClipboardList, Clock3, Download,
   Eraser, ExternalLink, FileText, Megaphone, Pencil, Printer, Redo2, RotateCcw,
-  Search, Trophy, Undo2, UsersRound, X
+  Search, Trophy, Undo2, UsersRound, X, LockKeyhole, UnlockKeyhole, History
 } from "lucide-react";
 import { formatDateDdMmYyyy, formatEventCompetitionDates } from "../utils/eventDates.js";
 import { buildParticipantScorePdf, buildZipArchive } from "../utils/scoring-export.js";
@@ -142,6 +142,7 @@ export default function ScoringModule({
   const [tierNameDraft, setTierNameDraft] = useState("");
   const [tierDrafts, setTierDrafts] = useState([]);
   const [tierBusy, setTierBusy] = useState(false);
+  const [tierLockBusyId, setTierLockBusyId] = useState("");
   const [tab, setTab] = useState(initialTab || (mode === "configuration" ? "configuration" : "recap"));
   const [rankingStage, setRankingStage] = useState("tiers");
   const [eventDetailOpen, setEventDetailOpen] = useState(false);
@@ -156,6 +157,8 @@ export default function ScoringModule({
   const [scoreEditHistory, setScoreEditHistory] = useState([]);
   const [scoreEditFuture, setScoreEditFuture] = useState([]);
   const [scoring, setScoring] = useState(null);
+  const [scoreAuditEntries, setScoreAuditEntries] = useState([]);
+  const [scoreAuditLoading, setScoreAuditLoading] = useState(false);
   const [formats, setFormats] = useState([]);
   const [formatId, setFormatId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -180,7 +183,7 @@ export default function ScoringModule({
   }, [events, eventId, mode]);
 
   const load = useCallback(async ({ preserveDrafts = false } = {}) => {
-    if (mode === "configuration" || isAdminScoreEditor) {
+    if (mode === "configuration") {
       const formatResult = await request("/admin/scoring-formats");
       setFormats(formatResult.formats || []);
     }
@@ -244,6 +247,30 @@ export default function ScoringModule({
   }, [load]);
 
   useEffect(() => {
+    if (!isAdminScoreEditor || scoreEditorStage !== "participant-sheet" || !eventId || !tierId || !selectedParticipantId) {
+      setScoreAuditEntries([]);
+      setScoreAuditLoading(false);
+      return undefined;
+    }
+    let active = true;
+    setScoreAuditLoading(true);
+    request(`/admin/scoring/${eventId}/audit?tierId=${encodeURIComponent(tierId)}&registrationId=${encodeURIComponent(selectedParticipantId)}`)
+      .then((result) => {
+        if (active) setScoreAuditEntries(result.entries || []);
+      })
+      .catch((auditError) => {
+        if (active) {
+          setScoreAuditEntries([]);
+          setError(`Riwayat perubahan nilai gagal dimuat: ${auditError.message}`);
+        }
+      })
+      .finally(() => {
+        if (active) setScoreAuditLoading(false);
+      });
+    return () => { active = false; };
+  }, [eventId, isAdminScoreEditor, scoreEditorStage, selectedParticipantId, tierId]);
+
+  useEffect(() => {
     if (mode !== "recap" || !eventId) return undefined;
     const socket = io();
     const refreshForEvent = (update) => {
@@ -253,8 +280,10 @@ export default function ScoringModule({
       });
     };
     socket.on("scoring:master-updated", refreshForEvent);
+    socket.on("scoring:configuration-updated", refreshForEvent);
     return () => {
       socket.off("scoring:master-updated", refreshForEvent);
+      socket.off("scoring:configuration-updated", refreshForEvent);
       socket.disconnect();
     };
   }, [eventId, load, mode]);
@@ -631,6 +660,10 @@ export default function ScoringModule({
   };
 
   const uploadScores = async ({ requireDeviceDraft = true } = {}) => {
+    if (activeTier?.scoresLocked === true) {
+      setError(`Nilai tingkat ${activeTier.name} terkunci final. Buka kunci sebelum menyimpan perubahan.`);
+      return;
+    }
     if (requireDeviceDraft && !deviceSaved) {
       setError("Simpan draft di perangkat terlebih dahulu sebelum upload.");
       return;
@@ -808,6 +841,10 @@ export default function ScoringModule({
       : [...current, nextResult];
   });
   const updateScoreDrafts = (updater) => {
+    if (activeTier?.scoresLocked === true) {
+      setError(`Nilai tingkat ${activeTier.name} terkunci final. Buka kunci sebelum melakukan perubahan.`);
+      return;
+    }
     setDrafts((current) => {
       setScoreEditHistory((history) => [...history.slice(-19), current]);
       setScoreEditFuture([]);
@@ -844,6 +881,29 @@ export default function ScoringModule({
       penalties: participant.penalties || [],
       status: statusFor(participant).label
     };
+  };
+  const toggleTierLock = async (tier) => {
+    setTierLockBusyId(tier.id);
+    setError("");
+    setNotice("");
+    try {
+      const result = await request(`/admin/scoring/${eventId}/tiers/${encodeURIComponent(tier.id)}/lock`, {
+        method: "PATCH",
+        body: JSON.stringify({ locked: tier.scoresLocked !== true })
+      });
+      setScoring((current) => current ? {
+        ...current,
+        tiers: (current.tiers || []).map((item) => item.id === result.tier.id ? result.tier : item),
+        activeTier: current.activeTier?.id === result.tier.id ? result.tier : current.activeTier
+      } : current);
+      setNotice(tier.scoresLocked === true
+        ? `Kunci final nilai ${tier.name} berhasil dibuka.`
+        : `Nilai ${tier.name} berhasil dikunci final.`);
+    } catch (lockError) {
+      setError(`Status kunci nilai tidak dapat diperbarui: ${lockError.message}`);
+    } finally {
+      setTierLockBusyId("");
+    }
   };
   const downloadBlob = (blob, filename) => {
     const url = URL.createObjectURL(blob);
@@ -1209,6 +1269,19 @@ export default function ScoringModule({
           {scoring.tiers.map((tier) => <article className="leaderboard-selection-card" key={tier.id}>
             <span className="leaderboard-selection-icon"><ClipboardList size={21} /></span>
             <h4>{tier.name}{tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}</h4>
+            <div className={`score-tier-lock-state${tier.scoresLocked === true ? " is-locked" : ""}`}>
+              <span>{tier.scoresLocked === true ? "Terkunci (Final)" : "Nilai dapat diubah"}</span>
+              <button
+                className={`button button-small${tier.scoresLocked === true ? " button-outline" : " button-primary"}`}
+                type="button"
+                disabled={tierLockBusyId === tier.id}
+                aria-pressed={tier.scoresLocked === true}
+                onClick={() => void toggleTierLock(tier)}
+              >
+                {tier.scoresLocked === true ? <UnlockKeyhole size={15} /> : <LockKeyhole size={15} />}
+                {tierLockBusyId === tier.id ? "Menyimpan..." : tier.scoresLocked === true ? "Buka Kunci Nilai" : "Kunci Nilai Final"}
+              </button>
+            </div>
             <div className="admin-score-tier-actions">
               <button className="button button-primary" type="button" onClick={() => { setTierId(tier.id); setSelectedParticipantId(""); setTab("recap"); setScoreEditorStage("roster"); }}>
                 <ClipboardList size={15} /> Input Nilai &amp; Penalti
@@ -1322,6 +1395,27 @@ export default function ScoringModule({
               </div>
               <div className="score-review-final-total"><span>TOTAL NILAI AKHIR</span><strong>{report.total === null || report.total === undefined ? "Belum lengkap" : scoreText(report.total)}</strong></div>
             </div>
+            <section className="score-audit-history" aria-labelledby="score-audit-history-title">
+              <h3 id="score-audit-history-title"><History size={17} /> Riwayat Perubahan Nilai &amp; Penalti</h3>
+              {scoreAuditLoading ? <p>Memuat riwayat perubahan...</p>
+                : !scoreAuditEntries.length ? <p>Belum ada perubahan nilai atau penalti yang tercatat.</p>
+                  : <ol>{scoreAuditEntries.map((entry) => {
+                    const [kind, fieldId, judgeLabel] = String(entry.field || "").split(":");
+                    const fieldName = kind === "score"
+                      ? criteria.find((criterion) => criterion.id === fieldId)?.name || "Nilai"
+                      : penalties.find((penalty) => penalty.id === fieldId)?.name || "Penalti";
+                    const oldValue = entry.oldValue && typeof entry.oldValue === "object" ? entry.oldValue : {};
+                    const newValue = entry.newValue && typeof entry.newValue === "object" ? entry.newValue : {};
+                    const valueText = (value) => "value" in value
+                      ? `${value.value ?? "Kosong"}${value.zeroReason ? ` (${value.zeroReason})` : ""}`
+                      : "quantity" in value ? String(value.quantity) : JSON.stringify(value);
+                    return <li key={entry.id}>
+                      <div><strong>{fieldName}</strong>{judgeLabel && <span> · {judgeLabel}</span>}</div>
+                      <p>{valueText(oldValue)} → {valueText(newValue)}</p>
+                      <small>{entry.actorName || "Pengguna"} ({entry.actorRole || "—"}) · {new Intl.DateTimeFormat("id-ID", { dateStyle: "short", timeStyle: "short" }).format(new Date(entry.createdAt))}</small>
+                    </li>;
+                  })}</ol>}
+            </section>
           </article>;
         })()}
       </div>}
@@ -1354,14 +1448,15 @@ export default function ScoringModule({
       {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat daftar peserta...</p> : !participants.length
         ? <p className="empty-inline">Belum ada peserta pada tingkatan ini.</p>
         : <div className="scoring-participant-list">
+          {activeTier?.scoresLocked === true && <p className="score-tier-locked-notice" role="status">Nilai tingkat ini terkunci final. Buka kunci pada pilihan tingkatan untuk mengubah nilai atau penalti.</p>}
           {participants.map((participant) => {
             const status = statusFor(participant);
             return <div className="scoring-participant-row" key={participant.registrationId}>
               <div><strong>{participant.teamName || participant.participantName}</strong><small>{participant.teamName ? participant.participantName : "Peserta event"}</small></div>
               <span className={`scoring-entry-status ${status.className}`}>{status.label}</span>
               <div className="admin-score-row-actions">
-                <button className="button button-outline button-small" type="button" onClick={() => { setSelectedParticipantId(participant.registrationId); setTab("recap"); setScoreEditHistory([]); setScoreEditFuture([]); setScoreEditorStage("scores"); }}><Pencil size={14} /> Edit nilai</button>
-                <button className="button button-outline button-small" type="button" onClick={() => { setSelectedParticipantId(participant.registrationId); setScoreEditorStage("penalties"); }}><Clock3 size={14} /> Input waktu &amp; penalti</button>
+                <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true} onClick={() => { setSelectedParticipantId(participant.registrationId); setTab("recap"); setScoreEditHistory([]); setScoreEditFuture([]); setScoreEditorStage("scores"); }}><Pencil size={14} /> Edit nilai</button>
+                <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true} onClick={() => { setSelectedParticipantId(participant.registrationId); setScoreEditorStage("penalties"); }}><Clock3 size={14} /> Input waktu &amp; penalti</button>
               </div>
             </div>;
           })}
@@ -1561,9 +1656,9 @@ export default function ScoringModule({
             </div> : <div className="scoring-rows">
             {!isAdminScoreEditor && <button className="text-link scoring-back-to-roster" type="button" onClick={() => setSelectedParticipantId("")}>← Kembali ke daftar peserta</button>}
             {isAdminScoreEditor && <div className="admin-score-editor-toolbar" aria-label="Aksi edit nilai">
-              <button className="button button-outline button-small" type="button" disabled={!scoreEditHistory.length} onClick={undoScoreEdit} title="Batalkan edit terakhir"><Undo2 size={14} /> Undo</button>
-              <button className="button button-outline button-small" type="button" disabled={!scoreEditFuture.length} onClick={redoScoreEdit} title="Ulangi edit"><Redo2 size={14} /> Redo</button>
-              <button className="button button-outline button-small" type="button" onClick={() => updateScoreDrafts((current) => {
+              <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true || !scoreEditHistory.length} onClick={undoScoreEdit} title="Batalkan edit terakhir"><Undo2 size={14} /> Undo</button>
+              <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true || !scoreEditFuture.length} onClick={redoScoreEdit} title="Ulangi edit"><Redo2 size={14} /> Redo</button>
+              <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true} onClick={() => updateScoreDrafts((current) => {
                 const next = { ...current };
                 for (const criterion of criteria) {
                   for (const judge of judges.filter((item) => (item.categoryIds || []).includes(criterion.categoryId))) {
@@ -1572,7 +1667,7 @@ export default function ScoringModule({
                 }
                 return next;
               })}><Eraser size={14} /> Kosongkan form</button>
-              <button className="button button-outline button-small" type="button" onClick={() => updateScoreDrafts((current) => {
+              <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true} onClick={() => updateScoreDrafts((current) => {
                 const next = { ...current };
                 for (const criterion of criteria) {
                   for (const judge of judges.filter((item) => (item.categoryIds || []).includes(criterion.categoryId))) {
@@ -1586,7 +1681,7 @@ export default function ScoringModule({
               <button className="button button-outline button-small" type="button" onClick={() => printScoringSheet("#admin-score-sheet", "Lembar Edit Nilai", "Edit nilai")}>
                 <Printer size={14} /> Cetak / PDF
               </button>
-              <button className="button button-primary button-small" type="button" disabled={busy} onClick={() => uploadScores({ requireDeviceDraft: false })}>
+              <button className="button button-primary button-small" type="button" disabled={busy || activeTier?.scoresLocked === true} onClick={() => uploadScores({ requireDeviceDraft: false })}>
                 <Download size={14} /> Simpan editan
               </button>
             </div>}
@@ -1668,6 +1763,7 @@ export default function ScoringModule({
                                                 aria-label={`Nilai ${value} untuk ${criterion.name}, juri ${judgeLabel}`}
                                                 tabIndex={selected ? 0 : selectedChoice < 0 && choiceIndex === 0 ? 0 : -1}
                                                 data-score-input
+                                                disabled={activeTier?.scoresLocked === true}
                                                 className={`scoring-score-choice${selected ? " is-selected" : ""}${level ? "" : " is-zero"}`}
                                                 style={{ "--score-choice-color": level?.color || "#e5e7eb" }}
                                                 onClick={() => updateScoreDrafts((current) => ({ ...current, [key]: String(value) }))}
@@ -1744,7 +1840,7 @@ export default function ScoringModule({
                   </section>
                   <div className="scoring-final-summary">
                     <label>Waktu tampil <small>Input manual Admin</small>
-                      <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} onChange={(event) => {
+                      <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} disabled={activeTier?.scoresLocked === true} onChange={(event) => {
                         const nextTime = event.target.value.replace(/[^0-9:]/g, "").slice(0, 5);
                         const maximumTime = parseTimeSeconds(config?.settings?.maxPerformanceTime);
                         const nextTimeValue = parseTimeSeconds(nextTime);
@@ -1773,6 +1869,7 @@ export default function ScoringModule({
         <div><span className="eyebrow">INPUT MANUAL ADMIN · {activeTier?.name || "TINGKATAN"}</span><h3>{scoring?.event.name || selectedEvent?.name || "Waktu tampil & penalti"}</h3></div>
         <button className="button button-outline button-small" type="button" onClick={() => setScoreEditorStage("roster")}><ArrowLeft size={14} /> Kembali ke daftar peserta</button>
       </div>
+      {activeTier?.scoresLocked === true && <p className="score-tier-locked-notice" role="status">Nilai tingkat ini terkunci final. Buka kunci pada pilihan tingkatan untuk mengubah waktu atau penalti.</p>}
       {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat data peserta...</p>
         : participants.filter((participant) => participant.registrationId === selectedParticipantId).map((participant) => {
           const currentPenalties = penaltyDrafts[participant.registrationId] || {};
@@ -1785,7 +1882,7 @@ export default function ScoringModule({
               <span>Nama peserta: <strong>{participant.participantName}</strong></span>
             </div>
             <label className="admin-performance-time">Waktu tampil (MM:SS)
-              <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} onChange={(event) => {
+              <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} disabled={activeTier?.scoresLocked === true} onChange={(event) => {
                 const nextTime = event.target.value.replace(/[^0-9:]/g, "").slice(0, 5);
                 const maximumTime = parseTimeSeconds(config?.settings?.maxPerformanceTime);
                 const nextTimeValue = parseTimeSeconds(nextTime);
@@ -1807,7 +1904,7 @@ export default function ScoringModule({
                     const quantity = Number(currentPenalties[penalty.id] || 0);
                     return <tr key={penalty.id}>
                       <td>{penalty.name}<small>{penalty.value} poin per kejadian</small></td>
-                      <td><input type="number" min="0" step="1" value={currentPenalties[penalty.id] ?? 0} aria-label={`Jumlah ${penalty.name}`} onChange={(event) => {
+                      <td><input type="number" min="0" step="1" value={currentPenalties[penalty.id] ?? 0} disabled={activeTier?.scoresLocked === true} aria-label={`Jumlah ${penalty.name}`} onChange={(event) => {
                         setPenaltyDrafts((current) => ({
                           ...current,
                           [participant.registrationId]: {
@@ -1827,7 +1924,7 @@ export default function ScoringModule({
               </table>
             </div>
             <div className="admin-score-editor-toolbar">
-              <button className="button button-outline button-small" type="button" onClick={() => {
+              <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true} onClick={() => {
                 setPerformanceTimeDrafts((current) => ({ ...current, [participant.registrationId]: "" }));
                 setPenaltyDrafts((current) => ({ ...current, [participant.registrationId]: Object.fromEntries(penalties.map((penalty) => [penalty.id, 0])) }));
                 setDeviceSaved(false);
@@ -1836,7 +1933,7 @@ export default function ScoringModule({
               <button className="button button-outline button-small" type="button" onClick={() => printScoringSheet("#admin-penalty-sheet", "Lembar Waktu Tampil & Penalti", "Input manual admin")}>
                 <Printer size={14} /> Cetak / PDF
               </button>
-              <button className="button button-primary button-small" type="button" disabled={busy} onClick={() => uploadScores({ requireDeviceDraft: false })}>
+              <button className="button button-primary button-small" type="button" disabled={busy || activeTier?.scoresLocked === true} onClick={() => uploadScores({ requireDeviceDraft: false })}>
                 <Download size={14} /> Simpan editan
               </button>
             </div>

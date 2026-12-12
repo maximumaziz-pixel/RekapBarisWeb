@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FileText, Plus, Save, Trash2, Upload, UserRound } from "lucide-react";
+import { compressImageFile } from "../utils/compress-image.js";
 
 const maxMembers = 30;
 const positions = [
@@ -73,14 +74,17 @@ export default function ParticipantRosterEditor({
       gender,
       position
     }))));
-    roster.forEach((member, index) => {
-      if (member.photo) formData.set(`photo-${index}`, member.photo);
-    });
-    if (teamLogo) formData.set("teamLogo", teamLogo);
-    if (supportingDocument) formData.set("supportingDocument", supportingDocument);
-
     setBusy(true);
     try {
+      for (const [index, member] of roster.entries()) {
+        if (member.photo) formData.set(`photo-${index}`, await compressImageFile(member.photo));
+      }
+      if (teamLogo) formData.set("teamLogo", await compressImageFile(teamLogo));
+      if (supportingDocument?.type.startsWith("image/")) {
+        formData.set("supportingDocument", await compressImageFile(supportingDocument));
+      } else if (supportingDocument) {
+        formData.set("supportingDocument", supportingDocument);
+      }
       const response = await fetch(`/api/participant/registrations/${encodeURIComponent(registrationId)}/roster`, {
         method: "POST",
         credentials: "include",

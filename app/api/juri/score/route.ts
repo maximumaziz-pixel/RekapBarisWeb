@@ -76,6 +76,23 @@ async function loadScoringContext(
 
   const form = buildJudgeScoringForm(registration.event, registration, user);
   if ('error' in form) return { error: form.error, status: 409 };
+  const rawScoringConfiguration = registration.event.scoringConfiguration
+    || registration.event.scoringFormat?.configuration;
+  const configuredTiers: unknown[] = rawScoringConfiguration
+    && typeof rawScoringConfiguration === 'object'
+    && !Array.isArray(rawScoringConfiguration)
+    && Array.isArray(rawScoringConfiguration.tiers)
+    ? rawScoringConfiguration.tiers
+    : [];
+  const scoresLocked = configuredTiers.some((tier) => (
+    tier !== null
+    && typeof tier === 'object'
+    && !Array.isArray(tier)
+    && 'id' in tier
+    && tier.id === form.tierId
+    && 'scoresLocked' in tier
+    && tier.scoresLocked === true
+  ));
 
   const scores = await prisma.competitionScore.findMany({
     where: {
@@ -87,7 +104,7 @@ async function loadScoringContext(
     select: { criterionId: true, judgeLabel: true, value: true, zeroReason: true },
   });
 
-  return { registration, form, scores };
+  return { registration, form, scores, scoresLocked };
 }
 
 export async function GET(request: Request) {
@@ -107,7 +124,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: context.error }, { status: context.status || 404 });
     }
 
-    const { registration, form, scores } = context;
+    const { registration, form, scores, scoresLocked } = context;
     return NextResponse.json({
       event: {
         id: registration.event.id,
@@ -116,6 +133,7 @@ export async function GET(request: Request) {
         startsAt: registration.event.startsAt?.toISOString() || null,
         tierName: form.tierName,
         tierId: form.tierId,
+        scoresLocked,
       },
       participant: {
         id: registration.id,
@@ -192,7 +210,10 @@ export async function POST(request: Request) {
     if ('error' in context) {
       return NextResponse.json({ error: context.error }, { status: context.status || 404 });
     }
-    const { registration, form } = context;
+    const { registration, form, scoresLocked } = context;
+    if (scoresLocked) {
+      return NextResponse.json({ error: `Nilai tingkat ${form.tierName} sedang terkunci final.` }, { status: 409 });
+    }
     if (form.timeAssigned && !performanceTime) {
       return NextResponse.json({ error: 'Waktu tampil hanya dapat diinput manual oleh Admin.' }, { status: 403 });
     }
@@ -267,6 +288,17 @@ export async function POST(request: Request) {
 
     await prisma.$transaction(async (transaction) => {
       for (const score of submittedScores) {
+        const existing = await transaction.competitionScore.findUnique({
+          where: {
+            registrationId_criterionId_judgeId: {
+              registrationId: registration.id,
+              criterionId: score.criterionId,
+              judgeId: judgeResult.user.id,
+            },
+          },
+          select: { value: true, zeroReason: true },
+        });
+        const nextReason = score.zeroReason || null;
         await transaction.competitionScore.upsert({
           where: {
             registrationId_criterionId_judgeId: {
@@ -282,10 +314,26 @@ export async function POST(request: Request) {
             criterionId: score.criterionId,
             judgeLabel: form.judgeLabel,
             value: score.value,
-            zeroReason: score.zeroReason || null,
+            zeroReason: nextReason,
           },
-          update: { value: score.value, zeroReason: score.zeroReason || null },
+          update: { value: score.value, zeroReason: nextReason },
         });
+        if (existing?.value !== score.value || (existing?.zeroReason || null) !== nextReason) {
+          await transaction.scoringAuditLog.create({
+            data: {
+              eventId,
+              tierId: form.tierId,
+              registrationId: registration.id,
+              criterionId: score.criterionId,
+              actorId: judgeResult.user.id,
+              actorName: judgeResult.user.name || judgeResult.user.username || judgeResult.user.id,
+              actorRole: 'DEWAN_JURI',
+              field: `score:${score.criterionId}`,
+              oldValue: { value: existing?.value ?? null, zeroReason: existing?.zeroReason ?? null },
+              newValue: { value: score.value, zeroReason: nextReason },
+            },
+          });
+        }
       }
       if (form.timeAssigned) {
         await transaction.eventRegistration.update({

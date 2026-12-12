@@ -234,6 +234,8 @@ model EventRegistration {
   scoringNumber         Int?
   reregisteredAt        DateTime?
   reRegistrationQrToken String?                     @unique
+  reRegistrationScannedAt DateTime?
+  reRegistrationScannedById String?
   registrationFee       Int                         @default(0)
   paymentProofKey       String?
   teamLogoKey           String?
@@ -249,6 +251,7 @@ model EventRegistration {
   @@index([eventId, status])
   @@index([eventId, participantName])
   @@index([eventId, userId])
+  @@index([userId, createdAt])
 }
 
 model RegistrationMember {
@@ -360,6 +363,24 @@ model CompetitionScore {
   @@unique([registrationId, criterionId, judgeId])
   @@index([eventId, registrationId])
   @@index([eventId, criterionId])
+}
+
+model ScoringAuditLog {
+  id             String   @id @default(cuid())
+  eventId        String   @default("")
+  tierId         String   @default("")
+  registrationId String?
+  criterionId    String?
+  actorId        String?
+  actorName      String   @default("")
+  actorRole      String   @default("")
+  field          String   @default("")
+  oldValue       Json?
+  newValue       Json?
+  createdAt      DateTime @default(now())
+
+  @@index([eventId, tierId, createdAt])
+  @@index([eventId, registrationId, createdAt])
 }
 
 model JudgeVoiceNote {

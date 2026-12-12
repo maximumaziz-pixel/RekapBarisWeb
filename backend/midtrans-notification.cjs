@@ -11,16 +11,17 @@ function verifyNotificationSignature({ orderId, statusCode, grossAmount, signatu
 }
 
 function classifyNotification(transactionStatus, fraudStatus) {
-  if (transactionStatus === "settlement" ||
-      (transactionStatus === "capture" && fraudStatus !== "challenge")) {
+  const status = typeof transactionStatus === "string" ? transactionStatus.toLowerCase() : "";
+  const fraud = typeof fraudStatus === "string" ? fraudStatus.toLowerCase() : "";
+  if (status === "settlement" || (status === "capture" && fraud === "accept")) {
     return { settled: true, failed: false, status: "SETTLED" };
   }
-  if (["deny", "cancel", "expire"].includes(transactionStatus) ||
-      (transactionStatus === "capture" && fraudStatus === "challenge")) {
+  if (["deny", "cancel", "expire"].includes(status) ||
+      (status === "capture" && fraud === "challenge")) {
     return {
       settled: false,
       failed: true,
-      status: transactionStatus === "expire" ? "EXPIRED" : transactionStatus === "cancel" ? "CANCELLED" : "FAILED"
+      status: status === "expire" ? "EXPIRED" : status === "cancel" ? "CANCELLED" : "FAILED"
     };
   }
   return { settled: false, failed: false, status: null };

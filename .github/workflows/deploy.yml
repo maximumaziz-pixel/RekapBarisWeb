@@ -41,6 +41,8 @@ jobs:
             BACKUP_TEMP="${BACKUP_FILE}.tmp"
             trap 'if [ -n "${BACKUP_TEMP:-}" ]; then rm -f -- "$BACKUP_TEMP"; fi' EXIT
             pg_dump --no-owner --no-acl "${DATABASE_URL%%\?*}" > "$BACKUP_TEMP"
+            find /var/www/backups -name "rekapbaris_*.sql" -type f -mtime +14 -delete || true
+            find ~/backups -name "db_*.sql" -type f -mtime +14 -delete || true
             if [ ! -s "$BACKUP_TEMP" ]; then
               echo "Deployment dibatalkan: file backup PostgreSQL kosong."
               exit 1
@@ -52,9 +54,9 @@ jobs:
             # .env dan uploads/ diabaikan Git, sehingga pull tidak menimpa data produksi.
             git pull --ff-only origin main
 
-            # 2. Sinkronisasi skema Prisma aman tanpa menghapus data produksi.
+            # 2. Terapkan migrasi Prisma tanpa reset database atau schema push.
             npm install --include=dev
             npx prisma generate
-            npx prisma db push --accept-data-loss
+            npx prisma migrate deploy
             npm run build
             pm2 restart all

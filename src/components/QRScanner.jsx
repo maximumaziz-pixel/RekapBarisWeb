@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Camera, CameraOff, CheckCircle2, QrCode, ScanLine, XCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Camera, CameraOff, CheckCircle2, QrCode, ScanLine, Search, XCircle } from "lucide-react";
 
 export default function QRScanner({ onRequest }) {
   const videoRef = useRef(null);
@@ -10,6 +10,36 @@ export default function QRScanner({ onRequest }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [matches, setMatches] = useState([]);
+  const [searching, setSearching] = useState(false);
+
+  const playFeedback = (success) => {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    try {
+      const context = new AudioContextClass();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = success ? "sine" : "triangle";
+      oscillator.frequency.value = success ? 880 : 220;
+      gain.gain.setValueAtTime(0.0001, context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.22, context.currentTime + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + (success ? 0.18 : 0.34));
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      void context.resume().then(() => {
+        oscillator.start();
+        oscillator.stop(context.currentTime + (success ? 0.18 : 0.34));
+      }).catch((soundError) => {
+        console.warn("Feedback suara QR diblokir oleh browser.", soundError);
+        void context.close();
+      });
+      oscillator.onended = () => { void context.close(); };
+    } catch (soundError) {
+      console.warn("Feedback suara QR tidak tersedia.", soundError);
+    }
+  };
 
   const stopCamera = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -33,13 +63,46 @@ export default function QRScanner({ onRequest }) {
         body: JSON.stringify({ token: value })
       });
       setResult({ valid: true, message: response.message, details: response.registration || response.ticket });
+      playFeedback(true);
       setToken("");
     } catch (requestError) {
-      setResult({ valid: false, message: requestError.message });
+      const message = requestError.message || "QR tidak dapat divalidasi.";
+      const status = /kedaluwarsa|belum berlaku/i.test(message)
+        ? "expired"
+        : /sudah pernah|sudah di-scan|telah digunakan|baru saja di-scan/i.test(message)
+          ? "already-used"
+          : "invalid";
+      setResult({ valid: false, status, message });
+      playFeedback(false);
     } finally {
       setBusy(false);
     }
   };
+
+  const searchManually = async () => {
+    const query = searchQuery.trim();
+    if (query.length < 2) {
+      setError("Masukkan minimal 2 karakter untuk pencarian.");
+      return;
+    }
+    setSearching(true);
+    setError("");
+    setMatches([]);
+    try {
+      const response = await onRequest("/scan/search", {
+        method: "POST",
+        body: JSON.stringify({ type: tab, query })
+      });
+      setMatches(response.matches || []);
+      if (!response.matches?.length) setError("Tidak ada peserta atau tiket yang cocok dengan pencarian.");
+    } catch (searchError) {
+      setError(searchError.message || "Pencarian manual gagal.");
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  useEffect(() => () => stopCamera(), []);
 
   const startCamera = async () => {
     setError("");
@@ -94,8 +157,8 @@ export default function QRScanner({ onRequest }) {
       <div><span className="eyebrow">PEMINDAIAN QR</span><h2>QR Scanner</h2><p>Validasi daftar ulang peserta atau penukaran tiket dari kamera perangkat.</p></div>
     </header>
     <div className="qr-scanner-tabs" role="tablist" aria-label="Jenis QR yang dipindai">
-      <button type="button" role="tab" aria-selected={tab === "registration"} className={tab === "registration" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("registration"); setToken(""); setResult(null); setError(""); }}>Scan Daftar Ulang Peserta</button>
-      <button type="button" role="tab" aria-selected={tab === "ticket"} className={tab === "ticket" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("ticket"); setToken(""); setResult(null); setError(""); }}>Scan Penukaran Tiket</button>
+      <button type="button" role="tab" aria-selected={tab === "registration"} className={tab === "registration" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("registration"); setToken(""); setSearchQuery(""); setMatches([]); setResult(null); setError(""); }}>Scan Daftar Ulang Peserta</button>
+      <button type="button" role="tab" aria-selected={tab === "ticket"} className={tab === "ticket" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("ticket"); setToken(""); setSearchQuery(""); setMatches([]); setResult(null); setError(""); }}>Scan Penukaran Tiket</button>
     </div>
     <div className="qr-scanner-camera">
       <video ref={videoRef} className={scanning ? "is-active" : ""} muted playsInline aria-label="Tampilan kamera untuk pemindaian QR" />
@@ -110,14 +173,38 @@ export default function QRScanner({ onRequest }) {
       </label>
       <button className="button button-outline" type="button" disabled={busy || !token.trim()} onClick={() => void validate()}>{busy ? "Memvalidasi..." : "Validasi token"}</button>
     </div>
+    <div className="qr-scanner-manual-search">
+      <label htmlFor="qr-manual-search"><Search size={16} />Cari {tab === "registration" ? "nama tim/peserta atau kode daftar ulang" : "nama pembeli atau kode tiket"}</label>
+      <div>
+        <input id="qr-manual-search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            void searchManually();
+          }
+        }} autoComplete="off" />
+        <button className="button button-outline" type="button" disabled={searching || searchQuery.trim().length < 2} onClick={() => void searchManually()}>
+          {searching ? "Mencari..." : "Cari"}
+        </button>
+      </div>
+      {matches.length > 0 && <ul className="qr-scanner-search-results">
+        {matches.map((match, index) => <li key={`${match.code}-${index}`}>
+          <div><strong>{match.name || match.code}</strong><span>{match.code} · {match.eventName}</span></div>
+          <button className="button button-primary button-small" type="button" disabled={busy} onClick={() => {
+            setToken(match.token);
+            setMatches([]);
+            void validate(match.token);
+          }}>{match.alreadyUsed ? "Periksa status" : "Validasi"}</button>
+        </li>)}
+      </ul>}
+    </div>
     {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
-    {result && <div className={`qr-scan-result${result.valid ? " is-valid" : " is-invalid"}`} role="status">
+    {result && <div className={`qr-scan-result${result.valid ? " is-valid" : result.status === "already-used" ? " is-already-used" : result.status === "expired" ? " is-expired" : " is-invalid"}`} role="status">
       {result.valid ? <CheckCircle2 size={20} /> : <XCircle size={20} />}
-      <div><strong>{result.valid ? "Valid" : "Tidak valid"}</strong><p>{result.message}</p>
+      <div><strong>{result.valid ? "Valid" : result.status === "already-used" ? "Sudah digunakan" : result.status === "expired" ? "Kedaluwarsa / belum berlaku" : "Tidak terdaftar atau tidak valid"}</strong><p>{result.message}</p>
         {result.details && <small>{result.details.teamName || result.details.buyerName || "Peserta"} · {result.details.event?.name || "Event"}</small>}
       </div>
       <button className="icon-button" type="button" aria-label="Tutup hasil" onClick={() => setResult(null)}><XCircle size={17} /></button>
     </div>}
-    <button className="button button-outline button-small" type="button" onClick={() => { stopCamera(); setResult(null); setError(""); setToken(""); }}>Siapkan pemindaian berikutnya</button>
+    <button className="button button-outline button-small" type="button" onClick={() => { stopCamera(); setResult(null); setError(""); setToken(""); setSearchQuery(""); setMatches([]); }}>Siapkan pemindaian berikutnya</button>
   </section>;
 }
