@@ -53,14 +53,17 @@ const PrivacyPage = lazy(() => import("./views/PrivacyPage.jsx"));
 const RefundPolicyPage = lazy(() => import("./views/RefundPolicyPage.jsx"));
 
 const navigation = [
-  { id: "home", label: "Home", icon: House },
-  { id: "events", label: "Event", icon: CalendarDays },
-  { id: "results", label: "Result", icon: Trophy },
-  { id: "voting", label: "E-Voting", icon: Vote },
-  { id: "tickets", label: "E-Ticketing", icon: TicketCheck },
-  { id: "merch", label: "Katalog", icon: Shirt },
-  { id: "about", label: "Tentang", icon: Info }
+  { id: "home", tab: "home", label: "Home", icon: House },
+  { id: "event", tab: "events", label: "Event", icon: CalendarDays },
+  { id: "result", tab: "results", label: "Result", icon: Trophy },
+  { id: "e-voting", tab: "voting", label: "E-Voting", icon: Vote },
+  { id: "e-ticketing", tab: "tickets", label: "E-Ticketing", icon: TicketCheck },
+  { id: "katalog", tab: "merch", label: "Katalog", icon: Shirt },
+  { id: "tentang", tab: "about", label: "Tentang", icon: Info }
 ];
+const sectionFromHash = () => navigation.some(({ id }) => `#${id}` === window.location.hash)
+  ? window.location.hash.slice(1)
+  : "home";
 const STAFF_ROLES = ["ADMIN", "TEAM", "TIM_REKAP"];
 const isStaff = (user) => STAFF_ROLES.includes(user?.role);
 const isOrganizer = (user) => ["ORGANIZER", "PENYELENGGARA"].includes(user?.role);
@@ -130,6 +133,7 @@ function formatDate(value) {
 
 function App() {
   const [activeTab, setActiveTab] = useState(tabFromLocation);
+  const [activeNavSection, setActiveNavSection] = useState(sectionFromHash);
   const [user, setUser] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [authMode, setAuthMode] = useState("");
@@ -201,10 +205,52 @@ function App() {
   useEffect(() => {
     const handlePopState = () => {
       transitionTo(() => setActiveTab(tabFromLocation()));
+      setActiveNavSection(sectionFromHash());
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, [transitionTo]);
+
+  useEffect(() => {
+    if (activeTab !== "home") return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      const visibleSections = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((left, right) => left.boundingClientRect.top - right.boundingClientRect.top);
+      if (visibleSections[0]) setActiveNavSection(visibleSections[0].target.id);
+    }, {
+      rootMargin: "-90px 0px -60% 0px",
+      threshold: 0
+    });
+    const observedSections = new Set();
+    let restoredHash = false;
+    const observeSections = () => {
+      navigation.forEach(({ id }) => {
+        const section = document.getElementById(id);
+        if (!section || observedSections.has(section)) return;
+        observedSections.add(section);
+        observer.observe(section);
+        if (!restoredHash && window.location.hash === `#${id}`) {
+          restoredHash = true;
+          window.requestAnimationFrame(() => section.scrollIntoView({ behavior: "smooth" }));
+        }
+      });
+    };
+    observeSections();
+    const mutationObserver = new MutationObserver(observeSections);
+    mutationObserver.observe(document.querySelector("main"), { childList: true, subtree: true });
+
+    return () => {
+      mutationObserver.disconnect();
+      observer.disconnect();
+    };
+  }, [activeTab]);
+
+  const sectionHref = (id) => `${activeTab === "home" ? "" : "/"}#${id}`;
+  const onNavigationClick = (id) => {
+    setActiveNavSection(id);
+    setMobileMenuOpen(false);
+  };
 
   useEffect(() => {
     const isDashboardPath = ["/dashboard", "/admin"].includes(window.location.pathname);
@@ -819,9 +865,9 @@ function App() {
         </button>
         <nav className="desktop-nav" aria-label="Navigasi utama">
           {navigation.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={`nav-link capitalize ${activeTab === id ? "is-active" : ""}`} type="button" onClick={() => openTab(id)}>
+            <a key={id} className={`nav-link capitalize ${activeNavSection === id ? "is-active" : ""}`} href={sectionHref(id)} aria-current={activeNavSection === id ? "location" : undefined} onClick={() => onNavigationClick(id)}>
               <Icon size={24} strokeWidth={1.8} /> {label}
-            </button>
+            </a>
           ))}
         </nav>
         <div className="top-actions">
@@ -864,9 +910,9 @@ function App() {
             </div>
             <nav className="mobile-menu-links" aria-label="Navigasi utama">
               {navigation.map(({ id, label, icon: Icon }) => (
-                <button key={id} className={`mobile-menu-link capitalize ${activeTab === id ? "is-active" : ""}`} onClick={() => openTab(id)} type="button">
+                <a key={id} className={`mobile-menu-link capitalize ${activeNavSection === id ? "is-active" : ""}`} href={sectionHref(id)} aria-current={activeNavSection === id ? "location" : undefined} onClick={() => onNavigationClick(id)}>
                   <Icon size={24} aria-hidden="true" /><span>{label}</span><ArrowRight size={15} aria-hidden="true" />
-                </button>
+                </a>
               ))}
               {user && <button className={`mobile-menu-link capitalize ${activeTab === "dashboard" ? "is-active" : ""}`} onClick={() => openTab("dashboard")} type="button"><LayoutDashboard size={24} aria-hidden="true" /><span>Dashboard</span><ArrowRight size={15} aria-hidden="true" /></button>}
             </nav>
@@ -1037,6 +1083,9 @@ function HomePage({
   events, products, catalogEntries, loading, onSelect, onRegister, onLogin, onExplore, onBrowse,
   onOpenResults, onOpenVoting, onOpenTicketing, onOpenCatalog, onOpenAbout, onTerms, onPrivacy, onRefund
 }) {
+  const votingEvents = events.filter((event) => event.votingEnabled);
+  const ticketingEvents = events.filter((event) => event.ticketingEnabled);
+
   return (
     <>
       <HeroSection onOrganizeEvent={onRegister} onLogin={onLogin} onExplore={onExplore} />
@@ -1056,10 +1105,51 @@ function HomePage({
         onOpenAbout={onOpenAbout}
       />
       <HomeEventsSection events={events} loading={loading} onSelect={onSelect} onRegister={onRegister} onOpenVoting={onOpenVoting} onOpenTicketing={onOpenTicketing} onBrowse={onBrowse} />
-      <HomeServicesSection entries={catalogEntries} onContact={onRegister} onBrowse={onOpenCatalog} />
+      <Suspense fallback={<section id="result" className="section-wrap home-feature-section home-anchor-section"><p>Memuat hasil perlombaan...</p></section>}>
+        <ResultsPage id="result" onHome={() => window.scrollTo({ top: 0, behavior: "smooth" })} />
+      </Suspense>
+      <HomeFeatureSection
+        id="e-voting"
+        title="E-Voting"
+        description="Daftar ini menampilkan event yang mengaktifkan E-Voting. Ketersediaan mengikuti konfigurasi event."
+        events={votingEvents}
+        loading={loading}
+        onOpen={onOpenVoting}
+      />
+      <HomeFeatureSection
+        id="e-ticketing"
+        title="E-Ticketing"
+        description="Daftar ini menampilkan event yang mengaktifkan E-Ticketing. Informasi tiket mengikuti pengaturan masing-masing event."
+        events={ticketingEvents}
+        loading={loading}
+        onOpen={onOpenTicketing}
+      />
+      <HomeServicesSection entries={catalogEntries} products={products} onContact={onRegister} onBrowse={onOpenCatalog} />
+      <AboutPage id="tentang" onJoin={onRegister} />
       <HomeContactSection onTerms={onTerms} onPrivacy={onPrivacy} onRefund={onRefund} onContact={onRegister} />
     </>
   );
+}
+
+function HomeFeatureSection({ id, title, description, events, loading, onOpen }) {
+  return <section id={id} className="section-wrap home-feature-section home-anchor-section" aria-labelledby={`${id}-title`}>
+    <div className="section-heading">
+      <span className="eyebrow">REKAP BARIS / {title.toLocaleUpperCase("id-ID")}</span>
+      <h2 id={`${id}-title`}>{title}</h2>
+      <p>{description}</p>
+    </div>
+    {loading ? <p className="empty-inline">Memuat daftar event...</p>
+      : events.length
+        ? <>
+          <p className="home-feature-count">{events.length} event mengaktifkan fitur {title}.</p>
+          <ul className="home-feature-events">{events.slice(0, 6).map((event) => (
+            <li key={event.id}><strong>{event.name}</strong><span>{event.institution || event.category || "Event Rekap Baris"}</span></li>
+          ))}</ul>
+          {events.length > 6 && <p className="home-feature-count">Menampilkan 6 dari {events.length} event.</p>}
+        </>
+        : <p className="empty-inline">Belum ada event dengan fitur {title} yang aktif.</p>}
+    <button className="button button-primary" type="button" onClick={onOpen}>Buka {title} <ArrowRight size={15} /></button>
+  </section>;
 }
 
 function HomeMenuOverview({
@@ -1175,8 +1265,8 @@ function MerchPage({ products, loading, user, busyId, onCreateOrder, onPayOrder,
   );
 }
 
-function AboutPage({ onJoin }) {
-  return <section className="section-wrap about-page"><div className="about-cover"><span className="eyebrow">RUANG UNTUK SEMUA BARIS</span><h1>Teknologi yang<br /><em>menyatukan gerakan.</em></h1><p>Rekap Baris adalah platform digital untuk membuat pengelolaan event, kompetisi, dukungan komunitas, dan ticketing lebih sederhana.</p><button className="button button-primary button-large" onClick={onJoin} type="button">Bertumbuh bersama <ArrowRight size={16} /></button><div className="about-orbit">RB</div></div><div className="about-values"><div><span>01 / KONEKSI</span><h3>Satu ruang untuk seluruh ekosistem event.</h3><p>Penyelenggara, peserta, juri, dan penonton dapat terhubung lewat pengalaman yang konsisten.</p></div><div><span>02 / TRANSPARANSI</span><h3>Proses yang jelas, data yang tertata.</h3><p>Moderasi event dan akun menjaga ruang publik tetap terpercaya dan nyaman digunakan.</p></div><div><span>03 / KEBERSAMAAN</span><h3>Semangat komunitas tetap menjadi pusatnya.</h3><p>Teknologi hadir untuk mendukung momen kebersamaan, bukan menggantikannya.</p></div></div></section>;
+function AboutPage({ onJoin, id }) {
+  return <section id={id} className="section-wrap about-page home-anchor-section"><div className="about-cover"><span className="eyebrow">RUANG UNTUK SEMUA BARIS</span><h1>Tentang Rekap Baris</h1><p>Rekap Baris adalah platform digital untuk membuat pengelolaan event, kompetisi, dukungan komunitas, dan ticketing lebih sederhana.</p><button className="button button-primary button-large" onClick={onJoin} type="button">Bertumbuh bersama <ArrowRight size={16} /></button><div className="about-orbit">RB</div></div><div className="about-values"><div><span>01 / KONEKSI</span><h3>Satu ruang untuk seluruh ekosistem event.</h3><p>Penyelenggara, peserta, juri, dan penonton dapat terhubung lewat pengalaman yang konsisten.</p></div><div><span>02 / TRANSPARANSI</span><h3>Proses yang jelas, data yang tertata.</h3><p>Moderasi event dan akun menjaga ruang publik tetap terpercaya dan nyaman digunakan.</p></div><div><span>03 / KEBERSAMAAN</span><h3>Semangat komunitas tetap menjadi pusatnya.</h3><p>Teknologi hadir untuk mendukung momen kebersamaan, bukan menggantikannya.</p></div></div></section>;
 }
 
 function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onEventCreate, onEventUpdate, onEventStatus, busyId, onExploreEvents, onSelectEvent, onEditProfile, onRefresh, onLogout, transitionView }) {

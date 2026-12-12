@@ -33,17 +33,17 @@ function CatalogCard({ entry, onContact }) {
   </article>;
 }
 
-export default function HomeServicesSection({ entries = [], onContact, onBrowse }) {
+export default function HomeServicesSection({ entries = [], products = [], onContact, onBrowse }) {
   const activeEntries = entries.filter((entry) => entry.isActive !== false);
   const categories = [...new Set(activeEntries.map((entry) => entry.category || "Katalog"))];
   return (
-    <section className="section-wrap home-services" id="katalog" aria-labelledby="home-services-title">
+    <section className="section-wrap home-services home-anchor-section" id="katalog" aria-labelledby="home-services-title">
       <div className="section-heading">
         <span className="eyebrow">KATALOG</span>
         <h2 id="home-services-title">Layanan, paket, dan produk</h2>
         <p>Informasi katalog yang ditampilkan di sini dikelola langsung melalui dashboard.</p>
       </div>
-      {activeEntries.length ? categories.map((category) => <section className="home-catalog-category" key={category}>
+      {activeEntries.length || products.length ? categories.map((category) => <section className="home-catalog-category" key={category}>
         <h3>{category}</h3>
         <div className="service-grid">
           {activeEntries.filter((entry) => (entry.category || "Katalog") === category).map((entry) => (
@@ -51,6 +51,17 @@ export default function HomeServicesSection({ entries = [], onContact, onBrowse 
           ))}
         </div>
       </section>) : <p className="empty-inline">Belum ada layanan atau produk katalog yang ditampilkan.</p>}
+      {products.length > 0 && <div className="home-catalog-products">
+        <h3>Produk katalog</h3>
+        <div className="home-product-grid">{products.slice(0, 4).map((product) => (
+          <article className="home-product-card" key={product.id}>
+            {product.imageUrl && <img src={product.imageUrl} alt={product.name} loading="lazy" decoding="async" />}
+            <strong>{product.name}</strong>
+            <span>{product.description || "Produk Rekap Baris"}</span>
+            <small>{new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(product.price || 0)}</small>
+          </article>
+        ))}</div>
+      </div>}
       {onBrowse && <div className="home-services-action">
         <button className="button button-primary" type="button" onClick={onBrowse}>Jelajahi seluruh katalog</button>
       </div>}

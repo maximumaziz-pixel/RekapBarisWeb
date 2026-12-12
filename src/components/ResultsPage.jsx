@@ -20,7 +20,7 @@ function readResultRoute() {
   };
 }
 
-export default function ResultsPage({ onHome }) {
+export default function ResultsPage({ onHome, id }) {
   const [events, setEvents] = useState([]);
   const [route, setRoute] = useState(readResultRoute);
   const [result, setResult] = useState(null);
@@ -136,7 +136,7 @@ export default function ResultsPage({ onHome }) {
     };
   });
 
-  return <section className="results-page section-wrap public-results-page">
+  return <section id={id} className={`results-page section-wrap public-results-page${id ? " home-anchor-section" : ""}`}>
     <header className="results-heading">
       <span className="eyebrow"><Award size={15} /> HASIL PERLOMBAAN</span>
       <h1>{stage === "events" ? "Result" : stage === "tiers" ? "Pilih Tingkatan" : stage === "choices" ? "Pilihan Hasil" : isAnnouncement ? "Pengumuman Perlombaan" : "Leaderboard (Live Score)"}</h1>

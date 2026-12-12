@@ -16,7 +16,7 @@ function votingStatus(event) {
 
 export default function HomeEventsSection({ events, loading, onSelect, onRegister, onOpenVoting, onOpenTicketing, onBrowse }) {
   return (
-    <section className="section-wrap home-active" id="event-aktif" aria-labelledby="home-active-title">
+    <section className="section-wrap home-active home-anchor-section" id="event" aria-labelledby="home-active-title">
       <div className="section-heading">
         <span className="eyebrow">EVENT AKTIF</span>
         <h2 id="home-active-title">Ikuti kompetisi yang sedang berjalan</h2>

@@ -3,7 +3,7 @@ import ActionButton from './ActionButton.jsx';
 
 export default function HeroSection({ onOrganizeEvent, onLogin, onExplore }) {
   return (
-    <section className="home-hero" aria-labelledby="home-title">
+    <section id="home" className="home-hero home-anchor-section" aria-labelledby="home-title">
       <div className="home-hero-pattern" aria-hidden="true" />
       <div className="home-hero-content">
         <div className="home-hero-kicker"><span className="pulse-dot" /> PLATFORM EVENT GENERASI BARU</div>
