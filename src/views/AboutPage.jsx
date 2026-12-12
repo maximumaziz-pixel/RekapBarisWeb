@@ -39,7 +39,7 @@ export default function AboutPage() {
             <ul className="mt-2 space-y-3 text-sm leading-6 text-brand-muted">
               <li>• Mendigitalisasi manajemen kompetisi dan pelaporan.</li>
               <li>• Meningkatkan akurasi serta transparansi penilaian.</li>
-              <li>• Mempermudah akses tiket, voting, dan merchandise.</li>
+              <li>• Mempermudah akses tiket, voting, dan katalog produk.</li>
             </ul>
           </article>
         </div>

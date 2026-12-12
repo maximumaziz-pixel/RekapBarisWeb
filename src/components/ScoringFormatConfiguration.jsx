@@ -15,6 +15,45 @@ const DEFAULT_SCORE_LEVELS = [
   { name: "BS", color: "#66c957", columnCount: 1 }
 ];
 
+const DEFAULT_FORMULA_TYPES = [
+  "Nilai Akhir",
+  "PBB Terbaik",
+  "Varfor Terbaik",
+  "Variasi Terbaik",
+  "Formasi Terbaik",
+  "Danton Terbaik",
+  "Danton PBB Terbaik",
+  "Danton Varfor Terbaik",
+  "Kostum Terbaik",
+  "Make Up Terbaik"
+];
+
+function normalizedFormulaType(value) {
+  const normalized = String(value || "").trim().toLocaleLowerCase("id-ID");
+  const aliases = {
+    "nilai akhir": "Nilai Akhir",
+    "pbb": "PBB Terbaik",
+    "pbb terbaik": "PBB Terbaik",
+    "varfor": "Varfor Terbaik",
+    "varfor terbaik": "Varfor Terbaik",
+    "variasi": "Variasi Terbaik",
+    "variasi terbaik": "Variasi Terbaik",
+    "formasi": "Formasi Terbaik",
+    "formasi terbaik": "Formasi Terbaik",
+    "danton": "Danton Terbaik",
+    "danton terbaik": "Danton Terbaik",
+    "danton pbb": "Danton PBB Terbaik",
+    "danton pbb terbaik": "Danton PBB Terbaik",
+    "danton varfor": "Danton Varfor Terbaik",
+    "danton varfor terbaik": "Danton Varfor Terbaik",
+    "kostum": "Kostum Terbaik",
+    "kostum terbaik": "Kostum Terbaik",
+    "make up": "Make Up Terbaik",
+    "make up terbaik": "Make Up Terbaik"
+  };
+  return aliases[normalized] || String(value || "").trim();
+}
+
 const defaultConfiguration = () => ({
   categories: [],
   penalties: [],
@@ -32,7 +71,7 @@ const defaultConfiguration = () => ({
 function guessRankingGroup(name = "") {
   const normalized = name.toLocaleLowerCase("id-ID");
   if (normalized.includes("danton")) return "danton";
-  if (normalized.includes("kostum")) return "kostum";
+  if (normalized.includes("kostum") || normalized.includes("make up")) return "kostum";
   if (normalized.includes("varfor") || normalized.includes("variasi") || normalized.includes("formasi")) return "varfor";
   return "pbb";
 }
@@ -105,7 +144,7 @@ function normalizeConfiguration(configuration) {
   const rawSettings = configuration?.settings && typeof configuration.settings === "object" ? configuration.settings : {};
   const rawFormula = rawSettings.scoreFormula && typeof rawSettings.scoreFormula === "object" ? rawSettings.scoreFormula : {};
   const formulas = Array.isArray(rawFormula.formulas) && rawFormula.formulas.length
-    ? rawFormula.formulas
+    ? rawFormula.formulas.map((formula) => ({ ...formula, type: normalizedFormulaType(formula.type) }))
     : [{
       id: "formula-overall",
       type: "Nilai Akhir",
@@ -119,17 +158,23 @@ function normalizeConfiguration(configuration) {
   const tieEntries = Array.isArray(legacyTieBreakers.entries)
     ? legacyTieBreakers.entries.map((entry, index) => ({
       ...entry,
+      type: normalizedFormulaType(entry.type),
       id: typeof entry.id === "string" && entry.id ? entry.id : `tie-break-${index + 1}`
     }))
-    : ["Nilai Akhir", "PBB Terbaik", "Varfor Terbaik", "Danton Terbaik", "Kostum Terbaik"]
+    : DEFAULT_FORMULA_TYPES
       .flatMap((type) => {
         const selection = type === "Nilai Akhir"
           ? legacyTieBreakers.overall
           : legacyTieCategories[{
             "PBB Terbaik": "pbb",
             "Varfor Terbaik": "varfor",
+            "Variasi Terbaik": "varfor",
+            "Formasi Terbaik": "varfor",
             "Danton Terbaik": "danton",
-            "Kostum Terbaik": "kostum"
+            "Danton PBB Terbaik": "danton",
+            "Danton Varfor Terbaik": "danton",
+            "Kostum Terbaik": "kostum",
+            "Make Up Terbaik": "kostum"
           }[type]];
         const selections = Array.isArray(selection) ? selection : selection ? [selection] : [];
         return selections.map((item, index) => ({ id: `tie-break-${type}-${index + 1}`, type, selection: item }));
@@ -328,21 +373,11 @@ export default function ScoringFormatConfiguration({
   const selectedCopyTargetId = unconfiguredTiers.some((tier) => tier.id === copyTargetTierId)
     ? copyTargetTierId
     : unconfiguredTiers.find((tier) => tier.id === activeTier?.id)?.id || unconfiguredTiers[0]?.id || "";
-  const availableFormulaTypes = useMemo(() => [
-    "PBB",
-    "Varfor",
-    "Variasi",
-    "Formasi",
-    "Danton PBB",
-    "Danton Varfor",
-    "Kostum",
-    "Make UP",
-    "Nilai Akhir"
-  ], []);
+  const availableFormulaTypes = DEFAULT_FORMULA_TYPES;
   const formulaTypes = useMemo(() => [...new Set([
     ...availableFormulaTypes,
-    ...draft.settings.scoreFormula.formulas.map((formula) => formula.type).filter(Boolean),
-    ...(draft.settings.tieBreakers.entries || []).map((entry) => entry.type).filter(Boolean)
+    ...draft.settings.scoreFormula.formulas.map((formula) => normalizedFormulaType(formula.type)).filter(Boolean),
+    ...(draft.settings.tieBreakers.entries || []).map((entry) => normalizedFormulaType(entry.type)).filter(Boolean)
   ])], [availableFormulaTypes, draft.settings.scoreFormula.formulas, draft.settings.tieBreakers.entries]);
 
   useEffect(() => {
@@ -489,7 +524,10 @@ export default function ScoringFormatConfiguration({
         "Variasi Terbaik": "varfor",
         "Varfor Terbaik": "varfor",
         "Danton Terbaik": "danton",
-        "Kostum Terbaik": "kostum"
+        "Danton PBB Terbaik": "danton",
+        "Danton Varfor Terbaik": "danton",
+        "Kostum Terbaik": "kostum",
+        "Make Up Terbaik": "kostum"
       };
       for (const [type, selections] of tieSelectionsByType) {
         const orderedSelections = selections.length === 1 ? selections[0] : selections;
@@ -1088,7 +1126,16 @@ export default function ScoringFormatConfiguration({
     </div>
   </div>;
   if (stage?.type === "judges") content = <div className="scoring-wizard-panel">
-    <AssignJudgeModal initialEventId={eventId} inline configuredCategories={categories} onAssignmentsChange={setPreviewAssignments} />
+    <AssignJudgeModal
+      initialEventId={eventId}
+      inline
+      configuredCategories={categories}
+      onAssignmentsChange={setPreviewAssignments}
+      beforeSaveAssignment={async () => {
+        const saved = await save();
+        if (!saved) throw new Error("Konfigurasi penilaian belum tersimpan. Periksa dan lengkapi konfigurasi sebelum menyimpan penugasan juri.");
+      }}
+    />
   </div>;
   if (stage?.type === "preview") content = <div className="scoring-wizard-panel">
     <section className="scoring-preview-section">

@@ -89,6 +89,7 @@ export default function AssignJudgeModal({
   inline = false,
   onAssignmentsChange,
   configuredCategories = null,
+  beforeSaveAssignment,
 }) {
   const [open, setOpen] = useState(inline);
   const [events, setEvents] = useState([]);
@@ -198,6 +199,7 @@ export default function AssignJudgeModal({
     setError("");
     setNotice("");
     try {
+      await beforeSaveAssignment?.();
       const result = await request("/admin/assign-judge", {
         method: "POST",
         body: JSON.stringify({ eventId, judgeId, assignedCategories: selectedCategories }),
@@ -225,6 +227,7 @@ export default function AssignJudgeModal({
     setError("");
     setNotice("");
     try {
+      await beforeSaveAssignment?.();
       let result;
       for (const [selectedJudgeId, assignedCategories] of grouped) {
         result = await request("/admin/assign-judge", {
@@ -251,6 +254,7 @@ export default function AssignJudgeModal({
     setError("");
     setNotice("");
     try {
+      await beforeSaveAssignment?.();
       const result = await request("/admin/assign-judge", {
         method: "POST",
         body: JSON.stringify({ eventId, judgeId: row.judgeId, assignedCategories: row.categories })

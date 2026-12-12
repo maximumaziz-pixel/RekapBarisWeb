@@ -6,6 +6,7 @@ import {
   buildRankingAwardCards,
   announcementTableColumnCount,
   formatSchoolTeamName,
+  rankingIdForAwardScoreType,
   placementNameForRank,
   sortParticipantsByConfiguredRank
 } from "../utils/ranking-awards.js";
@@ -89,20 +90,14 @@ function rankingGroupOfCategory(category) {
   const name = `${category.name || ""} ${category.id || ""}`.toLocaleLowerCase("id-ID");
   if (name.includes("danton")) return "danton";
   if (["pbb", "danton", "varfor", "kostum"].includes(category.rankingGroup)) return category.rankingGroup;
-  if (name.includes("kostum")) return "kostum";
+  if (name.includes("kostum") || name.includes("make up")) return "kostum";
   if (name.includes("varfor")) return "varfor";
   if (name.includes("pbb")) return "pbb";
   return null;
 }
 
-function rankingIdForType(scoreType) {
-  const normalized = String(scoreType || "").toLocaleLowerCase("id-ID");
-  if (normalized.includes("nilai akhir") || normalized.includes("keseluruhan")) return "overall";
-  if (normalized.includes("danton")) return "danton";
-  if (normalized.includes("kostum")) return "kostum";
-  if (normalized.includes("varfor") || normalized.includes("variasi") || normalized.includes("formasi")) return "varfor";
-  if (normalized.includes("pbb")) return "pbb";
-  return "";
+function rankingIdForType(scoreType, rankings = []) {
+  return rankingIdForAwardScoreType(scoreType, rankings.map((ranking) => ranking.id));
 }
 
 function mergeDantonCategories(categories) {
@@ -816,7 +811,7 @@ export default function ScoringModule({
       .filter((placement) => placement.scoreType === "manual" || placement.rankOrder === "manual")
       .map((placement) => ({ ...placement, categoryName: category.name }))
   ));
-  const rankingAwardCards = buildRankingAwardCards(config?.settings?.rankingAwards?.categories);
+  const rankingAwardCards = buildRankingAwardCards(config?.settings?.rankingAwards?.categories, scoring?.rankings || []);
   const configuredLeaderboardTypes = scoring?.rankings || [];
   const selectableLeaderboardTypes = isAnnouncementView ? rankingAwardCards : leaderboardTypeCards;
   const announcementLeaderboardTypes = isAnnouncementView && manualRankingPlacements.some((placement) => placement.scoreType === "manual")
@@ -825,7 +820,7 @@ export default function ScoringModule({
   const manualPlacementsForType = isAnnouncementView ? manualRankingPlacements.filter((placement) => (
     placement.scoreType === "manual"
       ? tab === "manual"
-      : placement.rankOrder === "manual" && rankingIdForType(placement.scoreType) === tab
+      : placement.rankOrder === "manual" && rankingIdForType(placement.scoreType, scoring?.rankings || []) === tab
   )) : [];
   const updateManualRankingField = (placementId, field, value) => setManualRankingDraft((current) => {
     const existing = current.find((result) => result.placementId === placementId);
@@ -2004,15 +1999,18 @@ export default function ScoringModule({
                     - (Number.isFinite(rankB) ? rankB : Number.MAX_SAFE_INTEGER);
                 });
                 const tableCategories = [...new Map(placements.flatMap((placement) => {
-                  const typeId = rankingIdForType(placement.scoreType);
-                  return mergeDantonCategories(scoreCategories.filter((category) => (
-                    typeId === "overall" || rankingGroupOfCategory(category) === typeId
-                  )));
+                  const typeId = rankingIdForType(placement.scoreType, scoring?.rankings || []);
+                  const ranking = (scoring.rankings || []).find((item) => item.id === typeId);
+                  if (typeId === "overall") return scoreCategories;
+                  if (Array.isArray(ranking?.categoryIds)) {
+                    return mergeDantonCategories(scoreCategories.filter((category) => ranking.categoryIds.includes(category.id)));
+                  }
+                  return mergeDantonCategories(scoreCategories.filter((category) => rankingGroupOfCategory(category) === typeId));
                 }).map((category) => [category.id, category])).values()];
-                const includesOverall = placements.some((placement) => rankingIdForType(placement.scoreType) === "overall");
+                const includesOverall = placements.some((placement) => rankingIdForType(placement.scoreType, scoring?.rankings || []) === "overall");
                 const rows = placements.map((placement, index) => {
                   if (isManualPlacement(placement)) return { placement, index, participant: null, manual: getManualResult(placement) };
-                  const rankingId = rankingIdForType(placement.scoreType);
+                  const rankingId = rankingIdForType(placement.scoreType, scoring?.rankings || []);
                   const ranking = (scoring.rankings || []).find((item) => item.id === rankingId);
                   const participant = ranking?.participants?.find((item) => item.rank === Number(placement.rankOrder));
                   return { placement, index, participant, manual: null };
@@ -2140,7 +2138,7 @@ export default function ScoringModule({
                       {resultCategories.map((category) => <td key={category.id}>{scoreText(categoryTotalFor(participant, category))}</td>)}
                       {showPerformanceDetails && <><td>{participant.performanceTime || "—"}</td><td>{scoreText(participant.penaltyTotal ?? 0)}</td></>}
                       <td>{scoreText(participant.rankingTotal)}</td>
-                      <td>{placementNameForRank(rankingAwards, tab, participant.rank)}</td>
+                      <td>{placementNameForRank(rankingAwards, tab, participant.rank, scoring?.rankings || [])}</td>
                     </tr>)}
                     {orderedManualPlacements.map((placement, index) => {
                       const result = getManualResult(placement);

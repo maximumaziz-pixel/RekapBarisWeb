@@ -1,27 +1,41 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Minus, Plus, Search, ShoppingBag, ShoppingCart } from 'lucide-react';
-
-const products = [
-  { id: 'kaos-event', name: 'Kaos Event Rekap Baris', price: 125000, stock: 48, accent: 'from-[#071b3d] to-[#174a82]' },
-  { id: 'gantungan-kunci', name: 'Gantungan Kunci Gold Edition', price: 25000, stock: 120, accent: 'from-[#b8903d] to-[#e9cf87]' },
-  { id: 'medali', name: 'Medali Juara Rekap Baris', price: 95000, stock: 36, accent: 'from-[#4d3a16] to-[#d8b968]' },
-  { id: 'stiker', name: 'Paket Stiker Batik', price: 15000, stock: 200, accent: 'from-[#102f62] to-[#5a87af]' },
-  { id: 'topi', name: 'Topi Snapback Royal Blue', price: 75000, stock: 64, accent: 'from-[#061a38] to-[#0d3f78]' },
-];
+import { useEffect, useMemo, useState } from 'react';
+import { Minus, Plus, Search, ShoppingBag, ShoppingCart, Sparkles } from 'lucide-react';
 
 export default function MerchandisePage() {
   const [search, setSearch] = useState('');
+  const [products, setProducts] = useState([]);
+  const [catalogEntries, setCatalogEntries] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [customer, setCustomer] = useState({ name: '', email: '', phone: '' });
   const [error, setError] = useState('');
   const [processing, setProcessing] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetch('/api/merch'), fetch('/api/catalog')])
+      .then(async ([productsResponse, catalogResponse]) => {
+        const [productsData, catalogData] = await Promise.all([productsResponse.json(), catalogResponse.json()]);
+        if (!productsResponse.ok || !catalogResponse.ok) {
+          throw new Error(productsData.error?.message || catalogData.error?.message || 'Katalog tidak dapat dimuat.');
+        }
+        if (active) {
+          setProducts(productsData.products || []);
+          setCatalogEntries(catalogData.entries || []);
+        }
+      })
+      .catch((requestError) => { if (active) setLoadError(requestError.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
   const filteredProducts = useMemo(() => {
     const query = search.toLowerCase().trim();
-    return products.filter((product) => !query || product.name.toLower().includes(query));
+    return products.filter((product) => !query || product.name.toLowerCase().includes(query));
   }, [search]);
 
   async function buyProduct() {
@@ -61,24 +75,42 @@ export default function MerchandisePage() {
       <section className="relative overflow-hidden bg-brand-blue py-12 text-white public-hud-hero sm:py-16">
         <div className="bg-batik-pattern absolute inset-0 opacity-20" />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-gold">Merchandise Resmi</p>
-          <h1 className="mt-3 text-3xl font-bold font-display sm:text-5xl">Toko Rekap Baris</h1>
-          <p className="mt-4 max-w-xl text-white/75">Bawa semangat kompetisi melalui koleksi official Royal Blue & Gold.</p>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-gold">Katalog Rekap Baris</p>
+          <h1 className="mt-3 text-3xl font-bold font-display sm:text-5xl">Layanan & Produk</h1>
+          <p className="mt-4 max-w-xl text-white/75">Layanan, paket, dan produk resmi yang dikelola melalui dashboard.</p>
         </div>
       </section>
 
       <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {loadError && <p className="rounded-md bg-red-500/10 p-3 text-sm text-red-500" role="alert">{loadError}</p>}
+        {catalogEntries.length > 0 && <div className="mb-10">
+          <h2 className="mb-5 text-2xl font-bold text-brand-text">Layanan & Paket</h2>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {catalogEntries.map((entry) => <article key={entry.id} className="border border-brand-border bg-brand-card p-5 hud-card">
+              <div className="flex items-center gap-3">
+                {entry.imageUrl ? <img className="h-11 w-11 rounded-lg object-cover" src={entry.imageUrl} alt="" loading="lazy" decoding="async" /> : <Sparkles className="h-6 w-6 text-brand-gold" />}
+                <div><small className="text-brand-gold">{entry.category}</small><h3 className="font-bold text-brand-text">{entry.title}</h3></div>
+              </div>
+              {entry.badge && <span className="mt-3 inline-block rounded-full bg-brand-gold/15 px-3 py-1 text-xs font-bold text-brand-gold">{entry.badge}</span>}
+              <p className="mt-3 text-sm text-brand-muted">{entry.description}</p>
+              {Array.isArray(entry.features) && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-brand-text">{entry.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>}
+              <strong className="mt-4 block text-lg text-brand-gold">{entry.priceText}</strong>
+              {entry.priceNote && <small className="mt-1 block text-brand-muted">{entry.priceNote}</small>}
+            </article>)}
+          </div>
+        </div>}
+        <h2 className="mb-5 text-2xl font-bold text-brand-text">Produk Fisik</h2>
         <label className="relative block max-w-xl">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-gold" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari merchandise..." className="hud-input min-h-11 w-full border-brand-border bg-brand-card pl-10 pr-3 text-sm text-brand-text outline-none focus:border-brand-gold" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari produk katalog..." className="hud-input min-h-11 w-full border-brand-border bg-brand-card pl-10 pr-3 text-sm text-brand-text outline-none focus:border-brand-gold" />
         </label>
 
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {loading ? <p className="mt-6 text-sm text-brand-muted">Memuat katalog...</p> : <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filteredProducts.map((product) => (
             <article key={product.id} className="group overflow-hidden border border-brand-border bg-brand-card hud-card transition duration-200 hover:-translate-y-1 hover:border-brand-gold/70 hover:shadow-gold">
-              <div className={`relative aspect-square bg-gradient-to-br ${product.accent}`}>
+              <div className="relative aspect-square bg-gradient-to-br from-[#071b3d] to-[#174a82]">
                 <div className="bg-batik-pattern absolute inset-0 opacity-20" />
-                <ShoppingBag className="absolute inset-0 m-auto h-16 w-16 text-white/80 transition-transform duration-200 group-hover:scale-110" />
+                {product.imageUrl ? <img className="absolute inset-0 h-full w-full object-cover" src={product.imageUrl} alt={product.name} loading="lazy" decoding="async" /> : <ShoppingBag className="absolute inset-0 m-auto h-16 w-16 text-white/80 transition-transform duration-200 group-hover:scale-110" />}
               </div>
               <div className="p-5">
                 <h2 className="min-h-12 font-bold text-brand-text">{product.name}</h2>
@@ -90,7 +122,8 @@ export default function MerchandisePage() {
               </div>
             </article>
           ))}
-        </div>
+          {!filteredProducts.length && <p className="text-sm text-brand-muted">Belum ada produk fisik yang cocok.</p>}
+        </div>}
       </section>
 
       {selected && (

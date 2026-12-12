@@ -267,7 +267,7 @@ export default function UserManagementDashboard({ users = [], metrics = {}, busy
           <button type="button" className="modal-close" aria-label="Tutup konfirmasi penghapusan" disabled={Boolean(busyId)} onClick={() => setDeletingUser(null)}><X size={18} /></button>
           <span className="eyebrow">TINDAKAN SUPER ADMIN</span>
           <h3 id="account-delete-title">Hapus akun?</h3>
-          <p>Akun <strong>{deletingUser.name || deletingUser.username || deletingUser.email}</strong> akan dihapus permanen. Tindakan ini tidak dapat dibatalkan. Event yang dimiliki tetap dipertahankan dan dialihkan ke akun Super Admin yang menjalankan tindakan; riwayat transaksi, pendaftaran, dan penilaian tidak dihapus. Penghapusan ditolak jika masih ada penugasan juri, nilai juri, format penilaian, atau pesanan merchandise yang terikat.</p>
+          <p>Akun <strong>{deletingUser.name || deletingUser.username || deletingUser.email}</strong> akan dihapus permanen. Tindakan ini tidak dapat dibatalkan. Event yang dimiliki tetap dipertahankan dan dialihkan ke akun Super Admin yang menjalankan tindakan; riwayat transaksi, pendaftaran, dan penilaian tidak dihapus. Penghapusan ditolak jika masih ada penugasan juri, nilai juri, format penilaian, atau pesanan katalog yang terikat.</p>
           {actionError && <div className="form-alert form-alert-error" role="alert">{actionError}</div>}
           <div className="account-review-actions">
             <button type="button" className="button button-outline" disabled={Boolean(busyId)} onClick={() => setDeletingUser(null)}>Batal</button>

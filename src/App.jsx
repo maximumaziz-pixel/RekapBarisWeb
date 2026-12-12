@@ -42,6 +42,7 @@ const ScoringConfigSection = lazy(() => import("./components/ScoringConfigSectio
 const VotingConfigCard = lazy(() => import("./components/VotingConfigCard.jsx"));
 const TicketingConfigCard = lazy(() => import("./components/TicketingConfigCard.jsx"));
 const MerchandiseAdminSection = lazy(() => import("./components/MerchandiseAdminSection.jsx"));
+const CatalogManagementSection = lazy(() => import("./components/CatalogManagementSection.jsx"));
 const ScoringModule = lazy(() => import("./components/ScoringModule.jsx"));
 const ResultsPage = lazy(() => import("./components/ResultsPage.jsx"));
 const ParticipantConfigurationSection = lazy(() => import("./components/ParticipantConfigurationSection.jsx"));
@@ -57,7 +58,7 @@ const navigation = [
   { id: "results", label: "Result", icon: Trophy },
   { id: "voting", label: "E-Voting", icon: Vote },
   { id: "tickets", label: "E-Ticketing", icon: TicketCheck },
-  { id: "merch", label: "Merch", icon: Shirt },
+  { id: "merch", label: "Katalog", icon: Shirt },
   { id: "about", label: "Tentang", icon: Info }
 ];
 const STAFF_ROLES = ["ADMIN", "TEAM", "TIM_REKAP"];
@@ -71,9 +72,10 @@ const tabFromLocation = () => {
   if (window.location.pathname === "/privacy") return "privacy";
   if (window.location.pathname === "/refund-policy") return "refund";
   if (window.location.pathname === "/pendaftaran") return "payments";
+  if (["/katalog", "/merch"].includes(window.location.pathname)) return "merch";
   return "home";
 };
-const PATH_BY_TAB = { terms: "/terms", privacy: "/privacy", refund: "/refund-policy", payments: "/pendaftaran" };
+const PATH_BY_TAB = { merch: "/katalog", terms: "/terms", privacy: "/privacy", refund: "/refund-policy", payments: "/pendaftaran" };
 
 async function api(path, options = {}) {
   let response;
@@ -136,6 +138,7 @@ function App() {
   const [error, setError] = useState("");
   const [events, setEvents] = useState([]);
   const [products, setProducts] = useState([]);
+  const [catalogEntries, setCatalogEntries] = useState([]);
   const [paymentReturnId, setPaymentReturnId] = useState("");
   const [paymentResult, setPaymentResult] = useState(null);
   const [paymentResultError, setPaymentResultError] = useState("");
@@ -156,7 +159,7 @@ function App() {
   const transitionFrame = useRef(null);
   const [busyId, setBusyId] = useState("");
   const [dashboard, setDashboard] = useState(null);
-  const [staffData, setStaffData] = useState({ users: [], userMetrics: {}, events: [], payments: [], products: [], merchOrders: [] });
+  const [staffData, setStaffData] = useState({ users: [], userMetrics: {}, events: [], payments: [], products: [], merchOrders: [], catalogEntries: [] });
   const [staffSection, setStaffSection] = useState("overview");
   const [memberDashboard, setMemberDashboard] = useState(null);
   const [productForm, setProductForm] = useState({ name: "", description: "", imageUrl: "", price: "", stock: "", variants: "" });
@@ -274,18 +277,28 @@ function App() {
     window.history.replaceState({}, "", `${window.location.pathname}${window.location.hash}`);
   }, [transitionTo]);
 
+  const refreshCatalog = useCallback(async () => {
+    const catalogData = await api("/catalog");
+    setCatalogEntries(catalogData.entries || []);
+  }, []);
+
   const refreshPublicData = useCallback(async () => {
     setLoading(true);
     try {
       const [eventData, merchData] = await Promise.all([api("/events"), api("/merch")]);
       setEvents(eventData.events);
       setProducts(merchData.products);
+      try {
+        await refreshCatalog();
+      } catch (catalogError) {
+        setError(`Katalog belum dapat dimuat: ${catalogError.message}`);
+      }
     } catch (requestError) {
       setError(requestError.message);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshCatalog]);
 
   const refreshDashboard = useCallback(async () => {
     const requests = [
@@ -295,7 +308,8 @@ function App() {
       ["events", () => api("/admin/events")],
       ["payments", () => api("/admin/payments")],
       ["products", () => api("/admin/products")],
-      ["merchOrders", () => api("/admin/merch/orders")]
+      ["merchOrders", () => api("/admin/merch/orders")],
+      ["catalogEntries", () => api("/admin/catalog")]
     ];
     const results = await Promise.allSettled(requests.map(([, request]) => request()));
     const valueOf = (index) => results[index].status === "fulfilled" ? results[index].value : null;
@@ -306,6 +320,7 @@ function App() {
     const paymentsResult = valueOf(4);
     const productsResult = valueOf(5);
     const merchOrdersResult = valueOf(6);
+    const catalogEntriesResult = valueOf(7);
 
     if (summaryResult?.summary) setDashboard(summaryResult.summary);
     setStaffData((current) => ({
@@ -314,7 +329,8 @@ function App() {
       events: Array.isArray(eventsResult?.events) ? eventsResult.events : current.events,
       payments: Array.isArray(paymentsResult?.payments) ? paymentsResult.payments : current.payments,
       products: Array.isArray(productsResult?.products) ? productsResult.products : current.products,
-      merchOrders: Array.isArray(merchOrdersResult?.orders) ? merchOrdersResult.orders : current.merchOrders
+      merchOrders: Array.isArray(merchOrdersResult?.orders) ? merchOrdersResult.orders : current.merchOrders,
+      catalogEntries: Array.isArray(catalogEntriesResult?.entries) ? catalogEntriesResult.entries : current.catalogEntries
     }));
 
     const failed = results
@@ -324,6 +340,10 @@ function App() {
       setError(`Sebagian data dashboard belum dapat dimuat: ${failed.map((item) => item.label).join(", ")}.`);
     }
   }, []);
+
+  const refreshCatalogData = useCallback(async () => {
+    await Promise.all([refreshCatalog(), refreshDashboard()]);
+  }, [refreshCatalog, refreshDashboard]);
 
   useEffect(() => {
     refreshPublicData();
@@ -604,7 +624,7 @@ function App() {
       setProductForm({ name: "", description: "", imageUrl: "", price: "", stock: "", variants: "" });
       setProductImageFile(null);
       await Promise.all([refreshPublicData(), refreshDashboard()]);
-      setNotice("Produk merchandise ditambahkan.");
+      setNotice("Produk katalog ditambahkan.");
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -703,7 +723,7 @@ function App() {
     try {
       await api(`/admin/products/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
       await Promise.all([refreshPublicData(), refreshDashboard()]);
-      setNotice("Stok merchandise berhasil diperbarui.");
+      setNotice("Stok katalog berhasil diperbarui.");
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -716,7 +736,7 @@ function App() {
     try {
       await api(`/admin/product-variants/${id}`, { method: "PATCH", body: JSON.stringify({ stock }) });
       await Promise.all([refreshPublicData(), refreshDashboard()]);
-      setNotice("Stok varian merchandise berhasil diperbarui.");
+      setNotice("Stok varian katalog berhasil diperbarui.");
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -877,7 +897,7 @@ function App() {
 
       <main className={`main-content ${transitioning ? "page-exit" : "page-enter"}`}>
           <>
-            {activeTab === "home" && <HomePage events={events} loading={loading} onSelect={openEvent} onRegister={() => startAuth("register")} onLogin={() => startAuth("login")} onExplore={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })} onBrowse={() => openTab("events")} onOpenVoting={() => openTab("voting")} onOpenTicketing={() => openTab("tickets")} onTerms={() => openTab("terms")} onPrivacy={() => openTab("privacy")} onRefund={() => openTab("refund")} />}
+            {activeTab === "home" && <HomePage events={events} products={products} catalogEntries={catalogEntries} loading={loading} onSelect={openEvent} onRegister={() => startAuth("register")} onLogin={() => startAuth("login")} onExplore={() => document.getElementById("home-menu-overview")?.scrollIntoView({ behavior: "smooth" })} onBrowse={() => openTab("events")} onOpenResults={() => openTab("results")} onOpenVoting={() => openTab("voting")} onOpenTicketing={() => openTab("tickets")} onOpenCatalog={() => openTab("merch")} onOpenAbout={() => openTab("about")} onTerms={() => openTab("terms")} onPrivacy={() => openTab("privacy")} onRefund={() => openTab("refund")} />}
             {activeTab === "voting" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat E-Voting...</span></div>}><EVotingPage /></Suspense>}
             {activeTab === "tickets" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat E-Tiketing...</span></div>}><TicketingPage /></Suspense>}
             {activeTab === "payments" && <PublicRegistrationFlow
@@ -904,20 +924,23 @@ function App() {
             )}
             {activeTab === "results" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat hasil kejuaraan...</span></div>}><ResultsPage onHome={() => openTab("home")} /></Suspense>}
             {activeTab === "merch" && (
-              <MerchPage
-                products={products}
-                loading={loading}
-                user={user}
-                busyId={busyId}
-                onCreateOrder={requestMerchOrder}
-                onPayOrder={(order) => pay("merch", {
-                  productId: order.productId,
-                  quantity: order.quantity,
-                  merchOrderId: order.id,
-                  ...(order.variantId ? { variantId: order.variantId } : {})
-                }, `po-${order.id}`)}
-                onLoadOrders={() => api("/merch/orders/mine")}
-              />
+              <>
+                <HomeServicesSection entries={catalogEntries} onContact={() => startAuth("register")} />
+                <MerchPage
+                  products={products}
+                  loading={loading}
+                  user={user}
+                  busyId={busyId}
+                  onCreateOrder={requestMerchOrder}
+                  onPayOrder={(order) => pay("merch", {
+                    productId: order.productId,
+                    quantity: order.quantity,
+                    merchOrderId: order.id,
+                    ...(order.variantId ? { variantId: order.variantId } : {})
+                  }, `po-${order.id}`)}
+                  onLoadOrders={() => api("/merch/orders/mine")}
+                />
+              </>
             )}
             {activeTab === "about" && <AboutPage onJoin={() => startAuth("register")} />}
             {activeTab === "terms" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat...</span></div>}><TermsPage onBack={() => openTab("home")} /></Suspense>}
@@ -948,6 +971,7 @@ function App() {
               onOrderStatus={updateMerchOrderStatus}
               onRefreshMerchOrders={refreshMerchOrders}
               onRefresh={refreshDashboard}
+              onRefreshCatalog={refreshCatalogData}
               onLogout={logout}
               onEditProfile={() => setProfileOpen(true)}
             /></SectionErrorBoundary>}
@@ -1009,35 +1033,66 @@ function App() {
   );
 }
 
-function HomePage({ events, loading, onSelect, onRegister, onLogin, onExplore, onBrowse, onOpenVoting, onOpenTicketing, onTerms, onPrivacy, onRefund }) {
+function HomePage({
+  events, products, catalogEntries, loading, onSelect, onRegister, onLogin, onExplore, onBrowse,
+  onOpenResults, onOpenVoting, onOpenTicketing, onOpenCatalog, onOpenAbout, onTerms, onPrivacy, onRefund
+}) {
   return (
     <>
       <HeroSection onOrganizeEvent={onRegister} onLogin={onLogin} onExplore={onExplore} />
       <section className="trust-strip">
         <div className="section-wrap trust-inner"><span>DIRANCANG UNTUK KOMUNITAS</span><div><Users size={16} /> Penyelenggara</div><div><Trophy size={16} /> Peserta &amp; juri</div><div><CreditCard size={16} /> Penonton</div></div>
       </section>
-      <section className="section-wrap feature-section" id="features">
-        <div className="section-heading"><span className="eyebrow">DARI AWAL SAMPAI AKHIR</span><h2>Fokus pada acaranya.<br /><em>Urusan digital kami.</em></h2><p>Perangkat event yang menyatukan penyelenggara, peserta, dan penonton—tanpa proses yang berbelit.</p></div>
-        <div className="feature-grid">
-          <FeatureCard icon={CalendarDays} number="01" title="Event" text="Temukan kompetisi, kelola pendaftaran, dan pantau informasi acara dalam satu ruang." tone="mint" />
-          <FeatureCard icon={Vote} number="02" title="E-Voting" text="Dukung pasukan favorit melalui voting digital dengan pembayaran QRIS." tone="lime" />
-          <FeatureCard icon={Ticket} number="03" title="E-Ticketing" text="Beli tiket penonton secara praktis. Semua transaksi tercatat dengan rapi." tone="cream" />
-          <FeatureCard icon={ShoppingBag} number="04" title="Merchandise" text="Jelajahi koleksi resmi dan pesan merchandise kompetisi secara online." tone="cream" />
-        </div>
-        <div className="feature-cta"><span>Siap menyusun baris berikutnya?</span><button className="button button-dark" type="button" onClick={onRegister}>Mulai bersama kami <ArrowRight size={16} /></button></div>
-      </section>
+      <HomeMenuOverview
+        events={events}
+        products={products}
+        catalogEntries={catalogEntries}
+        loading={loading}
+        onOpenEvents={onBrowse}
+        onOpenResults={onOpenResults}
+        onOpenVoting={onOpenVoting}
+        onOpenTicketing={onOpenTicketing}
+        onOpenCatalog={onOpenCatalog}
+        onOpenAbout={onOpenAbout}
+      />
       <HomeEventsSection events={events} loading={loading} onSelect={onSelect} onRegister={onRegister} onOpenVoting={onOpenVoting} onOpenTicketing={onOpenTicketing} onBrowse={onBrowse} />
-      <HomeServicesSection onContact={onRegister} />
+      <HomeServicesSection entries={catalogEntries} onContact={onRegister} onBrowse={onOpenCatalog} />
       <HomeContactSection onTerms={onTerms} onPrivacy={onPrivacy} onRefund={onRefund} onContact={onRegister} />
-      <section className="manifesto">
-        <div className="section-wrap manifesto-inner"><div className="manifesto-mark">“</div><div><span className="eyebrow">TUMBUH BERSAMA KOMUNITAS</span><h2>Lebih dari sekadar<br /><em>mengelola acara.</em></h2><p>Rekap Baris membantu setiap momen, dukungan, dan semangat kebersamaan terasa lebih dekat—di dalam maupun di luar lapangan.</p><button className="text-link" type="button" onClick={onBrowse}>Jelajahi event <ArrowRight size={15} /></button></div><div className="manifesto-stamp"><span>RB</span><small>REKAP<br />BARIS</small></div></div>
-      </section>
     </>
   );
 }
 
-function FeatureCard({ icon: Icon, number, title, text, tone }) {
-  return <article className={`feature-card tone-${tone}`}><div className="feature-card-head"><div className="feature-icon"><Icon size={22} /></div><span>{number}</span></div><h3>{title}</h3><p>{text}</p><div className="feature-line" /></article>;
+function HomeMenuOverview({
+  events, products, catalogEntries, loading, onOpenEvents, onOpenResults, onOpenVoting,
+  onOpenTicketing, onOpenCatalog, onOpenAbout
+}) {
+  const completedEvents = events.filter((event) => event.isCompleted || event.status === "COMPLETED");
+  const votingEvents = events.filter((event) => event.votingEnabled);
+  const ticketingEvents = events.filter((event) => event.ticketingEnabled);
+  const catalogCount = catalogEntries.filter((entry) => entry.isActive !== false).length + products.length;
+  const summaries = [
+    { id: "events", title: "Event", icon: CalendarDays, summary: loading ? "Memuat daftar event..." : `${events.length} event tersedia pada direktori.`, onClick: onOpenEvents },
+    { id: "results", title: "Result / Leaderboard", icon: Trophy, summary: `${completedEvents.length} event ditandai telah terlaksana.`, onClick: onOpenResults },
+    { id: "voting", title: "E-Voting", icon: Vote, summary: `${votingEvents.length} event memiliki konfigurasi voting.`, onClick: onOpenVoting },
+    { id: "tickets", title: "E-Ticketing", icon: TicketCheck, summary: `${ticketingEvents.length} event memiliki konfigurasi tiket.`, onClick: onOpenTicketing },
+    { id: "catalog", title: "Katalog", icon: ShoppingBag, summary: `${catalogCount} layanan atau produk ditampilkan.`, onClick: onOpenCatalog },
+    { id: "about", title: "Tentang", icon: Info, summary: "Informasi Rekap Baris dan cara platform mendukung ekosistem event.", onClick: onOpenAbout }
+  ];
+  return <section className="section-wrap home-menu-overview" id="home-menu-overview" aria-labelledby="home-menu-overview-title">
+    <div className="section-heading">
+      <span className="eyebrow">JELAJAHI REKAP BARIS</span>
+      <h2 id="home-menu-overview-title">Akses menu utama</h2>
+      <p>Ringkasan dari direktori dan layanan yang tersedia, dengan tautan langsung ke setiap bagian.</p>
+    </div>
+    <div className="home-menu-grid">
+      {summaries.map(({ id, title, icon: Icon, summary, onClick }) => <button className="home-menu-card" key={id} type="button" onClick={onClick}>
+        <span className="home-menu-icon"><Icon size={20} aria-hidden="true" /></span>
+        <strong>{title}</strong>
+        <span>{summary}</span>
+        <small>Buka {title} <ArrowRight size={14} /></small>
+      </button>)}
+    </div>
+  </section>;
 }
 
 function EventPage({ events, loading, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy, onSelect }) {
@@ -1106,12 +1161,12 @@ function MerchPage({ products, loading, user, busyId, onCreateOrder, onPayOrder,
 
   return (
     <section className="section-wrap directory-page">
-      <div className="page-kicker"><span className="eyebrow">REKAP BARIS / OFFICIAL MERCH</span><span className="live-pill"><i /> TOKO RESMI</span></div>
-      <div className="directory-heading"><div><h1>Semangatnya,<br /><em>bisa dibawa pulang.</em></h1><p>Merchandise pilihan untuk merayakan kebersamaan dan mendukung gerakan baris.</p></div><div className="directory-total"><ShoppingBag size={29} /><span>Koleksi resmi</span></div></div>
+      <div className="page-kicker"><span className="eyebrow">REKAP BARIS / KATALOG</span><span className="live-pill"><i /> PRODUK RESMI</span></div>
+      <div className="directory-heading"><div><h1>Produk katalog<br /><em>Rekap Baris.</em></h1><p>Produk fisik yang tersedia untuk dipesan melalui katalog.</p></div><div className="directory-total"><ShoppingBag size={29} /><span>Koleksi katalog</span></div></div>
       {loading ? <CardSkeletons /> : products.length ? (
         <div className="product-grid">{products.map((product) => { const available = product.variants?.length ? product.variants.some((variant) => variant.stock > 0) : product.stock > 0; return <article className="product-card" key={product.id}><div className="product-image">{product.imageUrl ? <img src={product.imageUrl} alt={product.name} loading="lazy" decoding="async" /> : <div className="product-placeholder"><span>RB</span><small>OFFICIAL<br />MERCHANDISE</small></div>}<span className="stock-label">{available ? "Tersedia" : "Habis"}</span></div><div className="product-details"><span className="eyebrow">REKAP BARIS GOODS</span><h3>{product.name}</h3><p>{product.description || "Koleksi resmi Rekap Baris."}</p><div className="product-purchase"><strong>{rupiah(product.price)}</strong><button className="button button-primary" type="button" disabled={!available || busyId === product.id} onClick={() => { setSelectedProduct(product); setVariantId(product.variants?.find((variant) => variant.stock > 0)?.id || ""); setQuantity(1); }}>{user ? "Beli sekarang" : "Masuk untuk beli"}</button></div></div></article>; })}</div>
       ) : <EmptyState icon={ShoppingBag} title="Koleksi sedang disiapkan" text="Produk resmi Rekap Baris akan hadir di sini." />}
-      {user && <section className="dashboard-panel merch-customer-orders"><div className="panel-heading"><div><span className="eyebrow">PRE-ORDER SAYA</span><h3>Permintaan merchandise</h3></div><ShoppingBag size={18} /></div>
+      {user && <section className="dashboard-panel merch-customer-orders"><div className="panel-heading"><div><span className="eyebrow">PRE-ORDER SAYA</span><h3>Permintaan katalog</h3></div><ShoppingBag size={18} /></div>
         {orderError && <div className="form-alert form-alert-error" role="alert">{orderError}</div>}
         {orders.length ? orders.map((order) => <div className="merch-customer-order" key={order.id}><div><strong>{order.product?.name || "Produk"}{order.variant?.size ? ` · ${order.variant.size}` : ""}</strong><small>{order.quantity} item · {rupiah((order.product?.price || 0) * order.quantity)}</small></div><span className={`state-badge state-${order.status.toLowerCase()}`}>{order.status.replaceAll("_", " ")}</span>{order.status === "APPROVED" && <button className="button button-primary button-small" type="button" disabled={busyId === `po-${order.id}`} onClick={() => onPayOrder(order)}>{busyId === `po-${order.id}` ? "Membuka pembayaran..." : "Lanjut Bayar QRIS"}</button>}{order.payment && <small>Status pembayaran: {order.payment.status}</small>}</div>) : <p className="empty-inline">Belum ada permintaan PO. Ajukan produk melalui katalog; pembayaran dibuka setelah disetujui Admin.</p>}
       </section>}
@@ -2208,7 +2263,7 @@ function OrganizerEventForm({ eventForm, setEventForm, onEventCreate, busyId }) 
   </article>;
 }
 
-function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onLogout, onEditProfile }) {
+function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile }) {
   const canDeleteUsers = user?.canDeleteUsers === true
     || user?.username?.trim().toLowerCase() === "monkey_d_luffy";
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -2228,10 +2283,18 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
     { id: "announcement", label: "Konfigurasi Pengumuman", icon: Megaphone },
     { id: "users", label: "Manajemen Akun", icon: Users },
     { id: "events", label: "Manajemen Event", icon: CalendarDays },
+    { id: "event-summary", label: "Rekap Event", icon: ClipboardList },
     { id: "voting-config", label: "Konfigurasi E-Voting", icon: Vote },
     { id: "ticketing-config", label: "Konfigurasi E-Ticketing", icon: Ticket },
     { id: "scanner", label: "QR Scanner", icon: ScanLine },
-    { id: "merch", label: "Merchandise", icon: ShoppingBag },
+    { id: "payments", label: "Rekap Transaksi", icon: CreditCard },
+    { id: "merch", label: "Katalog", icon: ShoppingBag },
+  ];
+  const dashboardMenuGroups = [
+    { title: "Manajemen Event & Pendaftaran", icon: CalendarDays, sections: ["events", "registrations", "participant-config", "event-summary"] },
+    { title: "Konfigurasi & Operasional Penilaian", icon: SlidersHorizontal, sections: ["scoring-config", "score-edit", "leaderboard", "ranking-config"] },
+    { title: "E-Voting, E-Ticketing & QR Scanner", icon: Vote, sections: ["voting-config", "ticketing-config", "scanner", "payments"] },
+    { title: "Katalog, Akun & Pengumuman", icon: ShoppingBag, sections: ["merch", "users", "announcement"] }
   ];
   const approvedEvents = data.events.filter((event) => event.status === "APPROVED");
   const activeVotingEvents = approvedEvents.filter((event) =>
@@ -2279,9 +2342,24 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
             <Metric label="Suara E-Voting masuk" value={summary.votingVotes} icon={Trophy} />
             <Metric label="Event E-Ticketing aktif" value={activeTicketingEvents} icon={Ticket} />
             <Metric label="Tiket terjual" value={summary.ticketSales} icon={Ticket} />
-            <Metric label="Jumlah merchandise" value={summary.merchProducts} icon={ShoppingBag} />
-            <Metric label="Pendapatan merchandise" value={rupiah(summary.merchRevenue)} icon={CreditCard} />
+            <Metric label="Produk katalog" value={summary.merchProducts} icon={ShoppingBag} />
+            <Metric label="Pendapatan produk" value={rupiah(summary.merchRevenue)} icon={CreditCard} />
           </div>
+          <section className="dashboard-menu-groups" aria-label="Kategori menu pengelolaan">
+            {dashboardMenuGroups.map(({ title, icon: GroupIcon, sections: sectionIds }) => <article className="dashboard-menu-group" key={title}>
+              <div className="dashboard-menu-group-heading"><GroupIcon size={20} aria-hidden="true" /><h3>{title}</h3></div>
+              <div className="dashboard-menu-group-links">
+                {sectionIds.map((id) => {
+                  const item = sections.find((candidate) => candidate.id === id);
+                  if (!item) return null;
+                  const ItemIcon = item.icon;
+                  return <button type="button" key={item.id} onClick={() => setSection(item.id)}>
+                    <ItemIcon size={15} aria-hidden="true" /><span>{item.label}</span><ChevronRight size={14} aria-hidden="true" />
+                  </button>;
+                })}
+              </div>
+            </article>)}
+          </section>
           <div className="dashboard-panels">
             <div className="dashboard-panel"><div className="panel-heading"><div><span className="eyebrow">PERLU TINDAKAN</span><h3>Verifikasi akun</h3></div><button className="text-link" type="button" onClick={() => setSection("users")}>Buka Manajemen Akun <ArrowRight size={14} /></button></div>
               <p className="empty-inline">{summary.pendingUsers ? `${summary.pendingUsers} akun menunggu verifikasi. Buka Manajemen Akun untuk meninjau seluruh pengajuan.` : "Tidak ada akun yang menunggu verifikasi."}</p>
@@ -2341,7 +2419,8 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
         /> : section === "payments" ? <>
           <PanelTitle kicker="REKAP TRANSAKSI" title="Voting & ticketing" text="Transaksi pembayaran yang diterima melalui Midtrans." />
           {data.payments.map((payment) => <div className="moderation-card payment-row" key={payment.id}><div className="moderation-icon"><CreditCard size={18} /></div><div className="moderation-copy"><span className={`state-badge state-${payment.status.toLowerCase()}`}>{payment.status}</span><h3>{payment.type} · {payment.event?.name || payment.product?.name || "Rekap Baris"}</h3><p>{payment.user.name} · {payment.orderId} · {new Date(payment.createdAt).toLocaleDateString("id-ID")}</p></div><strong>{rupiah(payment.amount)}</strong></div>)}
-        </> : <>
+        </> : section === "merch" ? <>
+          <CatalogManagementSection entries={data.catalogEntries || []} onRequest={onRequest} onRefresh={onRefreshCatalog} />
           <MerchandiseAdminSection
             products={products}
             orders={data.merchOrders || []}
@@ -2355,7 +2434,7 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
             onOrderStatus={onOrderStatus}
             onRefreshOrders={onRefreshMerchOrders}
           />
-        </>}
+        </> : null}
         </Suspense>
       </div>
     </div>

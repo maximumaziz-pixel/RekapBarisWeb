@@ -13,7 +13,7 @@ function scoringSummary(event) {
     const name = `${category.name || ""} ${category.id || ""}`.toLocaleLowerCase("id-ID");
     if (name.includes("danton")) return "danton";
     if (rankGroups.some((group) => group.id === category.rankingGroup)) return category.rankingGroup;
-    if (name.includes("kostum")) return "kostum";
+    if (name.includes("kostum") || name.includes("make up")) return "kostum";
     if (name.includes("varfor")) return "varfor";
     if (name.includes("pbb")) return "pbb";
     return null;

@@ -478,6 +478,33 @@ model Payment {
   @@index([eventId, type, status, ticketCategory])
 }
 
+model CatalogEntry {
+  id          String   @id @default(cuid())
+  slug        String   @unique @default(cuid())
+  category    String   @default("Layanan Platform")
+  title       String   @default("")
+  description String   @default("")
+  features    Json     @default("[]")
+  priceText   String   @default("Gratis")
+  priceNote   String   @default("")
+  imageUrl    String   @default("")
+  icon        String   @default("sparkles")
+  accent      String   @default("blue")
+  badge       String   @default("")
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+model CatalogSeedState {
+  id        String  @id @default("default")
+  seeded    Boolean @default(false)
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
 model MerchOrder {
   id        String           @id @default(cuid())
   userId    String

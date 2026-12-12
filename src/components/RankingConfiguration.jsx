@@ -84,7 +84,11 @@ export default function RankingConfiguration({
   const scoreTypes = useMemo(() => {
     const types = configuration?.settings?.scoreFormula?.formulas
       ?.map((formula) => formula.type)
-      .filter((type) => typeof type === "string" && type.trim()) || [];
+      .filter((type, index) => {
+        const formula = configuration.settings.scoreFormula.formulas[index];
+        return typeof type === "string" && type.trim()
+          && (type === "Nilai Akhir" || formula.terms?.some((term) => term.kind === "category"));
+      }) || [];
     return [...new Set(types.length ? types : ["Nilai Akhir"])];
   }, [configuration]);
   const configuredCopySourceTiers = useMemo(() => copySourceTiers.filter((tier) =>

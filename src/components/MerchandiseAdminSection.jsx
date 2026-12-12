@@ -36,7 +36,7 @@ export default function MerchandiseAdminSection({
   const totalStock = products.reduce((sum, product) => sum + (product.stock || 0), 0);
 
   return <section className="merch-admin-section">
-    <header className="event-management-heading"><div><span className="eyebrow">TOKO & PRE-ORDER</span><h2>Manajemen Merchandise</h2><p>Kelola katalog, pantau stok, dan setujui permintaan pre-order sebelum pembayaran resmi.</p></div></header>
+    <header className="event-management-heading"><div><span className="eyebrow">PRODUK KATALOG & PRE-ORDER</span><h2>Produk Fisik Katalog</h2><p>Kelola produk, pantau stok, dan setujui permintaan pre-order sebelum pembayaran resmi.</p></div></header>
     <div className="merch-admin-grid">
       <article className="dashboard-panel merch-admin-create hud-card">
         <div className="panel-heading"><div><span className="eyebrow">KATALOG PRODUK</span><h3>Tambah Produk</h3></div><ShoppingBag size={18} /></div>

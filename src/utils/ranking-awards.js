@@ -1,8 +1,23 @@
-export function rankingIdForAwardScoreType(scoreType) {
-  const normalized = String(scoreType || "").toLocaleLowerCase("id-ID");
+const formulaTypeAliases = {
+  pbb: "PBB Terbaik",
+  varfor: "Varfor Terbaik",
+  variasi: "Variasi Terbaik",
+  formasi: "Formasi Terbaik",
+  danton: "Danton Terbaik",
+  "danton pbb": "Danton PBB Terbaik",
+  "danton varfor": "Danton Varfor Terbaik",
+  kostum: "Kostum Terbaik",
+  "make up": "Make Up Terbaik"
+};
+
+export function rankingIdForAwardScoreType(scoreType, availableRankingIds = []) {
+  const normalized = String(scoreType || "").trim().toLocaleLowerCase("id-ID");
   if (normalized.includes("nilai akhir") || normalized.includes("keseluruhan")) return "overall";
+  const formulaType = formulaTypeAliases[normalized.replace(/\s+terbaik$/, "")] || String(scoreType || "").trim();
+  const formulaId = `formula:${formulaType}`;
+  if (availableRankingIds.includes(formulaId)) return formulaId;
   if (normalized.includes("danton")) return "danton";
-  if (normalized.includes("kostum")) return "kostum";
+  if (normalized.includes("kostum") || normalized.includes("make up")) return "kostum";
   if (normalized.includes("varfor") || normalized.includes("variasi") || normalized.includes("formasi")) return "varfor";
   if (normalized.includes("pbb")) return "pbb";
   return "overall";
@@ -21,8 +36,9 @@ export function formatSchoolTeamName({ teamName, participantName, institution } 
     .join(" · ");
 }
 
-export function buildRankingAwardCards(rankingAwards = []) {
+export function buildRankingAwardCards(rankingAwards = [], rankings = []) {
   if (!Array.isArray(rankingAwards)) return [];
+  const availableRankingIds = rankings.map((ranking) => ranking.id);
   const groups = new Map();
   rankingAwards.forEach((category, categoryIndex) => {
     (Array.isArray(category?.placements) ? category.placements : []).forEach((placement, placementIndex) => {
@@ -35,7 +51,7 @@ export function buildRankingAwardCards(rankingAwards = []) {
           placements: []
         });
       }
-      const tabId = placement.scoreType === "manual" ? "manual" : rankingIdForAwardScoreType(placement.scoreType);
+      const tabId = placement.scoreType === "manual" ? "manual" : rankingIdForAwardScoreType(placement.scoreType, availableRankingIds);
       const group = groups.get(championshipType);
       if (!group.tabId || tabId !== "manual") group.tabId = tabId;
       group.placements.push({
@@ -54,12 +70,13 @@ export function buildRankingAwardCards(rankingAwards = []) {
   }));
 }
 
-export function championshipTypeForRank(rankingAwards, scoreTypeId, rank) {
+export function championshipTypeForRank(rankingAwards, scoreTypeId, rank, rankings = []) {
   if (!Array.isArray(rankingAwards) || rank === null || rank === undefined) return "—";
+  const availableRankingIds = rankings.map((ranking) => ranking.id);
   const championshipTypes = [...new Set(rankingAwards.flatMap((category) => (
     (Array.isArray(category?.placements) ? category.placements : [])
       .filter((placement) => placement.scoreType !== "manual"
-        && rankingIdForAwardScoreType(placement.scoreType) === scoreTypeId
+        && rankingIdForAwardScoreType(placement.scoreType, availableRankingIds) === scoreTypeId
         && Number(placement.rankOrder) === Number(rank))
       .map((placement) => String(placement.championshipType || category.name || "").trim())
       .filter(Boolean)
@@ -67,12 +84,13 @@ export function championshipTypeForRank(rankingAwards, scoreTypeId, rank) {
   return championshipTypes.length ? championshipTypes.join(", ") : "—";
 }
 
-export function placementNameForRank(rankingAwards, scoreTypeId, rank) {
+export function placementNameForRank(rankingAwards, scoreTypeId, rank, rankings = []) {
   if (!Array.isArray(rankingAwards) || rank === null || rank === undefined) return "—";
+  const availableRankingIds = rankings.map((ranking) => ranking.id);
   const placement = rankingAwards.flatMap((category) => (
     Array.isArray(category?.placements) ? category.placements : []
   )).find((item) => item.scoreType !== "manual"
-    && rankingIdForAwardScoreType(item.scoreType) === scoreTypeId
+    && rankingIdForAwardScoreType(item.scoreType, availableRankingIds) === scoreTypeId
     && Number(item.rankOrder) === Number(rank));
   return placement?.name || "—";
 }

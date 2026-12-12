@@ -2728,6 +2728,106 @@ app.get("/api/registrations/:id/payment-proof", requireAuth, asyncRoute(async (r
   });
 }));
 
+const defaultCatalogEntries = [
+  {
+    slug: "rekapitulasi-nilai-lkbb",
+    category: "Layanan Platform",
+    title: "Rekapitulasi Nilai LKBB",
+    description: "Input nilai juri real-time, rekap otomatis, dan live leaderboard untuk lomba baris-berbaris.",
+    features: ["Input nilai juri real-time", "Live leaderboard per tingkatan", "Kunci & fase penilaian", "Konfigurasi kriteria, bobot, dan penalti"],
+    priceText: "Gratis",
+    priceNote: "untuk penyelenggara, tanpa biaya per event",
+    icon: "clipboard-list",
+    accent: "blue",
+    sortOrder: 10
+  },
+  {
+    slug: "e-voting-pasukan",
+    category: "Layanan Platform",
+    title: "E-Voting Pasukan",
+    description: "Voting digital untuk pasukan favorit dengan pembayaran QRIS dan penghitungan suara otomatis.",
+    features: ["Pembayaran QRIS", "Voting per pasukan dengan batas waktu", "Rekap suara real-time", "Notifikasi konfirmasi via WhatsApp"],
+    priceText: "Mulai Rp1.000",
+    priceNote: "per suara; tarif ditentukan penyelenggara per event",
+    icon: "vote",
+    accent: "gold",
+    sortOrder: 20
+  },
+  {
+    slug: "e-ticketing-penonton",
+    category: "Layanan Platform",
+    title: "E-Tiketing Penonton",
+    description: "Penjualan tiket penonton online dengan QR code masuk dan pencatatan transaksi.",
+    features: ["Checkout publik", "QR code tiket untuk check-in", "Kategori tiket dan kuota", "Riwayat transaksi per event"],
+    priceText: "Mulai Rp10.000",
+    priceNote: "per tiket; kategori dan harga diatur penyelenggara",
+    icon: "ticket-check",
+    accent: "cyan",
+    sortOrder: 30
+  },
+  {
+    slug: "starter",
+    category: "Paket Event",
+    title: "Starter",
+    description: "Untuk komunitas dan event mandiri.",
+    features: ["Rekapitulasi Nilai LKBB", "1 event aktif", "Live leaderboard", "E-Voting dan E-Tiketing opsional"],
+    priceText: "Gratis",
+    priceNote: "biaya platform mengikuti transaksi",
+    icon: "sparkles",
+    accent: "blue",
+    sortOrder: 40
+  },
+  {
+    slug: "event-pro",
+    category: "Paket Event",
+    title: "Event Pro",
+    description: "Paket untuk penyelenggara rutin.",
+    features: ["Semua fitur Starter", "Event tanpa batas", "E-Voting dan E-Tiketing", "Notifikasi WhatsApp", "Dukungan prioritas hari-H"],
+    priceText: "Biaya platform",
+    priceNote: "dari transaksi event",
+    icon: "sparkles",
+    accent: "gold",
+    badge: "Paling populer",
+    sortOrder: 50
+  },
+  {
+    slug: "enterprise",
+    category: "Paket Event",
+    title: "Enterprise",
+    description: "Paket untuk kejuaraan berskala besar.",
+    features: ["Semua fitur Event Pro", "Pendampingan setup dan pelatihan panitia", "Konfigurasi kriteria khusus", "Dukungan SLA"],
+    priceText: "Hubungi Kami",
+    priceNote: "penawaran khusus",
+    icon: "sparkles",
+    accent: "cyan",
+    sortOrder: 60
+  }
+].map((entry) => ({ ...entry, isActive: true }));
+
+async function ensureDefaultCatalogEntries() {
+  const state = await prisma.catalogSeedState.upsert({
+    where: { id: "default" },
+    create: { id: "default" },
+    update: {}
+  });
+  if (state.seeded) return;
+  await prisma.$transaction(async (tx) => {
+    const current = await tx.catalogSeedState.findUnique({ where: { id: "default" } });
+    if (current?.seeded) return;
+    await tx.catalogEntry.createMany({ data: defaultCatalogEntries, skipDuplicates: true });
+    await tx.catalogSeedState.update({ where: { id: "default" }, data: { seeded: true } });
+  });
+}
+
+app.get("/api/catalog", publicLimiter, asyncRoute(async (req, res) => {
+  await ensureDefaultCatalogEntries();
+  const entries = await prisma.catalogEntry.findMany({
+    where: { isActive: true },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }]
+  });
+  res.json({ entries });
+}));
+
 app.get("/api/merch", publicLimiter, asyncRoute(async (req, res) => {
   const products = await prisma.product.findMany({
     where: { active: true },
@@ -4273,10 +4373,16 @@ app.get("/api/admin/scoring-formats", requireAuth, requireStaff, asyncRoute(asyn
 }));
 
 function scoringCategoriesForEvent(event) {
-  const savedConfiguration = event.scoringConfiguration || event.scoringFormat?.configuration || {};
-  const tierConfigurations = Array.isArray(savedConfiguration.tiers)
-    ? savedConfiguration.tiers.map((tier) => tier.configuration || {})
-    : [savedConfiguration];
+  const savedConfigurations = [
+    event.scoringFormatData,
+    event.scoringFormat?.configuration,
+    event.scoringConfiguration
+  ].filter((configuration) => configuration && typeof configuration === "object");
+  const tierConfigurations = savedConfigurations.flatMap((configuration) => (
+    Array.isArray(configuration.tiers) && configuration.tiers.length
+      ? [...configuration.tiers.map((tier) => tier.configuration || {}), configuration]
+      : [configuration]
+  ));
   const categories = new Map();
   for (const criterion of event.criteria || []) {
     if (criterion.categoryId && !categories.has(criterion.categoryId)) categories.set(criterion.categoryId, {
@@ -4296,6 +4402,7 @@ function scoringCategoriesForEvent(event) {
         id: category.id,
         name: category.name || category.id,
         rankingGroup: category.rankingGroup,
+        itemGroups: Array.isArray(category.itemGroups) ? category.itemGroups : [],
         items: Array.isArray(category.items) ? category.items : []
       });
     }
@@ -4377,6 +4484,7 @@ app.get("/api/admin/events/:eventId/judge-assignments", requireAuth, requireStaf
       id: true,
       name: true,
       scoringConfiguration: true,
+      scoringFormatData: true,
       scoringFormat: { select: { configuration: true } },
       criteria: { where: { active: true }, select: { categoryId: true, categoryName: true } }
     }
@@ -4488,6 +4596,7 @@ app.post("/api/admin/assign-judge", requireAuth, requireStaff, asyncRoute(async 
       id: true,
       status: true,
       scoringConfiguration: true,
+      scoringFormatData: true,
       scoringFormat: { select: { configuration: true } },
       criteria: { where: { active: true }, select: { categoryId: true, categoryName: true } }
     }
@@ -6159,6 +6268,63 @@ app.get("/api/admin/payments", requireAuth, requireStaff, asyncRoute(async (req,
 app.get("/api/admin/products", requireAuth, requireStaff, asyncRoute(async (req, res) => {
   const products = await prisma.product.findMany({ orderBy: { createdAt: "desc" }, include: { variants: { orderBy: { size: "asc" } } } });
   res.json({ products });
+}));
+
+const catalogEntrySchema = z.object({
+  slug: z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  category: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(2000).default(""),
+  features: z.array(z.string().trim().min(1).max(200)).max(24).default([]),
+  priceText: z.string().trim().min(1).max(100),
+  priceNote: z.string().trim().max(300).default(""),
+  imageUrl: z.string().trim().max(1000).default("").refine((value) => !value || value.startsWith("/uploads/") || /^https:\/\//i.test(value), "Foto katalog harus berupa URL HTTPS atau berkas /uploads/."),
+  icon: z.enum(["clipboard-list", "credit-card", "ticket-check", "vote", "sparkles"]).default("sparkles"),
+  accent: z.enum(["blue", "gold", "cyan", "purple", "green"]).default("blue"),
+  badge: z.string().trim().max(80).default(""),
+  sortOrder: z.number().int().min(0).max(100000).default(0),
+  isActive: z.boolean().default(true)
+}).strict();
+
+app.get("/api/admin/catalog", requireAuth, requireStaff, asyncRoute(async (req, res) => {
+  await ensureDefaultCatalogEntries();
+  const entries = await prisma.catalogEntry.findMany({
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }]
+  });
+  res.json({ entries });
+}));
+
+app.post("/api/admin/catalog", requireAuth, requireStaff, asyncRoute(async (req, res) => {
+  const input = parse(catalogEntrySchema, req.body);
+  try {
+    const entry = await prisma.catalogEntry.create({ data: input });
+    res.status(201).json({ entry });
+  } catch (error) {
+    if (error.code === "P2002") throw apiError(409, "Slug katalog sudah digunakan. Ubah slug lalu coba kembali.");
+    throw error;
+  }
+}));
+
+app.patch("/api/admin/catalog/:id", requireAuth, requireStaff, asyncRoute(async (req, res) => {
+  const input = parse(catalogEntrySchema.partial(), req.body);
+  try {
+    const entry = await prisma.catalogEntry.update({ where: { id: req.params.id }, data: input });
+    res.json({ entry });
+  } catch (error) {
+    if (error.code === "P2025") throw apiError(404, "Kartu katalog tidak ditemukan.");
+    if (error.code === "P2002") throw apiError(409, "Slug katalog sudah digunakan. Ubah slug lalu coba kembali.");
+    throw error;
+  }
+}));
+
+app.delete("/api/admin/catalog/:id", requireAuth, requireStaff, asyncRoute(async (req, res) => {
+  try {
+    await prisma.catalogEntry.delete({ where: { id: req.params.id } });
+  } catch (error) {
+    if (error.code === "P2025") throw apiError(404, "Kartu katalog tidak ditemukan.");
+    throw error;
+  }
+  res.status(204).end();
 }));
 
 app.get("/api/admin/merch/orders", requireAuth, requireStaff, asyncRoute(async (req, res) => {
