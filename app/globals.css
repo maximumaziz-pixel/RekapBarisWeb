@@ -23,10 +23,10 @@
   --font-display: var(--next-font-display, "Rajdhani"), sans-serif;
   --font-numeric: var(--next-font-mono, "JetBrains Mono"), monospace;
   color-scheme: light;
-  --brand-blue: 16 104 201;
-  --brand-blue-rgb: 16 104 201;
-  --brand-gold: 0 166 198;
-  --brand-gold-rgb: 0 166 198;
+  --brand-blue: 29 78 216;
+  --brand-blue-rgb: 29 78 216;
+  --brand-gold: 212 175 55;
+  --brand-gold-rgb: 212 175 55;
   --brand-bg: 244 248 252;
   --brand-surface: 255 255 255;
   --brand-card: 255 255 255;
@@ -37,10 +37,10 @@
 
 .dark {
   color-scheme: dark;
-  --brand-blue: 72 163 245;
-  --brand-blue-rgb: 72 163 245;
-  --brand-gold: 45 191 214;
-  --brand-gold-rgb: 45 191 214;
+  --brand-blue: 96 165 250;
+  --brand-blue-rgb: 96 165 250;
+  --brand-gold: 224 189 89;
+  --brand-gold-rgb: 224 189 89;
   --brand-bg: 10 22 40;
   --brand-surface: 15 31 52;
   --brand-card: 20 41 66;
@@ -1041,18 +1041,18 @@ a.bg-brand-blue:hover,
 }
 
 .participant-app {
-  --brand-blue: 226 31 39;
-  --brand-gold: 255 89 53;
-  --brand-bg: 249 250 252;
+  --brand-blue: 29 78 216;
+  --brand-gold: 212 175 55;
+  --brand-bg: 244 247 251;
   --brand-surface: 255 255 255;
   --brand-card: 255 255 255;
-  --brand-text: 18 24 38;
-  --brand-muted: 111 120 137;
-  --brand-border: 226 229 235;
+  --brand-text: 15 23 42;
+  --brand-muted: 71 85 105;
+  --brand-border: 203 213 225;
   min-height: 100vh;
   color-scheme: light;
-  color: #141a28;
-  background: #f9fafc;
+  color: #0f172a;
+  background: #f4f7fb;
 }
 .participant-sidebar {
   width: 208px;
@@ -1989,4 +1989,251 @@ table th {
 
 @media (max-width: 700px) {
   .participant-registration-main { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Shared dashboard treatment for judge and participant portals. */
+.participant-app {
+  color: rgb(var(--brand-text));
+  background: #f4f7fc;
+}
+.participant-sidebar {
+  background: #fff;
+  border-right-color: rgb(var(--brand-gold) / .56);
+  box-shadow: 5px 0 20px rgb(15 35 62 / .035);
+}
+.participant-brand { color: rgb(var(--brand-blue)); }
+.participant-brand span {
+  color: rgb(var(--brand-blue));
+  background: rgb(var(--brand-blue) / .08);
+}
+.participant-side-user {
+  border-top-color: rgb(var(--brand-border));
+  border-bottom-color: rgb(var(--brand-border));
+}
+.participant-sidebar nav a,
+.participant-sidebar-profile,
+.participant-sidebar-footer > button,
+.participant-logout { transition: color .18s ease, background .18s ease; }
+.participant-sidebar nav a:hover,
+.participant-sidebar nav a.is-active,
+.participant-sidebar-profile:hover,
+.participant-sidebar-footer > a:hover,
+.participant-sidebar-footer > button:hover {
+  color: rgb(var(--brand-blue));
+  background: rgb(var(--brand-blue) / .07);
+}
+.participant-sidebar nav a.is-active { box-shadow: inset 3px 0 rgb(var(--brand-gold)); }
+.participant-sidebar nav a svg,
+.participant-sidebar-profile svg,
+.participant-sidebar-footer > a svg { color: rgb(var(--brand-blue)); }
+.participant-main { background: #f4f7fc; }
+.participant-topbar {
+  color: rgb(var(--brand-text));
+  background: rgb(255 255 255 / .94);
+  border-bottom-color: rgb(var(--brand-border));
+  box-shadow: 0 3px 12px rgb(15 35 62 / .025);
+}
+.participant-topbar-label,
+.participant-eyebrow { color: rgb(var(--brand-blue)); }
+.participant-top-user { display: inline-flex; align-items: center; gap: 8px; }
+.participant-top-user img {
+  width: 30px;
+  height: 30px;
+  overflow: hidden;
+  border: 2px solid rgb(var(--brand-gold) / .72);
+  border-radius: 50%;
+  object-fit: cover;
+}
+.participant-page-content { color: rgb(var(--brand-text)); }
+.participant-app :where(
+  .participant-card,
+  .participant-content-card,
+  .participant-table-panel,
+  .participant-event-card,
+  .participant-panel,
+  .juri-event-card,
+  .juri-participant-row
+) {
+  color: rgb(var(--brand-text));
+  background-color: #fff;
+  border-color: rgb(var(--brand-border));
+  box-shadow: 0 6px 18px rgb(15 35 62 / .055);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.participant-app input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.participant-app select,
+.participant-app textarea {
+  color: rgb(var(--brand-text));
+  background: #fff;
+  border-color: rgb(var(--brand-border));
+  border-radius: 8px;
+}
+.participant-app input::placeholder,
+.participant-app textarea::placeholder { color: rgb(var(--brand-muted)); }
+.participant-app input:focus,
+.participant-app select:focus,
+.participant-app textarea:focus {
+  border-color: rgb(var(--brand-blue));
+  box-shadow: 0 0 0 3px rgb(var(--brand-blue) / .12);
+}
+.participant-app button:not(.participant-logout) {
+  transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.participant-app .participant-panel,
+.participant-app .participant-content-card,
+.participant-app .participant-table-panel,
+.participant-app .participant-event-card,
+.participant-app .participant-modal {
+  color: rgb(var(--brand-text));
+  background: #fff;
+  border-color: rgb(var(--brand-border));
+  box-shadow: 0 6px 18px rgb(15 35 62 / .055);
+}
+.dashboard-welcome-banner,
+.dashboard-welcome-banner-blue {
+  min-height: 178px;
+  margin: 0;
+  padding: 24px clamp(20px, 3vw, 34px);
+  color: #fff;
+  background: linear-gradient(112deg, #123b88 0%, #1d4ed8 68%, #2359bd 100%);
+  border: 1px solid rgb(212 175 55 / .48);
+  border-radius: 16px;
+  box-shadow: 0 12px 28px rgb(22 57 124 / .14);
+}
+.dashboard-welcome-banner::after { background: rgb(10 37 97 / .2); }
+.dashboard-welcome-date { color: #f7e9b5; }
+.dashboard-welcome-banner h1,
+.dashboard-welcome-banner p,
+.dashboard-welcome-quote { color: #fff; }
+.dashboard-welcome-avatar {
+  width: 82px;
+  height: 82px;
+  flex-basis: 82px;
+  color: #1d4ed8;
+  border: 3px solid rgb(212 175 55 / .72);
+  box-shadow: 0 8px 22px rgb(5 26 66 / .2);
+}
+.juri-dashboard { gap: 18px; }
+.juri-overview article {
+  background: #fff;
+  border-color: rgb(var(--brand-border));
+  border-top: 2px solid rgb(var(--brand-gold) / .72);
+  border-radius: 12px;
+  box-shadow: 0 5px 16px rgb(18 59 136 / .045);
+}
+.juri-overview article > span {
+  color: rgb(var(--brand-blue));
+  background: rgb(var(--brand-blue) / .08);
+}
+.juri-event-card,
+.juri-participant-row { border-radius: 12px; }
+.juri-event-card-icon,
+.juri-participant-logo-fallback {
+  color: rgb(var(--brand-blue));
+  background: rgb(var(--brand-blue) / .08);
+}
+.juri-event-card-footer { border-top-color: rgb(var(--brand-border)); }
+.participant-dashboard-page { background: #f4f7fc; }
+.participant-dashboard-content {
+  margin-top: 0;
+  padding: clamp(20px, 3vw, 36px);
+  background: transparent;
+  border-radius: 0;
+}
+.participant-dashboard-title { text-align: left; }
+.participant-dashboard-title .participant-eyebrow { color: rgb(var(--brand-blue)); }
+.participant-joined-heading > span,
+.participant-dashboard-empty-icon {
+  color: rgb(var(--brand-blue));
+  background: rgb(var(--brand-blue) / .08);
+}
+.participant-joined-card {
+  border-color: rgb(var(--brand-border));
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgb(15 35 62 / .055);
+}
+.participant-joined-art { background: linear-gradient(135deg, #edf4ff, #f8f5e9); }
+.participant-joined-copy > .participant-eyebrow { color: rgb(var(--brand-blue)); }
+.participant-joined-actions .participant-joined-action-primary {
+  color: #fff;
+  background: #1d4ed8;
+  box-shadow: 0 5px 12px rgb(29 78 216 / .16);
+}
+.participant-joined-action-secondary {
+  color: #1d4ed8;
+  background: #eff5ff;
+  border-color: #d7e5ff;
+}
+.participant-dashboard-empty {
+  background: #fff;
+  border-color: rgb(var(--brand-border));
+}
+.participant-status.status-pending,
+.participant-score-state { color: #8a6810; background: #fbf5e4; }
+.participant-status.status-approved,
+.participant-score-state.is-complete { color: #17673b; background: #e8f5eb; }
+
+@media (max-width: 900px) {
+  .participant-app { display: flex; flex-direction: column; }
+  .participant-app .participant-sidebar {
+    position: static;
+    inset: auto;
+    width: 100%;
+    min-height: 0;
+    max-height: none;
+    padding: 12px 14px;
+    border-right: 0;
+    border-bottom: 1px solid rgb(var(--brand-gold) / .56);
+  }
+  .participant-app .participant-sidebar nav {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    margin-top: 10px;
+    padding-bottom: 3px;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .participant-app .participant-sidebar nav a {
+    width: auto;
+    min-width: max-content;
+    flex: 0 0 auto;
+  }
+  .participant-app .participant-sidebar-footer {
+    display: flex;
+    flex-direction: row;
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  .participant-app .participant-sidebar-profile,
+  .participant-app .participant-sidebar-footer > button,
+  .participant-app .participant-logout {
+    width: auto;
+    min-height: 38px;
+    margin-top: 0;
+    padding-inline: 10px;
+  }
+  .participant-app .participant-logout { border-top: 0; }
+  .participant-app .participant-main,
+  .participant-app.has-collapsed-sidebar .participant-main { margin-left: 0; }
+  .participant-app .participant-page-content { padding: 18px 16px 30px; }
+  .participant-topbar { position: relative; }
+  .participant-dashboard-content { padding: 20px 16px 30px; }
+}
+@media (max-width: 600px) {
+  .dashboard-welcome-banner,
+  .dashboard-welcome-banner-blue {
+    min-height: 144px;
+    padding: 18px 16px;
+    border-radius: 13px;
+  }
+  .dashboard-welcome-banner h1 { font-size: 27px; }
+  .dashboard-welcome-avatar { width: 58px; height: 58px; flex-basis: 58px; }
+  .participant-app .participant-sidebar-heading .participant-brand { padding-bottom: 8px; }
+  .participant-app .participant-sidebar-toggle { width: 34px; height: 34px; }
+  .participant-app .participant-sidebar-footer { flex-wrap: wrap; }
+  .participant-dashboard-content { padding: 18px 13px 28px; }
+  .participant-joined-grid,
+  .juri-event-cards { grid-template-columns: minmax(0, 1fr); }
 }

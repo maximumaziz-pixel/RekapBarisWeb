@@ -16,8 +16,8 @@
   --hud-muted: #475569;
   --brand-blue: 29 78 216;
   --brand-blue-rgb: 29 78 216;
-  --brand-gold: 37 99 235;
-  --brand-gold-rgb: 37 99 235;
+  --brand-gold: 212 175 55;
+  --brand-gold-rgb: 212 175 55;
   --brand-bg: 244 247 251;
   --brand-surface: 255 255 255;
   --brand-card: 255 255 255;
@@ -29,13 +29,13 @@
   --surface-soft: #f4f7fb;
   --ink: #0f172a;
   --muted: #475569;
-  --line: rgb(37 99 235 / .25);
+  --line: rgb(29 78 216 / .25);
   --green: #1d4ed8;
   --green-dark: #1e40af;
   --green-bright: #2563eb;
   --green-pale: rgb(37 99 235 / .08);
-  --gold: #2563eb;
-  --gold-soft: rgb(37 99 235 / .1);
+  --gold: #d4af37;
+  --gold-soft: rgb(212 175 55 / .1);
   --shadow: 0 8px 26px rgb(15 23 42 / .07);
   background-color: #f4f7fb;
 }
@@ -54,8 +54,8 @@
   --hud-muted: #94a3b8;
   --brand-blue: 37 99 235;
   --brand-blue-rgb: 37 99 235;
-  --brand-gold: 59 130 246;
-  --brand-gold-rgb: 59 130 246;
+  --brand-gold: 224 189 89;
+  --brand-gold-rgb: 224 189 89;
   --brand-bg: 6 10 19;
   --brand-surface: 15 23 42;
   --brand-card: 11 18 33;
@@ -72,8 +72,8 @@
   --green-dark: #60a5fa;
   --green-bright: #2563eb;
   --green-pale: rgb(37 99 235 / .16);
-  --gold: #3b82f6;
-  --gold-soft: rgb(59 130 246 / .14);
+  --gold: #e0bd59;
+  --gold-soft: rgb(224 189 89 / .14);
   --shadow: 0 12px 32px rgb(0 0 0 / .32);
   background-color: #060a13;
 }
@@ -3229,4 +3229,45 @@ th,
     font-size: 8px;
   }
   .public-live-support-help { display: none; }
+}
+
+/* Keep role dashboards aligned with the light reference UI rather than HUD card effects. */
+.participant-app .hud-card:not(.hud-card-danger),
+.participant-app :is(
+  .participant-card,
+  .participant-content-card,
+  .participant-table-panel,
+  .participant-event-card,
+  .participant-panel,
+  .juri-event-card,
+  .juri-participant-row
+) {
+  color: rgb(var(--brand-text)) !important;
+  background: #fff !important;
+  border-color: rgb(var(--brand-border)) !important;
+  border-radius: 12px !important;
+  clip-path: none !important;
+  box-shadow: 0 6px 18px rgb(15 35 62 / .055) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation: none;
+}
+.participant-app .hud-card:not(.hud-card-danger)::before,
+.participant-app .hud-card:not(.hud-card-danger)::after { display: none !important; }
+.participant-app .juri-welcome-banner {
+  color: #fff !important;
+  background: linear-gradient(112deg, #123b88 0%, #1d4ed8 68%, #2359bd 100%) !important;
+  border-color: rgb(212 175 55 / .48) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 12px 28px rgb(22 57 124 / .14) !important;
+}
+.participant-app .juri-welcome-banner :is(h1, p, .dashboard-welcome-date, .dashboard-welcome-quote) {
+  color: #fff !important;
+}
+.participant-app .juri-welcome-banner .dashboard-welcome-date { color: #f7e9b5 !important; }
+.participant-app .juri-welcome-banner .dashboard-welcome-avatar {
+  color: #1d4ed8 !important;
+  background: #fff;
+  border: 3px solid rgb(212 175 55 / .72);
+  box-shadow: 0 8px 22px rgb(5 26 66 / .2);
 }
