@@ -434,6 +434,56 @@ export default function ScoringFormatConfiguration({
     ...current, settings: { ...current.settings, ...update(current.settings) }
   }));
 
+  const validateCurrentStage = () => {
+    if (stage?.type === "tiers") {
+      if (!tiers.length || tiers.some((tier) => !tier.name.trim())) return "Isi nama untuk setiap tingkatan.";
+      if (tiers.some((tier) => tier.maxPerformanceTime && !/^\d{2}:[0-5]\d$/.test(tier.maxPerformanceTime))) {
+        return "Waktu tampil maksimal harus berformat MM:SS.";
+      }
+    }
+    if (stage?.type === "categories"
+      && (!categories.length || categories.some((category) => category.name.trim().length < 2))) {
+      return "Tambahkan minimal satu unsur dan isi nama minimal 2 karakter.";
+    }
+    if (stage?.type === "groups" && activeStageCategory) {
+      const groupNames = activeStageCategory.itemGroups.map((group) => (
+        group.name.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("id-ID")
+      ));
+      if (!activeStageCategory.itemGroups.length || groupNames.some((name) => !name)) {
+        return `Isi minimal satu nama bagian untuk ${activeStageCategory.name}.`;
+      }
+      const duplicateName = groupNames.find((name, index) => groupNames.indexOf(name) !== index);
+      if (duplicateName) {
+        const duplicateGroup = activeStageCategory.itemGroups.find((group) => (
+          group.name.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("id-ID") === duplicateName
+        ));
+        return `Nama bagian “${duplicateGroup?.name || duplicateName}” berulang pada ${activeStageCategory.name}. Ubah namanya sebelum melanjutkan.`;
+      }
+    }
+    if (stage?.type === "items" && activeStageCategory && activeStageGroup) {
+      const itemNames = activeStageGroup.items.map((item) => item.trim().toLocaleLowerCase("id-ID"));
+      if (itemNames.some((name) => !name) || new Set(itemNames).size !== itemNames.length) {
+        return `Isi nama item yang unik untuk ${activeStageCategory.name}, bagian ${activeStageGroup.name}.`;
+      }
+      const groupedItems = activeStageCategory.itemGroups.flatMap((group) => group.items);
+      if (groupedItems.length !== activeStageCategory.items.length
+        || activeStageCategory.items.some((item) => activeStageCategory.itemGroups.filter((group) => group.items.includes(item)).length !== 1)) {
+        return `Pastikan setiap item pada ${activeStageCategory.name} masuk tepat ke satu bagian.`;
+      }
+    }
+    if (stage?.type === "penalties" && draft.penalties.some((penalty) => (
+      penalty.name.trim().length < 2 || !Number.isInteger(penalty.value) || penalty.value < 0
+    ))) {
+      return "Isi nama pinalti minimal 2 karakter dan pengurangan dalam bilangan bulat.";
+    }
+    if (stage?.type === "formula" && !draft.settings.scoreFormula.formulas.some((formula) => (
+      formula.type === "Nilai Akhir" && formula.terms.some((term) => term.kind === "category")
+    ))) {
+      return "Tambahkan minimal satu unsur ke rumus Nilai Akhir.";
+    }
+    return "";
+  };
+
   const validate = () => {
     if (!tiers.length || tiers.some((tier) => !tier.name.trim())) return "Isi nama untuk setiap tingkatan.";
     if (tiers.some((tier) => tier.maxPerformanceTime && !/^\d{2}:[0-5]\d$/.test(tier.maxPerformanceTime))) {
@@ -442,10 +492,13 @@ export default function ScoringFormatConfiguration({
     if (!categories.length || categories.some((category) => !category.name.trim())) return "Tambahkan dan isi nama unsur penilaian.";
     for (const category of categories) {
       const itemNames = category.items.map((item) => item.trim().toLocaleLowerCase("id-ID"));
-      const groupNames = category.itemGroups.map((group) => group.name.trim().toLocaleLowerCase("id-ID"));
+      const groupNames = category.itemGroups.map((group) => (
+        group.name.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("id-ID")
+      ));
       if (category.name.trim().length < 2) return "Nama unsur penilaian harus terdiri dari minimal 2 karakter.";
-      if (!category.itemGroups.length || category.itemGroups.some((group) => !group.name.trim())
-        || new Set(groupNames).size !== groupNames.length) return `Isi nama bagian yang unik untuk ${category.name}.`;
+      if (!category.itemGroups.length || category.itemGroups.some((group) => !group.name.trim())) return `Isi nama bagian untuk ${category.name}.`;
+      const duplicateGroupName = groupNames.find((name, index) => groupNames.indexOf(name) !== index);
+      if (duplicateGroupName) return `Nama bagian “${category.itemGroups[groupNames.indexOf(duplicateGroupName)]?.name}” berulang pada ${category.name}.`;
       if (itemNames.some((name) => !name) || new Set(itemNames).size !== itemNames.length) return `Nama item pada ${category.name} tidak boleh kosong atau berulang.`;
       const groupedItems = category.itemGroups.flatMap((group) => group.items);
       if (groupedItems.length !== category.items.length
@@ -475,14 +528,15 @@ export default function ScoringFormatConfiguration({
     return "";
   };
 
-  const save = async () => {
-    const validationError = validate();
+  const save = async ({ validateAll = true } = {}) => {
+    const validationError = validateAll ? validate() : validateCurrentStage();
     if (validationError) {
       setError(validationError);
       return false;
     }
     try {
       setError("");
+      setNotice("");
       const formulas = draft.settings.scoreFormula.formulas.map((formula) => ({
         ...formula,
         terms: (formula.terms || []).map((term) => ({
@@ -552,7 +606,7 @@ export default function ScoringFormatConfiguration({
       if (saved) setNotice("Tingkatan berhasil disimpan ke event.");
       return Boolean(saved);
     }
-    return save();
+    return save({ validateAll: stage?.type === "preview" });
   };
 
   saveRef.current = saveCurrentStep;
@@ -595,6 +649,8 @@ export default function ScoringFormatConfiguration({
   };
 
   const next = async () => {
+    setError("");
+    setNotice("");
     if (stage?.type === "tiers") {
       if (!tiers.length || tiers.some((tier) => !tier.name.trim())) {
         setError("Isi nama setiap tingkatan.");
@@ -610,29 +666,13 @@ export default function ScoringFormatConfiguration({
         return;
       }
     }
-    if (stage?.type === "categories" && (!categories.length || categories.some((category) => !category.name.trim()))) {
-      setError("Tambahkan minimal satu unsur dan isi namanya.");
-      return;
-    }
-    if (stage?.type === "groups" && categories.some((category) => !category.itemGroups.length || category.itemGroups.some((group) => !group.name.trim()))) {
-      setError("Isi minimal satu nama bagian untuk setiap unsur.");
-      return;
-    }
-    if (stage?.type === "items" && activeStageCategory && (!activeStageGroup || activeStageGroup.items.some((name) => !name.trim()))) {
-      setError("Isi nama setiap item penilaian.");
-      return;
-    }
-    if (stage?.type === "penalties" && draft.penalties.some((penalty) => !penalty.name.trim() || !Number.isInteger(penalty.value) || penalty.value < 0)) {
-      setError("Isi nama pinalti dan pengurangan dalam bilangan bulat.");
-      return;
-    }
-    if (stage?.type === "formula" && !draft.settings.scoreFormula.formulas.some((formula) =>
-      formula.type === "Nilai Akhir" && formula.terms.some((term) => term.kind === "category"))) {
-      setError("Tambahkan minimal satu unsur ke rumus Nilai Akhir.");
+    const stageError = validateCurrentStage();
+    if (stageError) {
+      setError(stageError);
       return;
     }
     if (stage?.type === "preview") return;
-    if (stage?.type !== "tiers" && !(await save())) return;
+    if (stage?.type !== "tiers" && !(await save({ validateAll: false }))) return;
     setError("");
     setStageKey(stages[Math.min(stepIndex + 1, stages.length - 1)]?.key || stageKey);
   };
