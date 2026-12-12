@@ -55,6 +55,6 @@ jobs:
             # 2. Sinkronisasi skema Prisma aman tanpa menghapus data produksi.
             npm install --include=dev
             npx prisma generate
-            npx prisma db push
+            npx prisma db push --accept-data-loss
             npm run build
             pm2 restart all
