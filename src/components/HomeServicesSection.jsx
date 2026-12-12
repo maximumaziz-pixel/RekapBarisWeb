@@ -1,4 +1,7 @@
 import { BadgeCheck, Check, ClipboardList, CreditCard, Sparkles, TicketCheck, Vote } from "lucide-react";
+import { adminWhatsAppUrl, catalogInquiryMessage } from "../utils/admin-whatsapp.js";
+
+const adminWhatsAppNumber = import.meta.env.VITE_ADMIN_WHATSAPP || import.meta.env.VITE_WHATSAPP_NUMBER;
 
 const catalogIcons = {
   "clipboard-list": ClipboardList,
@@ -8,9 +11,10 @@ const catalogIcons = {
   sparkles: Sparkles
 };
 
-function CatalogCard({ entry, onContact }) {
+function CatalogCard({ entry }) {
   const Icon = catalogIcons[entry.icon] || Sparkles;
   const features = Array.isArray(entry.features) ? entry.features : [];
+  const contactUrl = adminWhatsAppUrl(adminWhatsAppNumber, catalogInquiryMessage(entry));
   return <article className={`service-card tone-${entry.accent || "blue"}`}>
     <div className="service-card-head">
       <span className="service-icon">{entry.imageUrl
@@ -27,13 +31,15 @@ function CatalogCard({ entry, onContact }) {
       <strong>{entry.priceText}</strong>
       {entry.priceNote && <small>{entry.priceNote}</small>}
     </div>
-    <button className="button button-outline" type="button" onClick={onContact}>
+    {contactUrl ? <a className="button button-outline" href={contactUrl} target="_blank" rel="noopener noreferrer">
       <BadgeCheck size={15} /> Pelajari layanan
-    </button>
+    </a> : <button className="button button-outline" type="button" disabled title="WhatsApp admin belum dikonfigurasi">
+      <BadgeCheck size={15} /> Pelajari layanan
+    </button>}
   </article>;
 }
 
-export default function HomeServicesSection({ entries = [], products = [], onContact, onBrowse, homeReveal = false }) {
+export default function HomeServicesSection({ entries = [], products = [], onBrowse, homeReveal = false }) {
   const activeEntries = entries.filter((entry) => entry.isActive !== false);
   return (
     <section className={`section-wrap home-services home-anchor-section${homeReveal ? " home-scroll-reveal" : ""}`} id="katalog" aria-labelledby="home-services-title">
@@ -44,7 +50,7 @@ export default function HomeServicesSection({ entries = [], products = [], onCon
       </div>
       {activeEntries.length > 0 && <div className="service-grid">
           {activeEntries.map((entry) => (
-            <CatalogCard key={entry.id} entry={entry} onContact={onContact} />
+            <CatalogCard key={entry.id} entry={entry} />
           ))}
       </div>}
       {!activeEntries.length && !products.length && <p className="empty-inline">Belum ada layanan atau produk katalog yang ditampilkan.</p>}

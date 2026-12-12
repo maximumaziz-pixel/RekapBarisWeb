@@ -19,3 +19,20 @@ export function adminWhatsAppUrl(value, message = '') {
     ? `https://wa.me/${phone}${message ? `?text=${encodeURIComponent(message)}` : ''}`
     : '';
 }
+
+export function catalogInquiryMessage(entry) {
+  const title = String(entry?.title ?? entry?.name ?? 'Layanan katalog').trim();
+  const price = String(entry?.priceText ?? '').trim() || 'Belum dicantumkan';
+  const description = [entry?.description, entry?.priceNote]
+    .map((value) => String(value ?? '').trim())
+    .filter(Boolean)
+    .join(' — ') || 'Tidak ada keterangan tambahan.';
+
+  return [
+    'Halo Admin Rekap Baris, saya tertarik dan ingin mempelajari lebih lanjut mengenai layanan berikut:',
+    `• Layanan: ${title}`,
+    `• Harga: ${price}`,
+    `• Keterangan: ${description}`,
+    'Mohon informasi detail dan ketersediaannya untuk event kami. Terima kasih.',
+  ].join('\n');
+}

@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Search, ShoppingBag, ShoppingCart, Sparkles } from 'lucide-react';
+import { adminWhatsAppUrl, catalogInquiryMessage } from '../utils/admin-whatsapp.js';
 
-export default function MerchandisePage() {
+export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
   const [search, setSearch] = useState('');
   const [products, setProducts] = useState([]);
   const [catalogEntries, setCatalogEntries] = useState([]);
@@ -96,6 +97,13 @@ export default function MerchandisePage() {
               {Array.isArray(entry.features) && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-brand-text">{entry.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>}
               <strong className="mt-4 block text-lg text-brand-gold">{entry.priceText}</strong>
               {entry.priceNote && <small className="mt-1 block text-brand-muted">{entry.priceNote}</small>}
+              {adminWhatsAppUrl(adminWhatsAppNumber, catalogInquiryMessage(entry))
+                ? <a href={adminWhatsAppUrl(adminWhatsAppNumber, catalogInquiryMessage(entry))} target="_blank" rel="noopener noreferrer" className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-brand-blue px-4 text-sm font-bold text-brand-blue hover:bg-brand-blue/5">
+                    <Sparkles className="h-4 w-4" />Pelajari Layanan
+                  </a>
+                : <button type="button" disabled title="WhatsApp admin belum dikonfigurasi" className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-brand-border px-4 text-sm font-bold text-brand-muted disabled:opacity-60">
+                    <Sparkles className="h-4 w-4" />Pelajari Layanan
+                  </button>}
             </article>)}
           </div>
         </div>}

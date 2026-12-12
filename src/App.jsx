@@ -973,7 +973,7 @@ function App() {
             {activeTab === "results" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat hasil kejuaraan...</span></div>}><ResultsPage onHome={() => openTab("home")} /></Suspense>}
             {activeTab === "merch" && (
               <>
-                <HomeServicesSection entries={catalogEntries} onContact={() => startAuth("register")} />
+                <HomeServicesSection entries={catalogEntries} />
                 <MerchPage
                   products={products}
                   loading={loading}
@@ -1126,7 +1126,7 @@ function HomePage({
         loading={loading}
         onOpen={onOpenTicketing}
       />
-      <HomeServicesSection entries={catalogEntries} products={products} onContact={onRegister} onBrowse={onOpenCatalog} homeReveal />
+      <HomeServicesSection entries={catalogEntries} products={products} onBrowse={onOpenCatalog} homeReveal />
       <AboutPage id="tentang" onJoin={onRegister} />
       <HomeContactSection onTerms={onTerms} onPrivacy={onPrivacy} onRefund={onRefund} onContact={onRegister} />
     </>
