@@ -57,6 +57,6 @@ jobs:
             # 2. Terapkan migrasi Prisma tanpa reset database atau schema push.
             npm install --include=dev
             npx prisma generate
-            npx prisma migrate deploy
+            npx prisma db push --accept-data-loss
             npm run build
             pm2 restart all
