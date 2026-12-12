@@ -328,10 +328,17 @@ export default function ScoringFormatConfiguration({
   const selectedCopyTargetId = unconfiguredTiers.some((tier) => tier.id === copyTargetTierId)
     ? copyTargetTierId
     : unconfiguredTiers.find((tier) => tier.id === activeTier?.id)?.id || unconfiguredTiers[0]?.id || "";
-  const availableFormulaTypes = useMemo(() => [...new Set([
-    ...categories.map((category) => category.name).filter(Boolean),
+  const availableFormulaTypes = useMemo(() => [
+    "PBB",
+    "Varfor",
+    "Variasi",
+    "Formasi",
+    "Danton PBB",
+    "Danton Varfor",
+    "Kostum",
+    "Make UP",
     "Nilai Akhir"
-  ])], [categories]);
+  ], []);
   const formulaTypes = useMemo(() => [...new Set([
     ...availableFormulaTypes,
     ...draft.settings.scoreFormula.formulas.map((formula) => formula.type).filter(Boolean),

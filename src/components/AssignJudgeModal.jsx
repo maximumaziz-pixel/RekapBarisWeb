@@ -242,6 +242,30 @@ export default function AssignJudgeModal({
     }
   };
 
+  const confirmInlineCategories = async (row) => {
+    if (!row.judgeId || !row.categories?.length) {
+      setError("Pilih juri dan minimal satu bagian penilaian.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await request("/admin/assign-judge", {
+        method: "POST",
+        body: JSON.stringify({ eventId, judgeId: row.judgeId, assignedCategories: row.categories })
+      });
+      setAssignments(result.assignments || []);
+      onAssignmentsChange?.(result.assignments || []);
+      setNotice("Bagian penilaian berhasil disimpan untuk juri terpilih.");
+      setOpenCategoryDropdown("");
+    } catch (saveError) {
+      setError(saveError.message || "Bagian penilaian tidak dapat disimpan.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (inline) {
     return <div className="assign-judge-inline">
       {loadingAssignment && <p role="status">Memuat daftar juri dan penugasan...</p>}
@@ -290,6 +314,14 @@ export default function AssignJudgeModal({
                 <category.icon size={15} aria-hidden="true" />
                 <span>{category.label}</span>
               </label>)}
+              <button
+                className="button button-primary button-small assign-judge-category-confirm"
+                type="button"
+                disabled={saving || !row.judgeId || !row.categories?.length}
+                onClick={() => confirmInlineCategories(row)}
+              >
+                <Check size={14} /> Simpan Bagian Penilaian
+              </button>
             </div>}
           </div>
         </div>)}

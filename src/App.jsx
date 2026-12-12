@@ -797,16 +797,16 @@ function App() {
           <img src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
           <span>rekap<span className="brand-light">baris</span><small>.com</small></span>
         </button>
-        {activeTab !== "dashboard" && <nav className="desktop-nav" aria-label="Navigasi utama">
+        <nav className="desktop-nav" aria-label="Navigasi utama">
           {navigation.map(({ id, label, icon: Icon }) => (
             <button key={id} className={`nav-link capitalize ${activeTab === id ? "is-active" : ""}`} type="button" onClick={() => openTab(id)}>
               <Icon size={24} strokeWidth={1.8} /> {label}
             </button>
           ))}
-        </nav>}
+        </nav>
         <div className="top-actions">
           <ThemeSwitcher compact className="hud-theme-switcher--nav" />
-          {activeTab !== "dashboard" && (user ? (
+          {user ? (
             <div className="user-menu">
               <button className="user-avatar" type="button" aria-label="Edit profil" onClick={() => setProfileOpen(true)}>
                 {user.avatarUrl || user.image ? <img src={user.avatarUrl || user.image} alt="" decoding="async" loading="lazy" /> : <UserRound size={16} />}
@@ -820,8 +820,8 @@ function App() {
               <button className="button button-quiet login-button" onClick={() => startAuth("login")} type="button">Masuk</button>
               <button className="button button-primary header-signup bg-brand-sky text-slate-950 shadow-sm transition-colors duration-150 hover:bg-brand-sky/90" onClick={() => startAuth("register")} type="button">Daftar <ArrowUpRight size={15} /></button>
             </>
-          ))}
-          {activeTab !== "dashboard" && <button
+          )}
+          <button
             className="icon-button menu-toggle"
             type="button"
             onClick={() => setMobileMenuOpen((isOpen) => !isOpen)}
@@ -830,11 +830,11 @@ function App() {
             aria-controls="mobile-navigation"
           >
             {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-          </button>}
+          </button>
         </div>
       </header>
 
-      {mobileMenuOpen && activeTab !== "dashboard" && (
+      {mobileMenuOpen && (
         <div className="mobile-menu-overlay" role="presentation">
           <button className="mobile-menu-scrim" type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Tutup menu navigasi" />
           <aside id="mobile-navigation" className="mobile-menu-panel" role="dialog" aria-modal="true" aria-label="Menu navigasi">
@@ -970,12 +970,12 @@ function App() {
         }}
       />}
 
-      {user && profileOpen && <ProfileSettingsModal
+      {user && profileOpen && createPortal(<ProfileSettingsModal
         user={user}
         onRequest={api}
         onClose={() => setProfileOpen(false)}
         onSaved={(updatedUser) => setUser((current) => ({ ...current, ...updatedUser }))}
-      />}
+      />, document.body)}
 
       <Suspense fallback={null}>
         {authMode && <GoogleAuthModal
@@ -1667,12 +1667,13 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
   };
   const tabItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { id: "events", label: "Event", icon: CalendarDays }
+    { id: "events", label: "Event", icon: CalendarDays },
+    { id: "registration", label: "Pendaftaran", icon: ClipboardList }
   ];
   return <section className="section-wrap dashboard-page participant-portal">
     <aside className="participant-sidebar" aria-label="Menu akun peserta">
       <div className="participant-brand"><span>RB</span><strong>Rekap Baris</strong></div>
-      <nav>{tabItems.map(({ id, label, icon: Icon }) => <button key={id} type="button" className={activeSection === id || (id === "events" && activeSection === "registration") ? "is-active" : ""} onClick={() => selectSection(id)}><Icon size={17} />{label}</button>)}</nav>
+      <nav>{tabItems.map(({ id, label, icon: Icon }) => <button key={id} type="button" className={activeSection === id ? "is-active" : ""} onClick={() => selectSection(id)}><Icon size={17} />{label}</button>)}</nav>
       <div className="participant-sidebar-footer">
         <button type="button" className={activeSection === "profile" ? "is-active" : ""} onClick={() => selectSection("profile")}><UserRound size={16} />Profil</button>
         <button type="button" onClick={onLogout}><LogOut size={16} />Keluar</button>

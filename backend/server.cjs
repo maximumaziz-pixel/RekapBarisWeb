@@ -2110,7 +2110,7 @@ app.patch("/api/profile", requireAuth, asyncRoute(async (req, res) => {
   }), req.body);
   let phone = null;
   if (input.phone) {
-    phone = normalizePhone(input.phone);
+    phone = normalizeIndonesianCheckoutPhone(input.phone);
     if (!phone) throw apiError(400, "Nomor telepon tidak valid.");
     const duplicatePhone = await prisma.user.findFirst({
       where: { id: { not: req.user.id }, phone: { in: phoneLookupCandidates(phone) } },
@@ -4366,7 +4366,7 @@ function isCriterionAssignedToCategories(criterion, assignedCategoryIds, categor
 const judgeAssignmentsRequestSchema = z.object({
   assignments: z.array(z.object({
     judgeId: z.string().trim().min(1).max(128),
-    assignedCategories: z.array(z.string().trim().min(1).max(120)).min(1).max(100)
+    assignedCategories: z.array(z.string().trim().min(1).max(2000)).min(1).max(100)
   }).strict()).max(100)
 }).strict();
 
@@ -4473,7 +4473,7 @@ app.put("/api/admin/events/:eventId/judge-assignments", requireAuth, requireStaf
 const singleJudgeAssignmentRequestSchema = z.object({
   eventId: z.string().trim().min(1).max(128),
   judgeId: z.string().trim().min(1).max(128),
-  assignedCategories: z.array(z.string().trim().min(1).max(120)).min(1).max(100)
+  assignedCategories: z.array(z.string().trim().min(1).max(2000)).min(1).max(100)
 }).strict();
 
 app.post("/api/admin/assign-judge", requireAuth, requireStaff, asyncRoute(async (req, res) => {
