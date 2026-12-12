@@ -2882,6 +2882,31 @@ textarea:focus-visible {
     transition-duration: .01ms !important;
   }
 }
+.dashboard-config-modal-xl {
+  width: min(96vw, 1440px);
+  height: 92vh;
+  max-height: 92vh;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.dashboard-config-modal-xl .dashboard-config-modal-header { align-items: center; }
+.dashboard-config-modal-xl .dashboard-config-modal-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 24px 144px;
+}
+.dashboard-config-modal-xl .dashboard-config-modal-footer { justify-content: space-between; }
+.dashboard-config-modal-xl .dashboard-config-modal-body > .scoring-module { min-height: 0; align-content: start; }
+.dashboard-config-modal-xl .scoring-module > .panel-title,
+.dashboard-config-modal-xl .scoring-wizard-topbar,
+.dashboard-config-modal-xl .scoring-wizard-step-heading,
+.dashboard-config-modal-xl .scoring-wizard-footer { display: none; }
+.scoring-modal-step-indicator { display: grid; gap: 3px; margin-top: 9px; }
+.scoring-modal-step-indicator > span { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.scoring-modal-step-indicator > strong { color: var(--ink); font-size: 13px; }
+@media (max-width: 700px) {
+  .dashboard-config-modal-xl { width: 96vw; height: 92vh; max-height: 92vh; }
+  .dashboard-config-modal-xl .dashboard-config-modal-body { padding: 16px 14px 120px; }
+}
 .dashboard-config-card { display: grid; gap: 18px; max-width: 850px; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .dashboard-config-modal-header:has(.scoring-config-minimize) { grid-template-columns: 46px minmax(0, 1fr) 38px 38px; }
 .dashboard-config-modal.is-minimized .dashboard-config-modal-header:has(.scoring-config-minimize) { grid-template-columns: 46px minmax(0, 1fr) 38px auto 38px; }

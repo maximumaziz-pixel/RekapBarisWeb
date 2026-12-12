@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { ArrowLeft, CalendarDays, CheckCircle2, MapPin, SlidersHorizontal, Trophy, Users } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CalendarDays, CheckCircle2, MapPin, SlidersHorizontal, Users, ChevronLeft, ChevronRight, Save } from "lucide-react";
 import ScoringModule from "./ScoringModule.jsx";
+import DashboardConfigModal from "./DashboardConfigModal.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
 export default function ScoringConfigSection({ events = [], saveActionRef, onSaveActionReady, initialCard = "", onReturnDashboard, variant = "scoring" }) {
@@ -9,6 +10,8 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
   const [eventId, setEventId] = useState("");
   const selectedEvent = activeEvents.find((event) => event.id === eventId);
   const [savedEventIds, setSavedEventIds] = useState(() => new Set());
+  const [wizardState, setWizardState] = useState({ step: 1, total: 10, title: "" });
+  const wizardActionsRef = useRef(null);
 
   useEffect(() => {
     if (!activeEvents.some((event) => event.id === eventId)) setEventId("");
@@ -19,27 +22,52 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
   };
   const title = isRanking ? "Konfigurasi Peringkat" : "Konfigurasi Nilai";
 
-  if (eventId && selectedEvent) return <section className={`scoring-config-section scoring-config-dashboard scoring-config-fullpage${isRanking ? " ranking-config-dashboard" : ""}`}>
-    <header className="scoring-config-fullpage-heading">
-      <button className="button button-outline button-small" type="button" onClick={closeConfiguration}><ArrowLeft size={15} />Kembali ke daftar event</button>
-      <div><span className="eyebrow">{title.toLocaleUpperCase("id-ID")}</span><h2>{selectedEvent.name}</h2><p>{isRanking ? "Konfigurasi peringkat event." : "Konfigurasi nilai dilakukan berurutan dan disimpan sebelum berpindah langkah."}</p></div>
-    </header>
-    <ScoringModule
-      key={`${isRanking ? "ranking" : "scoring"}-config-${eventId}-${initialCard}`}
-      events={activeEvents}
-      mode="configuration"
-      initialEventId={eventId}
-      initialConfigCard={isRanking ? "ranking" : initialCard}
-      saveActionRef={saveActionRef}
-      onSaveActionReady={onSaveActionReady}
-      onReturnEventList={closeConfiguration}
-      onConfigurationSaved={(savedEventId) => setSavedEventIds((current) => new Set([...current, savedEventId]))}
-      onReturnDashboard={() => {
-        closeConfiguration();
-        onReturnDashboard?.();
-      }}
-    />
-  </section>;
+  if (eventId && selectedEvent) return <>
+    <DashboardConfigModal
+      title={`${title} · ${selectedEvent.name}`}
+      description="Perubahan pada setiap langkah disimpan ke event sebelum melanjutkan."
+      icon={SlidersHorizontal}
+      tone="blue"
+      size="extra-large"
+      onClose={closeConfiguration}
+      headerContent={<div className="scoring-modal-step-indicator"><span>LANGKAH {wizardState.step} / {wizardState.total}</span><strong>{wizardState.title}</strong></div>}
+      footer={<>
+        <button className="button button-outline" type="button" disabled={!wizardActionsRef.current || wizardState.step <= 1} onClick={() => wizardActionsRef.current?.previous?.()}>
+          <ChevronLeft size={16} /> Sebelumnya
+        </button>
+        <button className="button button-primary" type="button" disabled={!wizardActionsRef.current} onClick={async () => {
+          const actions = wizardActionsRef.current;
+          if (!actions) return;
+          if (actions.isLast) {
+            if (await actions.save()) closeConfiguration();
+            return;
+          }
+          await actions.advance();
+        }}>
+          {wizardState.step >= wizardState.total ? <><Save size={16} /> Selesai</> : <><Save size={16} /> Simpan &amp; Lanjut</>}
+          {wizardState.step < wizardState.total && <ChevronRight size={16} />}
+        </button>
+      </>}
+    >
+      <ScoringModule
+        key={`${isRanking ? "ranking" : "scoring"}-config-${eventId}-${initialCard}`}
+        events={activeEvents}
+        mode="configuration"
+        initialEventId={eventId}
+        initialConfigCard={isRanking ? "ranking" : initialCard}
+        saveActionRef={saveActionRef}
+        onSaveActionReady={onSaveActionReady}
+        onReturnEventList={closeConfiguration}
+        wizardActionsRef={wizardActionsRef}
+        onWizardStateChange={setWizardState}
+        onConfigurationSaved={(savedEventId) => setSavedEventIds((current) => new Set([...current, savedEventId]))}
+        onReturnDashboard={() => {
+          closeConfiguration();
+          onReturnDashboard?.();
+        }}
+      />
+    </DashboardConfigModal>
+  </>;
 
   return <section className={`scoring-config-section scoring-config-dashboard${isRanking ? " ranking-config-dashboard" : ""}`}>
     <header className="event-management-heading">

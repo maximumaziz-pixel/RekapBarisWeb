@@ -8,9 +8,11 @@ export default function DashboardConfigModal({
   icon: Icon,
   tone = "gold",
   iconAnimation = "pulse",
+  size = "default",
   onClose,
   footer,
   headerControls,
+  headerContent,
   minimized = false,
   onRestore,
   children
@@ -63,7 +65,7 @@ export default function DashboardConfigModal({
     >
       <section
         ref={dialogRef}
-        className={`dashboard-config-modal dashboard-config-modal-${tone} hud-card backdrop-blur-sm${minimized ? " is-minimized" : ""} transform scale-95 opacity-0 animate-modal-in`}
+        className={`dashboard-config-modal dashboard-config-modal-${tone}${size === "extra-large" ? " dashboard-config-modal-xl" : ""} hud-card backdrop-blur-sm${minimized ? " is-minimized" : ""} transform scale-95 opacity-0 animate-modal-in`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -75,6 +77,7 @@ export default function DashboardConfigModal({
             <span className="eyebrow">PENGATURAN DASHBOARD</span>
             <h2 id={titleId}>{title}</h2>
             <p id={descriptionId}>{description}</p>
+            {headerContent}
           </div>
           {headerControls}
           {minimized && <button className="button button-outline button-small" type="button" onClick={onRestore}><ArrowLeft size={14} /> Kembali ke konfigurasi</button>}

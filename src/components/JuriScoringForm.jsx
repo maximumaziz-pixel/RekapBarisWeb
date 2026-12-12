@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2, Mic, RotateCcw, Save, Send, Square, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Mic, RotateCcw, Send, Square, X } from "lucide-react";
 import { io } from "socket.io-client";
 import JuriScoreTable from "./JuriScoreTable.jsx";
 
@@ -345,7 +345,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
       />
       <div className="juri-score-submit-bar hud-card">
         <p>Setiap item wajib diisi satu kali. Pilihan hanya dapat satu nilai untuk setiap item.</p>
-        <div><button className="button button-primary" type="submit" disabled={busy || recording}><Send size={16} />{busy ? "Menyimpan..." : "Kirim Penilaian"}</button><button className="button button-outline" type="button" disabled={busy || recording} onClick={() => submit({ returnToList: false })}><Save size={16} />{busy ? "Menyimpan..." : "Simpan Penilaian"}</button></div>
+        <div><button className="button button-primary" type="submit" disabled={busy || recording}><Send size={16} />{busy ? "Menyimpan..." : "Kirim Penilaian"}</button></div>
       </div>
     </form>
 

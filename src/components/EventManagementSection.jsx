@@ -324,7 +324,6 @@ export default function EventManagementSection({
             <label className="event-draft-wide">Deskripsi<textarea rows="4" maxLength="3000" value={eventForm.description} onChange={(event) => setEventForm({ ...eventForm, description: event.target.value })} /></label>
           </div>
           <div className="event-draft-actions">
-            <button type="button" className="event-draft-icon" aria-label="Kembali" title="Kembali" onClick={() => setView("list")}><ArrowLeft size={18} /></button>
             <button type="submit" className="event-draft-primary" disabled={busyId === "event-create" || busyId === `event-update-${editEventId}`}>
               {view === "edit" ? "Simpan perubahan" : "Daftarkan event"} <ChevronRight size={16} />
             </button>

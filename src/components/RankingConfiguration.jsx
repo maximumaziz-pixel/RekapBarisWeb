@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Check, ChevronRight, Copy, LayoutDashboard,
-  Layers3, Pencil, Plus, Save, Trash2
+  ArrowDown, ArrowLeft, ArrowUp, Check, Copy, Pencil, Plus, Trash2
 } from "lucide-react";
 import { formatSchoolTeamName } from "../utils/ranking-awards.js";
 
@@ -69,7 +68,9 @@ export default function RankingConfiguration({
   onReturnDashboard,
   onConfigurationSaved,
   initialStage = "tiers",
-  onStageChange
+  onStageChange,
+  wizardActionsRef,
+  onWizardStateChange
 }) {
   const [draft, setDraft] = useState(() => readRankingDraft(configuration));
   const [stage, setStage] = useState(initialStage);
@@ -262,16 +263,6 @@ export default function RankingConfiguration({
     categoryName: category.name
   })));
 
-  const saveDraft = () => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify({ draft, stage, tiers, savedAt: new Date().toISOString() }));
-      setNotice("Draft konfigurasi peringkat tersimpan di perangkat ini.");
-      setError("");
-    } catch (storageError) {
-      setError(`Draft tidak dapat disimpan di perangkat: ${storageError.message}`);
-    }
-  };
-
   const validate = (targetDraft = draft) => {
     const placements = targetDraft.categories.flatMap((category) => category.placements);
     if (!activeTier?.id) return "Pilih tingkatan yang akan diatur.";
@@ -318,13 +309,6 @@ export default function RankingConfiguration({
       setError(saveError instanceof Error ? saveError.message : "Konfigurasi peringkat gagal disimpan.");
       return false;
     }
-  };
-
-  const saveAndNavigate = async (target) => {
-    if (!(await save())) return;
-    if (target === "tiers") changeStage("tiers");
-    if (target === "events") onReturnEventList?.();
-    if (target === "dashboard") onReturnDashboard?.();
   };
 
   const next = async () => {
@@ -389,17 +373,18 @@ export default function RankingConfiguration({
     if (stage === "tiers") {
       if (!tiers.length || tiers.some((tier) => !tier.name.trim())) {
         setError("Isi nama setiap tingkatan.");
-        return;
+        return false;
       }
-      if (await onSaveTiers?.()) setNotice("Tingkatan berhasil disimpan.");
-      return;
+      const saved = Boolean(await onSaveTiers?.());
+      if (saved) setNotice("Tingkatan berhasil disimpan.");
+      return saved;
     }
     if (stage === "categories" && (!draft.categories.length
       || draft.categories.some((category) => !category.name.trim() || !category.placements.length)
       || draft.categories.some((category) => category.placements.some((placement) =>
         !placement.name.trim())))) {
       setError("Isi nama kategori dan tambahkan minimal satu nomor juara pada setiap kategori.");
-      return;
+      return false;
     }
     if (stage === "assignments" && flattenedPlacements.some((placement) => (
       (placement.scoreType !== MANUAL_VALUE && !scoreTypes.includes(placement.scoreType))
@@ -407,10 +392,11 @@ export default function RankingConfiguration({
         || placement.rankOrder < 1 || placement.rankOrder > 100))
     ))) {
       setError("Pilih jenis nilai dan urutan peringkat untuk setiap nomor kategori.");
-      return;
+      return false;
     }
     const saved = await save(stage === "preview");
     if (saved && stage !== "preview") setNotice("Perubahan pada langkah ini berhasil disimpan.");
+    return saved;
   };
 
   const stageTitles = {
@@ -421,6 +407,30 @@ export default function RankingConfiguration({
   };
   const stageOrder = RANKING_STAGES;
   const stageIndex = stageOrder.indexOf(stage);
+  const advance = async () => {
+    if (stage === "tiers") return next();
+    if (!(await saveStage())) return false;
+    if (stage === "preview") return true;
+    await next();
+    return true;
+  };
+
+  if (wizardActionsRef) {
+    wizardActionsRef.current = {
+      previous: () => changeStage(stageOrder[Math.max(0, stageIndex - 1)]),
+      advance,
+      save: saveStage,
+      isLast: stage === "preview"
+    };
+  }
+
+  useEffect(() => {
+    onWizardStateChange?.({
+      step: stageIndex + 1,
+      total: stageOrder.length,
+      title: stageTitles[stage] || "Konfigurasi peringkat"
+    });
+  }, [onWizardStateChange, stage, stageIndex, stageOrder]);
 
   return <section className="scoring-wizard ranking-wizard">
     <div className="scoring-wizard-topbar">
@@ -456,9 +466,6 @@ export default function RankingConfiguration({
           </div>
         </article>;
         })}
-      </div>
-      <div className="scoring-wizard-actions">
-        <button className="button button-primary button-small" type="button" disabled={tierBusy || !tiers.length} onClick={saveStage}><Save size={15} /> Simpan tingkatan</button>
       </div>
     </div>}
 
@@ -509,7 +516,6 @@ export default function RankingConfiguration({
         <button className="button button-outline button-small" type="button" onClick={() => addPlacement(category.id)}><Plus size={15} /> Tambah nomor kategori</button>
       </article>)}
       <button className="button button-outline button-small ranking-add-category" type="button" onClick={addCategory}><Plus size={15} /> Tambah kategori</button>
-      <button className="button button-primary button-small" type="button" disabled={busy || tierBusy} onClick={saveStage}><Save size={15} /> Simpan kategori</button>
     </div>}
 
     {stage === "assignments" && <div className="scoring-wizard-panel">
@@ -540,7 +546,6 @@ export default function RankingConfiguration({
         </table>
       </div>
       {!flattenedPlacements.length && <p className="empty-inline">Tambahkan nomor kategori pada langkah sebelumnya.</p>}
-      <button className="button button-primary button-small" type="button" disabled={busy || tierBusy} onClick={saveStage}><Save size={15} /> Simpan susunan</button>
     </div>}
 
     {stage === "preview" && <div className="scoring-wizard-panel">
@@ -580,16 +585,7 @@ export default function RankingConfiguration({
         </div>
       </section>)}
       <p className="ranking-preview-note">Data manual diisi melalui menu Konfigurasi Pengumuman. Nama peserta otomatis ditampilkan jika hasil peringkat tersedia.</p>
-      <button className="button button-primary button-small" type="button" disabled={busy || tierBusy} onClick={saveStage}><Save size={15} /> Simpan konfigurasi peringkat</button>
     </div>}
 
-    <footer className="scoring-wizard-footer">
-      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Kembali" aria-label="Kembali" disabled={busy || tierBusy || stageIndex === 0} onClick={() => changeStage(stageOrder[stageIndex - 1])}><ArrowLeft size={16} /></button>
-      <button className="button button-primary button-small scoring-wizard-icon-action" type="button" title="Berikutnya" aria-label="Berikutnya" disabled={busy || tierBusy} onClick={next}><ChevronRight size={17} /></button>
-      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Simpan draft" aria-label="Simpan draft" onClick={saveDraft}><Save size={16} /></button>
-      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Simpan dan kembali ke tingkatan" aria-label="Simpan dan kembali ke tingkatan" disabled={busy || tierBusy || stage === "tiers" || !activeTier?.id} onClick={() => saveAndNavigate("tiers")}><Layers3 size={16} /></button>
-      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Simpan dan kembali ke pilihan event" aria-label="Simpan dan kembali ke pilihan event" disabled={busy || tierBusy || stage === "tiers" || !activeTier?.id} onClick={() => saveAndNavigate("events")}><CalendarDays size={16} /></button>
-      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Simpan dan kembali ke dashboard admin" aria-label="Simpan dan kembali ke dashboard admin" disabled={busy || tierBusy || stage === "tiers" || !activeTier?.id} onClick={() => saveAndNavigate("dashboard")}><LayoutDashboard size={16} /></button>
-    </footer>
   </section>;
 }

@@ -304,7 +304,7 @@ export default function ScoringFormatConfiguration({
   configuration, formats = [], tiers = [], sourceTiers = [], activeTier, eventId, eventName = "", formatId,
   onFormatChange, onSave, onApplyTierFormat, busy = false,
   announcementOnly = false, saveActionRef, onSaveActionReady, onConfigurationSaved, onTiersChange, onTierSelect,
-  onSaveTiers, tierBusy = false, onReturnEventList, onReturnDashboard
+  onSaveTiers, tierBusy = false, onReturnEventList, onReturnDashboard, wizardActionsRef, onWizardStateChange
 }) {
   const [draft, setDraft] = useState(() => normalizeConfiguration(configuration));
   const [stageKey, setStageKey] = useState("tiers");
@@ -636,6 +636,24 @@ export default function ScoringFormatConfiguration({
     setError("");
     setStageKey(stages[Math.min(stepIndex + 1, stages.length - 1)]?.key || stageKey);
   };
+
+  if (wizardActionsRef) {
+    wizardActionsRef.current = {
+      previous,
+      advance: next,
+      save: saveCurrentStep,
+      isLast: stage?.type === "preview"
+    };
+  }
+
+  useEffect(() => {
+    const lastStage = stages[stages.length - 1];
+    onWizardStateChange?.({
+      step: stage?.displayNumber || stepIndex + 1,
+      total: lastStage?.displayNumber || stages.length,
+      title: stage?.title || "Konfigurasi"
+    });
+  }, [onWizardStateChange, stageKey, stepIndex, stages, stage]);
 
   const addCategory = () => {
     const name = newCategory.trim();
@@ -1247,10 +1265,5 @@ export default function ScoringFormatConfiguration({
     {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
     {notice && <p className="scoring-wizard-draft-notice" role="status">{notice}</p>}
     {content}
-    <footer className="scoring-wizard-footer">
-      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Kembali" aria-label="Kembali" disabled={busy || tierBusy || stepIndex === 0} onClick={previous}><ArrowLeft size={16} /></button>
-      {stage?.type !== "preview" && <button className="button button-primary button-small scoring-wizard-icon-action" type="button" title="Berikutnya" aria-label="Berikutnya" disabled={busy || tierBusy} onClick={next}><ChevronRight size={17} /></button>}
-      <button className="button button-outline button-small scoring-wizard-save" type="button" disabled={busy || tierBusy} onClick={saveCurrentStep}><Save size={16} /> Simpan</button>
-    </footer>
   </section>;
 }

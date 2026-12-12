@@ -128,7 +128,8 @@ function categoryDraftTotal(category, registrationId, drafts) {
 
 export default function ScoringModule({
   events = [], mode = "recap", initialEventId = "", initialTab = "", initialConfigCard = "",
-  saveActionRef, onSaveActionReady, onReturnEventList, onConfigurationSaved, onReturnDashboard
+  saveActionRef, onSaveActionReady, onReturnEventList, onConfigurationSaved, onReturnDashboard,
+  wizardActionsRef, onWizardStateChange
 }) {
   const isAdminLeaderboard = mode === "recap" && initialTab === "overall";
   const isAnnouncementView = mode === "recap" && initialTab === "announcement";
@@ -1572,6 +1573,8 @@ export default function ScoringModule({
         onReturnEventList={onReturnEventList}
         onReturnDashboard={onReturnDashboard}
         onConfigurationSaved={onConfigurationSaved}
+        wizardActionsRef={wizardActionsRef}
+        onWizardStateChange={onWizardStateChange}
         initialStage={rankingStage}
         onStageChange={setRankingStage}
       /> : <ScoringFormatConfiguration
@@ -1607,6 +1610,8 @@ export default function ScoringModule({
         onConfigurationSaved={onConfigurationSaved}
         onReturnEventList={onReturnEventList}
         onReturnDashboard={onReturnDashboard}
+        wizardActionsRef={wizardActionsRef}
+        onWizardStateChange={onWizardStateChange}
       />)}
     </>}
 
@@ -2267,7 +2272,6 @@ export default function ScoringModule({
           </div>;
         })()}
       {isRankedResultView && <div className="leaderboard-print-actions">
-        <button className="button button-outline" type="button" onClick={printLeaderboard}><Printer size={16} /> Cetak</button>
         <button className="button button-primary" type="button" onClick={printLeaderboard}><Download size={16} /> Ekspor sebagai PDF</button>
       </div>}
     </section>}
