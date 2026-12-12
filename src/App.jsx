@@ -8,7 +8,6 @@ import {
   Menu, X
 } from "lucide-react";
 import HeroSection from "./components/HeroSection.jsx";
-import HomeEventsSection from "./components/HomeEventsSection.jsx";
 import HomeServicesSection from "./components/HomeServicesSection.jsx";
 import HomeContactSection from "./components/HomeContactSection.jsx";
 import PublicRegistrationFlow from "./components/PublicRegistrationFlow.jsx";
@@ -943,7 +942,7 @@ function App() {
 
       <main className={`main-content ${transitioning ? "page-exit" : "page-enter"}`}>
           <>
-            {activeTab === "home" && <HomePage events={events} products={products} catalogEntries={catalogEntries} loading={loading} onSelect={openEvent} onRegister={() => startAuth("register")} onLogin={() => startAuth("login")} onExplore={() => document.getElementById("home-menu-overview")?.scrollIntoView({ behavior: "smooth" })} onBrowse={() => openTab("events")} onOpenResults={() => openTab("results")} onOpenVoting={() => openTab("voting")} onOpenTicketing={() => openTab("tickets")} onOpenCatalog={() => openTab("merch")} onOpenAbout={() => openTab("about")} onTerms={() => openTab("terms")} onPrivacy={() => openTab("privacy")} onRefund={() => openTab("refund")} />}
+            {activeTab === "home" && <HomePage events={events} directoryEvents={visibleEvents} search={search} setSearch={setSearch} statusFilter={statusFilter} setStatusFilter={setStatusFilter} sortBy={sortBy} setSortBy={setSortBy} products={products} catalogEntries={catalogEntries} loading={loading} onSelect={openEvent} onRegister={() => startAuth("register")} onLogin={() => startAuth("login")} onExplore={() => document.getElementById("home-menu-overview")?.scrollIntoView({ behavior: "smooth" })} onBrowse={() => openTab("events")} onOpenResults={() => openTab("results")} onOpenVoting={() => openTab("voting")} onOpenTicketing={() => openTab("tickets")} onOpenCatalog={() => openTab("merch")} onOpenAbout={() => openTab("about")} onTerms={() => openTab("terms")} onPrivacy={() => openTab("privacy")} onRefund={() => openTab("refund")} />}
             {activeTab === "voting" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat E-Voting...</span></div>}><EVotingPage /></Suspense>}
             {activeTab === "tickets" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat E-Tiketing...</span></div>}><TicketingPage /></Suspense>}
             {activeTab === "payments" && <PublicRegistrationFlow
@@ -1080,7 +1079,8 @@ function App() {
 }
 
 function HomePage({
-  events, products, catalogEntries, loading, onSelect, onRegister, onLogin, onExplore, onBrowse,
+  events, directoryEvents, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy,
+  products, catalogEntries, loading, onSelect, onRegister, onLogin, onExplore, onBrowse,
   onOpenResults, onOpenVoting, onOpenTicketing, onOpenCatalog, onOpenAbout, onTerms, onPrivacy, onRefund
 }) {
   const votingEvents = events.filter((event) => event.votingEnabled);
@@ -1104,7 +1104,18 @@ function HomePage({
         onOpenCatalog={onOpenCatalog}
         onOpenAbout={onOpenAbout}
       />
-      <HomeEventsSection events={events} loading={loading} onSelect={onSelect} onRegister={onRegister} onOpenVoting={onOpenVoting} onOpenTicketing={onOpenTicketing} onBrowse={onBrowse} />
+      <EventPage
+        id="event"
+        events={directoryEvents}
+        loading={loading}
+        search={search}
+        setSearch={setSearch}
+        statusFilter={statusFilter}
+        setStatusFilter={setStatusFilter}
+        sortBy={sortBy}
+        setSortBy={setSortBy}
+        onSelect={onSelect}
+      />
       <Suspense fallback={<section id="result" className="section-wrap home-feature-section home-anchor-section"><p>Memuat hasil perlombaan...</p></section>}>
         <ResultsPage id="result" onHome={() => window.scrollTo({ top: 0, behavior: "smooth" })} />
       </Suspense>
@@ -1185,11 +1196,11 @@ function HomeMenuOverview({
   </section>;
 }
 
-function EventPage({ events, loading, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy, onSelect }) {
+function EventPage({ id, events, loading, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy, onSelect }) {
   const pendingEvents = events.filter((event) => !event.isCompleted && event.status !== "COMPLETED");
   const completedEvents = events.filter((event) => event.isCompleted || event.status === "COMPLETED");
   return (
-    <section className="section-wrap directory-page">
+    <section id={id} className={`section-wrap directory-page${id ? " home-anchor-section" : ""}`}>
       <div className="page-kicker"><span className="eyebrow">REKAP BARIS / EVENT</span><span className="live-pill"><i /> DIREKTORI EVENT</span></div>
       <div className="directory-heading"><div><h1>Temukan baris berikutnya.</h1><p>Jelajahi event dan kompetisi yang bekerjasama.</p></div><div className="directory-total"><strong>{events.length.toString().padStart(2, "0")}</strong><span>event terkurasi</span></div></div>
       <div className="filter-bar">
