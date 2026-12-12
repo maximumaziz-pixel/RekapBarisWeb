@@ -35,6 +35,7 @@ const QRScanner = lazy(() => import("./components/QRScanner.jsx"));
 const GoogleAuthModal = lazy(() => import("./components/AuthModal.jsx"));
 const UserManagementDashboard = lazy(() => import("./components/UserManagementDashboard.jsx"));
 const EventManagementSection = lazy(() => import("./components/EventManagementSection.jsx"));
+const EventStaffManagement = lazy(() => import("./components/EventStaffManagement.jsx"));
 const RegistrationManagement = lazy(() => import("./components/RegistrationManagement.jsx"));
 const EventSummaryDashboard = lazy(() => import("./components/EventSummaryDashboard.jsx"));
 const ScoringConfigSection = lazy(() => import("./components/ScoringConfigSection.jsx"));
@@ -406,7 +407,8 @@ function App() {
 
   useEffect(() => {
     if (!user || isStaff(user)) return;
-    api("/dashboard").then(setMemberDashboard).catch((requestError) => setError(requestError.message));
+    const dashboardPath = user.role === "EVENT_STAFF" ? "/event-staff/dashboard" : "/dashboard";
+    api(dashboardPath).then(setMemberDashboard).catch((requestError) => setError(requestError.message));
   }, [user]);
 
   useEffect(() => {
@@ -729,8 +731,10 @@ function App() {
     }
     setBusyId(`event-update-${eventId}`);
     try {
-      const { posterFile, ...eventFields } = eventForm;
+      const { posterFile, receiptStampFile, receiptSignatureFile, ...eventFields } = eventForm;
       delete eventFields.posterUrl;
+      delete eventFields.receiptStampUrl;
+      delete eventFields.receiptSignatureUrl;
       eventFields.quota = eventForm.quota === "" ? null : Number(eventForm.quota);
       eventFields.tiers = eventForm.tiers.map((tier) => ({
         ...tier,
@@ -754,7 +758,17 @@ function App() {
           setError(`Event diperbarui, tetapi poster gagal diunggah: ${uploadError.message}`);
         }
       }
-      await refreshDashboard();
+      if (receiptStampFile || receiptSignatureFile) {
+        const receiptAssets = new FormData();
+        if (receiptStampFile) receiptAssets.append("stamp", receiptStampFile);
+        if (receiptSignatureFile) receiptAssets.append("signature", receiptSignatureFile);
+        await api(`/organizer/events/${encodeURIComponent(eventId)}/receipt-assets`, {
+          method: "POST",
+          body: receiptAssets
+        });
+      }
+      if (isStaff(user)) await refreshDashboard();
+      else setMemberDashboard(await api("/dashboard"));
       await refreshPublicData();
       setNotice("Perubahan event berhasil disimpan.");
       return result;
@@ -1023,7 +1037,7 @@ function App() {
               onLogout={logout}
               onEditProfile={() => setProfileOpen(true)}
             /></SectionErrorBoundary>}
-            {activeTab === "dashboard" && user && !isStaff(user) && <MemberDashboard user={user} data={memberDashboard} events={events} eventForm={eventForm} setEventForm={setEventForm} onEventCreate={createEvent} onEventUpdate={updateEvent} onEventStatus={async (id, status) => { await api(`/admin/events/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }); setMemberDashboard(await api("/dashboard")); }} busyId={busyId} transitionView={transitionTo} onExploreEvents={() => openTab("events")} onSelectEvent={openEvent} onEditProfile={() => setProfileOpen(true)} onRefresh={async () => setMemberDashboard(await api("/dashboard"))} onLogout={logout} />}
+            {activeTab === "dashboard" && user && !isStaff(user) && <MemberDashboard user={user} data={memberDashboard} events={events} eventForm={eventForm} setEventForm={setEventForm} onEventCreate={createEvent} onEventUpdate={updateEvent} onEventStatus={async (id, status) => { await api(`/admin/events/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }); setMemberDashboard(await api("/dashboard")); }} busyId={busyId} transitionView={transitionTo} onExploreEvents={() => openTab("events")} onSelectEvent={openEvent} onEditProfile={() => setProfileOpen(true)} onRefresh={async () => setMemberDashboard(await api(user.role === "EVENT_STAFF" ? "/event-staff/dashboard" : "/dashboard"))} onLogout={logout} />}
           </>
       </main>
 
@@ -1238,6 +1252,90 @@ function AboutPage({ onJoin, id }) {
   return <section id={id} className={`section-wrap about-page home-anchor-section${id ? " home-scroll-reveal" : ""}`}><div className="about-cover"><span className="eyebrow">RUANG UNTUK SEMUA BARIS</span><h1>Tentang Rekap Baris</h1><p>Rekap Baris adalah platform digital untuk membuat pengelolaan event, kompetisi, dukungan komunitas, dan ticketing lebih sederhana.</p><button className="button button-primary button-large" onClick={onJoin} type="button">Bertumbuh bersama <ArrowRight size={16} /></button><div className="about-orbit">RB</div></div><div className="about-values"><div><span>01 / KONEKSI</span><h3>Satu ruang untuk seluruh ekosistem event.</h3><p>Penyelenggara, peserta, juri, dan penonton dapat terhubung lewat pengalaman yang konsisten.</p></div><div><span>02 / TRANSPARANSI</span><h3>Proses yang jelas, data yang tertata.</h3><p>Moderasi event dan akun menjaga ruang publik tetap terpercaya dan nyaman digunakan.</p></div><div><span>03 / KEBERSAMAAN</span><h3>Semangat komunitas tetap menjadi pusatnya.</h3><p>Teknologi hadir untuk mendukung momen kebersamaan, bukan menggantikannya.</p></div></div></section>;
 }
 
+function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh }) {
+  const [section, setSection] = useState("overview");
+  const access = Array.isArray(data.staffAccess) ? data.staffAccess : [];
+  const permissions = new Set(access.flatMap((entry) => entry.permissions || []));
+  const items = [
+    { id: "registrations", label: "Pendaftaran", permission: "registrations", icon: ClipboardList },
+    { id: "score-edit", label: "Edit Nilai & Penalti", permission: "score-edit", icon: ShieldCheck },
+    { id: "leaderboard", label: "Leaderboard", permission: "leaderboard", icon: Trophy },
+    { id: "scanner", label: "QR Scanner", permission: ["registration-scanner", "ticket-scanner"], icon: ScanLine }
+  ].filter((item) => Array.isArray(item.permission)
+    ? item.permission.some((permission) => permissions.has(permission))
+    : permissions.has(item.permission));
+  const registrationAccess = access.filter((entry) => entry.permissions.includes("registrations"));
+  const scoreAccess = access.filter((entry) => entry.permissions.includes("score-edit") || entry.permissions.includes("leaderboard"));
+  const scannerTypes = [
+    ...(permissions.has("registration-scanner") ? ["registration"] : []),
+    ...(permissions.has("ticket-scanner") ? ["ticket"] : [])
+  ];
+  const loadParticipants = (eventId) => api(`/admin/events/${encodeURIComponent(eventId)}/participants`);
+  const updateRegistrationStatus = async (id, status) => {
+    await api(`/admin/registrations/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+    await onRefresh?.();
+  };
+  const updateReregistrationStatus = async (id, status) => {
+    await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, { method: "PATCH", body: JSON.stringify({ status }) });
+    await onRefresh?.();
+  };
+  const loadPreview = (id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`);
+
+  return <section className="section-wrap dashboard-page organizer-dashboard event-staff-dashboard">
+    <div className="dashboard-heading dashboard-heading-banner">
+      <DashboardWelcomeBanner variant="blue" className="hud-card juri-welcome-banner" name={user.name} role="Staf Panitia" image={user.avatarUrl || user.image} message="Akses dibatasi pada event dan tugas yang diberikan penyelenggara." />
+    </div>
+    <div className="organizer-dashboard-workspace">
+      <aside className="organizer-sidebar" aria-label="Menu staf panitia">
+        <div className="organizer-sidebar-brand"><span><ShieldCheck size={18} /></span><strong>Rekap Baris</strong><small>STAF PANITIA</small></div>
+        <nav>
+          <button type="button" className={section === "overview" ? "is-active" : ""} onClick={() => setSection("overview")}><LayoutDashboard size={17} />Ringkasan</button>
+          {items.map(({ id, label, icon: Icon }) => <button key={id} type="button" className={section === id ? "is-active" : ""} onClick={() => setSection(id)}><Icon size={17} />{label}</button>)}
+        </nav>
+        <div className="organizer-sidebar-footer">
+          <button type="button" onClick={onEditProfile}><UserRound size={16} />Profil</button>
+          <button type="button" onClick={onLogout}><LogOut size={16} />Keluar</button>
+        </div>
+      </aside>
+      <main className="organizer-dashboard-content">
+        {section === "overview" && <>
+          <div className="organizer-dashboard-metrics">
+            <article><span>Event yang ditugaskan</span><strong>{access.length}</strong><CalendarDays size={19} /></article>
+            <article><span>Akses tersedia</span><strong>{items.length}</strong><ShieldCheck size={19} /></article>
+          </div>
+          <article className="dashboard-panel organizer-dashboard-panel">
+            <div className="panel-heading"><div><span className="eyebrow">RUANG KERJA STAF</span><h3>Event yang ditugaskan</h3></div><Users size={18} /></div>
+            {access.map(({ event, division, permissions: eventPermissions }) => <div className="member-dashboard-row" key={event.id}>
+              <strong>{event.name}</strong><span>{division.replaceAll("_", " ")}</span>
+              <small>{event.institution} · {event._count?.registrations || 0} tim · {eventPermissions.join(", ")}</small>
+            </div>)}
+          </article>
+        </>}
+        {section === "registrations" && permissions.has("registrations") && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pendaftaran...</span></div>}>
+          <EventManagementSection
+            key="event-staff-registrations"
+            registrationOnly
+            events={registrationAccess.map((entry) => entry.event)}
+            onLoadParticipants={loadParticipants}
+            onRegistrationStatus={updateRegistrationStatus}
+            onRegistrationReRegistrationStatus={updateReregistrationStatus}
+            onLoadRegistrationPreview={loadPreview}
+          />
+        </Suspense>}
+        {section === "score-edit" && permissions.has("score-edit") && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat penilaian...</span></div>}>
+          <ScoringModule key="event-staff-scoring" events={scoreAccess.filter((entry) => entry.permissions.includes("score-edit")).map((entry) => entry.event)} mode="recap" initialTab="master" />
+        </Suspense>}
+        {section === "leaderboard" && permissions.has("leaderboard") && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat leaderboard...</span></div>}>
+          <ScoringModule key="event-staff-leaderboard" events={scoreAccess.filter((entry) => entry.permissions.includes("leaderboard")).map((entry) => entry.event)} mode="recap" initialTab="overall" />
+        </Suspense>}
+        {section === "scanner" && scannerTypes.length > 0 && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}>
+          <QRScanner key={scannerTypes.join("-")} onRequest={api} allowedTypes={scannerTypes} />
+        </Suspense>}
+      </main>
+    </div>
+  </section>;
+}
+
 function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onEventCreate, onEventUpdate, onEventStatus, busyId, onExploreEvents, onSelectEvent, onEditProfile, onRefresh, onLogout, transitionView }) {
   const [participantTab, setParticipantTab] = useState("dashboard");
   const [organizerSection, setOrganizerSection] = useState("dashboard");
@@ -1245,9 +1343,11 @@ function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onE
     PARTICIPANT: "Dashboard Peserta",
     ORGANIZER: "Dashboard Penyelenggara",
     PENYELENGGARA: "Dashboard Penyelenggara",
-    DEWAN_JURI: "Dashboard Dewan Juri"
+    DEWAN_JURI: "Dashboard Dewan Juri",
+    EVENT_STAFF: "Dashboard Staf Panitia"
   };
   if (!data) return <section className="section-wrap dashboard-page"><div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat dashboard...</span></div></section>;
+  if (user.role === "EVENT_STAFF") return <EventStaffDashboard user={user} data={data} onEditProfile={onEditProfile} onLogout={onLogout} onRefresh={onRefresh} />;
   if (user.role === "PARTICIPANT") return <ParticipantDashboard
     user={user}
     data={data}
@@ -1265,6 +1365,7 @@ function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onE
       { id: "participant-config", label: "Konfigurasi Peserta Lomba", icon: Users },
       { id: "leaderboard", label: "Leaderboard", icon: Trophy },
       { id: "events", label: "Manajemen Event", icon: CalendarDays },
+      { id: "staff", label: "Manajemen Staf Panitia", icon: ShieldCheck },
       { id: "voting-config", label: "Konfigurasi E-Voting", icon: Vote },
       { id: "ticketing-config", label: "Konfigurasi E-Tiketing", icon: Ticket },
       { id: "scanner", label: "QR Scanner", icon: ScanLine }
@@ -1365,6 +1466,9 @@ function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onE
             onLoadRegistrationPreview={loadRegistrationPreview}
             onRegistrationTierChange={updateRegistrationTier}
           />
+        </Suspense>}
+        {organizerSection === "staff" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat manajemen staf...</span></div>}>
+          <EventStaffManagement events={data.events} onRefresh={onRefresh} />
         </Suspense>}
         {organizerSection === "voting-config" && <>
           <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat konfigurasi E-Voting...</span></div>}>
@@ -1922,6 +2026,7 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
                   <div><strong>{registration.teamName || registration.participantName}</strong><small>{registration.assessment?.tier?.name || registration.tierName || "Tingkat 1"}</small></div>
                   <span className={`state-badge state-${String(registration.status).toLowerCase()}`}>{registrationStatusLabel(registration.status)}</span>
                   <button type="button" className="button button-outline button-small" onClick={() => setRegistrationDetailId(registration.id)}>Data dan Daftar Ulang <ArrowRight size={14} /></button>
+                  {registration.status === "APPROVED" && registration.receiptNumber && <a className="button button-outline button-small" href={`/api/participant/registrations/${encodeURIComponent(registration.id)}/receipt`}><Download size={14} />Unduh Kwitansi Resmi (PDF)</a>}
                 </div>)}
               </div>
             </article>)}</div>

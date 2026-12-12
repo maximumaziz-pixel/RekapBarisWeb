@@ -105,6 +105,8 @@ export default function EventManagementSection({
       description: event.description || "",
       posterUrl: event.posterUrl || "",
       posterFile: null,
+      receiptStampFile: null,
+      receiptSignatureFile: null,
       location: event.location || "",
       quota: event.scoringConfiguration?.eventDetails?.quota ?? "",
       rulesUrl: event.scoringConfiguration?.eventDetails?.rulesUrl ?? event.rulesUrl ?? "",
@@ -272,6 +274,10 @@ export default function EventManagementSection({
             <label>Lokasi Venue<input maxLength="200" value={eventForm.location} onChange={(event) => setEventForm({ ...eventForm, location: event.target.value })} /></label>
             <label>Poster event <small>(Kolom upload poster event)</small><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setEventForm({ ...eventForm, posterFile: event.target.files?.[0] || null })} /></label>
             {view === "edit" && eventForm.posterUrl && <div className="event-draft-poster-preview"><img src={eventForm.posterUrl} alt="Poster event saat ini" decoding="async" loading="lazy" /><span>Poster saat ini</span></div>}
+            {view === "edit" && <>
+              <label>Stempel panitia untuk kuitansi <small>JPEG atau PNG, maksimal 3 MB</small><input type="file" accept="image/jpeg,image/png" onChange={(event) => setEventForm({ ...eventForm, receiptStampFile: event.target.files?.[0] || null })} /></label>
+              <label>Tanda tangan panitia untuk kuitansi <small>JPEG atau PNG, maksimal 3 MB</small><input type="file" accept="image/jpeg,image/png" onChange={(event) => setEventForm({ ...eventForm, receiptSignatureFile: event.target.files?.[0] || null })} /></label>
+            </>}
             <div className="event-draft-wide">
               <div className="event-draft-section-title"><span>Tingkatan perlombaan</span><button type="button" aria-label="Tambah tingkatan" disabled={(eventForm.tiers || []).length >= MAX_EVENT_TIERS} onClick={() => setEventForm({
                 ...eventForm,

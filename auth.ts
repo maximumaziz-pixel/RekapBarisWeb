@@ -18,6 +18,7 @@ const rolesWithoutAccountApproval = new Set<UserRole>([
   UserRole.PESERTA,
   UserRole.ORGANIZER,
   UserRole.PENYELENGGARA,
+  UserRole.EVENT_STAFF,
 ]);
 
 function isAccountActive(user: {

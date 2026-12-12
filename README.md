@@ -182,7 +182,7 @@ Komponen Ringkasan Per Event merangkum peserta, leaderboard, penjualan tiket, da
 
 Sidebar Penyelenggara menyediakan **Dashboard**, **Pendaftaran**, **Konfigurasi Peserta Lomba**, **Leaderboard**, **Manajemen Event**, **Konfigurasi E-Voting**, **Konfigurasi E-Tiketing**, **Ajukan Event**, **Profil**, dan **Keluar**. API membatasi akses event berdasarkan kepemilikan/relasi penyelenggara. Penyelenggara tidak memiliki hak menetapkan harga per vote atau tiket; kontrol harga Admin disembunyikan dan endpoint konfigurasi menolak role ini.
 
-### Dashboard
+### Dashboard Penyelenggara
 
 - **Tampilan:** ringkasan aktivitas dan event yang dapat diakses penyelenggara, dengan navigasi ke pekerjaan yang perlu ditindaklanjuti.
 - **Alur:** masuk, pilih event/pekerjaan, lanjut ke pendaftaran, daftar peserta atau hasil.

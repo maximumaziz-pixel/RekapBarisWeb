@@ -11,6 +11,7 @@ datasource db {
 enum UserRole {
   ADMIN
   TEAM
+  EVENT_STAFF
   ORGANIZER
   PARTICIPANT
   PESERTA
@@ -120,7 +121,8 @@ model User {
   sessions               Session[]
   approvedBy             User?               @relation("UserApprovals", fields: [approvedById], references: [id], onDelete: SetNull)
   approvedUsers          User[]              @relation("UserApprovals")
-  organizedEvents        Event[]             @relation("EventOrganizer")
+  organizedEvents        Event[]              @relation("EventOrganizer")
+  eventStaffAccess       EventStaffAccess[]
   registrations          EventRegistration[]
   payments               Payment[]
   merchOrders            MerchOrder[]
@@ -156,12 +158,16 @@ model Event {
   isCompleted            Boolean             @default(false)
   ticketPrice            Int                 @default(0)
   votePrice              Int                 @default(1000)
+  receiptStampKey        String?
+  receiptSignatureKey    String?
+  receiptSignatoryName   String?
   votingConfiguration    Json?
   votingClosedAt         DateTime?           @map("voting_closed_at")
   ticketConfiguration    Json?
   createdAt              DateTime            @default(now())
   updatedAt              DateTime            @updatedAt
   registrations          EventRegistration[]
+  staffAccess            EventStaffAccess[]
   payments               Payment[]
   tickets                Ticket[]
   votingTiers            EventTier[]
@@ -237,6 +243,10 @@ model EventRegistration {
   reRegistrationScannedAt DateTime?
   reRegistrationScannedById String?
   registrationFee       Int                         @default(0)
+  receiptNumber        String?                     @unique
+  receiptVerificationCode String?                  @unique
+  receiptIssuedAt      DateTime?
+  receiptVerifiedById  String?
   paymentProofKey       String?
   teamLogoKey           String?
   supportingDocumentKey String?
@@ -252,6 +262,22 @@ model EventRegistration {
   @@index([eventId, participantName])
   @@index([eventId, userId])
   @@index([userId, createdAt])
+}
+
+model EventStaffAccess {
+  id          String   @id @default(cuid())
+  eventId     String?
+  event       Event?   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  division    String   @default("CUSTOM")
+  permissions String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@unique([eventId, userId])
+  @@index([userId])
+  @@index([eventId, division])
 }
 
 model RegistrationMember {

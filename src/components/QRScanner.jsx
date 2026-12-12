@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, CameraOff, CheckCircle2, QrCode, ScanLine, Search, XCircle } from "lucide-react";
 
-export default function QRScanner({ onRequest }) {
+export default function QRScanner({ onRequest, allowedTypes = ["registration", "ticket"] }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
-  const [tab, setTab] = useState("registration");
+  const [tab, setTab] = useState(allowedTypes.includes("registration") ? "registration" : "ticket");
   const [token, setToken] = useState("");
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -157,8 +157,8 @@ export default function QRScanner({ onRequest }) {
       <div><span className="eyebrow">PEMINDAIAN QR</span><h2>QR Scanner</h2><p>Validasi daftar ulang peserta atau penukaran tiket dari kamera perangkat.</p></div>
     </header>
     <div className="qr-scanner-tabs" role="tablist" aria-label="Jenis QR yang dipindai">
-      <button type="button" role="tab" aria-selected={tab === "registration"} className={tab === "registration" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("registration"); setToken(""); setSearchQuery(""); setMatches([]); setResult(null); setError(""); }}>Scan Daftar Ulang Peserta</button>
-      <button type="button" role="tab" aria-selected={tab === "ticket"} className={tab === "ticket" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("ticket"); setToken(""); setSearchQuery(""); setMatches([]); setResult(null); setError(""); }}>Scan Penukaran Tiket</button>
+      {allowedTypes.includes("registration") && <button type="button" role="tab" aria-selected={tab === "registration"} className={tab === "registration" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("registration"); setToken(""); setSearchQuery(""); setMatches([]); setResult(null); setError(""); }}>Scan Daftar Ulang Peserta</button>}
+      {allowedTypes.includes("ticket") && <button type="button" role="tab" aria-selected={tab === "ticket"} className={tab === "ticket" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("ticket"); setToken(""); setSearchQuery(""); setMatches([]); setResult(null); setError(""); }}>Scan Penukaran Tiket</button>}
     </div>
     <div className="qr-scanner-camera">
       <video ref={videoRef} className={scanning ? "is-active" : ""} muted playsInline aria-label="Tampilan kamera untuk pemindaian QR" />

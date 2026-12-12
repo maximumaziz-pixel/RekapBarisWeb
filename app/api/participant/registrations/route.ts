@@ -18,6 +18,8 @@ export async function GET() {
         status: true,
         scoringTierId: true,
         registrationFee: true,
+        receiptNumber: true,
+        receiptIssuedAt: true,
         teamLogoKey: true,
         supportingDocumentKey: true,
         reregisteredAt: true,

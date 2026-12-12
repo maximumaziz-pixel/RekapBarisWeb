@@ -90,6 +90,7 @@ export default function ParticipantRegistrationsPage() {
                 document.getElementById(`registration-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }}>Daftar Ulang &amp; Data Personil</button>
               <button className="participant-outline-button" type="button" onClick={() => setReceipt(item)}><Download size={15} />Bukti Pendaftaran</button>
+              {item.status === 'APPROVED' && item.receiptNumber && <a className="participant-outline-button" href={`/api/participant/registrations/${encodeURIComponent(item.id)}/receipt`}><Download size={15} />Unduh Kwitansi Resmi (PDF)</a>}
             </div>
             {isExpanded && <div className="participant-registration-details hud-card">
               <div><span>Nama peserta</span><strong>{item.participantName}</strong></div>

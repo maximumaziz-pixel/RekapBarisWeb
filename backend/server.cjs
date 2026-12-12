@@ -336,6 +336,23 @@ function requireStaff(req, res, next) {
 
 function requireStaffOrOwnedEvent(req, res, next) {
   if (isStaffRole(req.user?.role)) return next();
+  if (req.user?.role === "EVENT_STAFF") {
+    const eventId = req.params.eventId || req.params.id;
+    if (!eventId) return next(apiError(400, "ID event tidak tersedia."));
+    if (/\/(?:voting-config|ticket-config)(?:\/|$)/.test(req.path)
+      || /\/publication$/.test(req.path)
+      || /\/tiers\/[^/]+\/lock$/.test(req.path)) {
+      return next(apiError(403, "Staf event tidak dapat mengubah konfigurasi atau publikasi event."));
+    }
+    const permission = req.path.endsWith("/ranking")
+      ? ["leaderboard"]
+      : ["score-edit"];
+    return prisma.eventStaffAccess.findFirst({
+      where: { userId: req.user.id, eventId, permissions: { hasSome: permission } },
+      select: { id: true }
+    }).then((access) => access ? next() : next(apiError(403, "Akun staf tidak memiliki akses ke fitur event ini.")))
+      .catch(next);
+  }
   if (!isOrganizerRole(req.user?.role)) return next(apiError(403, "Akses khusus Admin, Tim Rekap, atau penyelenggara event."));
   const eventId = req.params.eventId || req.params.id;
   if (!eventId) return next(apiError(400, "ID event tidak tersedia."));
@@ -367,6 +384,38 @@ function requireAdminOrOwnedEvent(req, res, next) {
 function requireAdmin(req, res, next) {
   if (req.user?.role !== "ADMIN") return next(apiError(403, "Akses khusus Admin."));
   next();
+}
+
+const eventStaffPermissions = new Set([
+  "registrations",
+  "registration-scanner",
+  "score-edit",
+  "leaderboard",
+  "ticket-scanner"
+]);
+const eventStaffDivisions = {
+  "REGISTRATION_DESK": ["registrations", "registration-scanner"],
+  "SCORING": ["score-edit", "leaderboard"],
+  "TICKET_GATE": ["ticket-scanner"],
+  "CUSTOM": []
+};
+
+async function hasEventStaffPermission(userId, eventId, permissions) {
+  const access = await prisma.eventStaffAccess.findFirst({
+    where: { userId, eventId, permissions: { hasSome: permissions } },
+    select: { id: true }
+  });
+  return Boolean(access);
+}
+
+function requireEventOwnerOrAdmin(req, res, next) {
+  const isAdmin = req.user?.role === "ADMIN";
+  if (!isAdmin && !isOrganizerRole(req.user?.role)) return next(apiError(403, "Hanya Admin atau pemilik event yang dapat mengelola staf."));
+  prisma.event.findFirst({
+    where: { id: req.params.eventId, ...(!isAdmin ? { organizerId: req.user.id } : {}) },
+    select: { id: true }
+  }).then((event) => event ? next() : next(apiError(404, "Event tidak ditemukan atau bukan milik akun Anda.")))
+    .catch(next);
 }
 
 const passwordSchema = z.string().refine(isStrongPassword, {
@@ -740,6 +789,111 @@ app.post("/api/auth/logout", (req, res) => {
 });
 
 app.get("/api/auth/me", requireAuth, (req, res) => res.json({ user: publicUser(req.user) }));
+app.get("/api/organizer/events/:eventId/staff", requireAuth, requireEventOwnerOrAdmin, asyncRoute(async (req, res) => {
+  const accesses = await prisma.eventStaffAccess.findMany({
+    where: { eventId: req.params.eventId },
+    orderBy: { createdAt: "asc" },
+    include: { user: { select: { id: true, name: true, email: true, phone: true, status: true } } }
+  });
+  res.json({ staff: accesses.filter((access) => access.user).map((access) => ({
+    id: access.id,
+    division: access.division,
+    permissions: access.permissions,
+    user: access.user
+  })) });
+}));
+
+app.post("/api/organizer/events/:eventId/staff", requireAuth, requireEventOwnerOrAdmin, asyncRoute(async (req, res) => {
+  const input = parse(z.object({
+    name: z.string().trim().min(2).max(120),
+    email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
+    phone: z.string().trim().max(30).optional().default(""),
+    password: passwordSchema,
+    division: z.enum(["REGISTRATION_DESK", "SCORING", "TICKET_GATE", "CUSTOM"]),
+    permissions: z.array(z.string()).max(5).optional().default([])
+  }), req.body);
+  const permissions = input.division === "CUSTOM" ? [...new Set(input.permissions)] : eventStaffDivisions[input.division];
+  if (permissions.some((permission) => !eventStaffPermissions.has(permission))) {
+    throw apiError(400, "Izin staf yang dipilih tidak valid.");
+  }
+  if (!permissions.length) throw apiError(400, "Pilih minimal satu hak akses untuk staf kustom.");
+  if (await prisma.user.findFirst({ where: { email: input.email }, select: { id: true } })) {
+    throw apiError(409, "Email sudah digunakan akun lain.");
+  }
+  const passwordHash = await hashPassword(input.password);
+  const staff = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({
+      data: {
+        name: input.name,
+        email: input.email,
+        phone: input.phone || null,
+        password: passwordHash,
+        passwordHash,
+        role: "EVENT_STAFF",
+        status: "ACTIVE",
+        isVerified: true,
+        isApproved: true,
+        approvalStatus: "APPROVED"
+      },
+      select: { id: true, name: true, email: true, phone: true, status: true }
+    });
+    const access = await tx.eventStaffAccess.create({
+      data: { eventId: req.params.eventId, userId: user.id, division: input.division, permissions }
+    });
+    return { ...access, user };
+  });
+  res.status(201).json({
+    staff: { id: staff.id, division: staff.division, permissions: staff.permissions, user: staff.user }
+  });
+}));
+
+app.patch("/api/organizer/events/:eventId/staff/:accessId", requireAuth, requireEventOwnerOrAdmin, asyncRoute(async (req, res) => {
+  const input = parse(z.object({
+    division: z.enum(["REGISTRATION_DESK", "SCORING", "TICKET_GATE", "CUSTOM"]),
+    permissions: z.array(z.string()).max(5).optional().default([])
+  }), req.body);
+  const permissions = input.division === "CUSTOM" ? [...new Set(input.permissions)] : eventStaffDivisions[input.division];
+  if (!permissions.length || permissions.some((permission) => !eventStaffPermissions.has(permission))) {
+    throw apiError(400, "Pilih minimal satu hak akses valid untuk staf.");
+  }
+  const access = await prisma.eventStaffAccess.updateMany({
+    where: { id: req.params.accessId, eventId: req.params.eventId },
+    data: { division: input.division, permissions }
+  });
+  if (access.count !== 1) throw apiError(404, "Akun staf event tidak ditemukan.");
+  res.json({ message: "Hak akses staf berhasil diperbarui." });
+}));
+
+app.delete("/api/organizer/events/:eventId/staff/:accessId", requireAuth, requireEventOwnerOrAdmin, asyncRoute(async (req, res) => {
+  const access = await prisma.eventStaffAccess.deleteMany({
+    where: { id: req.params.accessId, eventId: req.params.eventId }
+  });
+  if (access.count !== 1) throw apiError(404, "Akun staf event tidak ditemukan.");
+  res.json({ message: "Akses staf ke event berhasil dicabut." });
+}));
+
+app.get("/api/event-staff/dashboard", requireAuth, asyncRoute(async (req, res) => {
+  if (req.user.role !== "EVENT_STAFF") throw apiError(403, "Endpoint ini hanya tersedia untuk staf event.");
+  const accessRows = await prisma.eventStaffAccess.findMany({
+    where: { userId: req.user.id, eventId: { not: null } },
+    include: {
+      event: {
+        select: {
+          id: true, name: true, category: true, institution: true, description: true, posterUrl: true,
+          startsAt: true, endsAt: true, location: true, status: true, isCompleted: true, ticketPrice: true,
+          scoringConfiguration: true, scoringFormat: { select: { configuration: true } },
+          _count: { select: { registrations: true } }
+        }
+      }
+    }
+  });
+  res.json({
+    staffAccess: accessRows.filter((access) => access.event).map(({ event, division, permissions }) => ({
+      eventId: event.id, division, permissions, event
+    }))
+  });
+}));
+
 app.get("/api/profile", requireAuth, asyncRoute(async (req, res) => {
   const user = await prisma.user.findUnique({
     where: { id: req.user.id },
@@ -759,11 +913,13 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
         select: {
           id: true,
           eventId: true,
+          createdAt: true,
           participantName: true,
           teamName: true,
           status: true,
           scoringTierId: true,
           scoringNumber: true,
+          receiptNumber: true,
           reregisteredAt: true,
           registrationFee: true,
           paymentProofKey: true,
@@ -2709,11 +2865,12 @@ app.get("/api/participant/roster/:memberId/photo", requireAuth, asyncRoute(async
 app.get("/api/registrations/:id/payment-proof", requireAuth, asyncRoute(async (req, res) => {
   const registration = await prisma.eventRegistration.findUnique({
     where: { id: req.params.id },
-    select: { userId: true, paymentProofKey: true, event: { select: { organizerId: true } } }
+    select: { userId: true, eventId: true, paymentProofKey: true, event: { select: { organizerId: true } } }
   });
   if (!registration?.paymentProofKey) throw apiError(404, "Bukti pembayaran tidak ditemukan.");
   const canReview = isStaffRole(req.user.role)
-    || (isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id);
+    || (isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)
+    || (req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, registration.eventId, ["registrations"]));
   if (!canReview) throw apiError(403, "Anda tidak memiliki akses untuk melihat bukti pembayaran ini.");
   const filename = path.basename(registration.paymentProofKey);
   if (filename !== registration.paymentProofKey || !/^[a-f0-9-]+\.(jpg|png|webp|pdf)$/i.test(filename)) {
@@ -3229,18 +3386,27 @@ app.get("/api/tickets/:ticketCode/qr", publicLimiter, asyncRoute(async (req, res
 
 // Poin 9: validasi QR daftar ulang peserta terverifikasi di meja daftar ulang.
 app.post("/api/scan/search", requireAuth, asyncRoute(async (req, res) => {
-  if (!isStaffRole(req.user.role) && !isOrganizerRole(req.user.role)) throw apiError(403, "Akses pencarian khusus Admin, Tim Rekap, dan penyelenggara.");
+  if (!isStaffRole(req.user.role) && !isOrganizerRole(req.user.role) && req.user.role !== "EVENT_STAFF") throw apiError(403, "Akses pencarian khusus Admin, Tim Rekap, penyelenggara, dan staf event.");
   const input = parse(z.object({
     type: z.enum(["registration", "ticket"]),
     query: z.string().trim().min(2).max(120)
   }), req.body);
   const organizerFilter = isOrganizerRole(req.user.role) ? { organizerId: req.user.id } : undefined;
+  const staffAccesses = req.user.role === "EVENT_STAFF"
+    ? await prisma.eventStaffAccess.findMany({
+      where: { userId: req.user.id, permissions: { has: input.type === "registration" ? "registration-scanner" : "ticket-scanner" } },
+      select: { eventId: true }
+    })
+    : [];
+  const staffEventIds = staffAccesses.map((access) => access.eventId).filter(Boolean);
+  if (req.user.role === "EVENT_STAFF" && !staffEventIds.length) throw apiError(403, "Akun staf tidak memiliki akses pemindaian yang sesuai.");
   if (input.type === "registration") {
     const registrations = await prisma.eventRegistration.findMany({
       where: {
         reregisteredAt: { not: null },
         reRegistrationQrToken: { not: null },
         ...(organizerFilter ? { event: organizerFilter } : {}),
+        ...(req.user.role === "EVENT_STAFF" ? { eventId: { in: staffEventIds } } : {}),
         OR: [
           { teamName: { contains: input.query, mode: "insensitive" } },
           { participantName: { contains: input.query, mode: "insensitive" } },
@@ -3272,6 +3438,7 @@ app.post("/api/scan/search", requireAuth, asyncRoute(async (req, res) => {
   const tickets = await prisma.ticket.findMany({
     where: {
       ...(organizerFilter ? { event: organizerFilter } : {}),
+      ...(req.user.role === "EVENT_STAFF" ? { eventId: { in: staffEventIds } } : {}),
       OR: [
         { ticketCode: { contains: input.query, mode: "insensitive" } },
         { qrToken: input.query },
@@ -3306,7 +3473,7 @@ app.post("/api/scan/search", requireAuth, asyncRoute(async (req, res) => {
 }));
 
 app.post("/api/scan/re-registration", requireAuth, asyncRoute(async (req, res) => {
-  if (!isStaffRole(req.user.role) && !isOrganizerRole(req.user.role)) throw apiError(403, "Akses pemindaian khusus Admin, Tim Rekap, dan penyelenggara.");
+  if (!isStaffRole(req.user.role) && !isOrganizerRole(req.user.role) && req.user.role !== "EVENT_STAFF") throw apiError(403, "Akses pemindaian khusus Admin, Tim Rekap, penyelenggara, dan staf event.");
   const input = parse(z.object({ token: z.string().trim().min(8).max(128) }), req.body);
   const registration = await prisma.eventRegistration.findUnique({
     where: { reRegistrationQrToken: input.token },
@@ -3326,6 +3493,10 @@ app.post("/api/scan/re-registration", requireAuth, asyncRoute(async (req, res) =
   }
   if (isOrganizerRole(req.user.role) && registration.event.organizerId !== req.user.id) {
     throw apiError(404, "QR daftar ulang tidak ditemukan untuk event milik Anda.");
+  }
+  if (req.user.role === "EVENT_STAFF"
+    && !await hasEventStaffPermission(req.user.id, registration.event.id, ["registration-scanner"])) {
+    throw apiError(404, "QR daftar ulang tidak ditemukan untuk event yang Anda layani.");
   }
   if (registration.reRegistrationScannedAt) {
     throw apiError(409, `Peserta sudah pernah di-scan pada ${formatWibDateTime(registration.reRegistrationScannedAt)}.`);
@@ -3362,7 +3533,7 @@ app.post("/api/scan/re-registration", requireAuth, asyncRoute(async (req, res) =
 // Poin 8 & 10: validasi QR tiket. Hanya berlaku pada tanggal berlakunya (1 hari)
 // dan belum pernah dipakai. Sekali sukses, tiket ditandai terpakai permanen.
 app.post("/api/scan/ticket", requireAuth, asyncRoute(async (req, res) => {
-  if (!isStaffRole(req.user.role) && !isOrganizerRole(req.user.role)) throw apiError(403, "Akses pemindaian khusus Admin, Tim Rekap, dan penyelenggara.");
+  if (!isStaffRole(req.user.role) && !isOrganizerRole(req.user.role) && req.user.role !== "EVENT_STAFF") throw apiError(403, "Akses pemindaian khusus Admin, Tim Rekap, penyelenggara, dan staf event.");
   const input = parse(z.object({ token: z.string().trim().min(8).max(128) }), req.body);
   const ticketSelection = {
     id: true,
@@ -3386,6 +3557,10 @@ app.post("/api/scan/ticket", requireAuth, asyncRoute(async (req, res) => {
   if (!ticket) throw apiError(404, "QR tiket tidak ditemukan.");
   if (isOrganizerRole(req.user.role) && ticket.event.organizerId !== req.user.id) {
     throw apiError(404, "QR tiket tidak ditemukan untuk event milik Anda.");
+  }
+  if (req.user.role === "EVENT_STAFF"
+    && !await hasEventStaffPermission(req.user.id, ticket.event.id, ["ticket-scanner"])) {
+    throw apiError(404, "QR tiket tidak ditemukan untuk event yang Anda layani.");
   }
   if (ticket.isUsed || ticket.isRedeemed || ticket.status !== "VALID") {
     throw apiError(409, `Tiket sudah pernah di-scan pada ${formatWibDateTime(ticket.usedAt)}.`);
@@ -4743,6 +4918,7 @@ app.patch("/api/admin/scoring/:eventId/tiers", requireAuth, requireStaff, asyncR
   };
   delete nextConfiguration.judges;
   await prisma.event.update({ where: { id: event.id }, data: { scoringConfiguration: nextConfiguration } });
+  emitScoringConfigurationUpdate(event.id);
   res.json({ tiers });
 }));
 
@@ -4992,6 +5168,7 @@ app.patch("/api/admin/scoring/:eventId/settings", requireAuth, requireStaff, asy
   const tiers = event.scoringTiers.map((tier) => tier.id === event.activeTier.id ? { ...tier, configuration } : tier);
   const updatedConfiguration = { ...currentConfiguration, settings, tiers };
   await prisma.event.update({ where: { id: event.id }, data: { scoringConfiguration: updatedConfiguration } });
+  emitScoringConfigurationUpdate(event.id, event.activeTier.id);
   res.json({ settings });
 }));
 
@@ -5147,7 +5324,7 @@ app.put("/api/admin/scoring/:eventId/participants/:registrationId/recap", requir
   res.json({ penalties: recap.penaltyQuantities, performanceTime: recap.performanceTime });
 }));
 
-app.get("/api/admin/scoring/:eventId/ranking", requireAuth, requireStaff, asyncRoute(async (req, res) => {
+app.get("/api/admin/scoring/:eventId/ranking", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
   const event = await getScoringEvent(req.params.eventId);
   const summary = scoringSummary(event);
   res.json({ event: { id: event.id, name: event.name }, method: "Jumlah nilai label juri yang ditugaskan per item, dikalikan bobot dan dikurangi penalti untuk klasemen akhir.", participants: summary.participants, rankings: summary.rankings, settings: summary.settings });
@@ -5479,7 +5656,9 @@ app.patch("/api/admin/events/:id/status", requireAuth, asyncRoute(async (req, re
 app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req, res) => {
   const event = await prisma.event.findUnique({ where: { id: req.params.id }, select: { id: true, organizerId: true, scoringConfiguration: true } });
   if (!event) throw apiError(404, "Event tidak ditemukan.");
-  if (!isStaffRole(req.user.role) && !(isOrganizerRole(req.user.role) && event.organizerId === req.user.id)) {
+  if (!isStaffRole(req.user.role)
+    && !(isOrganizerRole(req.user.role) && event.organizerId === req.user.id)
+    && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, event.id, ["registrations"]))) {
     throw apiError(403, "Anda tidak memiliki akses untuk melihat pendaftar event ini.");
   }
   const registrations = await prisma.eventRegistration.findMany({
@@ -5543,7 +5722,9 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
     }
   });
   if (!registration) throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
-  if (!isStaffRole(req.user.role) && !(isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)) {
+  if (!isStaffRole(req.user.role)
+    && !(isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)
+    && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, registration.event.id, ["registrations"]))) {
     throw apiError(403, "Anda tidak memiliki akses untuk melihat data pendaftaran ini.");
   }
   const fileUrl = (key) => key
@@ -5609,11 +5790,13 @@ app.get("/api/admin/registrations/:id/files/:key", requireAuth, asyncRoute(async
       supportingDocumentKey: true,
       rosterMembers: { select: { photoKey: true } },
       reRegistrationRequest: { select: { teamLogoKey: true, supportingDocumentKey: true, roster: true } },
-      event: { select: { organizerId: true } }
+      event: { select: { id: true, organizerId: true } }
     }
   });
   if (!registration) throw apiError(404, "Berkas pendaftaran tidak ditemukan.");
-  if (!isStaffRole(req.user.role) && !(isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)) {
+  if (!isStaffRole(req.user.role)
+    && !(isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)
+    && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, registration.event.id, ["registrations"]))) {
     throw apiError(403, "Anda tidak memiliki akses untuk melihat berkas pendaftaran ini.");
   }
   const requestRoster = Array.isArray(registration.reRegistrationRequest?.roster)
@@ -6123,11 +6306,18 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
           id: true,
           eventId: true,
           status: true,
-          event: { select: { organizerId: true, scoringConfiguration: true } }
+          registrationFee: true,
+          paymentProofKey: true,
+          receiptNumber: true,
+          receiptVerificationCode: true,
+          payments: { select: { status: true } },
+          event: { select: { organizerId: true, name: true, scoringConfiguration: true } }
         }
       });
       if (!existing) throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
-      if (!isStaffRole(req.user.role) && !(isOrganizerRole(req.user.role) && existing.event.organizerId === req.user.id)) {
+      if (!isStaffRole(req.user.role)
+        && !(isOrganizerRole(req.user.role) && existing.event.organizerId === req.user.id)
+        && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, existing.eventId, ["registrations"]))) {
         throw apiError(403, "Anda tidak memiliki akses untuk memverifikasi pendaftaran ini.");
       }
       statusChanged = existing.status !== input.status;
@@ -6140,9 +6330,33 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
         if (approvedCount >= Number(quota)) throw apiError(409, "Kuota event sudah terpenuhi; pendaftaran ini tidak dapat disetujui.");
       }
 
+      const paymentVerified = existing.registrationFee <= 0
+        || Boolean(existing.paymentProofKey)
+        || existing.payments.some((payment) => ["PAID", "SETTLED"].includes(payment.status));
+      const receiptIssued = input.status === "APPROVED" && paymentVerified;
+      const registrationOrdinal = await tx.eventRegistration.count({
+        where: {
+          eventId: existing.eventId,
+          OR: [
+            { createdAt: { lt: existing.createdAt } },
+            { createdAt: existing.createdAt, id: { lte: existing.id } }
+          ]
+        }
+      });
+      const eventCode = `${existing.event.name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toUpperCase().slice(0, 8) || "EVENT"}-${existing.eventId.slice(-4).toUpperCase()}`;
+      const receiptCode = existing.receiptVerificationCode || crypto.randomBytes(18).toString("hex");
       return tx.eventRegistration.update({
         where: { id: existing.id },
-        data: { status: input.status }
+        data: {
+          status: input.status,
+          ...(receiptIssued && !existing.receiptNumber ? {
+            receiptNumber: `KWT/RB/${new Date().getFullYear()}/${eventCode}/${String(registrationOrdinal).padStart(6, "0")}`,
+            receiptVerificationCode: receiptCode,
+            receiptIssuedAt: new Date(),
+            receiptVerifiedById: req.user.id
+          } : {})
+        }
       });
     }, { isolationLevel: "Serializable" });
   } catch (error) {
@@ -6151,6 +6365,65 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
   }
   if (statusChanged) notifyRegistrationStatusNonBlocking(registration.id, input.status);
   res.json({ registration });
+}));
+
+const receiptAssetUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 3 * 1024 * 1024, files: 2 },
+  fileFilter: (req, file, callback) => {
+    if (!["image/jpeg", "image/png"].includes(file.mimetype)) {
+      return callback(apiError(415, "Stempel dan tanda tangan harus berupa JPEG atau PNG."));
+    }
+    callback(null, true);
+  }
+}).fields([{ name: "stamp", maxCount: 1 }, { name: "signature", maxCount: 1 }]);
+
+app.post("/api/organizer/events/:eventId/receipt-assets", requireAuth, requireEventOwnerOrAdmin, (req, res, next) => {
+  receiptAssetUpload(req, res, (error) => error ? next(error) : next());
+}, asyncRoute(async (req, res) => {
+  const files = req.files || {};
+  const entries = [
+    ["stamp", "receiptStampKey"],
+    ["signature", "receiptSignatureKey"]
+  ].flatMap(([field, key]) => (files[field] || []).map((file) => ({ field, key, file })));
+  if (!entries.length) throw apiError(400, "Pilih minimal satu gambar stempel atau tanda tangan.");
+  for (const { file } of entries) {
+    const signature = file.mimetype === "image/png" ? file.buffer.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
+      : file.buffer[0] === 0xff && file.buffer[1] === 0xd8 && file.buffer[2] === 0xff;
+    if (!signature) throw apiError(415, "Format gambar tidak valid atau isi file tidak sesuai.");
+  }
+  const directory = path.join(privateUploadPath, "event-receipts");
+  await fs.mkdir(directory, { recursive: true });
+  const updateData = {};
+  for (const { key, file } of entries) {
+    const extension = { "image/jpeg": "jpg", "image/png": "png" }[file.mimetype];
+    const filename = `${crypto.randomUUID()}.${extension}`;
+    await fs.writeFile(path.join(directory, filename), file.buffer, { flag: "wx" });
+    updateData[key] = filename;
+  }
+  await prisma.event.update({ where: { id: req.params.eventId }, data: updateData });
+  res.json({ message: "Gambar kuitansi berhasil diperbarui." });
+}));
+
+app.get("/api/receipts/verify/:code", publicLimiter, asyncRoute(async (req, res) => {
+  if (!/^[a-f0-9]{36}$/i.test(req.params.code)) throw apiError(400, "Kode verifikasi kuitansi tidak valid.");
+  const registration = await prisma.eventRegistration.findFirst({
+    where: { receiptVerificationCode: req.params.code, receiptNumber: { not: null } },
+    select: {
+      receiptNumber: true, receiptIssuedAt: true, status: true, registrationFee: true, teamName: true, participantName: true,
+      event: { select: { name: true, institution: true, category: true } }
+    }
+  });
+  if (!registration) throw apiError(404, "Kuitansi tidak ditemukan atau kode verifikasi tidak valid.");
+  res.json({
+    verified: registration.status === "APPROVED",
+    receiptNumber: registration.receiptNumber,
+    issuedAt: registration.receiptIssuedAt,
+    status: registration.status === "APPROVED" ? "TERVERIFIKASI" : "TIDAK AKTIF",
+    amount: registration.registrationFee,
+    teamName: registration.teamName || registration.participantName,
+    event: registration.event
+  });
 }));
 
 app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRoute(async (req, res) => {
@@ -6164,7 +6437,9 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
     }
   });
   if (!existing) throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
-  if (!isStaffRole(req.user.role) && !(isOrganizerRole(req.user.role) && existing.event.organizerId === req.user.id)) {
+  if (!isStaffRole(req.user.role)
+    && !(isOrganizerRole(req.user.role) && existing.event.organizerId === req.user.id)
+    && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, existing.eventId, ["registrations"]))) {
     throw apiError(403, "Anda tidak memiliki akses untuk meninjau daftar ulang ini.");
   }
   const request = existing.reRegistrationRequest;

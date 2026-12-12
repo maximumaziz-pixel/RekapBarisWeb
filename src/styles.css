@@ -7103,3 +7103,74 @@ a.contact-channel:hover { border-color: rgb(var(--brand-sky, 14 165 233)); }
 :root[data-theme="dark"] .dashboard-menu-group-links button {
   background: rgb(255 255 255 / .06);
 }
+
+.event-staff-panel { display: grid; gap: 18px; min-width: 0; padding: clamp(16px, 2.5vw, 26px); }
+.event-staff-event-select,
+.event-staff-form > label { display: grid; gap: 6px; min-width: 0; color: var(--ink); font-size: 11px; font-weight: 700; }
+.event-staff-event-select select,
+.event-staff-form input,
+.event-staff-form select,
+.event-staff-edit-access select { width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.event-staff-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.event-staff-form h3,
+.event-staff-list h3 { display: flex; grid-column: 1 / -1; align-items: center; gap: 8px; margin: 0; font-size: 14px; }
+.event-staff-form > .button { grid-column: 1 / -1; justify-self: start; }
+.event-staff-form small,
+.event-staff-entry-info small { color: var(--muted); font-size: 10px; font-weight: 500; line-height: 1.5; }
+.event-staff-permissions { display: flex; grid-column: 1 / -1; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 11px; border: 1px solid var(--line); border-radius: 8px; }
+.event-staff-permissions legend { padding: 0 5px; color: var(--muted); font-size: 10px; font-weight: 700; }
+.event-staff-permissions label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: 10px; }
+.event-staff-permissions input { width: 15px; min-height: 15px; accent-color: rgb(var(--brand-blue)); }
+.event-staff-list { display: grid; gap: 10px; min-width: 0; }
+.event-staff-list > article { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 13px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.event-staff-entry-info { display: grid; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
+.event-staff-entry-info > span { color: var(--muted); font-size: 11px; }
+.event-staff-entry-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 7px; }
+.event-staff-edit-access { display: grid; max-width: 520px; gap: 9px; margin-top: 6px; }
+.event-staff-dashboard .organizer-dashboard-content { min-width: 0; overflow: hidden; }
+.event-staff-dashboard .organizer-dashboard-content > * { min-width: 0; max-width: 100%; }
+.scoring-manual-table-scroll,
+.juri-score-table-scroll { overflow-x: auto; }
+
+.event-grid { grid-template-columns: minmax(0, 1fr); }
+.event-poster,
+.poster-skeleton { aspect-ratio: 3 / 4; }
+.event-poster img { object-fit: contain; background: #e8edf5; }
+.scoring-config-event-art,
+.scoring-config-event-art img,
+.participant-config-event-art,
+.participant-config-event-art img,
+.event-list-card-art,
+.event-list-card-art img,
+.registration-event-poster,
+.participant-registration-poster { aspect-ratio: 3 / 4; }
+.registration-event-grid { grid-template-columns: minmax(0, 1fr); }
+.registration-event-card { grid-template-columns: minmax(0, 1fr); }
+.registration-event-card > .registration-primary-button { grid-column: 1; justify-self: stretch; }
+.registration-event-poster { width: 100%; height: auto; grid-row: auto; }
+.registration-event-poster img,
+.participant-registration-poster img,
+.scoring-config-event-art img,
+.participant-config-event-art img,
+.event-list-card-art img { object-fit: contain; background: #e8edf5; }
+@media (min-width: 640px) {
+  .event-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .registration-event-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .event-grid,
+  .registration-event-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+  .event-grid,
+  .registration-event-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 639px) {
+  .event-staff-form { grid-template-columns: minmax(0, 1fr); }
+  .event-staff-form h3,
+  .event-staff-form > .button { grid-column: auto; }
+  .event-staff-list > article { flex-direction: column; }
+  .event-staff-entry-actions { width: 100%; }
+  .event-staff-entry-actions > button { flex: 1; }
+  .registration-event-card { min-height: 0; }
+}
