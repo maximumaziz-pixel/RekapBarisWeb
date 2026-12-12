@@ -11,10 +11,10 @@ export async function GET() {
     const [events, registrations] = await Promise.all([
       prisma.event.findMany({
         where: { status: { in: ['APPROVED', 'COMPLETED'] } },
-        orderBy: [{ startsAt: 'asc' }, { createdAt: 'desc' }],
+        orderBy: [{ startsAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
         select: {
           id: true, name: true, category: true, institution: true, description: true,
-          posterUrl: true, startsAt: true, endsAt: true, location: true, status: true,
+          posterUrl: true, startsAt: true, endsAt: true, location: true, status: true, isCompleted: true,
           ticketPrice: true, scoringConfiguration: true,
           _count: { select: { registrations: { where: { status: { in: ['PENDING', 'APPROVED'] } } } } },
         },

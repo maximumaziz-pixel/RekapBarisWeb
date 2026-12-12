@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { prisma } from '../../../../lib/prisma';
@@ -89,14 +89,14 @@ async function settleTransaction(payload: MidtransPayload) {
         if (!eventId) throw new Error('Data event tidak tersedia pada transaksi tiket.');
         const event = await tx.event.findUnique({
           where: { id: eventId },
-          select: { id: true, schedules: { orderBy: { startsAt: 'asc' }, select: { id: true } } },
+          select: { id: true, schedules: { orderBy: { startsAt: 'asc' }, select: { id: true, startsAt: true } } },
         });
         if (!event) throw new Error('Event transaksi tiket tidak ditemukan.');
         const requestedScheduleId = text(metadata.scheduleId);
-        const scheduleId = requestedScheduleId
-          ? event.schedules.find((schedule) => schedule.id === requestedScheduleId)?.id
-          : event.schedules[0]?.id;
-        if (requestedScheduleId && !scheduleId) throw new Error('Jadwal tiket tidak cocok dengan event.');
+        const schedule = requestedScheduleId
+          ? event.schedules.find((item) => item.id === requestedScheduleId)
+          : event.schedules[0];
+        if (!schedule) throw new Error('Jadwal tiket tidak tersedia atau tidak cocok dengan event.');
 
         const quantity = positiveQuantity(checkout.quantity, 1);
         const reservedCodes = new Set<string>();
@@ -109,7 +109,10 @@ async function settleTransaction(payload: MidtransPayload) {
             qrCodeUrl: ticketQrUrl(ticketCode),
             orderId: transaction.id,
             eventId: event.id,
-            scheduleId: scheduleId || null,
+            scheduleId: schedule.id,
+            qrToken: randomUUID(),
+            validDate: schedule.startsAt,
+            isUsed: false,
             buyerName: transaction.buyerName,
             buyerPhone: transaction.buyerPhone,
           });

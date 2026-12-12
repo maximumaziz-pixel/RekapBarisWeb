@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, ChevronRight, MapPin, Settings2, Ticket, Users } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, MapPin, Plus, Settings2, Ticket, Trash2, Users } from "lucide-react";
 import CompetitionParticipantCard from "./CompetitionParticipantCard.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
 const initialCategory = () => ({ id: "regular", name: "Reguler", price: 25000, quota: 100, active: true });
 
 export default function TicketingConfigCard({ events = [], onRequest, organizerMode = false, canSetPrice = false }) {
-  const canManagePrice = canSetPrice && !organizerMode;
+  const canManagePrice = canSetPrice || organizerMode;
   const [eventId, setEventId] = useState("");
   const [tierId, setTierId] = useState("");
   const [tiers, setTiers] = useState([]);
@@ -61,8 +61,18 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
 
   const updateCategory = (index, field, value) => {
     setCategories((current) => current.map((category, itemIndex) => (
-      itemIndex === index ? { ...category, [field]: field === "active" ? value : value === "" ? "" : Number(value) } : category
+      itemIndex === index ? { ...category, [field]: field === "active" || field === "name" ? value : value === "" ? "" : Number(value) } : category
     )));
+  };
+
+  const addCategory = () => {
+    setCategories((current) => [...current, {
+      id: `ticket-${crypto.randomUUID()}`,
+      name: "",
+      price: 25000,
+      quota: 100,
+      active: true
+    }]);
   };
 
   const savePrices = async (event) => {
@@ -132,11 +142,13 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
       </div>}
       {canManagePrice && showPriceSettings && <form className="ticket-category-editor" onSubmit={savePrices}>
         {categories.map((category, index) => <div className="ticket-price-row" key={`${eventId}-${category.id}`}>
-          <strong>{category.name}</strong>
+          <label>Nama kategori<input required minLength="2" maxLength="40" value={category.name} onChange={(event) => updateCategory(index, "name", event.target.value)} aria-label={`Nama kategori tiket ${index + 1}`} /></label>
           <label>Harga<input required type="number" min="1" max="100000000" value={category.price} onChange={(event) => updateCategory(index, "price", event.target.value)} aria-label={`Harga tiket ${category.name}`} /></label>
           <label>Kuota<input type="number" min="0" max="1000000" value={category.quota || 0} onChange={(event) => updateCategory(index, "quota", event.target.value)} aria-label={`Kuota tiket ${category.name}`} /></label>
           <label className="ticket-sale-toggle"><input type="checkbox" checked={category.active !== false} onChange={(event) => updateCategory(index, "active", event.target.checked)} /> Aktif dijual</label>
+          <button className="icon-button danger-icon-button" type="button" aria-label={`Hapus kategori ${category.name || index + 1}`} disabled={categories.length <= 1} onClick={() => setCategories((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Trash2 size={15} /></button>
         </div>)}
+        <button className="button button-outline button-small" type="button" disabled={categories.length >= 10} onClick={addCategory}><Plus size={15} /> Tambah kategori tiket</button>
         <button className="button button-primary button-small" type="submit" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Harga Tiket"} <Check size={15} /></button>
       </form>}
       {tierId && <section className="ticket-participant-list">

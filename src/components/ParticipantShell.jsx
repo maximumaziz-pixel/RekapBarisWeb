@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 import { CalendarDays, ChevronLeft, ChevronRight, ClipboardList, LayoutDashboard, LogOut, Trophy, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const links = [
   { href: '/peserta/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -16,6 +16,12 @@ const links = [
 export default function ParticipantShell({ user, children }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || user.image || '');
+  useEffect(() => {
+    const updateAvatar = (event) => setAvatarUrl(event.detail?.image || '');
+    window.addEventListener('profile-image-updated', updateAvatar);
+    return () => window.removeEventListener('profile-image-updated', updateAvatar);
+  }, []);
   return <div className={`participant-app${collapsed ? ' has-collapsed-sidebar' : ''}`}>
     <aside className="participant-sidebar">
       <div className="participant-sidebar-heading">
@@ -26,6 +32,10 @@ export default function ParticipantShell({ user, children }) {
         <button className="participant-sidebar-toggle" type="button" aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'} aria-expanded={!collapsed} onClick={() => setCollapsed((value) => !value)}>
           {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
         </button>
+      </div>
+      <div className="participant-side-user">
+        <span className="participant-avatar">{avatarUrl ? <img src={avatarUrl} alt="" /> : <UserRound size={19} />}</span>
+        <span><strong>{user.name || 'Peserta'}</strong><small>Area Peserta</small></span>
       </div>
       <nav aria-label="Navigasi peserta">
         {links.map(({ href, label, icon: Icon }) => <Link key={href} href={href} title={label} className={pathname === href ? 'is-active' : ''} aria-current={pathname === href ? 'page' : undefined}>

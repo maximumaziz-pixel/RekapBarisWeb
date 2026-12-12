@@ -1753,6 +1753,25 @@ h6 {
 .participant-assessment-penalty-total { color: #334155 !important; font-weight: 750; }
 .participant-judge-form-caption { padding: 8px 0; color: #64748b; font-size: 11px; font-weight: 700; }
 
+.event-card-consistent .participant-event-poster,
+.event-card-consistent .participant-event-poster img,
+.event-card-consistent .participant-joined-art,
+.event-card-consistent .participant-joined-art > img,
+.event-card-consistent .participant-registration-poster,
+.event-card-consistent .participant-registration-poster img {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+}
+
+.event-card-consistent .participant-event-poster img,
+.event-card-consistent .participant-joined-art > img,
+.event-card-consistent .participant-registration-poster img {
+  height: 100%;
+}
+
 @media (max-width: 700px) {
   .participant-assessment-context { grid-template-columns: 1fr; }
   .juri-score-cover { grid-template-columns: 42px minmax(0, 1fr); gap: 10px; }

@@ -31,10 +31,10 @@ function dateLabel(value) {
 }
 
 function eventStatusLabel(event) {
-  return event.status === "APPROVED" ? "Terverifikasi"
+  return event.isCompleted || event.status === "COMPLETED" ? "Selesai"
+    : event.status === "APPROVED" ? "Terverifikasi"
     : event.status === "REJECTED" ? "Ditolak"
-      : event.status === "COMPLETED" ? "Selesai"
-        : "Belum terverifikasi";
+      : "Belum terverifikasi";
 }
 
 export default function EventManagementSection({
@@ -67,6 +67,11 @@ export default function EventManagementSection({
   const [completionBusyId, setCompletionBusyId] = useState("");
   const [eventActionError, setEventActionError] = useState("");
   const selectedEvent = events.find((event) => event.id === verifyEventId);
+  const sortByDateDesc = (left, right) => new Date(right.startsAt || right.createdAt || 0) - new Date(left.startsAt || left.createdAt || 0);
+  const eventGroups = [
+    { title: "Event Belum Terlaksana", items: events.filter((event) => !event.isCompleted && event.status !== "COMPLETED").sort(sortByDateDesc) },
+    { title: "Event Sudah Terlaksana", items: events.filter((event) => event.isCompleted || event.status === "COMPLETED").sort(sortByDateDesc) }
+  ].filter((group) => group.items.length);
 
   useEffect(() => {
     if (!events.some((event) => event.id === verifyEventId)) {
@@ -225,12 +230,17 @@ export default function EventManagementSection({
   };
 
   const markEventCompleted = async (event) => {
-    if (event.status === "COMPLETED" || event.status !== "APPROVED") return;
-    if (!window.confirm(`Tandai "${event.name}" sebagai Event Telah Terlaksana? Pendaftaran, E-Voting, dan E-Tiketing akan ditutup.`)) return;
+    if (!["APPROVED", "COMPLETED"].includes(event.status)) return;
+    const isCompleted = Boolean(event.isCompleted) || event.status === "COMPLETED";
+    const nextStatus = isCompleted ? "APPROVED" : "COMPLETED";
+    const confirmation = isCompleted
+      ? `Buka kembali "${event.name}"? Pendaftaran, E-Voting, dan E-Tiketing akan aktif kembali.`
+      : `Tandai "${event.name}" sebagai Event Telah Terlaksana? Pendaftaran, E-Voting, dan E-Tiketing akan ditutup.`;
+    if (!window.confirm(confirmation)) return;
     setCompletionBusyId(event.id);
     setEventActionError("");
     try {
-      await onEventStatus?.(event.id, "COMPLETED");
+      await onEventStatus?.(event.id, nextStatus);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Status event tidak dapat diperbarui.";
       setEventActionError(message);
@@ -444,11 +454,11 @@ export default function EventManagementSection({
               <button type="button" className="reject-button" onClick={() => onEventStatus(selectedEvent.id, "REJECTED")}><X size={15} /> Tolak</button>
             </>}
           </div>)}
-          {organizerMode && selectedEvent.status === "APPROVED" && <div className="event-verify-actions">
-            <button type="button" className="button button-outline" onClick={() => markEventCompleted(selectedEvent)}><Check size={15} /> Tandai event telah terlaksana</button>
+          {organizerMode && ["APPROVED", "COMPLETED"].includes(selectedEvent.status) && <div className="event-verify-actions">
+            <button type="button" className="button button-outline" onClick={() => markEventCompleted(selectedEvent)}><Check size={15} /> {selectedEvent.status === "COMPLETED" || selectedEvent.isCompleted ? "Buka kembali event" : "Tandai event telah terlaksana"}</button>
           </div>}
-          {!organizerMode && !registrationOnly && selectedEvent.status === "APPROVED" && <div className="event-verify-actions">
-            <button type="button" className="button button-outline" onClick={() => markEventCompleted(selectedEvent)}><Check size={15} /> Tandai event telah terlaksana</button>
+          {!organizerMode && !registrationOnly && ["APPROVED", "COMPLETED"].includes(selectedEvent.status) && <div className="event-verify-actions">
+            <button type="button" className="button button-outline" onClick={() => markEventCompleted(selectedEvent)}><Check size={15} /> {selectedEvent.status === "COMPLETED" || selectedEvent.isCompleted ? "Buka kembali event" : "Tandai event telah terlaksana"}</button>
           </div>}
           {!rosterBusy && visibleRegistrations.length > 0 && <div className="event-verify-registration-list">
             {visibleRegistrations.map((registration) => <article className="event-verify-registration hud-card" key={registration.id}>
@@ -566,18 +576,20 @@ export default function EventManagementSection({
         </div>
       </header>
       {eventActionError && <p className="form-alert form-alert-error" role="alert">{eventActionError}</p>}
+      {events.length === 0 && <article className="event-list-card event-list-empty hud-card">
+        <strong>Belum ada event</strong>
+        <span>Daftar event akan muncul setelah data berhasil dimuat atau event baru dibuat.</span>
+      </article>}
+      {events.length > 0 && eventGroups.map((group) => <section className="event-management-event-group" key={group.title}>
+      <h3>{group.title}</h3>
       <div className="event-list-grid">
-        {events.length === 0 &&         <article className="event-list-card event-list-empty hud-card">
-          <strong>Belum ada event</strong>
-          <span>Daftar event akan muncul setelah data berhasil dimuat atau event baru dibuat.</span>
-        </article>}
-        {events.map((event) => (
+        {group.items.map((event) => (
           <article className="event-list-card event-card-consistent hud-card" key={event.id}>
             <div className="event-list-card-art">
               {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <ImagePlus size={24} aria-hidden="true" />}
             </div>
             <div className="event-list-card-title">
-              <span className="scoring-config-status">{event.status === "APPROVED" ? "Terverifikasi" : event.status === "REJECTED" ? "Ditolak" : event.status === "COMPLETED" ? "Event Telah Terlaksana" : "Menunggu verifikasi"}</span>
+              <span className="scoring-config-status">{event.isCompleted || event.status === "COMPLETED" ? "Event Telah Terlaksana" : event.status === "APPROVED" ? "Terverifikasi" : event.status === "REJECTED" ? "Ditolak" : "Menunggu verifikasi"}</span>
               <strong>{event.name}</strong>
               <span className="event-list-card-institution">{[event.category, event.institution].filter(Boolean).join(" · ") || "Penyelenggara belum tersedia"}</span>
               <span className="event-list-card-meta">
@@ -595,17 +607,18 @@ export default function EventManagementSection({
             <button
               type="button"
               role="switch"
-              aria-checked={event.status === "COMPLETED"}
-              className={`event-completion-toggle${event.status === "COMPLETED" ? " is-complete" : ""}`}
-              disabled={event.status !== "APPROVED" || completionBusyId === event.id}
+              aria-checked={Boolean(event.isCompleted) || event.status === "COMPLETED"}
+              className={`event-completion-toggle${event.isCompleted || event.status === "COMPLETED" ? " is-complete" : ""}`}
+              disabled={!["APPROVED", "COMPLETED"].includes(event.status) || completionBusyId === event.id}
               onClick={() => markEventCompleted(event)}
             >
               <span aria-hidden="true" />
-              {completionBusyId === event.id ? "Menyimpan..." : event.status === "COMPLETED" ? "Event Telah Terlaksana" : "Tandai Event Telah Terlaksana"}
+              {completionBusyId === event.id ? "Menyimpan..." : event.isCompleted || event.status === "COMPLETED" ? "Buka Kembali Event" : "Tandai Event Telah Terlaksana"}
             </button>
           </article>
         ))}
       </div>
+      </section>)}
     </section>
   );
 }

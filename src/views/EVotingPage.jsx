@@ -77,10 +77,10 @@ export default function EVotingPage() {
   }, [selectedEventId]);
 
   useEffect(() => {
-    if (!eventDetail?.votingClosedAt) return undefined;
+    if (!eventDetail?.votingClosedAt && !eventDetail?.tiers?.some((tier) => tier.votingClosedAt)) return undefined;
     const timer = window.setInterval(() => setCurrentTime(Date.now()), 15000);
     return () => window.clearInterval(timer);
-  }, [eventDetail?.votingClosedAt]);
+  }, [eventDetail?.votingClosedAt, eventDetail?.tiers]);
 
   const filteredEvents = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -94,13 +94,23 @@ export default function EVotingPage() {
   }, [events, eventSort, eventStatusFilter, search]);
 
   const total = (eventDetail?.votePrice || 0) * quantity;
-  const votingClosedBySchedule = Boolean(eventDetail?.votingClosedAt
-    && currentTime >= new Date(eventDetail.votingClosedAt).getTime());
-  const votingClosed = Boolean(eventDetail && (eventDetail.status === 'COMPLETED' || votingClosedBySchedule));
-  const currentStep = selectedEventId ? selectedTierId ? 3 : 2 : 1;
   const votingTiers = (eventDetail?.tiers || []).filter((tier) => (
     eventDetail?.votingParticipants?.some((participant) => participant.tierId === tier.id)
   ));
+  const selectedTier = eventDetail?.tiers?.find((tier) => tier.id === selectedTierId);
+  const votingClosedAt = selectedTier?.votingClosedAt || eventDetail?.votingClosedAt;
+  const votingClosedBySchedule = Boolean(votingClosedAt
+    && currentTime >= new Date(votingClosedAt).getTime());
+  const selectedTierClosed = Boolean(selectedTier?.votingClosed || votingClosedBySchedule);
+  const allTiersClosed = Boolean(votingTiers.length
+    && votingTiers.every((tier) => tier.votingClosed
+      || (tier.votingClosedAt && currentTime >= new Date(tier.votingClosedAt).getTime())));
+  const votingClosed = Boolean(eventDetail && (
+    eventDetail.isCompleted
+    || eventDetail.status === 'COMPLETED'
+    || (selectedTier ? selectedTierClosed : votingClosedBySchedule || allTiersClosed)
+  ));
+  const currentStep = selectedEventId ? selectedTierId ? 3 : 2 : 1;
   const visibleParticipants = useMemo(() => {
     return orderVotingParticipants((eventDetail?.votingParticipants || [])
       .filter((participant) => selectedTierId && participant.tierId === selectedTierId));
@@ -305,8 +315,8 @@ export default function EVotingPage() {
                   <span className="public-tier-badge">{badge}</span>
                   <strong>{tier.name}</strong>
                   <small>{tier.description || `Kompetisi lomba baris-berbaris tingkat ${tier.name}`}</small>
-                  <span className="public-tier-meta"><span><Users size={15} /> {participantCount} Tim Terdaftar</span><span>Status: {votingClosed ? 'Voting Ditutup · Hasil Tersedia' : 'Terbuka'}</span></span>
-                  <span className="voting-event-action">{votingClosed ? 'Lihat Hasil' : 'Pilih Tingkatan'} <ChevronRight size={16} /></span>
+                  <span className="public-tier-meta"><span><Users size={15} /> {participantCount} Tim Terdaftar</span><span>Status: {tier.votingClosed || (tier.votingClosedAt && currentTime >= new Date(tier.votingClosedAt).getTime()) ? 'Voting Ditutup · Hasil Tersedia' : 'Terbuka'}</span></span>
+                  <span className="voting-event-action">{tier.votingClosed || (tier.votingClosedAt && currentTime >= new Date(tier.votingClosedAt).getTime()) ? 'Lihat Hasil' : 'Pilih Tingkatan'} <ChevronRight size={16} /></span>
                 </button>;
               })}
             </div>
@@ -316,7 +326,7 @@ export default function EVotingPage() {
           <section className="public-voting-results">
             {votingClosed && <p className="public-page-error" role="status">
               {votingClosedBySchedule
-                ? `E-Voting telah ditutup otomatis sesuai jadwal ${formatWibDateTime(eventDetail.votingClosedAt)}.`
+                ? `E-Voting telah ditutup otomatis sesuai jadwal ${formatWibDateTime(votingClosedAt)}.`
                 : 'E-Voting telah ditutup karena event telah selesai.'}
               {' '}Rekap perolehan vote akhir tetap ditampilkan.
             </p>}

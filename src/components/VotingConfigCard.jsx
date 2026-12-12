@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, ChevronRight, MapPin, Settings2, Users, Vote } from "lucide-react";
 import CompetitionParticipantCard from "./CompetitionParticipantCard.jsx";
+import TimeInput from "./TimeInput.jsx";
 import {
   formatEventCompetitionDates,
   formatWibDateTime,
@@ -17,8 +18,7 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
   const [selectedIds, setSelectedIds] = useState([]);
   const [savedIdsByTier, setSavedIdsByTier] = useState({});
   const [votesByRegistration, setVotesByRegistration] = useState({});
-  const [votingCloseInput, setVotingCloseInput] = useState("");
-  const [savedVotingCloseAt, setSavedVotingCloseAt] = useState("");
+  const [votingCloseInputsByTier, setVotingCloseInputsByTier] = useState({});
   const [currentTime, setCurrentTime] = useState(Date.now());
   const [price, setPrice] = useState("1000");
   const [showPriceSettings, setShowPriceSettings] = useState(false);
@@ -58,8 +58,12 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
       setTiers(availableTiers);
       setAssignments(roster);
       setVotesByRegistration(config.votesByRegistration || {});
-      setVotingCloseInput(formatWibDateTimeInput(config.votingClosedAt));
-      setSavedVotingCloseAt(config.votingClosedAt || "");
+      const savedCloseTimes = config.tierVotingClosedAt || {};
+      setVotingCloseInputsByTier(Object.fromEntries(availableTiers.map((tier) => {
+        const savedAt = savedCloseTimes[tier.id] || tier.votingClosedAt || "";
+        const [date = "", time = ""] = formatWibDateTimeInput(savedAt).split(" ");
+        return [tier.id, { date, time, savedAt }];
+      })));
       setTierId("");
       setSelectedIds([]);
       setSavedIdsByTier(idsByTier);
@@ -73,10 +77,9 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
   }, [eventId, onRequest, canManagePrice]);
 
   useEffect(() => {
-    if (!savedVotingCloseAt) return undefined;
     const timer = window.setInterval(() => setCurrentTime(Date.now()), 30000);
     return () => window.clearInterval(timer);
-  }, [savedVotingCloseAt]);
+  }, []);
 
   const activeTier = tiers.find((tier) => tier.id === tierId);
   const selectedEvent = events.find((event) => event.id === eventId);
@@ -134,16 +137,13 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
     }
   };
 
-  const saveVotingCloseTime = async (event) => {
-    event.preventDefault();
-    await persistVotingCloseTime(votingCloseInput);
-  };
-
-  const persistVotingCloseTime = async (value) => {
-    const normalized = value.trim();
+  const persistVotingCloseTime = async (targetTierId, value) => {
+    const normalizedDate = value.date.trim();
+    const normalizedTime = value.time.trim();
+    const normalized = normalizedDate || normalizedTime ? `${normalizedDate} ${normalizedTime}` : "";
     const parsedDate = normalized ? parseWibDateTimeInput(normalized) : null;
-    if (normalized && !parsedDate) {
-      setError("Gunakan tanggal dan waktu WIB yang valid dengan format dd-mm-yyyy HH:mm.");
+    if (normalized && (!/^\d{2}-\d{2}-\d{4}$/.test(normalizedDate) || !/^\d{2}:\d{2}$/.test(normalizedTime) || !parsedDate)) {
+      setError("Gunakan tanggal dd-mm-yyyy dan waktu HH:MM WIB yang valid.");
       return;
     }
 
@@ -153,12 +153,23 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
     try {
       const result = await onRequest(`/admin/events/${encodeURIComponent(eventId)}/voting-config`, {
         method: "PUT",
-        body: JSON.stringify({ votingClosedAt: parsedDate ? normalized : null })
+        body: JSON.stringify({
+          tierVotingClosedAt: {
+            tierId: targetTierId,
+            votingClosedAt: parsedDate ? normalized : null
+          }
+        })
       });
-      setVotingCloseInput(formatWibDateTimeInput(result.votingClosedAt));
-      setSavedVotingCloseAt(result.votingClosedAt || "");
+      const savedAt = result.tierVotingClosedAt?.[targetTierId]
+        || result.tierVotingClosedAt
+        || (parsedDate ? parsedDate : "");
+      const [date = "", time = ""] = formatWibDateTimeInput(savedAt).split(" ");
+      setVotingCloseInputsByTier((current) => ({
+        ...current,
+        [targetTierId]: { date, time, savedAt }
+      }));
       setCurrentTime(Date.now());
-      setNotice(parsedDate ? "Jadwal penutupan E-Voting tersimpan." : "Batas waktu E-Voting dikosongkan.");
+      setNotice(parsedDate ? `Jadwal penutupan tingkatan ${tiers.find((tier) => tier.id === targetTierId)?.name || ""} tersimpan.` : "Batas waktu tingkatan dikosongkan.");
     } catch (saveError) {
       setError(saveError.message);
     } finally {
@@ -166,50 +177,12 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
     }
   };
 
-  const closeAtTimestamp = savedVotingCloseAt ? new Date(savedVotingCloseAt).getTime() : null;
-  const votingIsClosed = selectedEvent?.status === "COMPLETED"
-    || (closeAtTimestamp !== null && Number.isFinite(closeAtTimestamp) && currentTime >= closeAtTimestamp);
-
   return <section className="dashboard-config-card">
     <header className="dashboard-config-heading dashboard-flow-heading">
       <span className="dashboard-config-icon"><Vote size={19} /></span>
       <div><span className="eyebrow">KONFIGURASI E-VOTING</span><h2>Nominasi Pasukan Terpopuler</h2><p>{organizerMode ? "Atur nominasi hanya untuk event milik Anda." : "Pilih event, tingkatan, dan peserta dari konfigurasi peserta lomba."}</p></div>
       {canManagePrice && <button className="button button-outline button-small dashboard-flow-settings" type="button" disabled={!eventId} onClick={() => setShowPriceSettings((visible) => !visible)}><Settings2 size={15} />Pengaturan E-Voting</button>}
     </header>
-    {eventId && <form className="voting-price-settings" onSubmit={saveVotingCloseTime}>
-      <label>Tanggal &amp; Waktu Penutupan E-Voting (WIB)
-        <input
-          type="text"
-          inputMode="numeric"
-          maxLength="16"
-          pattern="\d{2}-\d{2}-\d{4} \d{2}:\d{2}"
-          placeholder="24-12-2026 21:00"
-          value={votingCloseInput}
-          onChange={(event) => setVotingCloseInput(event.target.value)}
-        />
-        <small>Format dd-mm-yyyy HH:mm, menggunakan zona waktu WIB.</small>
-      </label>
-      <div className="voting-close-controls">
-        <span className={`scoring-config-status${votingIsClosed ? "" : " is-configured"}`} role="status">
-          {selectedEvent?.status === "COMPLETED"
-            ? "E-Voting ditutup karena event telah selesai"
-            : votingIsClosed
-              ? `E-Voting ditutup otomatis${savedVotingCloseAt ? ` pada ${formatWibDateTime(savedVotingCloseAt)}` : ""}`
-            : savedVotingCloseAt
-              ? `E-Voting aktif sampai ${formatWibDateTime(savedVotingCloseAt)}`
-              : "E-Voting aktif tanpa batas waktu"}
-        </span>
-        <button className="button button-primary button-small" type="submit" disabled={busy}>
-          {busy ? "Menyimpan..." : "Simpan Jadwal"}
-        </button>
-        <button className="button button-outline button-small" type="button" disabled={busy || (!votingCloseInput && !savedVotingCloseAt)} onClick={() => {
-          setVotingCloseInput("");
-          void persistVotingCloseTime("");
-        }}>
-          Kosongkan Batas Waktu
-        </button>
-      </div>
-    </form>}
     <div className="event-flow-picker">
       <span className="eyebrow">1 · PILIH EVENT</span>
       {!eventId ? <>
@@ -231,6 +204,39 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
         <span className="eyebrow">2 · PILIH TINGKATAN</span>
         <div className="event-flow-tier-grid">{tiers.map((tier) => <button key={tier.id} type="button" className={`event-flow-tier${tierId === tier.id ? " is-active" : ""}`} onClick={() => { setTierId(tier.id); setSelectedIds(savedIdsByTier[tier.id] || []); }}><small>{tier.system === "GRAND_FINAL" ? "Grand Final" : "Tingkatan"}</small><strong>{tier.name}</strong></button>)}</div>
         {!tiers.length && <p className="empty-inline">Event ini belum memiliki tingkatan penilaian.</p>}
+        {tiers.length > 0 && <div className="voting-tier-deadline-list">
+          {tiers.map((tier) => {
+            const value = votingCloseInputsByTier[tier.id] || { date: "", time: "", savedAt: "" };
+            const closeTimestamp = value.savedAt ? new Date(value.savedAt).getTime() : null;
+            const tierClosed = selectedEvent?.status === "COMPLETED"
+              || (closeTimestamp !== null && Number.isFinite(closeTimestamp) && currentTime >= closeTimestamp);
+            return <form className="voting-tier-deadline" key={`deadline-${tier.id}`} onSubmit={(event) => {
+              event.preventDefault();
+              void persistVotingCloseTime(tier.id, value);
+            }}>
+              <strong>{tier.name}{tier.system === "GRAND_FINAL" ? " · Grand Final" : ""}</strong>
+              <label>Tanggal penutupan
+                <input type="text" inputMode="numeric" maxLength="10" pattern="\d{2}-\d{2}-\d{4}" placeholder="dd-mm-yyyy" value={value.date} onChange={(event) => setVotingCloseInputsByTier((current) => ({
+                  ...current, [tier.id]: { ...value, date: event.target.value.replace(/[^\d-]/g, "").slice(0, 10) }
+                }))} />
+              </label>
+              <label>Jam penutupan (WIB)
+                <TimeInput value={value.time} onChange={(time) => setVotingCloseInputsByTier((current) => ({
+                  ...current, [tier.id]: { ...value, time }
+                }))} />
+              </label>
+              <span className={`scoring-config-status${tierClosed ? "" : " is-configured"}`} role="status">
+                {selectedEvent?.status === "COMPLETED" ? "Event terlaksana" : tierClosed ? `Ditutup ${formatWibDateTime(value.savedAt)}` : value.savedAt ? `Aktif sampai ${formatWibDateTime(value.savedAt)}` : "Tanpa batas waktu"}
+              </span>
+              <button className="button button-primary button-small" type="submit" disabled={busy}>{busy ? "Menyimpan..." : "Simpan"}</button>
+              <button className="button button-outline button-small" type="button" disabled={busy || (!value.date && !value.time && !value.savedAt)} onClick={() => {
+                const empty = { date: "", time: "", savedAt: "" };
+                setVotingCloseInputsByTier((current) => ({ ...current, [tier.id]: empty }));
+                void persistVotingCloseTime(tier.id, empty);
+              }}>Kosongkan</button>
+            </form>;
+          })}
+        </div>}
       </div>
       {showPriceSettings && canManagePrice && <form className="voting-price-settings" onSubmit={savePrice}>
         <label>Harga per vote (IDR)<input required type="number" min="1" max="10000000" value={price} onChange={(event) => setPrice(event.target.value)} /></label>

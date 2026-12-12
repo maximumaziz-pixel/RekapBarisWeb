@@ -100,6 +100,11 @@ export default function ParticipantRegistrationsPage() {
               <div><span>Tanggal mendaftar</span><strong>{new Date(item.createdAt).toLocaleDateString('id-ID', { dateStyle: 'long' })}</strong></div>
               {payment && <div><span>Pembayaran</span><strong>{paymentLabel[payment.status] || payment.status} · {currency.format(payment.amount)}</strong></div>}
               <div><span>Jumlah personil</span><strong>{item.rosterMembers?.length || 0}</strong></div>
+              {item.reRegistrationStatus === 'APPROVED' && item.reRegistrationQrToken && <div className="participant-reregistration-qr-card">
+                <span>QR Daftar Ulang · Terverifikasi</span>
+                <img src={`/api/participant/registrations/${encodeURIComponent(item.id)}/qr`} alt={`QR daftar ulang ${item.teamName || item.participantName}`} />
+                <small>Tunjukkan QR ini kepada petugas saat daftar ulang.</small>
+              </div>}
               {(item.teamLogoKey || item.supportingDocumentKey) && <div className="participant-registration-uploaded-files">
                 <span>Berkas pasukan</span>
                 <div>

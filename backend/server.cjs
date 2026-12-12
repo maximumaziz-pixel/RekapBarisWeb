@@ -216,6 +216,7 @@ function publicUser(user) {
     username: user.username || null,
     email: user.email,
     phone: user.phone || null,
+    avatarUrl: user.avatarUrl || user.image || null,
     institution: user.institution || null,
     eventName: user.eventName || null,
     role: user.role,
@@ -262,6 +263,21 @@ function requireStaff(req, res, next) {
 function requireStaffOrOwnedEvent(req, res, next) {
   if (isStaffRole(req.user?.role)) return next();
   if (!isOrganizerRole(req.user?.role)) return next(apiError(403, "Akses khusus Admin, Tim Rekap, atau penyelenggara event."));
+  const eventId = req.params.eventId || req.params.id;
+  if (!eventId) return next(apiError(400, "ID event tidak tersedia."));
+  prisma.event.findUnique({ where: { id: eventId }, select: { id: true, organizerId: true } })
+    .then((event) => {
+      if (!event || event.organizerId !== req.user.id) {
+        return next(apiError(404, "Event tidak ditemukan atau bukan milik akun Anda."));
+      }
+      next();
+    })
+    .catch(next);
+}
+
+function requireAdminOrOwnedEvent(req, res, next) {
+  if (req.user?.role === "ADMIN") return next();
+  if (!isOrganizerRole(req.user?.role)) return next(apiError(403, "Hanya Admin atau pemilik event yang dapat mengubah kategori tiket."));
   const eventId = req.params.eventId || req.params.id;
   if (!eventId) return next(apiError(400, "ID event tidak tersedia."));
   prisma.event.findUnique({ where: { id: eventId }, select: { id: true, organizerId: true } })
@@ -650,6 +666,14 @@ app.post("/api/auth/logout", (req, res) => {
 });
 
 app.get("/api/auth/me", requireAuth, (req, res) => res.json({ user: publicUser(req.user) }));
+app.get("/api/profile", requireAuth, asyncRoute(async (req, res) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.user.id },
+    select: { id: true, name: true, username: true, email: true, role: true, phone: true, institution: true, avatarUrl: true, image: true }
+  });
+  if (!user) throw apiError(404, "Profil tidak ditemukan.");
+  res.json({ user: { ...user, avatarUrl: user.avatarUrl || user.image || null } });
+}));
 
 app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
   const { id, role, institution, eventName } = req.user;
@@ -774,7 +798,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
   if (isOrganizerRole(role)) {
     const events = await prisma.event.findMany({
       where: { organizerId: id },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ startsAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
       select: {
         id: true,
         name: true,
@@ -787,6 +811,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
         votingClosedAt: true,
         location: true,
         status: true,
+        isCompleted: true,
         createdAt: true,
         schedules: { where: { active: true }, orderBy: { startsAt: "asc" } },
         _count: { select: { registrations: true } },
@@ -1236,6 +1261,11 @@ app.post("/api/juri/scoring/:eventId/:participantId", requireAuth, parseJudgeVoi
     }
 
     await prisma.$transaction(operations);
+    io.to(liveScoreRoom).emit("scoring:master-updated", {
+      eventId: context.event.id,
+      registrationId: context.participant.id,
+      updatedAt: new Date().toISOString()
+    });
     res.json({
       message: uploadedVoiceNote
         ? "Penilaian dan voice note koreksian berhasil disimpan."
@@ -1356,13 +1386,51 @@ function publicVotingEnabled(event, registrationCount, tiers) {
 }
 
 function isVotingClosed(event, now = new Date()) {
-  return event.status === "COMPLETED"
+  return isEventCompleted(event)
     || Boolean(event.votingClosedAt && now.getTime() >= new Date(event.votingClosedAt).getTime());
 }
 
+// Poin 2 & 4: event terkunci hanya lewat flag isCompleted/ status COMPLETED.
+function isEventCompleted(event) {
+  return Boolean(event?.isCompleted) || event?.status === "COMPLETED";
+}
+
+// Penutupan E-Voting PER TINGKATAN. Jadwal per tingkatan disimpan di
+// votingConfiguration.tierVotingClosedAt[tierId] (JSON, aditif). Bila tingkatan
+// tidak punya jadwal sendiri, jatuh ke votingClosedAt level event.
+function resolveTierVotingClosedAt(event, tier) {
+  const storedTier = event?.votingTiers?.find((item) => item.tierId === tier?.id);
+  if (storedTier?.votingClosedAt) return new Date(storedTier.votingClosedAt);
+  const map = event?.votingConfiguration?.tierVotingClosedAt;
+  const raw = map && typeof map === "object" && !Array.isArray(map) ? map[tier?.id] : null;
+  if (raw) {
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return event?.votingClosedAt ? new Date(event.votingClosedAt) : null;
+}
+
+function isTierVotingClosed(event, tier, now = new Date()) {
+  if (isEventCompleted(event)) return true;
+  const closedAt = resolveTierVotingClosedAt(event, tier);
+  return Boolean(closedAt && now.getTime() >= closedAt.getTime());
+}
+
+function tierVotingClosedError(event, tier) {
+  const closedAt = resolveTierVotingClosedAt(event, tier);
+  const message = isEventCompleted(event)
+    ? "Sesi E-Voting telah ditutup karena event sudah ditandai terlaksana."
+    : closedAt
+      ? `Sesi E-Voting tingkatan ${tier?.name || ""} telah ditutup otomatis pada ${formatWibDateTime(closedAt)}.`.replace(/\s+/g, " ").trim()
+      : "Sesi E-Voting telah ditutup.";
+  const error = apiError(409, message);
+  error.code = "VOTING_CLOSED";
+  return error;
+}
+
 function votingClosedError(event) {
-  const message = event.status === "COMPLETED"
-    ? "Sesi E-Voting telah ditutup karena event sudah selesai."
+  const message = isEventCompleted(event)
+    ? "Sesi E-Voting telah ditutup karena event sudah ditandai terlaksana."
     : event.votingClosedAt
       ? `Sesi E-Voting telah ditutup otomatis sesuai jadwal ${formatWibDateTime(event.votingClosedAt)}.`
       : "Sesi E-Voting telah ditutup.";
@@ -1386,11 +1454,41 @@ function formatWibDateTime(value) {
   return `${values.day}-${values.month}-${values.year} ${values.hour}:${values.minute} WIB`;
 }
 
-function publicTicketingEnabled(event, registrationCount, tiers) {
-  if (event.status !== "APPROVED") return false;
-  const categories = Array.isArray(event.ticketConfiguration) && event.ticketConfiguration.length
+function formatWibDateKey(value) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date(value));
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function getEventTicketCategories(event) {
+  const configuredCategories = Array.isArray(event?.ticketConfiguration) && event.ticketConfiguration.length
     ? event.ticketConfiguration
-    : [{ price: event.ticketPrice, quota: 0 }];
+    : null;
+  if (configuredCategories && Array.isArray(event?.ticketCategories) && event.ticketCategories.length) {
+    const configuredIds = new Set(configuredCategories.map((category) => category.id));
+    return event.ticketCategories
+      .filter((category) => configuredIds.has(category.categoryKey))
+      .map((category) => ({
+      id: category.categoryKey,
+      name: category.name,
+      price: category.price,
+      quota: category.quota,
+      active: category.active
+      }));
+  }
+  return configuredCategories
+    ? configuredCategories
+    : [{ id: "regular", name: "Reguler", price: event?.ticketPrice || 0, quota: 0 }];
+}
+
+function publicTicketingEnabled(event, registrationCount, tiers) {
+  if (isEventCompleted(event) || event.status !== "APPROVED") return false;
+  const categories = getEventTicketCategories(event);
   return registrationCount > 0
     && event.schedules.length > 0
     && tiers.length > 0
@@ -1398,12 +1496,15 @@ function publicTicketingEnabled(event, registrationCount, tiers) {
 }
 
 app.get("/api/events", publicLimiter, asyncRoute(async (req, res) => {
+  // Poin 2 & 4: urutkan dari tanggal pelaksanaan terbaru -> terlama (DESC).
   const events = await prisma.event.findMany({
     where: { status: { in: ["APPROVED", "COMPLETED"] } },
-    orderBy: [{ startsAt: "asc" }, { createdAt: "desc" }],
+    orderBy: [{ startsAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     include: {
       schedules: { where: { active: true }, orderBy: { startsAt: "asc" } },
       scoringFormat: { select: { configuration: true } },
+      votingTiers: { select: { tierId: true, votingClosedAt: true } },
+      ticketCategories: { orderBy: [{ price: "asc" }, { name: "asc" }] },
       _count: { select: { registrations: { where: { status: "APPROVED" } } } }
     }
   });
@@ -1416,9 +1517,7 @@ app.get("/api/events", publicLimiter, asyncRoute(async (req, res) => {
   const voteMap = new Map(voteCounts.map((row) => [row.eventId, row._sum.quantity || 0]));
   res.json({ events: events.map((event) => {
     const tiers = getRegistrationTiers(event.scoringConfiguration || event.scoringFormat?.configuration || {});
-    const ticketCategories = Array.isArray(event.ticketConfiguration) && event.ticketConfiguration.length
-      ? event.ticketConfiguration
-      : [{ id: "regular", name: "Reguler", price: event.ticketPrice, quota: 0 }];
+    const ticketCategories = getEventTicketCategories(event);
     return {
       id: event.id,
       status: event.status,
@@ -1436,18 +1535,25 @@ app.get("/api/events", publicLimiter, asyncRoute(async (req, res) => {
       schedules: event.schedules,
       createdAt: event.createdAt,
       location: event.location,
+      isCompleted: Boolean(event.isCompleted) || event.status === "COMPLETED",
       ticketPrice: event.ticketPrice,
       votePrice: event.votePrice,
       tiers: tiers.map((tier) => ({
         ...tier,
         competitionDate: formatDateDdMmYyyy(tier.competitionDate)
       })),
-      ticketCategories,
+      ticketCategories: ticketCategories.filter((category) => category.active !== false),
       participants: event._count.registrations,
       votes: voteMap.get(event.id) || 0,
-      votingEnabled: publicVotingEnabled(event, event._count.registrations, tiers),
-      votingClosed: isVotingClosed(event),
+      votingEnabled: publicVotingEnabled(event, event._count.registrations, tiers)
+        && tiers.some((tier) => !isTierVotingClosed(event, tier)),
+      votingClosed: isVotingClosed(event)
+        || (tiers.length > 0 && tiers.every((tier) => isTierVotingClosed(event, tier))),
       votingClosedAt: event.votingClosedAt,
+      votingTierClosedAt: Object.fromEntries(tiers.map((tier) => {
+        const closedAt = resolveTierVotingClosedAt(event, tier);
+        return [tier.id, closedAt ? closedAt.toISOString() : null];
+      })),
       ticketingEnabled: publicTicketingEnabled(event, event._count.registrations, tiers)
     };
   }) });
@@ -1459,6 +1565,8 @@ app.get("/api/events/:id", publicLimiter, asyncRoute(async (req, res) => {
     include: {
       schedules: { where: { active: true }, orderBy: { startsAt: "asc" } },
       scoringFormat: { select: { configuration: true } },
+      votingTiers: { select: { tierId: true, votingClosedAt: true } },
+      ticketCategories: { orderBy: [{ price: "asc" }, { name: "asc" }] },
       registrations: {
         where: { status: "APPROVED" },
         orderBy: [
@@ -1559,15 +1667,22 @@ app.get("/api/events/:id", publicLimiter, asyncRoute(async (req, res) => {
     ),
     schedules: event.schedules,
     location: event.location,
+    isCompleted: Boolean(event.isCompleted) || event.status === "COMPLETED",
     ticketPrice: event.ticketPrice,
     votePrice: event.votePrice,
     votingClosedAt: event.votingClosedAt,
-    votingClosed: isVotingClosed(event),
-    tiers: tiers.map((tier) => ({
-      ...tier,
-      competitionDate: formatDateDdMmYyyy(tier.competitionDate),
-      registrationFee: tier.registrationFee ?? event.ticketPrice ?? 0
-    })),
+    votingClosed: isVotingClosed(event)
+      || (tiers.length > 0 && tiers.every((tier) => isTierVotingClosed(event, tier))),
+    tiers: tiers.map((tier) => {
+      const closedAt = resolveTierVotingClosedAt(event, tier);
+      return {
+        ...tier,
+        competitionDate: formatDateDdMmYyyy(tier.competitionDate),
+        registrationFee: tier.registrationFee ?? event.ticketPrice ?? 0,
+        votingClosedAt: closedAt ? closedAt.toISOString() : null,
+        votingClosed: isTierVotingClosed(event, tier)
+      };
+    }),
     registrationDetails: {
       quota: registrationQuota,
       approvedRegistrationCount,
@@ -1598,9 +1713,7 @@ app.get("/api/events/:id", publicLimiter, asyncRoute(async (req, res) => {
         type: payment.type,
         createdAt: payment.createdAt
       })),
-    ticketCategories: (Array.isArray(event.ticketConfiguration) && event.ticketConfiguration.length
-      ? event.ticketConfiguration
-      : [{ id: "regular", name: "Reguler", price: event.ticketPrice, quota: 0 }])
+    ticketCategories: getEventTicketCategories(event)
       .filter((category) => category.active !== false)
       .map((category) => {
         const sale = categorySales.get(category.id) || { sold: 0, reserved: 0 };
@@ -1871,6 +1984,58 @@ app.post("/api/admin/products/image", requireAuth, requireStaff, validatePosterM
   res.status(201).json({ imageUrl: `/uploads/${filename}` });
 }));
 
+app.patch("/api/profile", requireAuth, asyncRoute(async (req, res) => {
+  const input = parse(z.object({
+    name: z.string().trim().min(2).max(120),
+    phone: z.string().trim().max(30).optional().default(""),
+    institution: z.string().trim().max(120).optional().default("")
+  }), req.body);
+  let phone = null;
+  if (input.phone) {
+    phone = normalizePhone(input.phone);
+    if (!phone) throw apiError(400, "Nomor telepon tidak valid.");
+    const duplicatePhone = await prisma.user.findFirst({
+      where: { id: { not: req.user.id }, phone: { in: phoneLookupCandidates(phone) } },
+      select: { id: true }
+    });
+    if (duplicatePhone) throw apiError(409, "Nomor telepon sudah digunakan akun lain.");
+  }
+  const updated = await prisma.user.update({
+    where: { id: req.user.id },
+    data: {
+      name: input.name,
+      phone,
+      institution: input.institution || null
+    }
+  });
+  res.json({ user: publicUser(updated) });
+}));
+
+app.post("/api/profile/photo", requireAuth, validatePosterMime, posterUpload, asyncRoute(async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw apiError(400, "Pilih foto profil sebelum mengunggah.");
+  const mime = req.headers["content-type"]?.split(";")[0].toLowerCase();
+  const valid = mime === "image/png" ? req.body.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    : mime === "image/jpeg" ? req.body[0] === 0xff && req.body[1] === 0xd8 && req.body[2] === 0xff
+    : req.body.toString("ascii", 0, 4) === "RIFF" && req.body.toString("ascii", 8, 12) === "WEBP";
+  if (!valid) throw apiError(415, "Konten file tidak cocok dengan format gambar.");
+  const extension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[mime];
+  const filename = `${crypto.randomUUID()}.${extension}`;
+  await fs.mkdir(uploadPath, { recursive: true });
+  await fs.writeFile(path.join(uploadPath, filename), req.body, { flag: "wx", mode: 0o640 });
+  const avatarUrl = `/uploads/${filename}`;
+  try {
+    const updated = await prisma.user.update({
+      where: { id: req.user.id },
+      data: { avatarUrl, image: avatarUrl },
+      select: { avatarUrl: true, image: true }
+    });
+    res.status(201).json({ avatarUrl: updated.avatarUrl || updated.image });
+  } catch (error) {
+    await fs.unlink(path.join(uploadPath, filename)).catch(() => {});
+    throw error;
+  }
+}));
+
 const registrationSubmissionUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 322, fields: 1, parts: 323 },
@@ -1923,9 +2088,11 @@ app.post("/api/events/:id/register", requireAuth, registrationLimiter, parseRegi
   if (new Set(teamNames).size !== teamNames.length) throw apiError(400, "Nama regu tidak boleh duplikat dalam satu pendaftaran.");
   const event = await prisma.event.findFirst({
     where: { id: req.params.id, status: "APPROVED" },
-    select: { id: true, ticketPrice: true, scoringConfiguration: true }
+    select: { id: true, isCompleted: true, ticketPrice: true, scoringConfiguration: true }
   });
   if (!event) throw apiError(404, "Event tidak ditemukan atau belum tersedia.");
+  // Poin 2 & 4: blokir pendaftaran peserta baru bila event sudah ditandai terlaksana.
+  if (isEventCompleted(event)) throw apiError(409, "Event sudah ditandai terlaksana sehingga pendaftaran peserta ditutup.");
   const tiers = Array.isArray(event.scoringConfiguration?.tiers) && event.scoringConfiguration.tiers.length
     ? event.scoringConfiguration.tiers
     : [{ id: "default", name: "Tingkat 1", registrationFee: event.ticketPrice || 0 }];
@@ -2513,6 +2680,7 @@ async function createPayment(req, res, type) {
   let variant = null;
   let merchOrder = null;
   let ticketCategory = null;
+  let ticketCategoryRecordId = null;
   let ticketParticipantName = "";
   let unitPrice = 0;
   let buyerName = input.buyerName || req.user?.name || "";
@@ -2524,10 +2692,14 @@ async function createPayment(req, res, type) {
     if (!input.eventId) throw apiError(400, "Event wajib dipilih.");
     event = await prisma.event.findUnique({
       where: { id: input.eventId },
-      include: { scoringFormat: { select: { configuration: true } } }
+      include: {
+        scoringFormat: { select: { configuration: true } },
+        votingTiers: { select: { tierId: true, votingClosedAt: true } },
+        ticketCategories: { orderBy: [{ price: "asc" }, { name: "asc" }] }
+      }
     });
     if (!event || !["APPROVED", "COMPLETED"].includes(event.status)) throw apiError(404, "Event tidak ditemukan atau belum tersedia.");
-    if (type === "VOTE" && isVotingClosed(event)) throw votingClosedError(event);
+    if (isEventCompleted(event)) throw apiError(409, "Event sudah ditandai terlaksana sehingga tidak lagi menerima transaksi.");
     if (event.status !== "APPROVED") throw apiError(409, "Event tidak lagi menerima transaksi.");
     if (type === "TICKET") {
       if (!input.registrationId || !input.tierId) throw apiError(400, "Peserta dan tingkatan yang akan ditonton wajib dipilih.");
@@ -2548,9 +2720,7 @@ async function createPayment(req, res, type) {
       ticketParticipantName = registration.teamName || registration.participantName;
       schedule = await prisma.eventSchedule.findFirst({ where: { id: input.scheduleId, eventId: event.id, active: true } });
       if (!schedule) throw apiError(400, "Tanggal tiket tidak tersedia untuk event ini.");
-      const categories = Array.isArray(event.ticketConfiguration) && event.ticketConfiguration.length
-        ? event.ticketConfiguration
-        : [{ id: "regular", name: "Reguler", price: event.ticketPrice, quota: 0 }];
+      const categories = getEventTicketCategories(event);
       ticketCategory = categories.find((category) => category.id === (input.ticketCategoryId || categories[0].id));
       if (!ticketCategory || ticketCategory.active === false) throw apiError(400, "Kategori tiket tidak tersedia untuk penjualan.");
       unitPrice = ticketCategory.price;
@@ -2570,6 +2740,7 @@ async function createPayment(req, res, type) {
         ? registration.grandFinalTierId
         : registration.scoringTierId || regularTier?.id;
       if (assignedTierId !== selectedTier.id) throw apiError(400, "Peserta tidak terdaftar pada tingkatan yang dipilih.");
+      if (isTierVotingClosed(event, selectedTier)) throw tierVotingClosedError(event, selectedTier);
       const tierNominations = event.votingConfiguration?.registrationIdsByTier?.[input.tierId];
       const nominations = Array.isArray(tierNominations) ? tierNominations : event.votingConfiguration?.registrationIds;
       if (Array.isArray(nominations) && !nominations.includes(registration.id)) throw apiError(400, "Pasukan ini belum menjadi nominasi e-voting.");
@@ -2613,17 +2784,20 @@ async function createPayment(req, res, type) {
           where: { id: event.id },
           select: {
             status: true,
+            isCompleted: true,
             ticketPrice: true,
             votePrice: true,
             ticketConfiguration: true,
             votingConfiguration: true,
             votingClosedAt: true,
+            votingTiers: { select: { tierId: true, votingClosedAt: true } },
+            ticketCategories: { orderBy: [{ price: "asc" }, { name: "asc" }] },
             scoringConfiguration: true,
             scoringFormat: { select: { configuration: true } }
           }
         });
         if (!currentEvent) throw apiError(409, "Event tidak lagi menerima transaksi.");
-        if (type === "VOTE" && isVotingClosed(currentEvent)) throw votingClosedError(currentEvent);
+        if (isEventCompleted(currentEvent)) throw apiError(409, "Event sudah ditandai terlaksana sehingga tidak lagi menerima transaksi.");
         if (currentEvent.status !== "APPROVED") throw apiError(409, "Event tidak lagi menerima transaksi.");
         if (input.registrationId) {
           const currentRegistration = await tx.eventRegistration.findFirst({
@@ -2632,6 +2806,10 @@ async function createPayment(req, res, type) {
           });
           const currentTiers = getRegistrationTiers(currentEvent.scoringConfiguration || currentEvent.scoringFormat?.configuration || {});
           const currentTier = currentTiers.find((tier) => tier.id === input.tierId);
+          if (type === "VOTE" && !currentTier) throw apiError(409, "Tingkatan voting sudah tidak tersedia.");
+          if (type === "VOTE" && isTierVotingClosed(currentEvent, currentTier)) {
+            throw tierVotingClosedError(currentEvent, currentTier);
+          }
           const regularTier = currentTiers.find((tier) => tier.system !== "GRAND_FINAL") || currentTiers[0];
           const assignedTierId = currentTier?.system === "GRAND_FINAL"
             ? currentRegistration?.grandFinalTierId
@@ -2641,14 +2819,31 @@ async function createPayment(req, res, type) {
           }
         }
         if (type === "TICKET") {
-          const configuredCategories = Array.isArray(currentEvent.ticketConfiguration) && currentEvent.ticketConfiguration.length
-            ? currentEvent.ticketConfiguration
-            : [{ id: "regular", name: "Reguler", price: currentEvent.ticketPrice, quota: 0 }];
+          const configuredCategories = getEventTicketCategories(currentEvent);
           const currentCategory = configuredCategories.find((category) => category.id === ticketCategory.id);
           if (!currentCategory || currentCategory.active === false || currentCategory.price !== unitPrice) {
             throw apiError(409, "Konfigurasi kategori tiket berubah. Muat ulang event sebelum memesan.");
           }
           ticketCategory = currentCategory;
+          const categoryRecord = await tx.ticketCategory.upsert({
+            where: { eventId_categoryKey: { eventId: event.id, categoryKey: currentCategory.id } },
+            create: {
+              eventId: event.id,
+              categoryKey: currentCategory.id,
+              name: currentCategory.name,
+              price: currentCategory.price,
+              quota: currentCategory.quota || 0,
+              active: currentCategory.active !== false
+            },
+            update: {
+              name: currentCategory.name,
+              price: currentCategory.price,
+              quota: currentCategory.quota || 0,
+              active: currentCategory.active !== false
+            },
+            select: { id: true }
+          });
+          ticketCategoryRecordId = categoryRecord.id;
         } else {
           const currentTierNominations = currentEvent.votingConfiguration?.registrationIdsByTier?.[input.tierId];
           const currentNominations = Array.isArray(currentTierNominations)
@@ -2704,6 +2899,7 @@ async function createPayment(req, res, type) {
           eventId: event?.id,
           registrationId: type === "TICKET" || type === "VOTE" ? input.registrationId : undefined,
           ticketCategory: type === "TICKET" ? ticketCategory.id : undefined,
+          ticketCategoryId: type === "TICKET" ? ticketCategoryRecordId : undefined,
           productId: product?.id,
           variantId: variant?.id,
           merchOrderId: merchOrder?.id,
@@ -2768,7 +2964,7 @@ app.post("/api/payments/merch", requireAuth, asyncRoute((req, res) => createPaym
 app.get("/api/payments/:id", requireAuth, asyncRoute(async (req, res) => {
   const payment = await prisma.payment.findFirst({
     where: { id: req.params.id, userId: req.user.id },
-    include: { tickets: { select: { code: true, status: true, schedule: { select: { startsAt: true } } } } }
+    include: { tickets: { select: { code: true, ticketCode: true, qrCodeUrl: true, validDate: true, status: true, schedule: { select: { startsAt: true } } } } }
   });
   if (!payment) throw apiError(404, "Transaksi tidak ditemukan.");
   res.json({
@@ -2782,12 +2978,12 @@ app.get("/api/payments/:id", requireAuth, asyncRoute(async (req, res) => {
 app.get("/api/tickets/:ticketCode/qr", publicLimiter, asyncRoute(async (req, res) => {
   const ticket = await prisma.ticket.findUnique({
     where: { ticketCode: req.params.ticketCode },
-    select: { ticketCode: true, status: true, isRedeemed: true }
+    select: { ticketCode: true, qrToken: true, status: true, isRedeemed: true }
   });
   if (!ticket || ticket.status !== "VALID" || ticket.isRedeemed) {
     throw apiError(404, "QR tiket tidak ditemukan atau sudah tidak berlaku.");
   }
-  const image = await QRCode.toBuffer(ticket.ticketCode, {
+  const image = await QRCode.toBuffer(ticket.qrToken || ticket.ticketCode, {
     type: "png",
     errorCorrectionLevel: "H",
     margin: 1,
@@ -2799,6 +2995,96 @@ app.get("/api/tickets/:ticketCode/qr", publicLimiter, asyncRoute(async (req, res
     "X-Content-Type-Options": "nosniff"
   });
   res.send(image);
+}));
+
+// Poin 9: validasi QR daftar ulang peserta terverifikasi di meja daftar ulang.
+app.post("/api/scan/re-registration", requireAuth, asyncRoute(async (req, res) => {
+  if (!isStaffRole(req.user.role) && !isOrganizerRole(req.user.role)) throw apiError(403, "Akses pemindaian khusus Admin, Tim Rekap, dan penyelenggara.");
+  const input = parse(z.object({ token: z.string().trim().min(8).max(128) }), req.body);
+  const registration = await prisma.eventRegistration.findUnique({
+    where: { reRegistrationQrToken: input.token },
+    select: {
+      id: true,
+      teamName: true,
+      participantName: true,
+      reregisteredAt: true,
+      reRegistrationQrToken: true,
+      event: { select: { id: true, name: true, organizerId: true } },
+      user: { select: { institution: true, name: true } }
+    }
+  });
+  if (!registration || !registration.reregisteredAt) {
+    throw apiError(404, "QR daftar ulang tidak valid atau belum diverifikasi.");
+  }
+  if (isOrganizerRole(req.user.role) && registration.event.organizerId !== req.user.id) {
+    throw apiError(404, "QR daftar ulang tidak ditemukan untuk event milik Anda.");
+  }
+  res.json({
+    valid: true,
+    message: "QR daftar ulang valid. Peserta terverifikasi daftar ulang.",
+    registration: {
+      id: registration.id,
+      teamName: registration.teamName || registration.participantName,
+      institution: registration.user?.institution || "",
+      event: registration.event,
+      reregisteredAt: registration.reregisteredAt
+    }
+  });
+}));
+
+// Poin 8 & 10: validasi QR tiket. Hanya berlaku pada tanggal berlakunya (1 hari)
+// dan belum pernah dipakai. Sekali sukses, tiket ditandai terpakai permanen.
+app.post("/api/scan/ticket", requireAuth, asyncRoute(async (req, res) => {
+  if (!isStaffRole(req.user.role) && !isOrganizerRole(req.user.role)) throw apiError(403, "Akses pemindaian khusus Admin, Tim Rekap, dan penyelenggara.");
+  const input = parse(z.object({ token: z.string().trim().min(8).max(128) }), req.body);
+  const ticketSelection = {
+    id: true,
+    ticketCode: true,
+    isUsed: true,
+    isRedeemed: true,
+    usedAt: true,
+    validDate: true,
+    status: true,
+    buyerName: true,
+    schedule: { select: { startsAt: true } },
+    event: { select: { id: true, name: true, organizerId: true } }
+  };
+  const ticket = await prisma.ticket.findUnique({
+    where: { qrToken: input.token },
+    select: ticketSelection
+  }) || await prisma.ticket.findUnique({
+    where: { ticketCode: input.token },
+    select: ticketSelection
+  });
+  if (!ticket) throw apiError(404, "QR tiket tidak ditemukan.");
+  if (isOrganizerRole(req.user.role) && ticket.event.organizerId !== req.user.id) {
+    throw apiError(404, "QR tiket tidak ditemukan untuk event milik Anda.");
+  }
+  if (ticket.isUsed || ticket.isRedeemed || ticket.status !== "VALID") {
+    throw apiError(409, `Tiket sudah pernah di-scan pada ${formatWibDateTime(ticket.usedAt)}.`);
+  }
+  const validDate = ticket.validDate || ticket.schedule?.startsAt;
+  if (!validDate) throw apiError(409, "Tiket ini tidak memiliki tanggal berlaku.");
+  const now = new Date();
+  if (formatWibDateKey(now) !== formatWibDateKey(validDate)) {
+    throw apiError(409, `Tiket kedaluwarsa atau belum berlaku. Tiket hanya berlaku pada ${formatWibDateTime(validDate).slice(0, 10)}.`);
+  }
+  const claimed = await prisma.ticket.updateMany({
+    where: { id: ticket.id, isUsed: false, isRedeemed: false, status: "VALID" },
+    data: { isUsed: true, usedAt: now, status: "CHECKED_IN", checkedInAt: now }
+  });
+  if (claimed.count !== 1) throw apiError(409, "Tiket baru saja di-scan di perangkat lain.");
+  res.json({
+    valid: true,
+    message: "Tiket valid dan berhasil di-scan.",
+    ticket: {
+      id: ticket.id,
+      ticketCode: ticket.ticketCode,
+      buyerName: ticket.buyerName,
+      event: ticket.event,
+      usedAt: now
+    }
+  });
 }));
 
 app.post("/api/public/ticket-payments/:id/receipt", publicLimiter, asyncRoute(async (req, res) => {
@@ -2814,7 +3100,7 @@ app.post("/api/public/ticket-payments/:id/receipt", publicLimiter, asyncRoute(as
       tickets: {
         where: { status: "VALID", isRedeemed: false },
         orderBy: { createdAt: "asc" },
-        select: { ticketCode: true, qrCodeUrl: true }
+        select: { ticketCode: true, qrCodeUrl: true, validDate: true }
       }
     }
   });
@@ -2874,10 +3160,16 @@ app.post("/api/payments/midtrans/notification", asyncRoute(async (req, res) => {
         if (!payment.eventId || !payment.scheduleId || !payment.buyerName) {
           throw apiError(500, "Detail pembeli atau jadwal tiket tidak lengkap untuk menerbitkan e-tiket.");
         }
+        const eventSchedule = await tx.eventSchedule.findUnique({
+          where: { id: payment.scheduleId },
+          select: { startsAt: true }
+        });
+        if (!eventSchedule) throw apiError(500, "Jadwal tiket tidak ditemukan saat menerbitkan e-tiket.");
         const { generateUniqueTicketCode } = await import("../src/utils/ticketCode.js");
         const reservedCodes = new Set();
         let ticketsRemaining = payment.quantity;
         const qrBaseUrl = process.env.PUBLIC_APP_URL || appUrl;
+        const ticketValidDate = eventSchedule.startsAt;
         for (let attempt = 0; ticketsRemaining > 0 && attempt < 5; attempt += 1) {
           const tickets = [];
           for (let index = 0; index < ticketsRemaining; index += 1) {
@@ -2889,6 +3181,11 @@ app.post("/api/payments/midtrans/notification", asyncRoute(async (req, res) => {
               paymentId: payment.id,
               eventId: payment.eventId,
               scheduleId: payment.scheduleId,
+              ticketCategory: payment.ticketCategory || null,
+              ticketCategoryId: payment.ticketCategoryId || null,
+              qrToken: crypto.randomUUID(),
+              validDate: ticketValidDate,
+              isUsed: false,
               buyerName: payment.buyerName,
               buyerPhone: payment.buyerPhone || null,
             });
@@ -3501,6 +3798,13 @@ app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireStaff, asyncR
     })
   ];
   await prisma.$transaction(uploadOperations);
+  if (input.scores.length || input.recaps.length) {
+    io.to(liveScoreRoom).emit("scoring:master-updated", {
+      eventId: event.id,
+      tierId: event.activeTier.id,
+      updatedAt: new Date().toISOString()
+    });
+  }
   res.json({ uploadedScores: input.scores.length, uploadedRecaps: input.recaps.length });
 }));
 
@@ -4206,6 +4510,11 @@ app.post("/api/events/:eventId/scores", requireAuth, asyncRoute(async (req, res)
     create: { eventId: req.params.eventId, registrationId: registration.id, criterionId: criterion.id, judgeId: judge.judgeId, judgeLabel: input.judgeLabel, value: input.value },
     update: { value: input.value }
   });
+  io.to(liveScoreRoom).emit("scoring:master-updated", {
+    eventId: req.params.eventId,
+    registrationId: registration.id,
+    updatedAt: score.updatedAt.toISOString()
+  });
   res.json({ score });
 }));
 
@@ -4254,6 +4563,12 @@ app.put("/api/admin/scoring/:eventId/participants/:registrationId/recap", requir
         scoringTime: input.performanceTime
       } : {})
     }
+  });
+  io.to(liveScoreRoom).emit("scoring:master-updated", {
+    eventId: event.id,
+    registrationId: registration.id,
+    tierId: event.activeTier.id,
+    updatedAt: updated.updatedAt.toISOString()
   });
   res.json({ penalties: recap.penaltyQuantities, performanceTime: recap.performanceTime });
 }));
@@ -4481,7 +4796,7 @@ app.get("/api/admin/events", requireAuth, asyncRoute(async (req, res) => {
   if (isOrganizerRole(req.user.role)) {
     const events = await prisma.event.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ startsAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
       select: {
         id: true,
         name: true,
@@ -4494,6 +4809,7 @@ app.get("/api/admin/events", requireAuth, asyncRoute(async (req, res) => {
         votingClosedAt: true,
         location: true,
         status: true,
+        isCompleted: true,
         scoringConfiguration: true,
         schedules: { where: { active: true }, orderBy: { startsAt: "asc" } },
         _count: { select: { registrations: true } }
@@ -4512,7 +4828,7 @@ app.get("/api/admin/events", requireAuth, asyncRoute(async (req, res) => {
   }
   const events = await prisma.event.findMany({
     where,
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ startsAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     include: {
       schedules: { where: { active: true }, orderBy: { startsAt: "asc" } },
       organizer: { select: { name: true, email: true } },
@@ -4532,30 +4848,54 @@ app.get("/api/admin/events", requireAuth, asyncRoute(async (req, res) => {
 }));
 
 app.patch("/api/admin/events/:id/status", requireAuth, asyncRoute(async (req, res) => {
-  const input = parse(z.object({ status: z.enum(["APPROVED", "REJECTED", "COMPLETED"]) }), req.body);
+  const input = parse(z.object({
+    status: z.enum(["APPROVED", "REJECTED", "COMPLETED"]).optional(),
+    isCompleted: z.boolean().optional()
+  }).refine((value) => value.status !== undefined || value.isCompleted !== undefined, {
+    message: "Tentukan status event atau flag terlaksana."
+  }).refine((value) => !(value.status === "COMPLETED" && value.isCompleted === false)
+    && !(value.status === "REJECTED" && value.isCompleted === true), {
+    message: "Status event dan flag terlaksana tidak boleh bertentangan."
+  }), req.body);
   const existing = await prisma.event.findUnique({
     where: { id: req.params.id },
-    select: { id: true, organizerId: true, status: true }
+    select: { id: true, organizerId: true, status: true, isCompleted: true }
   });
   if (!existing) throw apiError(404, "Event tidak ditemukan.");
-  if (!isStaffRole(req.user.role)) {
-    if (!isOrganizerRole(req.user.role) || existing.organizerId !== req.user.id) {
-      throw apiError(403, "Anda tidak memiliki akses untuk mengubah status event ini.");
-    }
-    if (input.status !== "COMPLETED") {
-      throw apiError(403, "Penyelenggara hanya dapat menandai event miliknya sebagai telah terlaksana.");
-    }
+  const isStaff = isStaffRole(req.user.role);
+  const isOwner = isOrganizerRole(req.user.role) && existing.organizerId === req.user.id;
+  if (!isStaff && !isOwner) throw apiError(403, "Anda tidak memiliki akses untuk mengubah status event ini.");
+  if (!isStaff && input.status === "REJECTED") {
+    throw apiError(403, "Penyelenggara tidak dapat menolak event.");
+  }
+  if (!isStaff && input.status === "APPROVED" && existing.status !== "COMPLETED" && !existing.isCompleted) {
+    throw apiError(403, "Penyelenggara hanya dapat membuka kembali event miliknya yang telah ditandai terlaksana.");
+  }
+  if (input.status === "COMPLETED" && !["APPROVED", "COMPLETED"].includes(existing.status)) {
+    throw apiError(409, "Hanya event yang sudah disetujui yang dapat ditandai selesai.");
+  }
+  const data = {};
+  if (input.status !== undefined) {
+    data.status = input.status;
+    data.isCompleted = input.status === "COMPLETED";
+  }
+  if (input.isCompleted !== undefined) {
+    data.isCompleted = input.isCompleted;
+    if (!input.isCompleted && existing.status === "COMPLETED") data.status = "APPROVED";
+  }
+  if (data.isCompleted && !["APPROVED", "COMPLETED"].includes(data.status || existing.status)) {
+    throw apiError(409, "Event harus disetujui sebelum ditandai terlaksana.");
   }
   const updated = await prisma.event.updateMany({
     where: {
       id: req.params.id,
-      ...(isOrganizerRole(req.user.role) ? { organizerId: req.user.id } : {}),
-      ...(input.status === "COMPLETED" ? { status: "APPROVED" } : {})
+      status: existing.status,
+      isCompleted: existing.isCompleted,
+      ...(isOwner ? { organizerId: req.user.id } : {})
     },
-    data: { status: input.status }
+    data
   });
   if (!updated.count) {
-    if (input.status === "COMPLETED") throw apiError(409, "Hanya event yang sudah disetujui yang dapat ditandai selesai.");
     throw apiError(409, "Status event berubah. Muat ulang data event lalu coba kembali.");
   }
   const event = await prisma.event.findUnique({ where: { id: req.params.id } });
@@ -4735,7 +5075,14 @@ app.get("/api/admin/registrations/:id/files/:key", requireAuth, asyncRoute(async
 app.get("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
   const event = await prisma.event.findUnique({
     where: { id: req.params.id },
-    select: { id: true, status: true, votePrice: true, votingClosedAt: true, votingConfiguration: true }
+    select: {
+      id: true,
+      status: true,
+      votePrice: true,
+      votingClosedAt: true,
+      votingConfiguration: true,
+      votingTiers: { select: { tierId: true, votingClosedAt: true } }
+    }
   });
   if (!event) throw apiError(404, "Event tidak ditemukan.");
   const registrationIds = Array.isArray(event.votingConfiguration?.registrationIds) ? event.votingConfiguration.registrationIds : [];
@@ -4753,6 +5100,12 @@ app.get("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
   res.json({
     ...(req.user.role === "ADMIN" ? { pricePerVote: event.votePrice } : {}),
     votingClosedAt: event.votingClosedAt,
+    tierVotingClosedAt: {
+      ...(event.votingConfiguration?.tierVotingClosedAt || {}),
+      ...Object.fromEntries(event.votingTiers
+        .filter((tier) => tier.votingClosedAt)
+        .map((tier) => [tier.tierId, tier.votingClosedAt.toISOString()]))
+    },
     votingClosed: isVotingClosed(event),
     votingStatus: isVotingClosed(event) ? "CLOSED" : "OPEN",
     registrationIds,
@@ -4770,23 +5123,40 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
     ? parse(z.object({
       tierId: z.string().min(1).optional(),
       registrationIds: z.array(z.string().min(1)).max(1000).optional(),
-      votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable().optional()
-    }).refine((value) => value.registrationIds !== undefined || value.votingClosedAt !== undefined, {
+      votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable().optional(),
+      tierVotingClosedAt: z.object({
+        tierId: z.string().min(1).max(80),
+        votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable()
+      }).optional()
+    }).refine((value) => value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined, {
       message: "Perbarui nominasi atau jadwal penutupan E-Voting."
     }), req.body)
     : parse(z.object({
       pricePerVote: z.number().int().min(1).max(10000000).optional(),
       tierId: z.string().min(1).optional(),
       registrationIds: z.array(z.string().min(1)).max(1000).optional(),
-      votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable().optional()
-    }).refine((value) => value.pricePerVote !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined, {
+      votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable().optional(),
+      tierVotingClosedAt: z.object({
+        tierId: z.string().min(1).max(80),
+        votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable()
+      }).optional()
+    }).refine((value) => value.pricePerVote !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined, {
       message: "Perbarui harga, pembagian nominasi, atau jadwal penutupan E-Voting."
     }).refine((value) => !value.tierId || value.registrationIds !== undefined, {
       message: "Pilih daftar nominasi untuk tingkatan yang diperbarui."
     }), req.body);
   const event = await prisma.event.findUnique({
     where: { id: req.params.id },
-    select: { id: true, status: true, votePrice: true, votingClosedAt: true, scoringConfiguration: true, scoringFormat: { select: { configuration: true } }, votingConfiguration: true }
+    select: {
+      id: true,
+      status: true,
+      votePrice: true,
+      votingClosedAt: true,
+      scoringConfiguration: true,
+      scoringFormat: { select: { configuration: true } },
+      votingConfiguration: true,
+      votingTiers: { select: { tierId: true, votingClosedAt: true } }
+    }
   });
   if (!event) throw apiError(404, "Event tidak ditemukan.");
   const parsedVotingClosedAt = input.votingClosedAt === undefined
@@ -4804,6 +5174,8 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
   let updatedVotingConfiguration = event.votingConfiguration && typeof event.votingConfiguration === "object"
     ? event.votingConfiguration
     : {};
+  let votingClosureTier = null;
+  let tierClosedAtValue = undefined;
   if (input.registrationIds !== undefined) {
     if (new Set(input.registrationIds).size !== input.registrationIds.length) throw apiError(400, "Nominasi pasukan tidak boleh berulang.");
     const approvedRegistrations = await prisma.eventRegistration.findMany({
@@ -4858,14 +5230,52 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
       registrationIdsByTier
     };
   }
-  const updated = await prisma.event.update({
-    where: { id: event.id },
-    data: {
-      ...(!isOrganizer && input.pricePerVote !== undefined ? { votePrice: input.pricePerVote } : {}),
-      ...(parsedVotingClosedAt !== undefined ? { votingClosedAt: parsedVotingClosedAt } : {}),
-      ...(input.registrationIds !== undefined ? { votingConfiguration: updatedVotingConfiguration } : {})
-    },
-    select: { id: true, status: true, votePrice: true, votingClosedAt: true, votingConfiguration: true }
+  if (input.tierVotingClosedAt) {
+    tierClosedAtValue = input.tierVotingClosedAt.votingClosedAt === null
+      ? null
+      : parseWibDateTime(input.tierVotingClosedAt.votingClosedAt);
+    if (input.tierVotingClosedAt.votingClosedAt !== null && !tierClosedAtValue) {
+      throw apiError(400, "Jadwal penutupan tingkatan harus format dd-mm-yyyy HH:mm (WIB).");
+    }
+    const allTiers = getRegistrationTiers(event.scoringConfiguration || event.scoringFormat?.configuration || {});
+    votingClosureTier = allTiers.find((tier) => tier.id === input.tierVotingClosedAt.tierId);
+    if (!votingClosureTier) throw apiError(400, "Tingkatan tidak tersedia untuk event ini.");
+    const currentTierMap = updatedVotingConfiguration.tierVotingClosedAt
+      && typeof updatedVotingConfiguration.tierVotingClosedAt === "object"
+      && !Array.isArray(updatedVotingConfiguration.tierVotingClosedAt)
+      ? updatedVotingConfiguration.tierVotingClosedAt
+      : {};
+    const nextTierMap = { ...currentTierMap };
+    if (tierClosedAtValue === null) delete nextTierMap[input.tierVotingClosedAt.tierId];
+    else nextTierMap[input.tierVotingClosedAt.tierId] = tierClosedAtValue.toISOString();
+    updatedVotingConfiguration = { ...updatedVotingConfiguration, tierVotingClosedAt: nextTierMap };
+  }
+  const updated = await prisma.$transaction(async (tx) => {
+    const updatedEvent = await tx.event.update({
+      where: { id: event.id },
+      data: {
+        ...(!isOrganizer && input.pricePerVote !== undefined ? { votePrice: input.pricePerVote } : {}),
+        ...(parsedVotingClosedAt !== undefined ? { votingClosedAt: parsedVotingClosedAt } : {}),
+        ...(input.registrationIds !== undefined || input.tierVotingClosedAt !== undefined ? { votingConfiguration: updatedVotingConfiguration } : {})
+      },
+      select: { id: true, status: true, votePrice: true, votingClosedAt: true, votingConfiguration: true }
+    });
+    if (input.tierVotingClosedAt && votingClosureTier) {
+      await tx.eventTier.upsert({
+        where: { eventId_tierId: { eventId: event.id, tierId: votingClosureTier.id } },
+        create: {
+          eventId: event.id,
+          tierId: votingClosureTier.id,
+          name: votingClosureTier.name,
+          votingClosedAt: tierClosedAtValue
+        },
+        update: {
+          name: votingClosureTier.name,
+          votingClosedAt: tierClosedAtValue
+        }
+      });
+    }
+    return updatedEvent;
   });
   res.json(isOrganizer
     ? {
@@ -4888,7 +5298,12 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
 app.get("/api/admin/events/:id/ticket-config", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
   const event = await prisma.event.findUnique({
     where: { id: req.params.id },
-    select: { id: true, ticketPrice: true, ticketConfiguration: true }
+    select: {
+      id: true,
+      ticketPrice: true,
+      ticketConfiguration: true,
+      ticketCategories: { orderBy: [{ price: "asc" }, { name: "asc" }] }
+    }
   });
   if (!event) throw apiError(404, "Event tidak ditemukan.");
   const [sales, ticketStatuses, ticketSales] = await Promise.all([
@@ -4914,9 +5329,7 @@ app.get("/api/admin/events/:id/ticket-config", requireAuth, requireStaffOrOwnedE
     orders: item._count._all
   }]));
   const ticketStatusCounts = new Map(ticketStatuses.map((item) => [item.status, item._count._all]));
-  const configuredCategories = Array.isArray(event.ticketConfiguration) && event.ticketConfiguration.length
-    ? event.ticketConfiguration
-    : [{ id: "regular", name: "Reguler", price: event.ticketPrice, quota: 0 }];
+  const configuredCategories = getEventTicketCategories(event);
   const categorySummary = configuredCategories.map((category) => ({
     id: category.id,
     name: category.name,
@@ -4924,7 +5337,7 @@ app.get("/api/admin/events/:id/ticket-config", requireAuth, requireStaffOrOwnedE
     orders: salesByCategory.get(category.id)?.orders || 0
   }));
   res.json({
-    categories: req.user.role === "ADMIN"
+    categories: req.user.role === "ADMIN" || isOrganizerRole(req.user.role)
       ? configuredCategories
       : categorySummary,
     summary: {
@@ -4937,7 +5350,7 @@ app.get("/api/admin/events/:id/ticket-config", requireAuth, requireStaffOrOwnedE
   });
 }));
 
-app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdmin, asyncRoute(async (req, res) => {
+app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedEvent, asyncRoute(async (req, res) => {
   const input = parse(z.object({
     categories: z.array(z.object({
       id: z.string().regex(/^[a-z0-9_-]{1,80}$/),
@@ -4955,11 +5368,16 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdmin, asyncR
   let updated;
   try {
     updated = await prisma.$transaction(async (tx) => {
-      const current = await tx.event.findUnique({ where: { id: event.id }, select: { ticketConfiguration: true } });
+      const current = await tx.event.findUnique({
+        where: { id: event.id },
+        select: {
+          ticketPrice: true,
+          ticketConfiguration: true,
+          ticketCategories: { orderBy: [{ price: "asc" }, { name: "asc" }] }
+        }
+      });
       if (!current) throw apiError(404, "Event tidak ditemukan.");
-      const priorCategoryIds = Array.isArray(current.ticketConfiguration)
-        ? current.ticketConfiguration.map((category) => category.id)
-        : [];
+      const priorCategoryIds = getEventTicketCategories(current).map((category) => category.id);
       for (const category of input.categories) {
         if (!category.quota) continue;
         const reservations = await tx.payment.aggregate({
@@ -4985,10 +5403,37 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdmin, asyncR
           return (reservations._sum.quantity || 0) > 0;
         }));
       if (removedCategoryWithReservations.some(Boolean)) throw apiError(409, "Kategori yang sudah memiliki tiket terpesan tidak dapat dihapus.");
+      for (const category of input.categories) {
+        await tx.ticketCategory.upsert({
+          where: { eventId_categoryKey: { eventId: event.id, categoryKey: category.id } },
+          create: {
+            eventId: event.id,
+            categoryKey: category.id,
+            name: category.name,
+            price: category.price,
+            quota: category.quota,
+            active: category.active !== false
+          },
+          update: {
+            name: category.name,
+            price: category.price,
+            quota: category.quota,
+            active: category.active !== false
+          }
+        });
+      }
+      await tx.ticketCategory.updateMany({
+        where: { eventId: event.id, categoryKey: { notIn: input.categories.map((category) => category.id) } },
+        data: { active: false }
+      });
       return tx.event.update({
         where: { id: event.id },
         data: { ticketConfiguration: input.categories, ticketPrice: input.categories[0].price },
-        select: { ticketConfiguration: true, ticketPrice: true }
+        select: {
+          ticketConfiguration: true,
+          ticketPrice: true,
+          ticketCategories: { orderBy: [{ price: "asc" }, { name: "asc" }] }
+        }
       });
     }, { isolationLevel: "Serializable" });
   } catch (error) {
@@ -5127,7 +5572,10 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
     }
     const updated = await prisma.eventRegistration.update({
       where: { id: existing.id },
-      data: { reregisteredAt: new Date() },
+      data: {
+        reregisteredAt: new Date(),
+        reRegistrationQrToken: existing.reRegistrationQrToken || crypto.randomUUID()
+      },
       select: { reregisteredAt: true }
     });
     return res.json({ reRegistrationStatus: "APPROVED", reregisteredAt: updated.reregisteredAt });
@@ -5165,7 +5613,10 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
           data: {
             teamLogoKey: request.teamLogoKey,
             supportingDocumentKey: request.supportingDocumentKey,
-            reregisteredAt: new Date()
+            reregisteredAt: new Date(),
+            // Poin 9: terbitkan token QR daftar ulang saat status diverifikasi,
+            // tanpa menimpa token yang sudah ada.
+            reRegistrationQrToken: existing.reRegistrationQrToken || crypto.randomUUID()
           }
         });
         await tx.registrationMember.createMany({

@@ -4,7 +4,7 @@ import {
   ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Check, ClipboardList, Copy,
   ChevronDown, ChevronLeft, ChevronRight, Clock3, CreditCard, Download, Heart, House, Info,
   Instagram, LayoutDashboard, MapPin, Search,
-  ExternalLink, LogOut, Medal, Megaphone, Mic, Plus, ShieldCheck, Shirt, ShoppingBag, SlidersHorizontal, Sparkles, Ticket, TicketCheck, Trash2, Trophy, Upload, UserRound, Users, Vote,
+  ExternalLink, LogOut, Medal, Megaphone, Mic, Plus, ScanLine, ShieldCheck, Shirt, ShoppingBag, SlidersHorizontal, Sparkles, Ticket, TicketCheck, Trash2, Trophy, Upload, UserRound, Users, Vote,
   Menu, X
 } from "lucide-react";
 import HeroSection from "./components/HeroSection.jsx";
@@ -25,6 +25,8 @@ import ParticipantRosterEditor from "./components/ParticipantRosterEditor.jsx";
 import { parseParticipantHistoryRoute, participantHistoryUrl } from "./utils/participant-history-route.js";
 import { formatSchoolTeamName } from "./utils/ranking-awards.js";
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "./utils/eventDates.js";
+import ProfileSettingsModal from "./components/ProfileSettingsModal.jsx";
+import QRScanner from "./components/QRScanner.jsx";
 
 const GoogleAuthModal = lazy(() => import("./components/AuthModal.jsx"));
 const UserManagementDashboard = lazy(() => import("./components/UserManagementDashboard.jsx"));
@@ -99,6 +101,7 @@ function rupiah(value = 0) {
 }
 
 function eventState(event) {
+  if (event.isCompleted || event.status === "COMPLETED") return "Selesai";
   const now = Date.now();
   if (event.endsAt && new Date(event.endsAt).getTime() < now) return "Selesai";
   if (event.startsAt && new Date(event.startsAt).getTime() <= now) return "Berlangsung";
@@ -122,6 +125,7 @@ function formatDate(value) {
 function App() {
   const [activeTab, setActiveTab] = useState(tabFromLocation);
   const [user, setUser] = useState(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [authMode, setAuthMode] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [notice, setNotice] = useState("");
@@ -467,6 +471,10 @@ function App() {
   };
 
   const beginEventRegistration = (event) => {
+    if (event.isCompleted || event.status === "COMPLETED") {
+      setError("Pendaftaran terkunci karena event telah terlaksana.");
+      return;
+    }
     if (!user) {
       setPendingEventRegistration({ eventId: event.id });
       setSelectedEvent(null);
@@ -770,7 +778,7 @@ function App() {
       const matchesStatus = statusFilter === "Semua" || state === statusFilter;
       return matchesQuery && matchesStatus;
     });
-    if (sortBy === "Terbaru") return filtered.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    if (sortBy === "Terbaru" || sortBy === "Default") return filtered.sort((a, b) => new Date(b.startsAt || 0) - new Date(a.startsAt || 0));
     if (sortBy === "Populer") return filtered.sort((a, b) => (Number(b.votes) || 0) + (Number(b.participants) || 0) - ((Number(a.votes) || 0) + (Number(a.participants) || 0)));
     if (sortBy === "Terdekat") return filtered.sort((a, b) => new Date(a.startsAt || "2999-01-01") - new Date(b.startsAt || "2999-01-01"));
     return filtered;
@@ -804,7 +812,9 @@ function App() {
           <ThemeSwitcher compact className="hud-theme-switcher--nav" />
           {user ? (
             <div className="user-menu">
-              <span className="user-avatar"><UserRound size={16} /></span>
+              <button className="user-avatar" type="button" aria-label="Edit profil" onClick={() => setProfileOpen(true)}>
+                {user.avatarUrl || user.image ? <img src={user.avatarUrl || user.image} alt="" /> : <UserRound size={16} />}
+              </button>
               <span className="user-name">{user.name.split(" ")[0]}</span>
               <button className="button button-quiet button-small" onClick={() => openTab("dashboard")} type="button">Dashboard</button>
               <button className="button button-outline button-small" onClick={logout} type="button">Keluar</button>
@@ -963,6 +973,13 @@ function App() {
         }}
       />}
 
+      {user && profileOpen && <ProfileSettingsModal
+        user={user}
+        onRequest={api}
+        onClose={() => setProfileOpen(false)}
+        onSaved={(updatedUser) => setUser((current) => ({ ...current, ...updatedUser }))}
+      />}
+
       <Suspense fallback={null}>
         {authMode && <GoogleAuthModal
           mode={authMode}
@@ -1026,6 +1043,8 @@ function FeatureCard({ icon: Icon, number, title, text, tone }) {
 }
 
 function EventPage({ events, loading, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy, onSelect }) {
+  const pendingEvents = events.filter((event) => !event.isCompleted && event.status !== "COMPLETED");
+  const completedEvents = events.filter((event) => event.isCompleted || event.status === "COMPLETED");
   return (
     <section className="section-wrap directory-page">
       <div className="page-kicker"><span className="eyebrow">REKAP BARIS / EVENT</span><span className="live-pill"><i /> DIREKTORI EVENT</span></div>
@@ -1036,7 +1055,12 @@ function EventPage({ events, loading, search, setSearch, statusFilter, setStatus
         <label className="select-wrap"><span>Urutkan</span><select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option>Default</option><option>Terbaru</option><option>Populer</option><option>Terdekat</option></select><ChevronDown size={14} /></label>
       </div>
       {loading ? <CardSkeletons /> : events.length ? (
-        <div className="event-grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{events.map((event, index) => <EventCard key={event.id} event={event} index={index} onClick={() => onSelect(event)} action="Lihat detail" />)}</div>
+        <div className="event-directory-groups">
+          {[["Event Belum Terlaksana", pendingEvents], ["Event Sudah Terlaksana", completedEvents]].map(([title, group]) => group.length > 0 && <section key={title} className="event-directory-group">
+            <h2>{title}</h2>
+            <div className="event-grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{group.map((event, index) => <EventCard key={event.id} event={event} index={index} onClick={() => onSelect(event)} action={event.isCompleted || event.status === "COMPLETED" ? "Lihat hasil" : "Lihat detail"} />)}</div>
+          </section>)}
+        </div>
       ) : <EmptyState icon={CalendarDays} title="Belum ada event yang cocok" text="Coba kata pencarian atau filter yang berbeda. Event baru akan tampil setelah diverifikasi." />}
       <div className="directory-note"><ShieldCheck size={16} /><span>Event ditampilkan setelah melewati verifikasi tim Rekap Baris.</span></div>
     </section>
@@ -1145,7 +1169,8 @@ function MemberDashboard({ user, data, eventForm, setEventForm, onEventCreate, o
       { id: "leaderboard", label: "Leaderboard", icon: Trophy },
       { id: "events", label: "Manajemen Event", icon: CalendarDays },
       { id: "voting-config", label: "Konfigurasi E-Voting", icon: Vote },
-      { id: "ticketing-config", label: "Konfigurasi E-Tiketing", icon: Ticket }
+      { id: "ticketing-config", label: "Konfigurasi E-Tiketing", icon: Ticket },
+      { id: "scanner", label: "QR Scanner", icon: ScanLine }
     ];
     const loadParticipants = async (eventId) => {
       const result = await api(`/admin/events/${encodeURIComponent(eventId)}/participants`);
@@ -1255,6 +1280,7 @@ function MemberDashboard({ user, data, eventForm, setEventForm, onEventCreate, o
             <TicketingConfigCard events={data.events} onRequest={api} organizerMode />
           </Suspense>
         </>}
+        {organizerSection === "scanner" && <QRScanner onRequest={api} />}
         {organizerSection === "create" && <OrganizerEventForm eventForm={eventForm} setEventForm={setEventForm} onEventCreate={onEventCreate} busyId={busyId} />}
         {organizerSection === "profile" && <article className="dashboard-panel organizer-dashboard-panel organizer-profile-panel">
           <span className="eyebrow">PROFIL AKUN</span>
@@ -2207,6 +2233,7 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
     { id: "events", label: "Manajemen Event", icon: CalendarDays },
     { id: "voting-config", label: "Konfigurasi E-Voting", icon: Vote },
     { id: "ticketing-config", label: "Konfigurasi E-Ticketing", icon: Ticket },
+    { id: "scanner", label: "QR Scanner", icon: ScanLine },
     { id: "merch", label: "Merchandise", icon: ShoppingBag },
   ];
   const approvedEvents = data.events.filter((event) => event.status === "APPROVED");
@@ -2281,7 +2308,7 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
         </> : section === "ticketing-config" ? <>
           <PanelTitle kicker="PENGATURAN PLATFORM" title="Konfigurasi E-Tiketing" text="Pilih event dan tingkatan untuk melihat daftar peserta dan penjualan. Pengaturan harga serta kuota hanya tersedia untuk Admin." />
           <TicketingConfigCard events={data.events} onRequest={onRequest} canSetPrice={user?.role === "ADMIN"} />
-        </> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" /> : section === "users" ? <UserManagementDashboard
+        <        /> : section === "scanner" ? <QRScanner onRequest={onRequest} /> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" /> : section === "users" ? <UserManagementDashboard
           users={data.users}
           metrics={data.userMetrics}
           busyId={busyId}
@@ -2400,7 +2427,7 @@ function EventModal({ event, loading, close, onRegister, onCopy }) {
                 </div>
               </article>}
             </div>
-            <button type="button" className="button button-primary event-join-button" disabled={event.registrationDetails?.availableQuota === 0} onClick={() => onRegister(event)}>{event.registrationDetails?.availableQuota === 0 ? "Kuota pendaftaran terpenuhi" : "Ikuti event ini"}{event.registrationDetails?.availableQuota !== 0 && <ArrowRight size={15} />}</button>
+            <button type="button" className="button button-primary event-join-button" disabled={event.isCompleted || event.status === "COMPLETED" || event.registrationDetails?.availableQuota === 0} onClick={() => onRegister(event)}>{event.isCompleted || event.status === "COMPLETED" ? "Event terlaksana · pendaftaran ditutup" : event.registrationDetails?.availableQuota === 0 ? "Kuota pendaftaran terpenuhi" : "Ikuti event ini"}{!event.isCompleted && event.status !== "COMPLETED" && event.registrationDetails?.availableQuota !== 0 && <ArrowRight size={15} />}</button>
           </section>
         </div>
       </>}
@@ -2540,7 +2567,10 @@ function PaymentResultModal({ payment, error, close, onRetry, onSignIn }) {
             {isSettled && payment.type === "VOTE" && <div className="form-alert" role="status">{payment.quantity} vote telah dibayar dan akan tercatat pada peserta pilihan Anda.</div>}
             {isSettled && payment.type === "TICKET" && <>
               <div className="form-alert" role="status">{payment.tickets?.length || payment.quantity} tiket berhasil diterbitkan.</div>
-              {payment.tickets?.map((ticket) => <div className="member-dashboard-row" key={ticket.code}><strong>{ticket.code}</strong><span>{ticket.status}</span><small>{formatDate(ticket.schedule.startsAt)}</small></div>)}
+              {payment.tickets?.map((ticket) => <div className="member-dashboard-row member-ticket-receipt" key={ticket.code}>
+                {ticket.qrCodeUrl && <img src={ticket.qrCodeUrl} alt={`QR e-tiket ${ticket.ticketCode || ticket.code}`} />}
+                <div><strong>{ticket.ticketCode || ticket.code}</strong><span>{ticket.status}</span><small>Berlaku 1 hari · {formatDateDdMmYyyy(ticket.validDate || ticket.schedule?.startsAt)}</small></div>
+              </div>)}
             </>}
             {isSettled && payment.type === "MERCH" && <div className="form-alert" role="status">Pesanan berhasil dibayar. {payment.adminContactPhone ? <>Hubungi admin untuk konfirmasi pengiriman: <strong>{payment.adminContactPhone}</strong></> : "Hubungi admin melalui WhatsApp untuk konfirmasi pengiriman."}</div>}
             {!isSettled && status !== "PENDING" && <p>Transaksi tidak berhasil. Anda dapat memulai pembayaran baru dari katalog atau halaman event.</p>}

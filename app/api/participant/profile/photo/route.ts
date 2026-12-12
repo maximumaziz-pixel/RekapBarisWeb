@@ -11,11 +11,12 @@ const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': '
 export async function GET(request: NextRequest) {
   const { user, response } = await requireParticipant();
   if (response) return response;
-  const current = await prisma.user.findUnique({ where: { id: user!.id }, select: { image: true } });
+  const current = await prisma.user.findUnique({ where: { id: user!.id }, select: { image: true, avatarUrl: true } });
   const requestedKey = request.nextUrl.searchParams.get('key') || '';
   const expectedPrefix = '/api/participant/profile/photo?key=';
-  if (!current?.image?.startsWith(expectedPrefix)
-    || current.image !== `${expectedPrefix}${encodeURIComponent(requestedKey)}`
+  const currentImage = current?.avatarUrl || current?.image;
+  if (!currentImage?.startsWith(expectedPrefix)
+    || currentImage !== `${expectedPrefix}${encodeURIComponent(requestedKey)}`
     || path.basename(requestedKey) !== requestedKey
     || !/^[a-z0-9-]{20,100}\.(jpg|png|webp)$/i.test(requestedKey)) {
     return NextResponse.json({ error: 'Foto profil tidak ditemukan.' }, { status: 404 });
@@ -58,10 +59,10 @@ export async function POST(request: NextRequest) {
   try {
     const profile = await prisma.user.update({
       where: { id: user!.id },
-      data: { image },
-      select: { image: true },
+      data: { image, avatarUrl: image },
+      select: { image: true, avatarUrl: true },
     });
-    return NextResponse.json({ image: profile.image });
+    return NextResponse.json({ image: profile.image, avatarUrl: profile.avatarUrl });
   } catch (error) {
     await unlink(path.join(directory, filename)).catch(() => undefined);
     throw error;

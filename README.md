@@ -48,6 +48,7 @@ Navigasi utama yang didefinisikan di aplikasi publik berisi **Home**, **Event**,
 - **Alur tamu:** pilih event aktif, pilih tingkatan, lihat peserta yang dikonfigurasi untuk event/tingkatan tersebut, lalu pilih **Beri Vote**. Form meminta jumlah vote dan data pemilih yang diperlukan; akun tidak diwajibkan.
 - **Kartu peserta:** menampilkan nomor tampil, logo/gambar tim bila tersedia, badge tingkatan, nama sekolah/tim, perolehan vote, dan tombol aksi. Urutan perolehan ditampilkan dari nilai tertinggi ke terendah.
 - **Checkout:** halaman meneruskan pesanan ke API publik. Backend menghitung jumlah vote dikalikan harga per vote yang tersimpan di server; nilai harga dari browser bukan sumber kebenaran. Pembayaran menggunakan integrasi Midtrans Snap pada alur yang tersedia. Status konfirmasi membedakan pembayaran berhasil, menunggu, gagal, atau dialog pembayaran ditutup.
+- **Batas voting:** jadwal penutupan dapat ditetapkan berbeda untuk setiap tingkatan. Halaman menampilkan hasil setelah batas tingkatannya tercapai; Express memeriksa ulang jadwal dan status terlaksana sebelum membuat transaksi vote.
 - **Pemisahan route:** pemilihan event dan tingkatan merupakan alur E-Voting tersendiri, bukan tautan ke detail `/events`; tidak ada pemeriksaan login untuk memulai pembelian.
 
 #### E-Ticketing — tab `tickets`; route Next.js `/e-tiketing`
@@ -55,6 +56,7 @@ Navigasi utama yang didefinisikan di aplikasi publik berisi **Home**, **Event**,
 - **Alur tamu:** pilih event, pilih tingkatan, lalu pilih peserta/tim pada bagian **Pilih Untuk Tonton Siapa**. Isi kategori/jadwal tiket yang ditawarkan, jumlah tiket, nama pembeli, dan nomor WhatsApp untuk proses e-ticket; akun tidak diwajibkan.
 - **Kartu peserta dan tiket:** kartu peserta menampilkan identitas tampil dan tingkatan yang tersedia. Rincian pembelian menampilkan pilihan tiket, jumlah, harga, dan ringkasan nominal.
 - **Checkout:** harga per tiket dan total dihitung/divalidasi oleh API menggunakan konfigurasi server. Pembayaran publik menggunakan alur Midtrans Snap. Setelah konfirmasi pembayaran, informasi e-ticket/QR atau barcode disiapkan/dikirim melalui alur notifikasi yang dikonfigurasi.
+- **Kategori dan pemindaian:** event dapat memiliki beberapa kategori dengan harga/kuota masing-masing. QR tiket berisi token unik, berlaku pada tanggal jadwal tiket di WIB, dan endpoint `POST /api/scan/ticket` menandai pemindaian pertama sebagai terpakai.
 - **Pemisahan route:** halaman ini mempunyai pemilihan event/tingkatan dan checkout tiket tersendiri; kartu event tidak diarahkan ke proses pendaftaran `/events`.
 - **Route bernama mirip:** `/e-ticketing` dan `/ticketing` juga terdapat pada aplikasi Next.js. Keduanya tidak boleh diasumsikan identik dengan `/e-tiketing`; route `/e-tiketing` adalah ejaan yang dipakai tautan/fitur E-Tiketing yang dibahas di atas.
 
@@ -153,6 +155,7 @@ Dashboard operasional di `src/App.jsx` menggunakan navigasi tab. Menu yang ditam
 - **Fungsi:** memilih event dan tingkatan, mengatur nominasi peserta, serta menetapkan harga per vote oleh Admin.
 - **Tampilan/alur:** pilih kartu event, pilih tingkatan, lalu tinjau/kelola daftar peserta yang bersumber dari Konfigurasi Peserta Lomba. Tabel/kartu menampilkan peserta dan status nominasi yang tersedia.
 - **Pengaturan:** tombol **Pengaturan E-Voting** membuka form/modal harga per vote. Simpan memperbarui konfigurasi yang digunakan API saat menghitung total pesanan publik.
+- **Penutupan:** jadwal per tingkatan tersimpan pada `EventTier.votingClosedAt`; `Event.votingClosedAt` tetap menjadi batas global/fallback. Transaksi memvalidasi ulang batas tingkat yang dipilih.
 - **Hak akses:** hanya Admin yang memperoleh kontrol harga; UI menyembunyikan kontrol tersebut dari Penyelenggara dan API menolak akses konfigurasi harga oleh role yang tidak berwenang.
 
 ### Konfigurasi E-Tiketing
@@ -160,6 +163,7 @@ Dashboard operasional di `src/App.jsx` menggunakan navigasi tab. Menu yang ditam
 - **Fungsi:** memilih event/tingkatan dan memantau daftar peserta serta penjualan tiket; Admin menetapkan harga dan kuota.
 - **Tampilan/alur:** pilih event, pilih tingkatan, lalu periksa peserta dan rekap tiket sesuai konfigurasi peserta lomba.
 - **Pengaturan:** tombol **Pengaturan E-Tiketing** membuka pengaturan harga per tiket dan kuota. Backend menggunakan konfigurasi server untuk validasi total.
+- **Kategori:** kategori tiket disimpan pada `TicketCategory` per event. QR daftar ulang yang terbit saat verifikasi dapat dicek melalui `POST /api/scan/re-registration`.
 - **Hak akses:** pengaturan harga/kuota hanya tersedia bagi Admin dan dilindungi di API; Penyelenggara dapat melihat data yang diizinkan untuk eventnya.
 
 ### Merchandise

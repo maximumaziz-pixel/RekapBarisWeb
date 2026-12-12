@@ -21,6 +21,7 @@ export async function GET() {
         teamLogoKey: true,
         supportingDocumentKey: true,
         reregisteredAt: true,
+        reRegistrationQrToken: true,
         createdAt: true,
         user: { select: { institution: true } },
         event: {

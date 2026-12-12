@@ -15,6 +15,8 @@ declare module 'next-auth' {
       name?: string | null;
       email?: string | null;
       image?: string | null;
+      phone?: string | null;
+      institution?: string | null;
     };
   }
 }
@@ -24,5 +26,7 @@ declare module 'next-auth/jwt' {
     id?: string;
     role?: UserRole;
     isVerified?: boolean;
+    phone?: string | null;
+    institution?: string | null;
   }
 }

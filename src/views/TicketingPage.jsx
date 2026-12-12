@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { io } from 'socket.io-client';
 import { Award, CalendarDays, CheckCircle2, ChevronRight, MapPin, Minus, Plus, School, Search, Ticket, Users, X } from 'lucide-react';
 import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi } from '../utils/publicCheckout.js';
-import { formatEventCompetitionDates } from '../utils/eventDates.js';
+import { formatDateDdMmYyyy, formatEventCompetitionDates } from '../utils/eventDates.js';
 import { orderTicketParticipants } from '../utils/publicVotingLive.js';
 import CompetitionParticipantCard from '../components/CompetitionParticipantCard.jsx';
 import PublicLiveSupportMarquee from '../components/PublicLiveSupportMarquee.jsx';
@@ -392,7 +392,7 @@ export default function TicketingPage() {
               {ticketReceipt.length > 0 && <div className="public-ticket-receipt" aria-label="E-tiket Anda">
                 {ticketReceipt.map((ticket, index) => <article key={ticket.ticketCode} className="public-ticket-receipt-card">
                   <img src={ticket.qrCodeUrl} alt={`QR e-tiket ${index + 1}`} />
-                  <div><strong>E-Tiket {index + 1}</strong><code>{ticket.ticketCode}</code></div>
+                  <div><strong>E-Tiket {index + 1}</strong><code>{ticket.ticketCode}</code><small>Berlaku 1 hari · {formatDateDdMmYyyy(ticket.validDate) || formatEventCompetitionDates(eventDetail)}</small></div>
                 </article>)}
               </div>}
               <button type="submit" disabled={processing || !selectedTicket || selectedTicket.remaining === 0 || quantity > maxTicketQuantity || !scheduleId} className="public-checkout-submit">

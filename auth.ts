@@ -158,16 +158,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         ? await prisma.user.findUnique({
           where: { id: userId },
           select: {
-            id: true, role: true, isVerified: true, isApproved: true,
-            approvalStatus: true, status: true, authVersion: true,
+            id: true, name: true, role: true, isVerified: true, isApproved: true,
+            approvalStatus: true, status: true, authVersion: true, image: true, avatarUrl: true, phone: true, institution: true,
           },
         })
         : email
           ? await prisma.user.findUnique({
             where: { email: String(email).toLowerCase() },
             select: {
-              id: true, role: true, isVerified: true, isApproved: true,
-              approvalStatus: true, status: true, authVersion: true,
+              id: true, name: true, role: true, isVerified: true, isApproved: true,
+              approvalStatus: true, status: true, authVersion: true, image: true, avatarUrl: true, phone: true, institution: true,
             },
           })
           : null;
@@ -186,16 +186,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       token.accountDisabled = false;
       token.id = databaseUser.id;
       token.sub = databaseUser.id;
+      token.name = databaseUser.name;
+      token.phone = databaseUser.phone;
+      token.institution = databaseUser.institution;
       token.role = databaseUser.role as UserRole;
       token.isVerified = databaseUser.isVerified;
       token.ver = databaseUser.authVersion;
+      token.picture = databaseUser.avatarUrl || databaseUser.image || null;
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.accountDisabled ? '' : String(token.id ?? '');
+        session.user.name = typeof token.name === 'string' ? token.name : null;
+        session.user.phone = typeof token.phone === 'string' ? token.phone : null;
+        session.user.institution = typeof token.institution === 'string' ? token.institution : null;
         session.user.role = token.role as UserRole;
         session.user.isVerified = !token.accountDisabled && Boolean(token.isVerified);
+        session.user.image = typeof token.picture === 'string' ? token.picture : null;
       }
       return session;
     },

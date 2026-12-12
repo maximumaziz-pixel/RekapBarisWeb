@@ -11,9 +11,12 @@ import {
 } from "../utils/ranking-awards.js";
 import LeaderboardCards from "./LeaderboardCards.jsx";
 import {
-  ArrowLeft, ClipboardList, Clock3, Download, Eraser, ExternalLink, Megaphone,
-  Pencil, Printer, Redo2, RotateCcw, Trophy, Undo2
+  ArrowLeft, CalendarDays, Check, ChevronRight, ClipboardList, Clock3, Download,
+  Eraser, ExternalLink, FileText, Megaphone, Pencil, Printer, Redo2, RotateCcw,
+  Search, Trophy, Undo2, UsersRound, X
 } from "lucide-react";
+import { formatDateDdMmYyyy, formatEventCompetitionDates } from "../utils/eventDates.js";
+import { buildParticipantScorePdf, buildZipArchive } from "../utils/scoring-export.js";
 
 async function request(path, options = {}) {
   const response = await fetch(`/api${path}`, {
@@ -40,6 +43,29 @@ const parseTimeSeconds = (value) => {
     return values.map((item, index) => group?.comparisonTypes?.[index] === "time" ? timeText(item) : scoreText(item)).join(" / ");
   };
 const announcementTab = { id: "announcement", label: "Pengumuman lomba", icon: Megaphone };
+const eventLatestDate = (event) => {
+  const tiers = Array.isArray(event?.tiers)
+    ? event.tiers
+    : Array.isArray(event?.scoringConfiguration?.tiers)
+      ? event.scoringConfiguration.tiers
+      : Array.isArray(event?.scoringConfiguration?.eventDetails?.registrationTiers)
+        ? event.scoringConfiguration.eventDetails.registrationTiers
+        : [];
+  const dates = tiers.map((tier) => tier.competitionDate).filter(Boolean);
+  if (!dates.length) dates.push(event?.startsAt || event?.date);
+  return dates.reduce((latest, value) => {
+    const formatted = formatDateDdMmYyyy(value);
+    if (!formatted) return latest;
+    const [day, month, year] = formatted.split("-").map(Number);
+    return Math.max(latest, Date.UTC(year, month - 1, day));
+  }, 0);
+};
+const safeFilePart = (value) => String(value || "peserta")
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .replace(/[^a-z0-9]+/gi, "_")
+  .replace(/^_+|_+$/g, "")
+  .slice(0, 72) || "peserta";
 const defaultScoreLevels = [
   { name: "KS", color: "#e36b6b", columnCount: 1 },
   { name: "K", color: "#e6c94b", columnCount: 2 },
@@ -121,6 +147,11 @@ export default function ScoringModule({
   const [eventDetailOpen, setEventDetailOpen] = useState(false);
   const [selectedParticipantId, setSelectedParticipantId] = useState("");
   const [scoreEditorStage, setScoreEditorStage] = useState("events");
+  const [scoreEventSearch, setScoreEventSearch] = useState("");
+  const [scoreParticipantSearch, setScoreParticipantSearch] = useState("");
+  const [bundleBusy, setBundleBusy] = useState(false);
+  const [bundleProgress, setBundleProgress] = useState(0);
+  const [bundleResult, setBundleResult] = useState(null);
   const [selectedJudgeId, setSelectedJudgeId] = useState("");
   const [scoreEditHistory, setScoreEditHistory] = useState([]);
   const [scoreEditFuture, setScoreEditFuture] = useState([]);
@@ -139,6 +170,8 @@ export default function ScoringModule({
   const [dirtyDraft, setDirtyDraft] = useState(false);
   const [leaderboardStage, setLeaderboardStage] = useState("events");
   const isAdminScoreEditor = mode === "recap" && initialTab === "master";
+  const isScoreReviewFullscreen = isAdminScoreEditor
+    && ["participants", "participant-sheet"].includes(scoreEditorStage);
 
   useEffect(() => {
     if (!events.some((event) => event.id === eventId)) {
@@ -731,6 +764,15 @@ export default function ScoringModule({
     return { label: "BELUM", className: "is-pending" };
   };
   const selectedEvent = events.find((event) => event.id === eventId);
+  const sortedEvents = useMemo(() => [...events].sort((left, right) => (
+    eventLatestDate(right) - eventLatestDate(left)
+    || String(left.name || "").localeCompare(String(right.name || ""), "id")
+  )), [events]);
+  const sortedParticipants = useMemo(() => [...participants].sort((left, right) => (
+    (Number(left.number) || Number.MAX_SAFE_INTEGER) - (Number(right.number) || Number.MAX_SAFE_INTEGER)
+    || String(left.teamName || left.participantName || "").localeCompare(String(right.teamName || right.participantName || ""), "id")
+  )), [participants]);
+  const reportParticipant = participants.find((participant) => participant.registrationId === selectedParticipantId);
   const savedManualRankingResults = config?.settings?.rankingAwards?.manualResults;
   useEffect(() => {
     setManualRankingDraft(Array.isArray(savedManualRankingResults) ? savedManualRankingResults : []);
@@ -789,6 +831,95 @@ export default function ScoringModule({
     setScoreEditFuture((future) => future.slice(1));
     setDeviceSaved(false);
     setDirtyDraft(true);
+  };
+
+  const reportDataFor = (participant) => {
+    const displayName = formatSchoolTeamName(participant) || participant.teamName || participant.participantName || "Peserta";
+    return {
+      displayName,
+      number: participant.number || "—",
+      total: participant.total,
+      performanceTime: participant.performanceTime || "",
+      criteria: participant.scores || [],
+      penalties: participant.penalties || [],
+      status: statusFor(participant).label
+    };
+  };
+  const downloadBlob = (blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const downloadParticipantPdf = async (participant) => {
+    if (!participant) return;
+    setBusy(true);
+    setError("");
+    try {
+      const report = reportDataFor(participant);
+      const pdf = await buildParticipantScorePdf({
+        eventName: scoring?.event.name || selectedEvent?.name || "Event",
+        tierName: activeTier?.name || "Tingkatan",
+        participant: report,
+        criteria: report.criteria,
+        judges,
+        penalties: report.penalties,
+        eventLogoUrl: selectedEvent?.posterUrl,
+        status: report.status
+      });
+      downloadBlob(new Blob([pdf], { type: "application/pdf" }), `${safeFilePart(report.number)}_${safeFilePart(report.displayName)}.pdf`);
+    } catch (downloadError) {
+      setError(`PDF peserta tidak dapat dibuat: ${downloadError.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const downloadAllParticipantPdfs = async () => {
+    if (!sortedParticipants.length) {
+      setError("Belum ada peserta pada tingkatan ini untuk dibuatkan PDF.");
+      return;
+    }
+    setBundleBusy(true);
+    setBundleProgress(0);
+    setBundleResult(null);
+    setError("");
+    try {
+      const files = [];
+      for (let index = 0; index < sortedParticipants.length; index += 1) {
+        const participant = sortedParticipants[index];
+        const report = reportDataFor(participant);
+        const pdf = await buildParticipantScorePdf({
+          eventName: scoring?.event.name || selectedEvent?.name || "Event",
+          tierName: activeTier?.name || "Tingkatan",
+          participant: report,
+          criteria: report.criteria,
+          judges,
+          penalties: report.penalties,
+          eventLogoUrl: selectedEvent?.posterUrl,
+          status: report.status
+        });
+        const number = String(participant.number || index + 1).padStart(2, "0");
+        files.push({
+          name: `${number}_${safeFilePart(report.displayName)}.pdf`,
+          data: pdf
+        });
+        setBundleProgress(Math.round(((index + 1) / sortedParticipants.length) * 100));
+        await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      }
+      const archive = buildZipArchive(files);
+      setBundleResult({
+        blob: new Blob([archive], { type: "application/zip" }),
+        files: files.map(({ name, data }) => ({ name, size: data.byteLength })),
+        size: archive.byteLength,
+        filename: `Nilai_Peserta_${safeFilePart(activeTier?.name)}_${safeFilePart(scoring?.event.name)}.zip`
+      });
+    } catch (downloadError) {
+      setError(`Bundle PDF tidak dapat dibuat: ${downloadError.message}`);
+    } finally {
+      setBundleBusy(false);
+    }
   };
 
   const printScoringSheet = (selector, title, detail) => {
@@ -996,7 +1127,7 @@ export default function ScoringModule({
   const leaderboardTitle = isAdminLeaderboard ? "Leaderboard" : isAnnouncementView ? "Pengumuman" : isAdminScoreEditor ? "Edit Nilai & Penalti" : "Rekap penilaian";
   const isRankingConfiguration = mode === "configuration" && initialConfigCard === "ranking";
 
-  return <div className={`scoring-module${isRankedResultView ? " admin-leaderboard-module" : ""}${isAdminScoreEditor ? " admin-score-editor-module" : ""}`}>
+  return <div className={`scoring-module${isRankedResultView ? " admin-leaderboard-module" : ""}${isAdminScoreEditor ? " admin-score-editor-module" : ""}${isScoreReviewFullscreen ? " is-score-review-fullscreen" : ""}`}>
     <div className="panel-title">
       <span className="eyebrow">{mode === "configuration" ? isRankingConfiguration ? "PENGATURAN PERINGKAT" : "PENGATURAN PENILAIAN" : isAdminLeaderboard ? "HASIL PENILAIAN EVENT" : isAnnouncementView ? "PENGUMUMAN PENILAIAN EVENT" : isAdminScoreEditor ? "PENGELOLAAN NILAI EVENT" : "REKAPITULASI PENILAIAN"}</span>
       <h2>{mode === "configuration" ? isRankingConfiguration ? "Konfigurasi Peringkat" : "Konfigurasi penilaian" : leaderboardTitle}</h2>
@@ -1026,7 +1157,30 @@ export default function ScoringModule({
     {(isRankedResultView || isAdminScoreEditor || tab === "recap" || isResultTab || tab === announcementTab.id) && !eventDetailOpen && (!isAdminScoreEditor || scoreEditorStage === "events") && (
       <section className="dashboard-panel scoring-panel hud-card">
         <div className="panel-heading"><div><span className="eyebrow">{tab === "recap" || isRankedResultView || isAdminScoreEditor ? "PILIH EVENT" : resultTabLabel}</span><h3>{isAdminLeaderboard ? "Leaderboard penilaian per event" : isAnnouncementView ? "Pilih event untuk melihat pengumuman" : isAdminScoreEditor ? "Pilih event yang akan dikelola" : tab === "recap" ? "Rekap nilai per event" : tab === announcementTab.id ? "Pilih event untuk melihat pengumuman" : `Pilih event untuk melihat ${resultTabLabel.toLocaleLowerCase("id-ID")}`}</h3></div></div>
-        {!events.length ? <p className="empty-inline">Belum ada event tersedia.</p> : <div className="scoring-event-cards">
+        {isAdminScoreEditor && <label className="score-review-search score-event-search">
+          <Search size={18} aria-hidden="true" />
+          <input value={scoreEventSearch} onChange={(event) => setScoreEventSearch(event.target.value)} placeholder="Cari nama event..." aria-label="Cari nama event" />
+        </label>}
+        {!events.length ? <p className="empty-inline">Belum ada event tersedia.</p> : isAdminScoreEditor ? <div className="score-event-list">
+          {sortedEvents.filter((event) => `${event.name} ${event.institution || ""} ${event.location || ""}`.toLocaleLowerCase("id-ID").includes(scoreEventSearch.trim().toLocaleLowerCase("id-ID"))).map((event) => <article className="score-event-list-row" key={event.id}>
+            <span className="score-event-list-icon"><Trophy size={21} /></span>
+            <div className="score-event-list-copy">
+              <strong>{event.name}</strong>
+              <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}{event.location ? ` · ${event.location}` : ""}</span>
+              <small>{(event.tiers || []).map((tier) => tier.name).filter(Boolean).join(", ") || event.institution || "Tingkatan mengikuti konfigurasi nilai"}</small>
+            </div>
+            <span className={`score-event-status${event.isCompleted || event.status === "COMPLETED" ? " is-completed" : ""}`}>{event.isCompleted || event.status === "COMPLETED" ? "COMPLETED" : event.status || "APPROVED"}</span>
+            <button className="button button-primary score-event-select" type="button" onClick={() => {
+              setEventId(event.id);
+              setTierId("");
+              setSelectedParticipantId("");
+              setScoreParticipantSearch("");
+              setEventDetailOpen(true);
+              setScoreEditorStage("tiers");
+            }}>Pilih Event <ChevronRight size={17} /></button>
+          </article>)}
+          {!sortedEvents.some((event) => `${event.name} ${event.institution || ""} ${event.location || ""}`.toLocaleLowerCase("id-ID").includes(scoreEventSearch.trim().toLocaleLowerCase("id-ID"))) && <p className="empty-inline">Tidak ada event yang cocok dengan pencarian.</p>}
+        </div> : <div className="scoring-event-cards">
           {events.map((event) => <button className="scoring-event-card event-card-consistent hud-card" type="button" key={event.id} onClick={() => {
             setEventId(event.id);
             setTierId("");
@@ -1057,17 +1211,139 @@ export default function ScoringModule({
             <h4>{tier.name}{tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}</h4>
             <div className="admin-score-tier-actions">
               <button className="button button-primary" type="button" onClick={() => { setTierId(tier.id); setSelectedParticipantId(""); setTab("recap"); setScoreEditorStage("roster"); }}>
-                <ClipboardList size={15} /> Edit nilai / input waktu &amp; penalti
+                <ClipboardList size={15} /> Input Nilai &amp; Penalti
               </button>
               <button className="button button-outline" type="button" onClick={() => { setTierId(tier.id); setTab("master"); setScoreEditorStage("master"); }}>
-                <Download size={15} /> Lihat master data keseluruhan
+                <Download size={15} /> Lihat Data Keseluruhan
               </button>
               <button className="button button-outline" type="button" onClick={() => { setTierId(tier.id); setTab("master"); setScoreEditorStage("judge-selection"); }}>
-                <ClipboardList size={15} /> Lihat master data per juri
+                <UsersRound size={15} /> Lihat Data Per Juri
               </button>
+              <button className="button button-outline" type="button" onClick={() => {
+                setTierId(tier.id);
+                setSelectedParticipantId("");
+                setScoreParticipantSearch("");
+                setScoreEditorStage("participants");
+              }}><FileText size={15} /> Nilai Setiap Peserta</button>
             </div>
           </article>)}
         </div>}
+    </section>}
+
+    {isAdminScoreEditor && eventDetailOpen && ["participants", "participant-sheet"].includes(scoreEditorStage) && <section className="score-review-screen">
+      {scoreEditorStage === "participants" ? <div className="score-review-page score-review-roster">
+        <div className="score-review-breadcrumb"><span>PENGELOLAAN NILAI EVENT</span><ChevronRight size={15} /><strong>{scoring?.event.name || selectedEvent?.name || "Event"}</strong><ChevronRight size={15} /><span>{activeTier?.name || "Tingkatan"}</span></div>
+        <div className="score-review-page-heading">
+          <button className="button button-outline score-review-back" type="button" onClick={() => setScoreEditorStage("tiers")}><ArrowLeft size={16} /> Kembali ke Tingkatan</button>
+          <div className="score-review-heading-row">
+            <div><h2>Daftar Peserta — Tingkat {activeTier?.name || "..."}</h2><p>Pilih peserta untuk melihat rincian nilai dari masing-masing juri.</p></div>
+            <button className="button button-primary score-review-download-all" type="button" disabled={bundleBusy || !sortedParticipants.length} onClick={() => void downloadAllParticipantPdfs()}>
+              <Download size={17} /> {bundleBusy ? `Menyiapkan PDF... ${bundleProgress}%` : "Download Semua Nilai (ZIP/PDF)"}
+            </button>
+          </div>
+        </div>
+        {!scoring || scoring.activeTier?.id !== tierId
+          ? <p className="empty-inline">Memuat daftar peserta...</p>
+          : <div className="score-review-roster-content">
+            <label className="score-review-search">
+              <Search size={18} aria-hidden="true" />
+              <input value={scoreParticipantSearch} onChange={(event) => setScoreParticipantSearch(event.target.value)} placeholder="Cari nama tim/peserta atau nomor urut..." aria-label="Cari nama peserta atau nomor urut" />
+            </label>
+            <div className="score-review-table-wrap">
+              <table className="score-review-roster-table">
+                <thead><tr><th>No. Urut</th><th>Nama Tim / Peserta</th><th>Status Penilaian</th><th>Aksi</th></tr></thead>
+                <tbody>
+                  {sortedParticipants.filter((participant) => `${formatSchoolTeamName(participant)} ${participant.number || ""}`.toLocaleLowerCase("id-ID").includes(scoreParticipantSearch.trim().toLocaleLowerCase("id-ID"))).map((participant, index) => {
+                    const status = statusFor(participant);
+                    return <tr key={participant.registrationId}>
+                      <td className="score-review-number">{String(participant.number || index + 1).padStart(2, "0")}</td>
+                      <td className="score-review-name">{formatSchoolTeamName(participant) || participant.participantName || "Peserta"}</td>
+                      <td><span className={`score-review-status ${status.className}`}><Check size={14} />{status.label === "SUDAH" ? "Selesai Dinilai" : status.label === "PROSES" ? "Dalam Proses" : "Belum Dinilai"}</span></td>
+                      <td><button className="button button-outline score-review-open" type="button" onClick={() => {
+                        setSelectedParticipantId(participant.registrationId);
+                        setScoreEditorStage("participant-sheet");
+                      }}>Lihat Nilai <ChevronRight size={16} /></button></td>
+                    </tr>;
+                  })}
+                  {!sortedParticipants.length && <tr><td colSpan="4" className="score-review-empty">Belum ada peserta pada tingkatan ini.</td></tr>}
+                  {sortedParticipants.length > 0 && !sortedParticipants.some((participant) => `${formatSchoolTeamName(participant)} ${participant.number || ""}`.toLocaleLowerCase("id-ID").includes(scoreParticipantSearch.trim().toLocaleLowerCase("id-ID"))) && <tr><td colSpan="4" className="score-review-empty">Tidak ada peserta yang cocok dengan pencarian.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>}
+      </div> : <div className="score-review-page score-review-detail">
+        <div className="score-review-breadcrumb"><span>PENGELOLAAN NILAI EVENT</span><ChevronRight size={15} /><strong>{scoring?.event.name || selectedEvent?.name || "Event"}</strong><ChevronRight size={15} /><span>{activeTier?.name || "Tingkatan"}</span></div>
+        <div className="score-review-page-heading">
+          <div className="score-review-heading-row">
+            <div><h2>Lembar Rincian Nilai Peserta</h2><p>Rekapitulasi penilaian peserta untuk tingkat perlombaan {activeTier?.name || "—"}.</p></div>
+            <button className="button button-primary" type="button" disabled={busy || !reportParticipant} onClick={() => void downloadParticipantPdf(reportParticipant)}><Download size={17} /> Download PDF Peserta Ini</button>
+          </div>
+          <button className="button button-outline score-review-back" type="button" onClick={() => setScoreEditorStage("participants")}><ArrowLeft size={16} /> Kembali ke Daftar Peserta</button>
+        </div>
+        {!reportParticipant || !scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat lembar rincian nilai...</p> : (() => {
+          const report = reportDataFor(reportParticipant);
+          const reportJudges = judges.filter((judge) => report.criteria.some((criterion) => (judge.categoryIds || []).includes(criterion.categoryId)));
+          const grossTotal = report.criteria.reduce((sum, criterion) => sum + (Number(criterion.total) || 0) * (Number(criterion.weight) || 0), 0);
+          const penaltyTotal = report.penalties.reduce((sum, penalty) => sum + (Number(penalty.total) || 0), 0);
+          return <article className="score-review-official-sheet">
+            <header className="score-review-official-header">
+              <img src="/assets/logo.png" alt="Logo Rekap Baris / Panitia" />
+              <div><span>PANITIA PELAKSANA {scoring.event.name}</span><strong>LEMBAR REKAPITULASI NILAI PESERTA</strong><b>TINGKAT {activeTier?.name || "—"}{activeTier?.system === "GRAND_FINAL" ? " — GRAND FINAL" : ""}</b></div>
+              {selectedEvent?.posterUrl ? <img src={selectedEvent.posterUrl} alt={`Logo ${scoring.event.name}`} /> : <span className="score-review-event-mark">{(scoring.event.name || "EVENT").slice(0, 3).toUpperCase()}</span>}
+            </header>
+            <div className="score-review-identity">
+              <span>Nama Tim / Peserta: <strong>{report.displayName}</strong></span>
+              <span>Nomor Tampil: <strong>{report.number}</strong></span>
+              <span>Tingkat: <strong>{activeTier?.name || "—"}</strong></span>
+            </div>
+            <div className="score-review-table-wrap">
+              <table className="score-review-detail-table">
+                <thead><tr><th>No.</th><th>Aspek Penilaian</th>{reportJudges.map((judge) => <th key={judge.id}>{labelOf(judge)}</th>)}<th>Total Nilai</th></tr></thead>
+                <tbody>
+                  {report.criteria.map((criterion, index) => <tr key={criterion.criterionId}>
+                    <td>{index + 1}</td><td><strong>{criterion.categoryName}</strong><span>{criterion.name}</span></td>
+                    {reportJudges.map((judge) => {
+                      const judgeScore = criterion.judgeScores.find((score) => score.label === labelOf(judge));
+                      return <td key={judge.id}>{scoreText(judgeScore?.value)}</td>;
+                    })}
+                    <td><strong>{scoreText((Number(criterion.total) || 0) * (Number(criterion.weight) || 0))}</strong></td>
+                  </tr>)}
+                  {!report.criteria.length && <tr><td colSpan={reportJudges.length + 3} className="score-review-empty">Belum ada rincian nilai untuk peserta ini.</td></tr>}
+                </tbody>
+                <tfoot><tr><th colSpan={reportJudges.length + 2}>TOTAL NILAI KOTOR</th><th>{scoreText(grossTotal)}</th></tr></tfoot>
+              </table>
+            </div>
+            <div className="score-review-summary">
+              <div className="score-review-penalty-breakdown">
+                <h3>Rincian Pengurangan Penalti</h3>
+                {report.penalties.length ? report.penalties.map((penalty) => <div key={penalty.id}><span>{penalty.name} ({penalty.quantity} × {penalty.value})</span><strong>-{scoreText(penalty.total)}</strong></div>) : <p>Tidak ada pengurangan penalti.</p>}
+                <div className="score-review-penalty-total"><span>Total Pengurangan Penalti</span><strong>-{scoreText(penaltyTotal)}</strong></div>
+                <p>Waktu tampil: <strong>{report.performanceTime || "—"}</strong></p>
+              </div>
+              <div className="score-review-final-total"><span>TOTAL NILAI AKHIR</span><strong>{report.total === null || report.total === undefined ? "Belum lengkap" : scoreText(report.total)}</strong></div>
+            </div>
+          </article>;
+        })()}
+      </div>}
+      {bundleBusy || bundleResult ? <div className="score-review-modal-backdrop">
+        <section className="score-review-bundle-modal" role="dialog" aria-modal="true" aria-labelledby="score-review-bundle-title">
+          <button className="score-review-modal-close" type="button" aria-label="Tutup" disabled={bundleBusy} onClick={() => setBundleResult(null)}><X size={20} /></button>
+          <h2 id="score-review-bundle-title">Unduh Bundle Nilai Peserta (ZIP)</h2>
+          <p>Langkah 5 dari 5: Mengompres dan menyiapkan berkas</p>
+          <div className={`score-review-bundle-state${bundleResult ? " is-complete" : ""}`} role="status">
+            <Check size={17} /> {bundleResult ? `Pembuatan bundle berkas selesai! (${bundleResult.files.length} PDF)` : `Membuat lembar PDF... ${bundleProgress}%`}
+          </div>
+          <div className="score-review-progress"><span style={{ width: `${bundleResult ? 100 : bundleProgress}%` }} /></div>
+          {bundleResult && <>
+            <p><strong>File:</strong> {bundleResult.filename}<br /><strong>Format:</strong> ZIP Archive<br /><strong>Total:</strong> {bundleResult.files.length} dokumen PDF</p>
+            <div className="score-review-bundle-files">{bundleResult.files.map((file) => <div key={file.name}><FileText size={18} /><span><strong>{file.name}</strong><small>{(file.size / 1024).toFixed(1)} KB · Siap</small></span></div>)}</div>
+          </>}
+          <div className="score-review-bundle-actions">
+            {bundleResult && <button className="button button-primary" type="button" onClick={() => downloadBlob(bundleResult.blob, bundleResult.filename)}><Download size={16} /> Download File ZIP ({(bundleResult.size / (1024 * 1024)).toFixed(1)} MB)</button>}
+            <button className="button button-outline" type="button" disabled={bundleBusy} onClick={() => setBundleResult(null)}>Tutup</button>
+          </div>
+        </section>
+      </div> : null}
     </section>}
 
     {isAdminScoreEditor && eventDetailOpen && scoreEditorStage === "roster" && <section className="dashboard-panel scoring-panel hud-card">

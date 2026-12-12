@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { io } from 'socket.io-client';
 import { ArrowRight, CalendarDays, MapPin, Plus, Trophy } from 'lucide-react';
 import DashboardWelcomeBanner from '../../../src/components/DashboardWelcomeBanner.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
@@ -33,6 +34,7 @@ function groupByEvent(registrations) {
 export default function ParticipantDashboardPage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const loadRef = useRef(() => {});
   useEffect(() => {
     let active = true;
     let inFlight = false;
@@ -53,11 +55,26 @@ export default function ParticipantDashboardPage() {
         inFlight = false;
       }
     };
+    loadRef.current = loadDashboard;
     loadDashboard();
     const refresh = window.setInterval(loadDashboard, 15000);
     return () => {
       active = false;
       window.clearInterval(refresh);
+    };
+  }, []);
+
+  // Poin 5: dengarkan sinyal real-time Socket.IO dari backend Express. Begitu juri
+  // menyimpan nilai, rekap peserta langsung diperbarui tanpa refresh manual.
+  useEffect(() => {
+    const socket = io({ path: '/socket.io', withCredentials: true, transports: ['websocket', 'polling'] });
+    const onScoringUpdate = () => { loadRef.current(); };
+    socket.on('scoring:master-updated', onScoringUpdate);
+    socket.on('scoring:configuration-updated', onScoringUpdate);
+    return () => {
+      socket.off('scoring:master-updated', onScoringUpdate);
+      socket.off('scoring:configuration-updated', onScoringUpdate);
+      socket.close();
     };
   }, []);
 
@@ -104,6 +121,10 @@ export default function ParticipantDashboardPage() {
                 {registrations.map((registration) => <span key={registration.id}>
                   <Link href={assessmentHref(event, registration)}>{registration.teamName || registration.participantName}</Link>
                   <small>{registration.scoringTierName || 'Tingkat belum ditentukan'}</small>
+                  {registration.reregisteredAt && registration.reRegistrationQrToken && <span className="participant-reregistration-qr">
+                    <img src={`/api/participant/registrations/${encodeURIComponent(registration.id)}/qr`} alt={`QR daftar ulang ${registration.teamName || registration.participantName}`} />
+                    <small>QR Daftar Ulang · Terverifikasi</small>
+                  </span>}
                 </span>)}
               </div>
               <div className="participant-joined-actions">

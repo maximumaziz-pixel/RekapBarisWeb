@@ -21,23 +21,41 @@ jobs:
             export PATH=$PATH:/usr/local/bin:~/.nvm/versions/node/$(ls ~/.nvm/versions/node 2>/dev/null | tail -n 1)/bin
             cd /var/www/rekapbaris
 
-            # 1. Ambil DATABASE_URL saja dari .env tanpa source seluruh file
-            mkdir -p ~/backups
-            if [ -f .env ]; then
-              RAW_DB_URL=$(grep -E '^DATABASE_URL=' .env | head -n 1 | cut -d '=' -f2- | tr -d '"' | tr -d "'")
-              if [ -n "$RAW_DB_URL" ]; then
-                CLEAN_DB_URL=$(echo "$RAW_DB_URL" | sed 's/?.*//')
-                pg_dump "$CLEAN_DB_URL" > "$HOME/backups/db_$(date +%Y%m%d_%H%M%S).sql" || echo "Skip backup warning"
-              fi
+            # 1. Wajib backup database sebelum menarik kode atau menjalankan migrasi.
+            umask 077
+            mkdir -p /var/www/backups
+            if [ ! -f .env ]; then
+              echo "Deployment dibatalkan: file .env produksi tidak ditemukan."
+              exit 1
             fi
+            DATABASE_URL=$(awk -F= '/^DATABASE_URL=/ { sub(/^[^=]*=/, ""); sub(/^[ \t]*["\047]/, ""); sub(/["\047][ \t]*$/, ""); sub(/\r$/, ""); print; exit }' .env)
+            if [ -z "$DATABASE_URL" ]; then
+              echo "Deployment dibatalkan: DATABASE_URL tidak tersedia pada .env."
+              exit 1
+            fi
+            if ! command -v pg_dump >/dev/null 2>&1; then
+              echo "Deployment dibatalkan: pg_dump tidak ditemukan pada VPS."
+              exit 1
+            fi
+            BACKUP_FILE="/var/www/backups/rekapbaris_$(date +%Y%m%d_%H%M%S).sql"
+            BACKUP_TEMP="${BACKUP_FILE}.tmp"
+            trap 'if [ -n "${BACKUP_TEMP:-}" ]; then rm -f -- "$BACKUP_TEMP"; fi' EXIT
+            pg_dump --no-owner --no-acl "$DATABASE_URL" > "$BACKUP_TEMP"
+            if [ ! -s "$BACKUP_TEMP" ]; then
+              echo "Deployment dibatalkan: file backup PostgreSQL kosong."
+              exit 1
+            fi
+            mv -- "$BACKUP_TEMP" "$BACKUP_FILE"
+            trap - EXIT
+            BACKUP_TEMP=""
 
-            # 2. Tarik pembaruan kode tanpa mengganggu .env dan uploads/
-            git stash --include-untracked || true
-            git pull origin main
+            # .env dan uploads/ diabaikan Git, sehingga pull tidak menimpa data produksi.
+            # Fast-forward only juga mencegah stash yang dapat menyentuh file lokal.
+            git pull --ff-only origin main
 
-            # 3. Install, sinkronisasi Prisma aman, build, dan restart PM2
+            # 2. Terapkan hanya migrasi versioned; tidak menggunakan db push.
             npm install --include=dev
             npx prisma generate
-            npx prisma db push
+            npx prisma migrate deploy
             npm run build
             pm2 restart all

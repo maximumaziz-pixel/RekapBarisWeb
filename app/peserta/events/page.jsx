@@ -19,7 +19,7 @@ function createTeam(id, tiers) {
 }
 
 function eventAvailability(event) {
-  if (event.status === 'COMPLETED') return 'Selesai';
+  if (event.isCompleted || event.status === 'COMPLETED') return 'Selesai';
   const end = event.endsAt ? new Date(event.endsAt) : event.startsAt ? new Date(event.startsAt) : null;
   if (!end) return 'Buka';
   if (!event.endsAt) end.setHours(23, 59, 59, 999);
@@ -66,13 +66,15 @@ export default function ParticipantEventsPage() {
     .sort((left, right) => {
       const leftDate = left.startsAt ? new Date(left.startsAt).getTime() : Number.MAX_SAFE_INTEGER;
       const rightDate = right.startsAt ? new Date(right.startsAt).getTime() : Number.MAX_SAFE_INTEGER;
-      if (sortOrder === 'newest') return rightDate - leftDate;
+      if (sortOrder === 'newest' || sortOrder === 'default') return rightDate - leftDate;
       if (sortOrder === 'oldest') return leftDate - rightDate;
-      return 0;
+      return rightDate - leftDate;
     });
+  const pendingEvents = visibleEvents.filter((event) => !event.isCompleted && event.status !== 'COMPLETED');
+  const completedEvents = visibleEvents.filter((event) => event.isCompleted || event.status === 'COMPLETED');
 
   function startRegistration(event) {
-    if (event.status === 'COMPLETED') return;
+    if (event.isCompleted || event.status === 'COMPLETED') return;
     setError('');
     setNotice('');
     setSelected(event);
@@ -149,14 +151,20 @@ export default function ParticipantEventsPage() {
     {!loading && <p className="participant-event-count">Menampilkan {visibleEvents.length} dari {events.length} event</p>}
     {loading ? <div className="participant-loading"><span className="loader-orbit" />Memuat katalog event...</div>
       : !visibleEvents.length ? <div className="participant-panel participant-empty">{events.length ? 'Tidak ada event yang sesuai dengan pencarian.' : 'Belum ada event aktif yang dibuka untuk pendaftaran.'}</div>
-        : <div className="participant-event-grid">{visibleEvents.map((event) => <article className="participant-event-card event-card-consistent hud-card" key={event.id}>
-          <div className="participant-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt={`Poster ${event.name}`} /> : <span>REKAP BARIS</span>}<span className={`participant-event-category event-${eventAvailability(event).toLowerCase()}`}>{eventAvailability(event)}</span></div>
-          <div className="participant-event-copy"><span className="participant-eyebrow">{event.institution}</span><h2>{event.name}</h2>
-            <div className="participant-event-meta"><span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span><span><MapPin size={14} />{event.location || 'Lokasi segera diumumkan'}</span><span><Users size={14} />{event.participantCount} pasukan disetujui</span></div>
-            {event.registration && <span className={`participant-status status-${event.registration.status.toLowerCase()}`}>Pendaftaran: {event.registration.status}</span>}
-            <button className="participant-button participant-event-register" type="button" disabled={event.status === 'COMPLETED' || event.registrationDetails?.availableQuota === 0} onClick={() => startRegistration(event)}>{event.status === 'COMPLETED' ? 'Event Telah Terlaksana' : event.registrationDetails?.availableQuota === 0 ? 'Kuota Penuh' : event.registration ? 'Tambahkan Tim' : 'Daftar Event Ini'}<ArrowRight size={15} /></button>
-          </div>
-        </article>)}</div>}
+        : <div className="event-directory-groups">{[['Event Belum Terlaksana', pendingEvents], ['Event Sudah Terlaksana', completedEvents]].map(([title, group]) => group.length > 0 && <section className="event-directory-group" key={title}>
+          <h2>{title}</h2>
+          <div className="participant-event-grid">{group.map((event) => {
+            const completed = event.isCompleted || event.status === 'COMPLETED';
+            return <article className="participant-event-card event-card-consistent hud-card" key={event.id}>
+              <div className="participant-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt={`Poster ${event.name}`} /> : <span>REKAP BARIS</span>}<span className={`participant-event-category event-${eventAvailability(event).toLowerCase()}`}>{eventAvailability(event)}</span></div>
+              <div className="participant-event-copy"><span className="participant-eyebrow">{event.institution}</span><h2>{event.name}</h2>
+                <div className="participant-event-meta"><span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span><span><MapPin size={14} />{event.location || 'Lokasi segera diumumkan'}</span><span><Users size={14} />{event.participantCount} pasukan disetujui</span></div>
+                {event.registration && <span className={`participant-status status-${event.registration.status.toLowerCase()}`}>Pendaftaran: {event.registration.status}</span>}
+                <button className="participant-button participant-event-register" type="button" disabled={completed || event.registrationDetails?.availableQuota === 0} onClick={() => startRegistration(event)}>{completed ? 'Event Telah Terlaksana · Pendaftaran Ditutup' : event.registrationDetails?.availableQuota === 0 ? 'Kuota Penuh' : event.registration ? 'Tambahkan Tim' : 'Daftar Event Ini'}{!completed && <ArrowRight size={15} />}</button>
+              </div>
+            </article>;
+          })}</div>
+        </section>)}</div>}
     {selected && <div className="participant-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setSelected(null); }}>
       <form className="participant-modal participant-registration-modal hud-card" onSubmit={submitRegistration}>
         <button className="participant-modal-close" type="button" aria-label="Tutup formulir" onClick={() => setSelected(null)}><X size={18} /></button>

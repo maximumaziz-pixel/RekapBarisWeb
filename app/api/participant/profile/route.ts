@@ -24,7 +24,7 @@ export async function GET() {
   if (response) return response;
   const profile = await prisma.user.findUnique({
     where: { id: user!.id },
-    select: { name: true, email: true, phone: true, institution: true, image: true, password: true, passwordHash: true },
+    select: { name: true, email: true, phone: true, institution: true, image: true, avatarUrl: true, password: true, passwordHash: true },
   });
   if (!profile) return NextResponse.json({ error: 'Profil tidak ditemukan.' }, { status: 404 });
   const { password, passwordHash, ...publicProfile } = profile;
@@ -85,7 +85,7 @@ export async function PATCH(request: NextRequest) {
       institution: parsed.data.institution || null,
       ...(nextPassword ? { password: nextPassword, passwordHash: nextPassword, authVersion: { increment: 1 } } : {}),
     },
-    select: { name: true, email: true, phone: true, institution: true, image: true },
+    select: { name: true, email: true, phone: true, institution: true, image: true, avatarUrl: true },
   });
   return NextResponse.json({ profile: { ...profile, hasPassword: Boolean(nextPassword || storedPassword) }, message: 'Profil berhasil diperbarui.' });
 }

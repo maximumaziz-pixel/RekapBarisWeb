@@ -46,7 +46,8 @@ export default function ParticipantProfilePage() {
         const photoResponse = await fetch('/api/participant/profile/photo', { method: 'POST', credentials: 'include', body: imageData });
         const photoResult = await photoResponse.json();
         if (!photoResponse.ok) throw new Error(photoResult.error || 'Foto profil tidak dapat disimpan.');
-        setProfile((current) => ({ ...current, image: photoResult.image }));
+        setProfile((current) => ({ ...current, image: photoResult.image, avatarUrl: photoResult.avatarUrl || photoResult.image }));
+        window.dispatchEvent(new CustomEvent('profile-image-updated', { detail: { image: photoResult.avatarUrl || photoResult.image } }));
         setPhoto(null);
       }
       const response = await fetch('/api/participant/profile', {
