@@ -136,7 +136,7 @@ export default function ResultsPage({ onHome, id }) {
     };
   });
 
-  return <section id={id} className={`results-page section-wrap public-results-page${id ? " home-anchor-section" : ""}`}>
+  return <section id={id} className={`results-page section-wrap public-results-page${id ? " home-anchor-section home-scroll-reveal" : ""}`}>
     <header className="results-heading">
       <span className="eyebrow"><Award size={15} /> HASIL PERLOMBAAN</span>
       <h1>{stage === "events" ? "Result" : stage === "tiers" ? "Pilih Tingkatan" : stage === "choices" ? "Pilihan Hasil" : isAnnouncement ? "Pengumuman Perlombaan" : "Leaderboard (Live Score)"}</h1>

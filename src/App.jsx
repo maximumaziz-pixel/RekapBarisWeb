@@ -213,8 +213,11 @@ function App() {
   useEffect(() => {
     if (activeTab !== "home") return undefined;
     const observer = new IntersectionObserver((entries) => {
-      const visibleSections = entries
-        .filter((entry) => entry.isIntersecting)
+      const visibleSections = entries.filter((entry) => {
+        if (!entry.isIntersecting) return false;
+        entry.target.classList.add("is-revealed");
+        return true;
+      })
         .sort((left, right) => left.boundingClientRect.top - right.boundingClientRect.top);
       if (visibleSections[0]) setActiveNavSection(visibleSections[0].target.id);
     }, {
@@ -942,7 +945,7 @@ function App() {
 
       <main className={`main-content ${transitioning ? "page-exit" : "page-enter"}`}>
           <>
-            {activeTab === "home" && <HomePage events={events} directoryEvents={visibleEvents} search={search} setSearch={setSearch} statusFilter={statusFilter} setStatusFilter={setStatusFilter} sortBy={sortBy} setSortBy={setSortBy} products={products} catalogEntries={catalogEntries} loading={loading} onSelect={openEvent} onRegister={() => startAuth("register")} onLogin={() => startAuth("login")} onExplore={() => document.getElementById("home-menu-overview")?.scrollIntoView({ behavior: "smooth" })} onBrowse={() => openTab("events")} onOpenResults={() => openTab("results")} onOpenVoting={() => openTab("voting")} onOpenTicketing={() => openTab("tickets")} onOpenCatalog={() => openTab("merch")} onOpenAbout={() => openTab("about")} onTerms={() => openTab("terms")} onPrivacy={() => openTab("privacy")} onRefund={() => openTab("refund")} />}
+            {activeTab === "home" && <HomePage events={events} directoryEvents={visibleEvents} search={search} setSearch={setSearch} statusFilter={statusFilter} setStatusFilter={setStatusFilter} sortBy={sortBy} setSortBy={setSortBy} products={products} catalogEntries={catalogEntries} loading={loading} onSelect={openEvent} onRegister={() => startAuth("register")} onLogin={() => startAuth("login")} onExplore={() => document.getElementById("event")?.scrollIntoView({ behavior: "smooth" })} onOpenVoting={() => openTab("voting")} onOpenTicketing={() => openTab("tickets")} onOpenCatalog={() => openTab("merch")} onTerms={() => openTab("terms")} onPrivacy={() => openTab("privacy")} onRefund={() => openTab("refund")} />}
             {activeTab === "voting" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat E-Voting...</span></div>}><EVotingPage /></Suspense>}
             {activeTab === "tickets" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat E-Tiketing...</span></div>}><TicketingPage /></Suspense>}
             {activeTab === "payments" && <PublicRegistrationFlow
@@ -1080,8 +1083,8 @@ function App() {
 
 function HomePage({
   events, directoryEvents, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy,
-  products, catalogEntries, loading, onSelect, onRegister, onLogin, onExplore, onBrowse,
-  onOpenResults, onOpenVoting, onOpenTicketing, onOpenCatalog, onOpenAbout, onTerms, onPrivacy, onRefund
+  products, catalogEntries, loading, onSelect, onRegister, onLogin, onExplore,
+  onOpenVoting, onOpenTicketing, onOpenCatalog, onTerms, onPrivacy, onRefund
 }) {
   const votingEvents = events.filter((event) => event.votingEnabled);
   const ticketingEvents = events.filter((event) => event.ticketingEnabled);
@@ -1092,18 +1095,6 @@ function HomePage({
       <section className="trust-strip">
         <div className="section-wrap trust-inner"><span>DIRANCANG UNTUK KOMUNITAS</span><div><Users size={16} /> Penyelenggara</div><div><Trophy size={16} /> Peserta &amp; juri</div><div><CreditCard size={16} /> Penonton</div></div>
       </section>
-      <HomeMenuOverview
-        events={events}
-        products={products}
-        catalogEntries={catalogEntries}
-        loading={loading}
-        onOpenEvents={onBrowse}
-        onOpenResults={onOpenResults}
-        onOpenVoting={onOpenVoting}
-        onOpenTicketing={onOpenTicketing}
-        onOpenCatalog={onOpenCatalog}
-        onOpenAbout={onOpenAbout}
-      />
       <EventPage
         id="event"
         events={directoryEvents}
@@ -1135,7 +1126,7 @@ function HomePage({
         loading={loading}
         onOpen={onOpenTicketing}
       />
-      <HomeServicesSection entries={catalogEntries} products={products} onContact={onRegister} onBrowse={onOpenCatalog} />
+      <HomeServicesSection entries={catalogEntries} products={products} onContact={onRegister} onBrowse={onOpenCatalog} homeReveal />
       <AboutPage id="tentang" onJoin={onRegister} />
       <HomeContactSection onTerms={onTerms} onPrivacy={onPrivacy} onRefund={onRefund} onContact={onRegister} />
     </>
@@ -1143,7 +1134,7 @@ function HomePage({
 }
 
 function HomeFeatureSection({ id, title, description, events, loading, onOpen }) {
-  return <section id={id} className="section-wrap home-feature-section home-anchor-section" aria-labelledby={`${id}-title`}>
+  return <section id={id} className="section-wrap home-feature-section home-anchor-section home-scroll-reveal" aria-labelledby={`${id}-title`}>
     <div className="section-heading">
       <span className="eyebrow">REKAP BARIS / {title.toLocaleUpperCase("id-ID")}</span>
       <h2 id={`${id}-title`}>{title}</h2>
@@ -1163,44 +1154,11 @@ function HomeFeatureSection({ id, title, description, events, loading, onOpen })
   </section>;
 }
 
-function HomeMenuOverview({
-  events, products, catalogEntries, loading, onOpenEvents, onOpenResults, onOpenVoting,
-  onOpenTicketing, onOpenCatalog, onOpenAbout
-}) {
-  const completedEvents = events.filter((event) => event.isCompleted || event.status === "COMPLETED");
-  const votingEvents = events.filter((event) => event.votingEnabled);
-  const ticketingEvents = events.filter((event) => event.ticketingEnabled);
-  const catalogCount = catalogEntries.filter((entry) => entry.isActive !== false).length + products.length;
-  const summaries = [
-    { id: "events", title: "Event", icon: CalendarDays, summary: loading ? "Memuat daftar event..." : `${events.length} event tersedia pada direktori.`, onClick: onOpenEvents },
-    { id: "results", title: "Result / Leaderboard", icon: Trophy, summary: `${completedEvents.length} event ditandai telah terlaksana.`, onClick: onOpenResults },
-    { id: "voting", title: "E-Voting", icon: Vote, summary: `${votingEvents.length} event memiliki konfigurasi voting.`, onClick: onOpenVoting },
-    { id: "tickets", title: "E-Ticketing", icon: TicketCheck, summary: `${ticketingEvents.length} event memiliki konfigurasi tiket.`, onClick: onOpenTicketing },
-    { id: "catalog", title: "Katalog", icon: ShoppingBag, summary: `${catalogCount} layanan atau produk ditampilkan.`, onClick: onOpenCatalog },
-    { id: "about", title: "Tentang", icon: Info, summary: "Informasi Rekap Baris dan cara platform mendukung ekosistem event.", onClick: onOpenAbout }
-  ];
-  return <section className="section-wrap home-menu-overview" id="home-menu-overview" aria-labelledby="home-menu-overview-title">
-    <div className="section-heading">
-      <span className="eyebrow">JELAJAHI REKAP BARIS</span>
-      <h2 id="home-menu-overview-title">Akses menu utama</h2>
-      <p>Ringkasan dari direktori dan layanan yang tersedia, dengan tautan langsung ke setiap bagian.</p>
-    </div>
-    <div className="home-menu-grid">
-      {summaries.map(({ id, title, icon: Icon, summary, onClick }) => <button className="home-menu-card" key={id} type="button" onClick={onClick}>
-        <span className="home-menu-icon"><Icon size={20} aria-hidden="true" /></span>
-        <strong>{title}</strong>
-        <span>{summary}</span>
-        <small>Buka {title} <ArrowRight size={14} /></small>
-      </button>)}
-    </div>
-  </section>;
-}
-
 function EventPage({ id, events, loading, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy, onSelect }) {
   const pendingEvents = events.filter((event) => !event.isCompleted && event.status !== "COMPLETED");
   const completedEvents = events.filter((event) => event.isCompleted || event.status === "COMPLETED");
   return (
-    <section id={id} className={`section-wrap directory-page${id ? " home-anchor-section" : ""}`}>
+    <section id={id} className={`section-wrap directory-page${id ? " home-anchor-section home-scroll-reveal" : ""}`}>
       <div className="page-kicker"><span className="eyebrow">REKAP BARIS / EVENT</span><span className="live-pill"><i /> DIREKTORI EVENT</span></div>
       <div className="directory-heading"><div><h1>Temukan baris berikutnya.</h1><p>Jelajahi event dan kompetisi yang bekerjasama.</p></div><div className="directory-total"><strong>{events.length.toString().padStart(2, "0")}</strong><span>event terkurasi</span></div></div>
       <div className="filter-bar">
@@ -1277,7 +1235,7 @@ function MerchPage({ products, loading, user, busyId, onCreateOrder, onPayOrder,
 }
 
 function AboutPage({ onJoin, id }) {
-  return <section id={id} className="section-wrap about-page home-anchor-section"><div className="about-cover"><span className="eyebrow">RUANG UNTUK SEMUA BARIS</span><h1>Tentang Rekap Baris</h1><p>Rekap Baris adalah platform digital untuk membuat pengelolaan event, kompetisi, dukungan komunitas, dan ticketing lebih sederhana.</p><button className="button button-primary button-large" onClick={onJoin} type="button">Bertumbuh bersama <ArrowRight size={16} /></button><div className="about-orbit">RB</div></div><div className="about-values"><div><span>01 / KONEKSI</span><h3>Satu ruang untuk seluruh ekosistem event.</h3><p>Penyelenggara, peserta, juri, dan penonton dapat terhubung lewat pengalaman yang konsisten.</p></div><div><span>02 / TRANSPARANSI</span><h3>Proses yang jelas, data yang tertata.</h3><p>Moderasi event dan akun menjaga ruang publik tetap terpercaya dan nyaman digunakan.</p></div><div><span>03 / KEBERSAMAAN</span><h3>Semangat komunitas tetap menjadi pusatnya.</h3><p>Teknologi hadir untuk mendukung momen kebersamaan, bukan menggantikannya.</p></div></div></section>;
+  return <section id={id} className={`section-wrap about-page home-anchor-section${id ? " home-scroll-reveal" : ""}`}><div className="about-cover"><span className="eyebrow">RUANG UNTUK SEMUA BARIS</span><h1>Tentang Rekap Baris</h1><p>Rekap Baris adalah platform digital untuk membuat pengelolaan event, kompetisi, dukungan komunitas, dan ticketing lebih sederhana.</p><button className="button button-primary button-large" onClick={onJoin} type="button">Bertumbuh bersama <ArrowRight size={16} /></button><div className="about-orbit">RB</div></div><div className="about-values"><div><span>01 / KONEKSI</span><h3>Satu ruang untuk seluruh ekosistem event.</h3><p>Penyelenggara, peserta, juri, dan penonton dapat terhubung lewat pengalaman yang konsisten.</p></div><div><span>02 / TRANSPARANSI</span><h3>Proses yang jelas, data yang tertata.</h3><p>Moderasi event dan akun menjaga ruang publik tetap terpercaya dan nyaman digunakan.</p></div><div><span>03 / KEBERSAMAAN</span><h3>Semangat komunitas tetap menjadi pusatnya.</h3><p>Teknologi hadir untuk mendukung momen kebersamaan, bukan menggantikannya.</p></div></div></section>;
 }
 
 function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onEventCreate, onEventUpdate, onEventStatus, busyId, onExploreEvents, onSelectEvent, onEditProfile, onRefresh, onLogout, transitionView }) {
