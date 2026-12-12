@@ -15,6 +15,12 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload();
 });
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('/service-worker.js').catch((error) => {
+    console.error('Service worker Rekap Baris gagal didaftarkan.', error);
+  });
+}
+
 createRoot(document.getElementById('app')).render(
   <App />,
 );

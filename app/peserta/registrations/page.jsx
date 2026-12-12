@@ -65,7 +65,7 @@ export default function ParticipantRegistrationsPage() {
           const isExpanded = Boolean(expanded[item.id]);
           return <article className="participant-registration-card event-card-consistent hud-card" id={`registration-${item.id}`} key={item.id}>
             <div className="participant-registration-main">
-              <div className="participant-registration-poster">{item.event.posterUrl ? <img src={item.event.posterUrl} alt={`Poster ${item.event.name}`} /> : <CalendarDays size={25} />}</div>
+              <div className="participant-registration-poster">{item.event.posterUrl ? <img src={item.event.posterUrl} alt={`Poster ${item.event.name}`} decoding="async" loading="lazy" /> : <CalendarDays size={25} />}</div>
               <div className="participant-registration-info">
                 <span className={`participant-status status-${item.status.toLowerCase()}`}>{statusLabel[item.status] || item.status}</span>
                 <h2>{item.event.name}</h2>
@@ -102,7 +102,7 @@ export default function ParticipantRegistrationsPage() {
               <div><span>Jumlah personil</span><strong>{item.rosterMembers?.length || 0}</strong></div>
               {item.reRegistrationStatus === 'APPROVED' && item.reRegistrationQrToken && <div className="participant-reregistration-qr-card">
                 <span>QR Daftar Ulang · Terverifikasi</span>
-                <img src={`/api/participant/registrations/${encodeURIComponent(item.id)}/qr`} alt={`QR daftar ulang ${item.teamName || item.participantName}`} />
+                <img src={`/api/participant/registrations/${encodeURIComponent(item.id)}/qr`} alt={`QR daftar ulang ${item.teamName || item.participantName}`} decoding="async" loading="lazy" />
                 <small>Tunjukkan QR ini kepada petugas saat daftar ulang.</small>
               </div>}
               {(item.teamLogoKey || item.supportingDocumentKey) && <div className="participant-registration-uploaded-files">
@@ -115,7 +115,7 @@ export default function ParticipantRegistrationsPage() {
               {!!item.rosterMembers?.length && <div className="participant-registration-uploaded-roster">
                 <span>Data personil dan foto</span>
                 <div>{item.rosterMembers.map((member) => <article key={member.id}>
-                  <img src={`/api/participant/roster/${encodeURIComponent(member.id)}/photo`} alt={`Foto ${member.name}`} />
+                  <img src={`/api/participant/roster/${encodeURIComponent(member.id)}/photo`} alt={`Foto ${member.name}`} decoding="async" loading="lazy" />
                   <div><strong>{member.name}</strong><small>{member.position || 'Pasukan'}{member.nisn ? ` · NISN ${member.nisn}` : ''}</small></div>
                 </article>)}</div>
               </div>}

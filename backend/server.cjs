@@ -957,7 +957,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
     const events = assignments.map(({ assignedCategories, event }) => {
       const categories = scoringCategoriesForEvent(event);
       const normalizedAssignedCategories = normalizeAssignedCategories(categories, assignedCategories) || [];
-      const assigned = new Set(assignedCategories.map((value) =>
+      const assigned = new Set(normalizedAssignedCategories.map((value) =>
         String(value).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("id-ID")));
       const categoryLabels = new Set();
       for (const value of assigned) {
@@ -1089,7 +1089,7 @@ async function getJuriScoringContext(req, eventId, participantId) {
   const criteria = event.criteria.filter((criterion) =>
     criterion.active
     && (criterion.tierId || event.scoringTiers[0]?.id || "default") === tierId
-    && assignedCategoryIds.has(criterion.categoryId));
+    && isCriterionAssignedToCategories(criterion, assignedCategoryIds, scoringCategoriesForEvent(event)));
   if (!criteria.length) {
     if (event.criteria.length) {
       throw apiError(409, "Peserta sudah diverifikasi, tetapi kategori penugasan juri tidak memiliki item aktif pada tingkat peserta ini. Minta Admin mencocokkan kategori tugas dengan konfigurasi nilai.");
@@ -1186,6 +1186,9 @@ async function getJuriScoringContext(req, eventId, participantId) {
       name: event.name,
       tierName: event.activeTier?.name || "Tingkat 1",
       tierId,
+      scoringHeaderTitle: typeof config.settings?.columnNames?.headerTitle === "string"
+        ? config.settings.columnNames.headerTitle
+        : "FORM PENILAIAN JURI",
       scoresLocked: event.activeTier?.scoresLocked === true
     },
       participant: {
@@ -1480,7 +1483,8 @@ app.get("/api/participant/voice-notes/:noteId/audio", requireAuth, asyncRoute(as
 }));
 
 function publicVotingEnabled(event, registrationCount, tiers) {
-  if (isVotingClosed(event) || event.status !== "APPROVED" || Number(event.votePrice) < 1 || registrationCount < 1) return false;
+  if (event.votingConfiguration?.enabled === false
+    || isVotingClosed(event) || event.status !== "APPROVED" || Number(event.votePrice) < 1 || registrationCount < 1) return false;
   const nominationsByTier = event.votingConfiguration?.registrationIdsByTier;
   const legacyNominations = event.votingConfiguration?.registrationIds;
   return tiers.some((tier) => {
@@ -1593,7 +1597,8 @@ function getEventTicketCategories(event) {
 }
 
 function publicTicketingEnabled(event, registrationCount, tiers) {
-  if (isEventCompleted(event) || event.status !== "APPROVED") return false;
+  if (event.ticketConfiguration?.[0]?.ticketingEnabled === false
+    || isEventCompleted(event) || event.status !== "APPROVED") return false;
   const categories = getEventTicketCategories(event);
   return registrationCount > 0
     && event.schedules.length > 0
@@ -1653,6 +1658,7 @@ app.get("/api/events", publicLimiter, publicEventCache, asyncRoute(async (req, r
       votes: voteMap.get(event.id) || 0,
       votingEnabled: publicVotingEnabled(event, event._count.registrations, tiers)
         && tiers.some((tier) => !isTierVotingClosed(event, tier)),
+      votingFeatureEnabled: event.votingConfiguration?.enabled !== false,
       votingClosed: isVotingClosed(event)
         || (tiers.length > 0 && tiers.every((tier) => isTierVotingClosed(event, tier))),
       votingClosedAt: event.votingClosedAt,
@@ -1660,7 +1666,8 @@ app.get("/api/events", publicLimiter, publicEventCache, asyncRoute(async (req, r
         const closedAt = resolveTierVotingClosedAt(event, tier);
         return [tier.id, closedAt ? closedAt.toISOString() : null];
       })),
-      ticketingEnabled: publicTicketingEnabled(event, event._count.registrations, tiers)
+      ticketingEnabled: publicTicketingEnabled(event, event._count.registrations, tiers),
+      ticketingFeatureEnabled: event.ticketConfiguration?.[0]?.ticketingEnabled !== false
     };
   }) });
 }));
@@ -1776,6 +1783,11 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
     isCompleted: Boolean(event.isCompleted) || event.status === "COMPLETED",
     ticketPrice: event.ticketPrice,
     votePrice: event.votePrice,
+    votingEnabled: publicVotingEnabled(event, approvedRegistrationCount, tiers)
+      && tiers.some((tier) => !isTierVotingClosed(event, tier)),
+    votingFeatureEnabled: event.votingConfiguration?.enabled !== false,
+    ticketingEnabled: publicTicketingEnabled(event, approvedRegistrationCount, tiers),
+    ticketingFeatureEnabled: event.ticketConfiguration?.[0]?.ticketingEnabled !== false,
     votingClosedAt: event.votingClosedAt,
     votingClosed: isVotingClosed(event)
       || (tiers.length > 0 && tiers.every((tier) => isTierVotingClosed(event, tier))),
@@ -2807,6 +2819,12 @@ async function createPayment(req, res, type) {
     if (!event || !["APPROVED", "COMPLETED"].includes(event.status)) throw apiError(404, "Event tidak ditemukan atau belum tersedia.");
     if (isEventCompleted(event)) throw apiError(409, "Event sudah ditandai terlaksana sehingga tidak lagi menerima transaksi.");
     if (event.status !== "APPROVED") throw apiError(409, "Event tidak lagi menerima transaksi.");
+    if (type === "VOTE" && event.votingConfiguration?.enabled === false) {
+      throw apiError(409, "E-Voting event ini sedang dinonaktifkan oleh penyelenggara.");
+    }
+    if (type === "TICKET" && event.ticketConfiguration?.[0]?.ticketingEnabled === false) {
+      throw apiError(409, "E-Tiketing event ini sedang dinonaktifkan oleh penyelenggara.");
+    }
     if (type === "TICKET") {
       if (!input.registrationId || !input.tierId) throw apiError(400, "Peserta dan tingkatan yang akan ditonton wajib dipilih.");
       if (!input.scheduleId) throw apiError(400, "Tanggal pelaksanaan tiket wajib dipilih.");
@@ -2905,6 +2923,12 @@ async function createPayment(req, res, type) {
         if (!currentEvent) throw apiError(409, "Event tidak lagi menerima transaksi.");
         if (isEventCompleted(currentEvent)) throw apiError(409, "Event sudah ditandai terlaksana sehingga tidak lagi menerima transaksi.");
         if (currentEvent.status !== "APPROVED") throw apiError(409, "Event tidak lagi menerima transaksi.");
+        if (type === "VOTE" && currentEvent.votingConfiguration?.enabled === false) {
+          throw apiError(409, "E-Voting event ini sedang dinonaktifkan oleh penyelenggara.");
+        }
+        if (type === "TICKET" && currentEvent.ticketConfiguration?.[0]?.ticketingEnabled === false) {
+          throw apiError(409, "E-Tiketing event ini sedang dinonaktifkan oleh penyelenggara.");
+        }
         if (input.registrationId) {
           const currentRegistration = await tx.eventRegistration.findFirst({
             where: { id: input.registrationId, eventId: event.id, status: "APPROVED" },
@@ -4255,10 +4279,15 @@ function scoringCategoriesForEvent(event) {
     : [savedConfiguration];
   const categories = new Map();
   for (const criterion of event.criteria || []) {
-    if (criterion.categoryId) categories.set(criterion.categoryId, {
+    if (criterion.categoryId && !categories.has(criterion.categoryId)) categories.set(criterion.categoryId, {
       id: criterion.categoryId,
-      name: criterion.categoryName || criterion.categoryId
+      name: criterion.categoryName || criterion.categoryId,
+      items: []
     });
+    if (criterion.categoryId && criterion.name) {
+      const category = categories.get(criterion.categoryId);
+      if (!category.items.includes(criterion.name)) category.items.push(criterion.name);
+    }
   }
   for (const configuration of tierConfigurations) {
     for (const category of configuration.categories || []) {
@@ -4266,11 +4295,26 @@ function scoringCategoriesForEvent(event) {
         ...categories.get(category.id),
         id: category.id,
         name: category.name || category.id,
-        rankingGroup: category.rankingGroup
+        rankingGroup: category.rankingGroup,
+        items: Array.isArray(category.items) ? category.items : []
       });
     }
   }
-  return [...categories.values()];
+  return [...categories.values()].flatMap((category) => {
+    const groups = Array.isArray(category.itemGroups) && category.itemGroups.length
+      ? category.itemGroups
+      : [];
+    if (!groups.length) return [{ ...category, selectionType: "category" }];
+    return groups.map((group) => ({
+      id: `scoring-assignment-group:${category.id}:${group.id}`,
+      name: group.name,
+      selectionType: "group",
+      parentCategoryId: category.id,
+      parentCategoryName: category.name,
+      rankingGroup: category.rankingGroup,
+      items: Array.isArray(group.items) ? group.items : []
+    }));
+  });
 }
 
 function scoringCategoryGroup(value) {
@@ -4296,7 +4340,11 @@ function normalizeAssignedCategories(categories, requestedCategories) {
         String(value).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("id-ID") === normalized
       ))
     ));
-    const matchingCategories = exactCategories.length ? exactCategories : categories.filter((category) => (
+    const parentMatches = categories.filter((category) => category.parentCategoryId
+      && [category.parentCategoryId, category.parentCategoryName].filter(Boolean).some((value) => (
+        String(value).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("id-ID") === normalized
+      )));
+    const matchingCategories = exactCategories.length ? exactCategories : parentMatches.length ? parentMatches : categories.filter((category) => (
       scoringCategoryGroup(category.id) === group
       || scoringCategoryGroup(category.name) === group
       || (category.rankingGroup && scoringCategoryGroup(category.rankingGroup) === group)
@@ -4305,6 +4353,14 @@ function normalizeAssignedCategories(categories, requestedCategories) {
     matchingCategories.forEach((category) => assignedIds.add(category.id));
   }
   return [...assignedIds];
+}
+
+function isCriterionAssignedToCategories(criterion, assignedCategoryIds, categories) {
+  if (assignedCategoryIds.has(criterion.categoryId)) return true;
+  return categories.some((category) => category.selectionType === "group"
+    && assignedCategoryIds.has(category.id)
+    && category.parentCategoryId === criterion.categoryId
+    && category.items.includes(criterion.name));
 }
 
 const judgeAssignmentsRequestSchema = z.object({
@@ -5508,6 +5564,7 @@ app.get("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
   const votesByRegistration = Object.fromEntries(voteSales.map((row) => [row.registrationId, row._sum.quantity || 0]));
   res.json({
     ...(req.user.role === "ADMIN" ? { pricePerVote: event.votePrice } : {}),
+    enabled: event.votingConfiguration?.enabled !== false,
     votingClosedAt: event.votingClosedAt,
     tierVotingClosedAt: {
       ...(event.votingConfiguration?.tierVotingClosedAt || {}),
@@ -5530,6 +5587,7 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
   }
   const input = isOrganizer
     ? parse(z.object({
+      enabled: z.boolean().optional(),
       tierId: z.string().min(1).optional(),
       registrationIds: z.array(z.string().min(1)).max(1000).optional(),
       votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable().optional(),
@@ -5537,10 +5595,11 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
         tierId: z.string().min(1).max(80),
         votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable()
       }).optional()
-    }).refine((value) => value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined, {
+    }).refine((value) => value.enabled !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined, {
       message: "Perbarui nominasi atau jadwal penutupan E-Voting."
     }), req.body)
     : parse(z.object({
+      enabled: z.boolean().optional(),
       pricePerVote: z.number().int().min(1).max(10000000).optional(),
       tierId: z.string().min(1).optional(),
       registrationIds: z.array(z.string().min(1)).max(1000).optional(),
@@ -5549,7 +5608,7 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
         tierId: z.string().min(1).max(80),
         votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable()
       }).optional()
-    }).refine((value) => value.pricePerVote !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined, {
+    }).refine((value) => value.enabled !== undefined || value.pricePerVote !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined, {
       message: "Perbarui harga, pembagian nominasi, atau jadwal penutupan E-Voting."
     }).refine((value) => !value.tierId || value.registrationIds !== undefined, {
       message: "Pilih daftar nominasi untuk tingkatan yang diperbarui."
@@ -5583,6 +5642,9 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
   let updatedVotingConfiguration = event.votingConfiguration && typeof event.votingConfiguration === "object"
     ? event.votingConfiguration
     : {};
+  if (input.enabled !== undefined) {
+    updatedVotingConfiguration = { ...updatedVotingConfiguration, enabled: input.enabled };
+  }
   let votingClosureTier = null;
   let tierClosedAtValue = undefined;
   if (input.registrationIds !== undefined) {
@@ -5665,7 +5727,7 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
       data: {
         ...(!isOrganizer && input.pricePerVote !== undefined ? { votePrice: input.pricePerVote } : {}),
         ...(parsedVotingClosedAt !== undefined ? { votingClosedAt: parsedVotingClosedAt } : {}),
-        ...(input.registrationIds !== undefined || input.tierVotingClosedAt !== undefined ? { votingConfiguration: updatedVotingConfiguration } : {})
+        ...(input.enabled !== undefined || input.registrationIds !== undefined || input.tierVotingClosedAt !== undefined ? { votingConfiguration: updatedVotingConfiguration } : {})
       },
       select: { id: true, status: true, votePrice: true, votingClosedAt: true, votingConfiguration: true }
     });
@@ -5690,6 +5752,7 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
     ? {
       registrationIds: updated.votingConfiguration?.registrationIds || [],
       registrationIdsByTier: updated.votingConfiguration?.registrationIdsByTier || {},
+      enabled: updated.votingConfiguration?.enabled !== false,
       votingClosedAt: updated.votingClosedAt,
       votingClosed: isVotingClosed(updated),
       votingStatus: isVotingClosed(updated) ? "CLOSED" : "OPEN"
@@ -5698,6 +5761,7 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
       pricePerVote: updated.votePrice,
       registrationIds: updated.votingConfiguration?.registrationIds || [],
       registrationIdsByTier: updated.votingConfiguration?.registrationIdsByTier || {},
+      enabled: updated.votingConfiguration?.enabled !== false,
       votingClosedAt: updated.votingClosedAt,
       votingClosed: isVotingClosed(updated),
       votingStatus: isVotingClosed(updated) ? "CLOSED" : "OPEN"
@@ -5746,6 +5810,7 @@ app.get("/api/admin/events/:id/ticket-config", requireAuth, requireStaffOrOwnedE
     orders: salesByCategory.get(category.id)?.orders || 0
   }));
   res.json({
+    enabled: event.ticketConfiguration?.[0]?.ticketingEnabled !== false,
     categories: req.user.role === "ADMIN" || isOrganizerRole(req.user.role)
       ? configuredCategories
       : categorySummary,
@@ -5761,17 +5826,20 @@ app.get("/api/admin/events/:id/ticket-config", requireAuth, requireStaffOrOwnedE
 
 app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedEvent, asyncRoute(async (req, res) => {
   const input = parse(z.object({
+    enabled: z.boolean().optional(),
     categories: z.array(z.object({
       id: z.string().regex(/^[a-z0-9_-]{1,80}$/),
       name: z.string().trim().min(2).max(40),
       price: z.number().int().min(1).max(100000000),
       quota: z.number().int().min(0).max(1000000),
       active: z.boolean().optional()
-    })).min(1).max(10)
+    })).min(1).max(10).optional()
+  }).refine((value) => value.enabled !== undefined || value.categories !== undefined, {
+    message: "Perbarui status E-Tiketing atau kategori tiket."
   }), req.body);
   const event = await prisma.event.findUnique({ where: { id: req.params.id }, select: { id: true } });
   if (!event) throw apiError(404, "Event tidak ditemukan.");
-  if (new Set(input.categories.map((category) => category.id)).size !== input.categories.length) {
+  if (input.categories && new Set(input.categories.map((category) => category.id)).size !== input.categories.length) {
     throw apiError(400, "ID kategori tiket tidak boleh berulang.");
   }
   let updated;
@@ -5786,58 +5854,67 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedE
         }
       });
       if (!current) throw apiError(404, "Event tidak ditemukan.");
-      const priorCategoryIds = getEventTicketCategories(current).map((category) => category.id);
-      for (const category of input.categories) {
-        if (!category.quota) continue;
-        const reservations = await tx.payment.aggregate({
-          where: {
-            eventId: event.id,
-            type: "TICKET",
-            ticketCategory: category.id,
-            status: { in: ["PENDING", "PAID", "SETTLED"] }
-          },
-          _sum: { quantity: true }
-        });
-        if ((reservations._sum.quantity || 0) > category.quota) {
-          throw apiError(409, `Kuota ${category.name} tidak boleh lebih kecil dari tiket terpesan.`);
-        }
-      }
-      const removedCategoryWithReservations = await Promise.all(priorCategoryIds
-        .filter((id) => !input.categories.some((category) => category.id === id))
-        .map(async (id) => {
+      const currentCategories = getEventTicketCategories(current);
+      const categories = input.categories || currentCategories;
+      const enabled = input.enabled ?? current.ticketConfiguration?.[0]?.ticketingEnabled !== false;
+      if (input.categories) {
+        const priorCategoryIds = currentCategories.map((category) => category.id);
+        for (const category of input.categories) {
+          if (!category.quota) continue;
           const reservations = await tx.payment.aggregate({
-            where: { eventId: event.id, type: "TICKET", ticketCategory: id, status: { in: ["PENDING", "PAID", "SETTLED"] } },
+            where: {
+              eventId: event.id,
+              type: "TICKET",
+              ticketCategory: category.id,
+              status: { in: ["PENDING", "PAID", "SETTLED"] }
+            },
             _sum: { quantity: true }
           });
-          return (reservations._sum.quantity || 0) > 0;
-        }));
-      if (removedCategoryWithReservations.some(Boolean)) throw apiError(409, "Kategori yang sudah memiliki tiket terpesan tidak dapat dihapus.");
-      for (const category of input.categories) {
-        await tx.ticketCategory.upsert({
-          where: { eventId_categoryKey: { eventId: event.id, categoryKey: category.id } },
-          create: {
-            eventId: event.id,
-            categoryKey: category.id,
-            name: category.name,
-            price: category.price,
-            quota: category.quota,
-            active: category.active !== false
-          },
-          update: {
-            name: category.name,
-            price: category.price,
-            quota: category.quota,
-            active: category.active !== false
+          if ((reservations._sum.quantity || 0) > category.quota) {
+            throw apiError(409, `Kuota ${category.name} tidak boleh lebih kecil dari tiket terpesan.`);
           }
+        }
+        const removedCategoryWithReservations = await Promise.all(priorCategoryIds
+          .filter((id) => !input.categories.some((category) => category.id === id))
+          .map(async (id) => {
+            const reservations = await tx.payment.aggregate({
+              where: { eventId: event.id, type: "TICKET", ticketCategory: id, status: { in: ["PENDING", "PAID", "SETTLED"] } },
+              _sum: { quantity: true }
+            });
+            return (reservations._sum.quantity || 0) > 0;
+          }));
+        if (removedCategoryWithReservations.some(Boolean)) throw apiError(409, "Kategori yang sudah memiliki tiket terpesan tidak dapat dihapus.");
+        for (const category of input.categories) {
+          await tx.ticketCategory.upsert({
+            where: { eventId_categoryKey: { eventId: event.id, categoryKey: category.id } },
+            create: {
+              eventId: event.id,
+              categoryKey: category.id,
+              name: category.name,
+              price: category.price,
+              quota: category.quota,
+              active: category.active !== false
+            },
+            update: {
+              name: category.name,
+              price: category.price,
+              quota: category.quota,
+              active: category.active !== false
+            }
+          });
+        }
+        await tx.ticketCategory.updateMany({
+          where: { eventId: event.id, categoryKey: { notIn: input.categories.map((category) => category.id) } },
+          data: { active: false }
         });
       }
-      await tx.ticketCategory.updateMany({
-        where: { eventId: event.id, categoryKey: { notIn: input.categories.map((category) => category.id) } },
-        data: { active: false }
-      });
+      const ticketConfiguration = categories.map((category) => ({ ...category, ticketingEnabled: enabled }));
       return tx.event.update({
         where: { id: event.id },
-        data: { ticketConfiguration: input.categories, ticketPrice: input.categories[0].price },
+        data: {
+          ticketConfiguration,
+          ...(input.categories ? { ticketPrice: input.categories[0].price } : {})
+        },
         select: {
           ticketConfiguration: true,
           ticketPrice: true,
@@ -5849,7 +5926,11 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedE
     if (error.code === "P2034") throw apiError(409, "Kuota tiket sedang berubah karena transaksi lain. Silakan coba kembali.");
     throw error;
   }
-  res.json({ categories: updated.ticketConfiguration, ticketPrice: updated.ticketPrice });
+  res.json({
+    categories: updated.ticketConfiguration,
+    ticketPrice: updated.ticketPrice,
+    enabled: updated.ticketConfiguration?.[0]?.ticketingEnabled !== false
+  });
 }));
 
 app.get("/api/admin/events/:id/summary", requireAuth, requireStaff, asyncRoute(async (req, res) => {

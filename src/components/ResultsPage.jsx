@@ -157,7 +157,7 @@ export default function ResultsPage({ onHome }) {
         : <div className="results-event-grid">{events.map((event) => <article className="results-event-card event-card-consistent hud-card" key={event.id}>
           <button className="results-event-select" type="button" onClick={() => navigate({ eventId: event.id })}>
             <span className="results-event-poster">
-              {event.posterUrl ? <img src={event.posterUrl} alt={`Poster ${event.name}`} loading="lazy" /> : <Trophy size={32} aria-hidden="true" />}
+              {event.posterUrl ? <img src={event.posterUrl} alt={`Poster ${event.name}`} loading="lazy" decoding="async" /> : <Trophy size={32} aria-hidden="true" />}
               <span className="results-event-status">{event.status === "COMPLETED" ? "SELESAI" : "HASIL EVENT"}</span>
             </span>
             <span className="results-event-summary">

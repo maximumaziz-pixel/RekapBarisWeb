@@ -7,10 +7,11 @@ import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi
 import { formatEventCompetitionDates, formatWibDateTime } from '../utils/eventDates.js';
 import { announceVoteSuccess, orderVotingParticipants } from '../utils/publicVotingLive.js';
 import CompetitionParticipantCard from '../components/CompetitionParticipantCard.jsx';
+import EventDirectoryCard from '../components/EventDirectoryCard.jsx';
 import PublicLiveSupportMarquee from '../components/PublicLiveSupportMarquee.jsx';
 
 function getEventStatus(event) {
-  if (event.status === 'COMPLETED') return { value: 'completed', label: 'Event Telah Terlaksana' };
+  if (event.isCompleted || event.status === 'COMPLETED') return { value: 'completed', label: 'Event Telah Terlaksana' };
   if (event.votingClosed) return { value: 'completed', label: 'Voting Ditutup' };
   const now = Date.now();
   const startsAt = event.startsAt ? new Date(event.startsAt).getTime() : null;
@@ -46,7 +47,7 @@ export default function EVotingPage() {
     const controller = new AbortController();
     requestPublicApi('/api/events', { signal: controller.signal })
       .then(({ events: publicEvents = [] }) => {
-        setEvents(publicEvents.filter((event) => event.votingEnabled === true || event.votingClosed || event.status === 'COMPLETED'));
+        setEvents(publicEvents.filter((event) => ['APPROVED', 'COMPLETED'].includes(event.status)));
       })
       .catch((requestError) => {
         if (requestError.name !== 'AbortError') setPageError(requestError.message);
@@ -89,8 +90,16 @@ export default function EVotingPage() {
       return matchesSearch && (eventStatusFilter === 'all' || getEventStatus(event).value === eventStatusFilter);
     });
     if (eventSort === 'name') return filtered.sort((left, right) => left.name.localeCompare(right.name, 'id'));
-    if (eventSort === 'date') return filtered.sort((left, right) => new Date(left.startsAt || 0) - new Date(right.startsAt || 0));
-    return filtered;
+    if (eventSort === 'date') return filtered.sort((left, right) => {
+      const completionOrder = Number(getEventStatus(left).value === 'completed') - Number(getEventStatus(right).value === 'completed');
+      return completionOrder || new Date(right.startsAt || 0).getTime() - new Date(left.startsAt || 0).getTime();
+    });
+    return filtered.sort((left, right) => {
+      const leftCompleted = getEventStatus(left).value === 'completed' ? 1 : 0;
+      const rightCompleted = getEventStatus(right).value === 'completed' ? 1 : 0;
+      return leftCompleted - rightCompleted
+        || new Date(right.startsAt || 0).getTime() - new Date(left.startsAt || 0).getTime();
+    });
   }, [events, eventSort, eventStatusFilter, search]);
 
   const total = (eventDetail?.votePrice || 0) * quantity;
@@ -109,6 +118,9 @@ export default function EVotingPage() {
     eventDetail.isCompleted
     || eventDetail.status === 'COMPLETED'
     || (selectedTier ? selectedTierClosed : votingClosedBySchedule || allTiersClosed)
+  ));
+  const votingUnavailable = Boolean(eventDetail && (
+    votingClosed || eventDetail.votingFeatureEnabled === false || eventDetail.votingEnabled !== true
   ));
   const currentStep = selectedEventId ? selectedTierId ? 3 : 2 : 1;
   const visibleParticipants = useMemo(() => {
@@ -287,17 +299,20 @@ export default function EVotingPage() {
                 </select>
               </label>
             </div>
-            <div className="voting-event-choices">
+            <div className="voting-event-choices event-grid">
               {loadingEvents && <p className="public-empty-state">Memuat daftar event...</p>}
-              {!loadingEvents && filteredEvents.map((event) => {
+              {!loadingEvents && filteredEvents.map((event, index) => {
                 const status = getEventStatus(event);
-                return <button key={event.id} type="button" className="voting-event-choice" onClick={() => { setSelectedEventId(event.id); setSelectedTierId(''); setSelectedParticipant(null); setPageError(''); setError(''); setPaymentMessage(''); }}>
-                  <span className="voting-event-mark">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <Vote size={34} />}</span>
-                  <span className={`public-event-status status-${status.value}`}><i />{status.label}</span>
-                  <span className="voting-event-copy"><strong>{event.name}</strong><small>{event.institution || 'Penyelenggara Rekap Baris'}</small></span>
-                  <span className="public-event-metadata"><small><CalendarDays size={15} />{formatEventCompetitionDates(event)}</small><small><Users size={15} />{event.participants || 0} Peserta</small><small><MapPin size={15} />{event.location || 'Lokasi Menyusul'}</small></span>
-                  <span className="voting-event-action">Pilih Event <ChevronRight size={17} /></span>
-                </button>;
+                const disabled = event.votingFeatureEnabled === false || event.isCompleted || event.status === 'COMPLETED';
+                return <EventDirectoryCard
+                  key={event.id}
+                  event={event}
+                  index={index}
+                  action="Mulai Voting"
+                  statusLabel={event.votingFeatureEnabled === false ? 'E-Voting Nonaktif' : status.label}
+                  disabled={disabled}
+                  onClick={() => { setSelectedEventId(event.id); setSelectedTierId(''); setSelectedParticipant(null); setPageError(''); setError(''); setPaymentMessage(''); }}
+                />;
               })}
               {!loadingEvents && filteredEvents.length === 0 && <p className="public-empty-state">Event voting belum tersedia.</p>}
             </div>
@@ -324,11 +339,15 @@ export default function EVotingPage() {
           </section>
         ) : eventDetail && (
           <section className="public-voting-results">
-            {votingClosed && <p className="public-page-error" role="status">
-              {votingClosedBySchedule
+            {votingUnavailable && <p className="public-page-error" role="status">
+              {eventDetail.votingFeatureEnabled === false
+                ? 'E-Voting dinonaktifkan oleh penyelenggara.'
+                : !eventDetail.votingEnabled
+                  ? 'E-Voting belum tersedia untuk event ini.'
+                  : votingClosedBySchedule
                 ? `E-Voting telah ditutup otomatis sesuai jadwal ${formatWibDateTime(votingClosedAt)}.`
                 : 'E-Voting telah ditutup karena event telah selesai.'}
-              {' '}Rekap perolehan vote akhir tetap ditampilkan.
+              {votingClosed && ' '} {votingClosed && 'Rekap perolehan vote akhir tetap ditampilkan.'}
             </p>}
             <div className="public-results-heading">
               <div><p>{eventDetail.name} · {votingTiers.find((tier) => tier.id === selectedTierId)?.name}</p><h2>Daftar Pasukan</h2></div>
@@ -345,7 +364,7 @@ export default function EVotingPage() {
                 metricLabel="Perolehan Sementara"
                 metricValue={participant.votes}
                 actionLabel="Beri Vote"
-                actionDisabled={votingClosed}
+                actionDisabled={votingUnavailable}
                 onAction={() => chooseParticipant(participant)}
               />)}
               {!visibleParticipants.length && <p className="public-empty-state">Belum ada peserta yang dikonfigurasi untuk tingkatan ini.</p>}
@@ -354,7 +373,7 @@ export default function EVotingPage() {
         )}
       </div>
 
-      {selectedParticipant && eventDetail && !votingClosed && (
+      {selectedParticipant && eventDetail && !votingUnavailable && (
         <div className="public-checkout-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !processing) setSelectedParticipant(null); }}>
           <section className="public-checkout-panel" role="dialog" aria-modal="true" aria-labelledby="vote-checkout-title">
             <header className="public-checkout-heading">

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { formatDateDdMmYyyy, formatEventCompetitionDates } from "../utils/eventDates.js";
 import { buildParticipantScorePdf, buildZipArchive } from "../utils/scoring-export.js";
+import { formatTimeInput } from "./TimeInput.jsx";
 
 async function request(path, options = {}) {
   const response = await fetch(`/api${path}`, {
@@ -1249,7 +1250,7 @@ export default function ScoringModule({
             if (isRankedResultView) setLeaderboardStage("tiers");
             if (isAdminScoreEditor) setScoreEditorStage("tiers");
           }}>
-            <span className="scoring-event-logo">{event.posterUrl ? <img src={event.posterUrl} alt="" /> : <span>RB</span>}</span>
+            <span className="scoring-event-logo">{event.posterUrl ? <img src={event.posterUrl} alt="" decoding="async" loading="lazy" /> : <span>RB</span>}</span>
             <strong>{event.name}</strong>
             <small>{event.status}</small>
             {isRankedResultView && <span className="leaderboard-event-action">{isAnnouncementView ? "Cek Pengumuman Event ini" : "Cek Leaderboard Event ini"} <ExternalLink size={14} /></span>}
@@ -1329,17 +1330,17 @@ export default function ScoringModule({
                   {sortedParticipants.filter((participant) => `${formatSchoolTeamName(participant)} ${participant.number || ""}`.toLocaleLowerCase("id-ID").includes(scoreParticipantSearch.trim().toLocaleLowerCase("id-ID"))).map((participant, index) => {
                     const status = statusFor(participant);
                     return <tr key={participant.registrationId}>
-                      <td className="score-review-number">{String(participant.number || index + 1).padStart(2, "0")}</td>
-                      <td className="score-review-name">{formatSchoolTeamName(participant) || participant.participantName || "Peserta"}</td>
-                      <td><span className={`score-review-status ${status.className}`}><Check size={14} />{status.label === "SUDAH" ? "Selesai Dinilai" : status.label === "PROSES" ? "Dalam Proses" : "Belum Dinilai"}</span></td>
-                      <td><button className="button button-outline score-review-open" type="button" onClick={() => {
+                      <td className="score-review-number" data-label="No. Urut">{String(participant.number || index + 1).padStart(2, "0")}</td>
+                      <td className="score-review-name" data-label="Nama Tim / Peserta">{formatSchoolTeamName(participant) || participant.participantName || "Peserta"}</td>
+                      <td data-label="Status Penilaian"><span className={`score-review-status ${status.className}`}><Check size={14} />{status.label === "SUDAH" ? "Selesai Dinilai" : status.label === "PROSES" ? "Dalam Proses" : "Belum Dinilai"}</span></td>
+                      <td data-label="Aksi"><button className="button button-outline score-review-open" type="button" onClick={() => {
                         setSelectedParticipantId(participant.registrationId);
                         setScoreEditorStage("participant-sheet");
                       }}>Lihat Nilai <ChevronRight size={16} /></button></td>
                     </tr>;
                   })}
-                  {!sortedParticipants.length && <tr><td colSpan="4" className="score-review-empty">Belum ada peserta pada tingkatan ini.</td></tr>}
-                  {sortedParticipants.length > 0 && !sortedParticipants.some((participant) => `${formatSchoolTeamName(participant)} ${participant.number || ""}`.toLocaleLowerCase("id-ID").includes(scoreParticipantSearch.trim().toLocaleLowerCase("id-ID"))) && <tr><td colSpan="4" className="score-review-empty">Tidak ada peserta yang cocok dengan pencarian.</td></tr>}
+                  {!sortedParticipants.length && <tr className="score-review-empty-row"><td colSpan="4" className="score-review-empty">Belum ada peserta pada tingkatan ini.</td></tr>}
+                  {sortedParticipants.length > 0 && !sortedParticipants.some((participant) => `${formatSchoolTeamName(participant)} ${participant.number || ""}`.toLocaleLowerCase("id-ID").includes(scoreParticipantSearch.trim().toLocaleLowerCase("id-ID"))) && <tr className="score-review-empty-row"><td colSpan="4" className="score-review-empty">Tidak ada peserta yang cocok dengan pencarian.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -1360,9 +1361,9 @@ export default function ScoringModule({
           const penaltyTotal = report.penalties.reduce((sum, penalty) => sum + (Number(penalty.total) || 0), 0);
           return <article className="score-review-official-sheet">
             <header className="score-review-official-header">
-              <img src="/assets/logo.png" alt="Logo Rekap Baris / Panitia" />
+              <img src="/assets/logo.png" alt="Logo Rekap Baris / Panitia" decoding="async" />
               <div><span>PANITIA PELAKSANA {scoring.event.name}</span><strong>LEMBAR REKAPITULASI NILAI PESERTA</strong><b>TINGKAT {activeTier?.name || "—"}{activeTier?.system === "GRAND_FINAL" ? " — GRAND FINAL" : ""}</b></div>
-              {selectedEvent?.posterUrl ? <img src={selectedEvent.posterUrl} alt={`Logo ${scoring.event.name}`} /> : <span className="score-review-event-mark">{(scoring.event.name || "EVENT").slice(0, 3).toUpperCase()}</span>}
+              {selectedEvent?.posterUrl ? <img src={selectedEvent.posterUrl} alt={`Logo ${scoring.event.name}`} decoding="async" loading="lazy" /> : <span className="score-review-event-mark">{(scoring.event.name || "EVENT").slice(0, 3).toUpperCase()}</span>}
             </header>
             <div className="score-review-identity">
               <span>Nama Tim / Peserta: <strong>{report.displayName}</strong></span>
@@ -1841,7 +1842,7 @@ export default function ScoringModule({
                   <div className="scoring-final-summary">
                     <label>Waktu tampil <small>Input manual Admin</small>
                       <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} disabled={activeTier?.scoresLocked === true} onChange={(event) => {
-                        const nextTime = event.target.value.replace(/[^0-9:]/g, "").slice(0, 5);
+                        const nextTime = formatTimeInput(event.target.value);
                         const maximumTime = parseTimeSeconds(config?.settings?.maxPerformanceTime);
                         const nextTimeValue = parseTimeSeconds(nextTime);
                         if (nextTimeValue !== null && maximumTime !== null && nextTimeValue > maximumTime) {
@@ -2035,7 +2036,7 @@ export default function ScoringModule({
                         </colgroup>
                         <thead>
                           <tr className="leaderboard-print-heading"><th colSpan={announcementTableColumnCount(table.includesOverall ? "overall" : table.tabId, table.categories.length)}>
-                            <div className="leaderboard-print-brand"><img src="/assets/logo.png" alt="Logo Rekap Baris" /><div>
+                            <div className="leaderboard-print-brand"><img src="/assets/logo.png" alt="Logo Rekap Baris" decoding="async" /><div>
                               <strong>{scoring?.event.name || "Pengumuman Event"}</strong>
                               <span>Tingkatan: {activeTier?.name || "—"}</span>
                             </div></div>
@@ -2115,7 +2116,7 @@ export default function ScoringModule({
                     <tr className="leaderboard-print-heading">
                       <th colSpan={announcementTableColumnCount(tab, resultCategories.length)}>
                         <div className="leaderboard-print-brand">
-                          <img src="/assets/logo.png" alt="Logo Rekap Baris" />
+                          <img src="/assets/logo.png" alt="Logo Rekap Baris" decoding="async" />
                           <div>
                             <strong>{scoring?.event.name || selectedEvent?.name || "Pengumuman Event"}</strong>
                             <span>Tingkatan: {activeTier?.name || "—"}</span>
@@ -2200,7 +2201,7 @@ export default function ScoringModule({
                   <tr className="leaderboard-print-heading">
                     <th colSpan={resultCategories.length + 7}>
                       <div className="leaderboard-print-brand">
-                        <img src="/assets/logo.png" alt="Logo Rekap Baris" />
+                        <img src="/assets/logo.png" alt="Logo Rekap Baris" decoding="async" />
                         <div><strong>{scoring?.event.name || selectedEvent?.name || "Leaderboard Event"}</strong>
                           <span>Tingkatan: {activeTier?.name || "—"}</span>
                           <span>Jenis penilaian: {selectedLeaderboardType?.name || "—"}</span>
@@ -2236,7 +2237,7 @@ export default function ScoringModule({
                     + shownCategories.reduce((count, category) => count + (category.sourceCategories ? category.judges : categoryJudges(category)).length + 1, 0)
                     + (tab !== "master" ? 1 : 0) + 2}>
                     <div className="leaderboard-print-brand">
-                      <img src="/assets/logo.png" alt="Logo Rekap Baris" />
+                      <img src="/assets/logo.png" alt="Logo Rekap Baris" decoding="async" />
                       <div><strong>{scoring?.event.name || selectedEvent?.name || "Leaderboard Event"}</strong>
                         <span>Tingkatan: {activeTier?.name || scoring?.tiers?.find((tier) => tier.id === tierId)?.name || "—"}</span>
                         <span>Jenis penilaian: {selectedLeaderboardType?.name || resultTabLabel || "—"}</span>

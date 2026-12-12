@@ -62,7 +62,7 @@ export default function ProfileSettingsModal({ user, onRequest, onClose, onSaved
         <div className="participant-profile-photo-row">
           <span className="participant-profile-photo">
             {previewUrl || user?.avatarUrl || user?.image
-              ? <img src={previewUrl || user.avatarUrl || user.image} alt="Foto profil" />
+              ? <img src={previewUrl || user.avatarUrl || user.image} alt="Foto profil" decoding="async" loading="lazy" />
               : <UserRound size={25} />}
           </span>
           <label className="participant-photo-picker">Unggah foto profil

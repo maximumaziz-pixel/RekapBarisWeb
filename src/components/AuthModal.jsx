@@ -91,8 +91,8 @@ export default function AuthModal({ mode, setMode, close, error, resetToken, eve
     <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-heading">
       <button className="modal-close" onClick={close} type="button" aria-label="Tutup"><X size={19} /></button>
       <div className="auth-art">
-        <div className="auth-brand"><img src="/assets/logo.png" alt="Rekap Baris" /></div>
-        <img className="auth-watermark" src="/assets/logo.png" alt="" aria-hidden="true" />
+        <div className="auth-brand"><img src="/assets/logo.png" alt="Rekap Baris" decoding="async" /></div>
+        <img className="auth-watermark" src="/assets/logo.png" alt="" aria-hidden="true" decoding="async" />
         <div className="auth-art-copy"><span className="eyebrow">RUANG UNTUK SEMUA BARIS</span><h2>Yang penting,<br /><em>bergerak bersama.</em></h2><p>Satu platform untuk menyatukan energi di setiap event.</p></div>
         <div className="auth-art-footer"><ShieldCheck size={15} /> Login aman dengan username dan password</div>
       </div>

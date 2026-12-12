@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, ChevronRight, CalendarDays, Eye, FileText, ImagePlus, MapPin, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "../utils/eventDates.js";
+import DateInput from "./DateInput.jsx";
 
 const MAX_EVENT_TIERS = 10;
 
@@ -270,7 +271,7 @@ export default function EventManagementSection({
             <label>Jenis Perlombaan<input maxLength="80" value={eventForm.category} onChange={(event) => setEventForm({ ...eventForm, category: event.target.value })} /></label>
             <label>Lokasi Venue<input maxLength="200" value={eventForm.location} onChange={(event) => setEventForm({ ...eventForm, location: event.target.value })} /></label>
             <label>Poster event <small>(Kolom upload poster event)</small><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setEventForm({ ...eventForm, posterFile: event.target.files?.[0] || null })} /></label>
-            {view === "edit" && eventForm.posterUrl && <div className="event-draft-poster-preview"><img src={eventForm.posterUrl} alt="Poster event saat ini" /><span>Poster saat ini</span></div>}
+            {view === "edit" && eventForm.posterUrl && <div className="event-draft-poster-preview"><img src={eventForm.posterUrl} alt="Poster event saat ini" decoding="async" loading="lazy" /><span>Poster saat ini</span></div>}
             <div className="event-draft-wide">
               <div className="event-draft-section-title"><span>Tingkatan perlombaan</span><button type="button" aria-label="Tambah tingkatan" disabled={(eventForm.tiers || []).length >= MAX_EVENT_TIERS} onClick={() => setEventForm({
                 ...eventForm,
@@ -305,19 +306,10 @@ export default function EventManagementSection({
                     <small>Isi 0 jika gratis.</small>
                   </label>
                   <label>Tanggal Perlombaan Tingkatan {index + 1}
-                    <input
-                      required
-                      type="text"
-                      inputMode="numeric"
-                      maxLength="10"
-                      pattern="\d{2}-\d{2}-\d{4}"
-                      placeholder="dd-mm-yyyy"
-                      value={tier.competitionDate || ""}
-                      onChange={(inputEvent) => setEventForm({
-                        ...eventForm,
-                        tiers: eventForm.tiers.map((item) => item.id === tier.id ? { ...item, competitionDate: inputEvent.target.value } : item)
-                      })}
-                    />
+                    <DateInput required value={tier.competitionDate || ""} onChange={(competitionDate) => setEventForm({
+                      ...eventForm,
+                      tiers: eventForm.tiers.map((item) => item.id === tier.id ? { ...item, competitionDate } : item)
+                    })} />
                     <small>Gunakan format dd-mm-yyyy.</small>
                   </label>
                   {(eventForm.tiers || []).length > 1 && <button type="button" className="event-tier-remove" aria-label={`Hapus ${tier.name}`} onClick={() => setEventForm({
@@ -365,14 +357,14 @@ export default function EventManagementSection({
       ["Lokasi", event.location]
     ];
     const renderFiles = (snapshot, label) => <div className="event-registration-preview-files">
-      {snapshot.teamLogoUrl && <div><a href={snapshot.teamLogoUrl} target="_blank" rel="noreferrer"><img src={snapshot.teamLogoUrl} alt={`Logo pasukan ${label}`} /><span>Logo pasukan · {label}</span></a><a className="event-proof-link" href={snapshot.teamLogoUrl} download={`logo-pasukan-${label}.jpg`}>Unduh</a></div>}
+      {snapshot.teamLogoUrl && <div><a href={snapshot.teamLogoUrl} target="_blank" rel="noreferrer"><img src={snapshot.teamLogoUrl} alt={`Logo pasukan ${label}`} decoding="async" loading="lazy" /><span>Logo pasukan · {label}</span></a><a className="event-proof-link" href={snapshot.teamLogoUrl} download={`logo-pasukan-${label}.jpg`}>Unduh</a></div>}
       {snapshot.supportingDocumentUrl && <div><a className="event-registration-preview-document" href={snapshot.supportingDocumentUrl} target="_blank" rel="noreferrer"><FileText size={17} />Dokumen pendukung · {label}</a><a className="event-proof-link" href={snapshot.supportingDocumentUrl} download={`dokumen-pendukung-${label}`}>Unduh</a></div>}
     </div>;
     const renderMembers = (members, label) => <section className="event-registration-preview-roster">
       <h3>{label} <small>{members.length} personil</small></h3>
       {members.length ? <div className="event-registration-preview-member-list">{members.map((member, index) => <article key={member.id || `${label}-${index}`}>
         <span>{index + 1}</span>
-        {member.photoUrl ? <a href={member.photoUrl} target="_blank" rel="noreferrer"><img src={member.photoUrl} alt={`Foto ${member.name}`} /></a> : <Users size={20} />}
+        {member.photoUrl ? <a href={member.photoUrl} target="_blank" rel="noreferrer"><img src={member.photoUrl} alt={`Foto ${member.name}`} decoding="async" loading="lazy" /></a> : <Users size={20} />}
         <span><strong>{member.name}</strong><small>NISN {member.nisn || "—"} · {member.position || "PASUKAN"} · {member.gender || "Jenis kelamin belum diisi"}</small></span>
         {member.photoUrl && <a className="event-proof-link" href={member.photoUrl} download={`foto-${member.name || index + 1}.jpg`}>Unduh foto</a>}
       </article>)}</div> : <p>Belum ada data personil.</p>}
@@ -464,7 +456,7 @@ export default function EventManagementSection({
             {visibleRegistrations.map((registration) => <article className="event-verify-registration hud-card" key={registration.id}>
               <span className="event-registration-display-number" aria-label="Nomor tampil">{registration.scoringNumber ?? "—"}</span>
               <span className="event-registration-team-logo">
-                {registration.teamLogoUrl ? <img src={registration.teamLogoUrl} alt={`Logo ${registration.teamName || registration.participantName}`} /> : <ImagePlus size={23} aria-hidden="true" />}
+                {registration.teamLogoUrl ? <img src={registration.teamLogoUrl} alt={`Logo ${registration.teamName || registration.participantName}`} decoding="async" loading="lazy" /> : <ImagePlus size={23} aria-hidden="true" />}
               </span>
               <div><span className="event-registration-tier-badge">{registration.tierName}</span><strong>{registration.teamName || registration.participantName}</strong><small>{registration.participantName} · {registration.rosterCount || 0} personil</small>
                 <small>Biaya pendaftaran: {new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(registration.registrationFee || 0)}</small>
@@ -518,7 +510,7 @@ export default function EventManagementSection({
             <article className="admin-registration-event-card event-card-consistent hud-card" key={event.id}>
               <div className="admin-registration-event-overview">
                 <div className="admin-registration-event-art">
-                  {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <ImagePlus size={27} aria-hidden="true" />}
+                  {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <ImagePlus size={27} aria-hidden="true" />}
                 </div>
                 <div className="admin-registration-event-copy">
                   <span className="eyebrow">EVENT TERDAFTAR</span>
@@ -549,7 +541,7 @@ export default function EventManagementSection({
         </header>
         {events.length ? <div className="event-list-grid">
           {events.map((event) =>           <button className="event-list-card event-card-consistent event-verify-select-card hud-card" type="button" key={event.id} onClick={() => openVerify(event.id)}>
-            <span className="event-list-card-art">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <ImagePlus size={28} aria-hidden="true" />}</span>
+            <span className="event-list-card-art">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <ImagePlus size={28} aria-hidden="true" />}</span>
             <span className="event-list-card-title">
               <span className="scoring-config-status">{eventStatusLabel(event)}</span>
               <strong>{event.name}</strong>
@@ -586,7 +578,7 @@ export default function EventManagementSection({
         {group.items.map((event) => (
           <article className="event-list-card event-card-consistent hud-card" key={event.id}>
             <div className="event-list-card-art">
-              {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <ImagePlus size={24} aria-hidden="true" />}
+              {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <ImagePlus size={24} aria-hidden="true" />}
             </div>
             <div className="event-list-card-title">
               <span className="scoring-config-status">{event.isCompleted || event.status === "COMPLETED" ? "Event Telah Terlaksana" : event.status === "APPROVED" ? "Terverifikasi" : event.status === "REJECTED" ? "Ditolak" : "Menunggu verifikasi"}</span>

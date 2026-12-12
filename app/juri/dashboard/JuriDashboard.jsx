@@ -146,7 +146,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
           return <article className="juri-participant-row hud-card" key={participant.id}>
             <span className="juri-participant-number font-mono tabular-nums">{participant.number}</span>
             {participant.logoUrl
-              ? <img className="juri-participant-logo" src={participant.logoUrl} alt="" />
+              ? <img className="juri-participant-logo" src={participant.logoUrl} alt="" decoding="async" loading="lazy" />
               : <span className="juri-participant-logo juri-participant-logo-fallback">{(participant.teamName || 'P').slice(0, 1).toLocaleUpperCase('id-ID')}</span>}
             <div className="juri-participant-info">
               <button

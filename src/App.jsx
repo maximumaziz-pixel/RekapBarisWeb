@@ -27,8 +27,12 @@ import { formatSchoolTeamName } from "./utils/ranking-awards.js";
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "./utils/eventDates.js";
 import { compressImageFile } from "./utils/compress-image.js";
 import ProfileSettingsModal from "./components/ProfileSettingsModal.jsx";
-import QRScanner from "./components/QRScanner.jsx";
+import EventDirectoryCard from "./components/EventDirectoryCard.jsx";
+import DateInput from "./components/DateInput.jsx";
+import { formatTimeInput } from "./components/TimeInput.jsx";
+import PWAInstallBanner from "../components/PWAInstallBanner";
 
+const QRScanner = lazy(() => import("./components/QRScanner.jsx"));
 const GoogleAuthModal = lazy(() => import("./components/AuthModal.jsx"));
 const UserManagementDashboard = lazy(() => import("./components/UserManagementDashboard.jsx"));
 const EventManagementSection = lazy(() => import("./components/EventManagementSection.jsx"));
@@ -53,7 +57,6 @@ const navigation = [
   { id: "results", label: "Result", icon: Trophy },
   { id: "voting", label: "E-Voting", icon: Vote },
   { id: "tickets", label: "E-Ticketing", icon: TicketCheck },
-  { id: "payments", label: "Pendaftaran", icon: ClipboardList },
   { id: "merch", label: "Merch", icon: Shirt },
   { id: "about", label: "Tentang", icon: Info }
 ];
@@ -791,22 +794,22 @@ function App() {
     <div className="app-shell min-h-screen">
       <header className="topbar border-b border-brand-border bg-brand-bg text-brand-text transition-colors duration-150">
         <button className="brand" type="button" onClick={() => openTab("home")} aria-label="Rekap Baris, ke beranda">
-          <img src="/assets/logo.png" alt="Rekap Baris" />
+          <img src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
           <span>rekap<span className="brand-light">baris</span><small>.com</small></span>
         </button>
-        <nav className="desktop-nav" aria-label="Navigasi utama">
+        {activeTab !== "dashboard" && <nav className="desktop-nav" aria-label="Navigasi utama">
           {navigation.map(({ id, label, icon: Icon }) => (
             <button key={id} className={`nav-link capitalize ${activeTab === id ? "is-active" : ""}`} type="button" onClick={() => openTab(id)}>
               <Icon size={24} strokeWidth={1.8} /> {label}
             </button>
           ))}
-        </nav>
+        </nav>}
         <div className="top-actions">
           <ThemeSwitcher compact className="hud-theme-switcher--nav" />
-          {user ? (
+          {activeTab !== "dashboard" && (user ? (
             <div className="user-menu">
               <button className="user-avatar" type="button" aria-label="Edit profil" onClick={() => setProfileOpen(true)}>
-                {user.avatarUrl || user.image ? <img src={user.avatarUrl || user.image} alt="" /> : <UserRound size={16} />}
+                {user.avatarUrl || user.image ? <img src={user.avatarUrl || user.image} alt="" decoding="async" loading="lazy" /> : <UserRound size={16} />}
               </button>
               <span className="user-name">{user.name.split(" ")[0]}</span>
               <button className="button button-quiet button-small" onClick={() => openTab("dashboard")} type="button">Dashboard</button>
@@ -817,8 +820,8 @@ function App() {
               <button className="button button-quiet login-button" onClick={() => startAuth("login")} type="button">Masuk</button>
               <button className="button button-primary header-signup bg-brand-sky text-slate-950 shadow-sm transition-colors duration-150 hover:bg-brand-sky/90" onClick={() => startAuth("register")} type="button">Daftar <ArrowUpRight size={15} /></button>
             </>
-          )}
-          <button
+          ))}
+          {activeTab !== "dashboard" && <button
             className="icon-button menu-toggle"
             type="button"
             onClick={() => setMobileMenuOpen((isOpen) => !isOpen)}
@@ -827,16 +830,16 @@ function App() {
             aria-controls="mobile-navigation"
           >
             {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-          </button>
+          </button>}
         </div>
       </header>
 
-      {mobileMenuOpen && (
+      {mobileMenuOpen && activeTab !== "dashboard" && (
         <div className="mobile-menu-overlay" role="presentation">
           <button className="mobile-menu-scrim" type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Tutup menu navigasi" />
           <aside id="mobile-navigation" className="mobile-menu-panel" role="dialog" aria-modal="true" aria-label="Menu navigasi">
             <div className="mobile-menu-heading">
-              <img src="/assets/logo.png" alt="Rekap Baris" />
+              <img src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
               <button className="icon-button" type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Tutup menu navigasi"><X size={24} /></button>
             </div>
             <nav className="mobile-menu-links" aria-label="Navigasi utama">
@@ -946,14 +949,15 @@ function App() {
               onRefreshMerchOrders={refreshMerchOrders}
               onRefresh={refreshDashboard}
               onLogout={logout}
+              onEditProfile={() => setProfileOpen(true)}
             /></SectionErrorBoundary>}
-            {activeTab === "dashboard" && user && !isStaff(user) && <MemberDashboard user={user} data={memberDashboard} eventForm={eventForm} setEventForm={setEventForm} onEventCreate={createEvent} onEventUpdate={updateEvent} onEventStatus={async (id, status) => { await api(`/admin/events/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }); setMemberDashboard(await api("/dashboard")); }} busyId={busyId} transitionView={transitionTo} onExploreEvents={() => openTab("events")} onRefresh={async () => setMemberDashboard(await api("/dashboard"))} onLogout={logout} />}
+            {activeTab === "dashboard" && user && !isStaff(user) && <MemberDashboard user={user} data={memberDashboard} events={events} eventForm={eventForm} setEventForm={setEventForm} onEventCreate={createEvent} onEventUpdate={updateEvent} onEventStatus={async (id, status) => { await api(`/admin/events/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }); setMemberDashboard(await api("/dashboard")); }} busyId={busyId} transitionView={transitionTo} onExploreEvents={() => openTab("events")} onSelectEvent={openEvent} onEditProfile={() => setProfileOpen(true)} onRefresh={async () => setMemberDashboard(await api("/dashboard"))} onLogout={logout} />}
           </>
       </main>
 
-      <Footer onNavigate={openTab} />
+      {activeTab !== "dashboard" && <Footer onNavigate={openTab} />}
 
-      <WhatsAppFloat />
+      {activeTab !== "dashboard" && <WhatsAppFloat />}
 
       {paymentReturnId && <PaymentResultModal
         payment={paymentResult}
@@ -1000,6 +1004,7 @@ function App() {
         onSubmit={registerParticipant}
       />}
       <LoadingScreen visible={transitioning} />
+      <PWAInstallBanner />
     </div>
   );
 }
@@ -1051,30 +1056,12 @@ function EventPage({ events, loading, search, setSearch, statusFilter, setStatus
         <div className="event-directory-groups">
           {[["Event Belum Terlaksana", pendingEvents], ["Event Sudah Terlaksana", completedEvents]].map(([title, group]) => group.length > 0 && <section key={title} className="event-directory-group">
             <h2>{title}</h2>
-            <div className="event-grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{group.map((event, index) => <EventCard key={event.id} event={event} index={index} onClick={() => onSelect(event)} action={event.isCompleted || event.status === "COMPLETED" ? "Lihat hasil" : "Lihat detail"} />)}</div>
+            <div className="event-grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{group.map((event, index) => <EventDirectoryCard key={event.id} event={event} index={index} onClick={() => onSelect(event)} action={event.isCompleted || event.status === "COMPLETED" ? "Lihat hasil" : "Lihat detail"} statusLabel={eventState(event)} />)}</div>
           </section>)}
         </div>
       ) : <EmptyState icon={CalendarDays} title="Belum ada event yang cocok" text="Coba kata pencarian atau filter yang berbeda. Event baru akan tampil setelah diverifikasi." />}
       <div className="directory-note"><ShieldCheck size={16} /><span>Event ditampilkan setelah melewati verifikasi tim Rekap Baris.</span></div>
     </section>
-  );
-}
-
-function EventCard({ event, index, onClick, action }) {
-  const state = eventState(event);
-  const palettes = ["poster-green", "poster-lime", "poster-cream"];
-  return (
-    <article className="event-card event-card-consistent min-w-0 border border-brand-border bg-brand-card text-brand-text shadow-sm transition-transform duration-150 hover:-translate-y-1" style={{ animationDelay: `${index * 50}ms` }}>
-      <button type="button" className={`event-poster ${palettes[index % palettes.length]}`} onClick={onClick} aria-label={`Buka ${event.name}`}>
-        {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <><span className="poster-spark">✳</span><span className="poster-monogram">RB</span><span className="poster-caption">KOMPETISI<br />BARIS-BERBARIS</span></>}
-        <span className={`event-status ${state === "Berlangsung" ? "status-live" : ""}`}><i />{state}</span>
-      </button>
-      <div className="event-card-body">
-        <div className="event-meta"><span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span><span><Users size={14} />{event.participants} peserta</span></div>
-        <h3>{event.name}</h3><p>{event.institution}{event.location ? ` · ${event.location}` : ""}</p>
-        <div className="event-card-bottom"><span className="event-social"><Heart size={14} /> {event.votes} dukungan</span><button className="rounded border border-brand-sky/40 bg-brand-sky px-3 py-2 font-bold text-slate-950 shadow-sm duration-150 hover:bg-brand-sky/90 active:bg-brand-sky/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-sky" type="button" onClick={onClick}>{action} <ArrowRight size={14} /></button></div>
-      </div>
-    </article>
   );
 }
 
@@ -1122,13 +1109,13 @@ function MerchPage({ products, loading, user, busyId, onCreateOrder, onPayOrder,
       <div className="page-kicker"><span className="eyebrow">REKAP BARIS / OFFICIAL MERCH</span><span className="live-pill"><i /> TOKO RESMI</span></div>
       <div className="directory-heading"><div><h1>Semangatnya,<br /><em>bisa dibawa pulang.</em></h1><p>Merchandise pilihan untuk merayakan kebersamaan dan mendukung gerakan baris.</p></div><div className="directory-total"><ShoppingBag size={29} /><span>Koleksi resmi</span></div></div>
       {loading ? <CardSkeletons /> : products.length ? (
-        <div className="product-grid">{products.map((product) => { const available = product.variants?.length ? product.variants.some((variant) => variant.stock > 0) : product.stock > 0; return <article className="product-card" key={product.id}><div className="product-image">{product.imageUrl ? <img src={product.imageUrl} alt={product.name} loading="lazy" /> : <div className="product-placeholder"><span>RB</span><small>OFFICIAL<br />MERCHANDISE</small></div>}<span className="stock-label">{available ? "Tersedia" : "Habis"}</span></div><div className="product-details"><span className="eyebrow">REKAP BARIS GOODS</span><h3>{product.name}</h3><p>{product.description || "Koleksi resmi Rekap Baris."}</p><div className="product-purchase"><strong>{rupiah(product.price)}</strong><button className="button button-primary" type="button" disabled={!available || busyId === product.id} onClick={() => { setSelectedProduct(product); setVariantId(product.variants?.find((variant) => variant.stock > 0)?.id || ""); setQuantity(1); }}>{user ? "Beli sekarang" : "Masuk untuk beli"}</button></div></div></article>; })}</div>
+        <div className="product-grid">{products.map((product) => { const available = product.variants?.length ? product.variants.some((variant) => variant.stock > 0) : product.stock > 0; return <article className="product-card" key={product.id}><div className="product-image">{product.imageUrl ? <img src={product.imageUrl} alt={product.name} loading="lazy" decoding="async" /> : <div className="product-placeholder"><span>RB</span><small>OFFICIAL<br />MERCHANDISE</small></div>}<span className="stock-label">{available ? "Tersedia" : "Habis"}</span></div><div className="product-details"><span className="eyebrow">REKAP BARIS GOODS</span><h3>{product.name}</h3><p>{product.description || "Koleksi resmi Rekap Baris."}</p><div className="product-purchase"><strong>{rupiah(product.price)}</strong><button className="button button-primary" type="button" disabled={!available || busyId === product.id} onClick={() => { setSelectedProduct(product); setVariantId(product.variants?.find((variant) => variant.stock > 0)?.id || ""); setQuantity(1); }}>{user ? "Beli sekarang" : "Masuk untuk beli"}</button></div></div></article>; })}</div>
       ) : <EmptyState icon={ShoppingBag} title="Koleksi sedang disiapkan" text="Produk resmi Rekap Baris akan hadir di sini." />}
       {user && <section className="dashboard-panel merch-customer-orders"><div className="panel-heading"><div><span className="eyebrow">PRE-ORDER SAYA</span><h3>Permintaan merchandise</h3></div><ShoppingBag size={18} /></div>
         {orderError && <div className="form-alert form-alert-error" role="alert">{orderError}</div>}
         {orders.length ? orders.map((order) => <div className="merch-customer-order" key={order.id}><div><strong>{order.product?.name || "Produk"}{order.variant?.size ? ` · ${order.variant.size}` : ""}</strong><small>{order.quantity} item · {rupiah((order.product?.price || 0) * order.quantity)}</small></div><span className={`state-badge state-${order.status.toLowerCase()}`}>{order.status.replaceAll("_", " ")}</span>{order.status === "APPROVED" && <button className="button button-primary button-small" type="button" disabled={busyId === `po-${order.id}`} onClick={() => onPayOrder(order)}>{busyId === `po-${order.id}` ? "Membuka pembayaran..." : "Lanjut Bayar QRIS"}</button>}{order.payment && <small>Status pembayaran: {order.payment.status}</small>}</div>) : <p className="empty-inline">Belum ada permintaan PO. Ajukan produk melalui katalog; pembayaran dibuka setelah disetujui Admin.</p>}
       </section>}
-      {selectedProduct && <div className="vote-checkout-backdrop"><section className="vote-checkout" role="dialog" aria-modal="true" aria-labelledby="merch-checkout-title"><button className="modal-close" type="button" aria-label="Tutup" onClick={() => setSelectedProduct(null)}><X size={18} /></button>{selectedProduct.imageUrl && <img className="merch-checkout-image" src={selectedProduct.imageUrl} alt={selectedProduct.name} />}<span className="eyebrow">PENGAJUAN PRE-ORDER</span><h3 id="merch-checkout-title">{selectedProduct.name}</h3><p>{selectedProduct.description}</p>{selectedProduct.variants?.length > 0 && <label>Ukuran<select value={variantId} onChange={(event) => { setVariantId(event.target.value); setQuantity(1); }}><option value="">Pilih ukuran</option>{selectedProduct.variants.map((variant) => <option key={variant.id} value={variant.id} disabled={!variant.stock}>{variant.size}{variant.stock ? ` · stok ${variant.stock}` : " · habis"}</option>)}</select></label>}<label>Jumlah<select value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}>{Array.from({ length: Math.min(10, selectedProduct.variants?.length ? selectedProduct.variants.find((variant) => variant.id === variantId)?.stock || 0 : selectedProduct.stock) }, (_, index) => index + 1).map((value) => <option key={value} value={value}>{value}</option>)}</select></label><div className="vote-total"><span>{rupiah(selectedProduct.price)} / item</span><strong>{rupiah(selectedProduct.price * quantity)}</strong></div><button className="button button-primary" type="button" disabled={orderBusy || Boolean(selectedProduct.variants?.length && !variantId)} onClick={submitOrder}>{orderBusy ? "Mengirim permintaan..." : user ? "Ajukan PO" : "Masuk untuk mengajukan PO"}</button><small>Admin akan meninjau permintaan. Pembayaran QRIS tersedia setelah PO disetujui.</small></section></div>}
+      {selectedProduct && <div className="vote-checkout-backdrop"><section className="vote-checkout" role="dialog" aria-modal="true" aria-labelledby="merch-checkout-title"><button className="modal-close" type="button" aria-label="Tutup" onClick={() => setSelectedProduct(null)}><X size={18} /></button>{selectedProduct.imageUrl && <img className="merch-checkout-image" src={selectedProduct.imageUrl} alt={selectedProduct.name} decoding="async" loading="lazy" />}<span className="eyebrow">PENGAJUAN PRE-ORDER</span><h3 id="merch-checkout-title">{selectedProduct.name}</h3><p>{selectedProduct.description}</p>{selectedProduct.variants?.length > 0 && <label>Ukuran<select value={variantId} onChange={(event) => { setVariantId(event.target.value); setQuantity(1); }}><option value="">Pilih ukuran</option>{selectedProduct.variants.map((variant) => <option key={variant.id} value={variant.id} disabled={!variant.stock}>{variant.size}{variant.stock ? ` · stok ${variant.stock}` : " · habis"}</option>)}</select></label>}<label>Jumlah<select value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}>{Array.from({ length: Math.min(10, selectedProduct.variants?.length ? selectedProduct.variants.find((variant) => variant.id === variantId)?.stock || 0 : selectedProduct.stock) }, (_, index) => index + 1).map((value) => <option key={value} value={value}>{value}</option>)}</select></label><div className="vote-total"><span>{rupiah(selectedProduct.price)} / item</span><strong>{rupiah(selectedProduct.price * quantity)}</strong></div><button className="button button-primary" type="button" disabled={orderBusy || Boolean(selectedProduct.variants?.length && !variantId)} onClick={submitOrder}>{orderBusy ? "Mengirim permintaan..." : user ? "Ajukan PO" : "Masuk untuk mengajukan PO"}</button><small>Admin akan meninjau permintaan. Pembayaran QRIS tersedia setelah PO disetujui.</small></section></div>}
     </section>
   );
 }
@@ -1137,7 +1124,7 @@ function AboutPage({ onJoin }) {
   return <section className="section-wrap about-page"><div className="about-cover"><span className="eyebrow">RUANG UNTUK SEMUA BARIS</span><h1>Teknologi yang<br /><em>menyatukan gerakan.</em></h1><p>Rekap Baris adalah platform digital untuk membuat pengelolaan event, kompetisi, dukungan komunitas, dan ticketing lebih sederhana.</p><button className="button button-primary button-large" onClick={onJoin} type="button">Bertumbuh bersama <ArrowRight size={16} /></button><div className="about-orbit">RB</div></div><div className="about-values"><div><span>01 / KONEKSI</span><h3>Satu ruang untuk seluruh ekosistem event.</h3><p>Penyelenggara, peserta, juri, dan penonton dapat terhubung lewat pengalaman yang konsisten.</p></div><div><span>02 / TRANSPARANSI</span><h3>Proses yang jelas, data yang tertata.</h3><p>Moderasi event dan akun menjaga ruang publik tetap terpercaya dan nyaman digunakan.</p></div><div><span>03 / KEBERSAMAAN</span><h3>Semangat komunitas tetap menjadi pusatnya.</h3><p>Teknologi hadir untuk mendukung momen kebersamaan, bukan menggantikannya.</p></div></div></section>;
 }
 
-function MemberDashboard({ user, data, eventForm, setEventForm, onEventCreate, onEventUpdate, onEventStatus, busyId, onExploreEvents, onRefresh, onLogout, transitionView }) {
+function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onEventCreate, onEventUpdate, onEventStatus, busyId, onExploreEvents, onSelectEvent, onEditProfile, onRefresh, onLogout, transitionView }) {
   const [participantTab, setParticipantTab] = useState("dashboard");
   const [organizerSection, setOrganizerSection] = useState("dashboard");
   const roleNames = {
@@ -1150,11 +1137,14 @@ function MemberDashboard({ user, data, eventForm, setEventForm, onEventCreate, o
   if (user.role === "PARTICIPANT") return <ParticipantDashboard
     user={user}
     data={data}
+    events={events}
+    onSelectEvent={onSelectEvent}
+    onEditProfile={onEditProfile}
     onExploreEvents={onExploreEvents}
     onLogout={onLogout}
     transitionView={transitionView}
   />;
-  if (user.role === "DEWAN_JURI") return <JuriDashboard user={user} data={data} transitionView={transitionView} onRefresh={onRefresh} />;
+  if (user.role === "DEWAN_JURI") return <JuriDashboard user={user} data={data} transitionView={transitionView} onRefresh={onRefresh} onLogout={onLogout} onEditProfile={onEditProfile} />;
   if (isOrganizer(user)) {
     const organizerSections = [
       { id: "registrations", label: "Pendaftaran", icon: ClipboardList },
@@ -1198,10 +1188,9 @@ function MemberDashboard({ user, data, eventForm, setEventForm, onEventCreate, o
         className="hud-card juri-welcome-banner"
         name={user.name}
         role="Penyelenggara"
-        image={user.image}
+        image={user.avatarUrl || user.image}
         message="Pantau event dan kelola pendaftaran peserta dalam satu tempat."
       />
-      <ThemeSwitcher compact className="hud-theme-switcher--dashboard" />
     </div>
     <div className="organizer-dashboard-workspace">
       <aside className="organizer-sidebar" aria-label="Menu akun penyelenggara">
@@ -1273,14 +1262,15 @@ function MemberDashboard({ user, data, eventForm, setEventForm, onEventCreate, o
             <TicketingConfigCard events={data.events} onRequest={api} organizerMode />
           </Suspense>
         </>}
-        {organizerSection === "scanner" && <QRScanner onRequest={api} />}
+        {organizerSection === "scanner" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={api} /></Suspense>}
         {organizerSection === "create" && <OrganizerEventForm eventForm={eventForm} setEventForm={setEventForm} onEventCreate={onEventCreate} busyId={busyId} />}
         {organizerSection === "profile" && <article className="dashboard-panel organizer-dashboard-panel organizer-profile-panel">
           <span className="eyebrow">PROFIL AKUN</span>
           <div className="organizer-profile-heading">
-            <span>{user.image ? <img src={user.image} alt="" /> : <UserRound size={24} />}</span>
+            <span>{user.avatarUrl || user.image ? <img src={user.avatarUrl || user.image} alt="" decoding="async" loading="lazy" /> : <UserRound size={24} />}</span>
             <div><h2>{user.name}</h2><p>Akun Penyelenggara</p></div>
           </div>
+          <button className="button button-outline button-small" type="button" onClick={onEditProfile}>Edit Profil</button>
           <dl><div><dt>Email</dt><dd>{user.email || "—"}</dd></div><div><dt>Nomor telepon</dt><dd>{user.phone || "—"}</dd></div><div><dt>Instansi</dt><dd>{user.institution || "—"}</dd></div></dl>
         </article>}
       </main>
@@ -1316,7 +1306,7 @@ function MemberDashboard({ user, data, eventForm, setEventForm, onEventCreate, o
           <div className="panel-heading"><div><span className="eyebrow">EVENT YANG DIIKUTI</span><h3>{data.registrations.length} pendaftaran</h3></div><button className="button button-outline button-small" type="button" onClick={onExploreEvents}>Cari event</button></div>
           {data.registrations.map((item) => <div className="member-event-row" key={item.id}>
             {item.event.posterUrl
-              ? <img src={item.event.posterUrl} alt={`Poster ${item.event.name}`} loading="lazy" />
+              ? <img src={item.event.posterUrl} alt={`Poster ${item.event.name}`} loading="lazy" decoding="async" />
               : <div className="member-event-poster-fallback" aria-hidden="true"><CalendarDays size={20} /></div>}
             <div className="member-event-copy"><strong>{item.event.name}</strong><small>{item.event.institution || "Penyelenggara"} · {formatEventCompetitionDates(item.event)}</small><small>{item.teamName && item.teamName !== item.participantName ? `${item.participantName} · ${item.teamName}` : item.teamName || item.participantName}</small><small>{item.tierName} · {rupiah(item.registrationFee || 0)}</small>{item.event.announcement && <div className="participant-announcement"><strong>{item.event.announcement.title}</strong><p>{item.event.announcement.message}</p></div>}</div>
             <span className={`state-badge state-${item.status.toLowerCase()}`}>{item.status}</span>
@@ -1342,7 +1332,7 @@ function MemberDashboard({ user, data, eventForm, setEventForm, onEventCreate, o
   </section>;
 }
 
-function JuriDashboard({ user, data, onRefresh }) {
+function JuriDashboard({ user, data, onRefresh, onLogout, onEditProfile }) {
   const [sidebarSection, setSidebarSection] = useState("dashboard");
   const [selectedEventId, setSelectedEventId] = useState("");
   const [selectedTierId, setSelectedTierId] = useState("");
@@ -1459,11 +1449,10 @@ function JuriDashboard({ user, data, onRefresh }) {
         variant="blue"
         name={user.name}
         role="Dewan Juri"
-        image={user.image}
+        image={user.avatarUrl || user.image}
         message={selectedTier ? `Pilih peserta tingkat ${selectedTier.name} untuk dinilai.` : selectedEvent ? "Pilih tingkatan peserta yang akan dinilai." : "Pilih event yang ditugaskan untuk mulai menilai peserta."}
       />
       <div className="juri-dashboard-heading-actions">
-        <ThemeSwitcher compact className="hud-theme-switcher--dashboard" />
         {selectedParticipant && <button className="button button-outline" type="button" onClick={() => setSelectedParticipant(null)}><ArrowRight className="juri-back-arrow" size={15} />Kembali ke peserta</button>}
         {!selectedParticipant && selectedTier && <button className="button button-outline" type="button" onClick={() => setSelectedTierId("")}><ArrowRight className="juri-back-arrow" size={15} />Kembali ke tingkatan</button>}
         {!selectedParticipant && selectedEvent && !selectedTier && <button className="button button-outline" type="button" onClick={() => { setSelectedEventId(""); setSelectedTierId(""); }}><ArrowRight className="juri-back-arrow" size={15} />Kembali ke event</button>}
@@ -1493,6 +1482,10 @@ function JuriDashboard({ user, data, onRefresh }) {
           }}><Clock3 size={17} />Draft Penilaian<span className="juri-sidebar-count">{draftEntries.length}</span></button>
         </nav>
         <p className="juri-sidebar-note">Draft tersimpan hanya di perangkat ini sampai berhasil dikirim ke server.</p>
+        <div className="juri-sidebar-footer">
+          <button type="button" onClick={onEditProfile}><UserRound size={16} />Profil / Edit Profil</button>
+          <button type="button" onClick={onLogout}><LogOut size={16} />Keluar</button>
+        </div>
       </aside>
       <div className="juri-workspace-main">
     {sidebarSection === "drafts" ? <section className="juri-event-list">
@@ -1528,7 +1521,7 @@ function JuriDashboard({ user, data, onRefresh }) {
           const scoredCount = event.participants.filter((participant) =>
             participant.scored || Boolean(localDrafts[`${event.id}:${participant.id}:${participant.phaseTierId || participant.tierId || "default"}`])).length;
           return <article className={`juri-event-card event-card-consistent hud-card${selectedEventId === event.id ? " is-active" : ""}`} key={event.id}>
-            <div className="juri-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" /> : <span>{event.name}</span>}</div>
+            <div className="juri-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" decoding="async" loading="lazy" /> : <span>{event.name}</span>}</div>
             <div className="juri-event-card-details"><span className="eyebrow">{event.institution || "PENYELENGGARA"}</span><h3>{event.name}</h3><p><CalendarDays size={14} /> {formatEventCompetitionDates(event)}</p><span className="juri-event-participant-count">{scoredCount} dari {event.participants.length} peserta sudah dinilai</span></div>
             <div className="juri-assigned-categories">
               <strong>Tugas:</strong>
@@ -1565,7 +1558,7 @@ function JuriDashboard({ user, data, onRefresh }) {
         return         <article className="juri-roster-row hud-card" key={key}>
           <strong className="juri-roster-number font-mono tabular-nums">{participant.number}</strong>
           {participant.logoUrl
-            ? <img className="juri-roster-logo" src={participant.logoUrl} alt="" />
+            ? <img className="juri-roster-logo" src={participant.logoUrl} alt="" decoding="async" loading="lazy" />
             : <span className="juri-roster-logo juri-roster-logo-fallback">{(participant.teamName || "P").slice(0, 1)}</span>}
           <div className="juri-roster-name"><strong>{formatSchoolTeamName({ teamName: participant.teamName, institution: participant.schoolOrigin }) || "Nama sekolah/tim belum tersedia"}</strong></div>
           <span className={`juri-scoring-badge ${assessed ? "is-done" : "is-pending"}`}>{assessed ? "Sudah dinilai" : "Belum dinilai"}</span>
@@ -1597,7 +1590,7 @@ function groupParticipantRegistrations(registrations) {
   return [...groups.values()];
 }
 
-function ParticipantDashboard({ user, data, onExploreEvents, onLogout, onRefresh, transitionView }) {
+function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditProfile, onExploreEvents, onLogout, onRefresh, transitionView }) {
   const [historyRoute, setHistoryRoute] = useState(() => parseParticipantHistoryRoute(window.location.search, window.location.pathname));
   const [activeSection, setActiveSection] = useState(() => parseParticipantHistoryRoute(window.location.search, window.location.pathname) ? "history" : "dashboard");
   const [registrationDetailId, setRegistrationDetailId] = useState("");
@@ -1674,13 +1667,12 @@ function ParticipantDashboard({ user, data, onExploreEvents, onLogout, onRefresh
   };
   const tabItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { id: "catalog", label: "Event", icon: CalendarDays, action: onExploreEvents },
-    { id: "registration", label: "Pendaftaran", icon: ClipboardList }
+    { id: "events", label: "Event", icon: CalendarDays }
   ];
   return <section className="section-wrap dashboard-page participant-portal">
     <aside className="participant-sidebar" aria-label="Menu akun peserta">
       <div className="participant-brand"><span>RB</span><strong>Rekap Baris</strong></div>
-      <nav>{tabItems.map(({ id, label, icon: Icon, action }) => <button key={id} type="button" className={activeSection === id ? "is-active" : ""} onClick={() => action ? action() : selectSection(id)}><Icon size={17} />{label}</button>)}</nav>
+      <nav>{tabItems.map(({ id, label, icon: Icon }) => <button key={id} type="button" className={activeSection === id || (id === "events" && activeSection === "registration") ? "is-active" : ""} onClick={() => selectSection(id)}><Icon size={17} />{label}</button>)}</nav>
       <div className="participant-sidebar-footer">
         <button type="button" className={activeSection === "profile" ? "is-active" : ""} onClick={() => selectSection("profile")}><UserRound size={16} />Profil</button>
         <button type="button" onClick={onLogout}><LogOut size={16} />Keluar</button>
@@ -1688,16 +1680,25 @@ function ParticipantDashboard({ user, data, onExploreEvents, onLogout, onRefresh
     </aside>
     <div className="participant-portal-main">
       {activeSection === "dashboard" && <>
-        <DashboardWelcomeBanner variant="blue" name={user.name} role="Peserta" image={user.image} message="Latihan hari ini adalah pencapaian berikutnya. Nikmati setiap prosesnya!" />
+        <DashboardWelcomeBanner variant="blue" name={user.name} role="Peserta" image={user.avatarUrl || user.image} message="Latihan hari ini adalah pencapaian berikutnya. Nikmati setiap prosesnya!" />
         <section className="participant-dashboard-content">
           <div className="participant-dashboard-section-heading"><div><h2>Event yang Diikuti</h2><p>Event dan pasukan yang terdaftar pada akun Anda.</p></div></div>
           {eventGroups.length
             ? <div className="participant-joined-grid">{eventGroups.map((group) => <ParticipantJoinedEventCard key={group.id} group={group} onHistory={openHistory} />)}</div>
-            : <div className="participant-dashboard-empty"><Trophy size={25} /><h2>Belum ada event yang diikuti</h2><p>Jelajahi daftar event dan daftarkan pasukan Anda untuk mulai mengikuti perlombaan.</p><button className="button button-primary" type="button" onClick={onExploreEvents}>Cari Event <ArrowRight size={14} /></button></div>}
+            : <div className="participant-dashboard-empty"><Trophy size={25} /><h2>Belum ada event yang diikuti</h2><p>Jelajahi daftar event dan daftarkan pasukan Anda untuk mulai mengikuti perlombaan.</p><button className="button button-primary" type="button" onClick={() => selectSection("events")}>Cari Event <ArrowRight size={14} /></button></div>}
         </section>
       </>}
+      {activeSection === "events" && <section className="participant-content-card participant-event-catalog">
+        <div className="participant-section-heading"><div><span className="eyebrow">EVENT & PENDAFTARAN</span><h2>Event yang tersedia</h2><p>Pilih event untuk melihat ketentuan dan mendaftarkan pasukan.</p></div><button className="button button-outline button-small" type="button" onClick={() => selectSection("registration")}><ClipboardList size={15} />Pendaftaran Saya</button></div>
+        {events.length
+          ? <div className="event-grid participant-event-catalog-grid">{events.map((event, index) => {
+            const completed = event.isCompleted || event.status === "COMPLETED";
+            return <EventDirectoryCard key={event.id} event={event} index={index} action={completed ? "Lihat hasil" : "Lihat detail / daftar"} statusLabel={eventState(event)} onClick={() => onSelectEvent?.(event)} />;
+          })}</div>
+          : <EmptyState icon={CalendarDays} title="Belum ada event tersedia" text="Event yang lolos verifikasi akan ditampilkan di sini." />}
+      </section>}
       {activeSection === "history" && <>
-        <DashboardWelcomeBanner variant="blue" name={user.name} role="Peserta" image={user.image} message="Latihan hari ini adalah pencapaian berikutnya. Nikmati setiap prosesnya!" />
+        <DashboardWelcomeBanner variant="blue" name={user.name} role="Peserta" image={user.avatarUrl || user.image} message="Latihan hari ini adalah pencapaian berikutnya. Nikmati setiap prosesnya!" />
         <section className="participant-content-card participant-history-workspace">
         {historyJudgeSelection && activeRegistration?.assessment ? <ReadOnlyJudgeAssessment
           assessment={activeRegistration.assessment}
@@ -1762,7 +1763,7 @@ function ParticipantDashboard({ user, data, onExploreEvents, onLogout, onRefresh
           </div>
           <div className="participant-registration-detail-event">
             <div className="participant-registration-detail-art">
-              {registrationDetail.event?.posterUrl ? <img src={registrationDetail.event.posterUrl} alt="" /> : <Trophy size={25} />}
+              {registrationDetail.event?.posterUrl ? <img src={registrationDetail.event.posterUrl} alt="" decoding="async" loading="lazy" /> : <Trophy size={25} />}
             </div>
             <div><span className="eyebrow">DATA DAN DAFTAR ULANG</span><h2>{registrationDetail.event?.name || "Event"}</h2><p>{registrationDetail.teamName || registrationDetail.participantName}</p>
               <span><CalendarDays size={14} />{formatEventCompetitionDates(registrationDetail.event)}</span>
@@ -1793,7 +1794,7 @@ function ParticipantDashboard({ user, data, onExploreEvents, onLogout, onRefresh
           {eventGroups.length
             ? <div className="participant-registration-event-list">{eventGroups.map((group) => <article className="participant-registration-event-card event-card-consistent" key={group.id}>
               <div className="participant-registration-event-overview">
-                <div className="participant-registration-event-art">{group.event.posterUrl ? <img src={group.event.posterUrl} alt="" /> : <Trophy size={23} />}</div>
+                <div className="participant-registration-event-art">{group.event.posterUrl ? <img src={group.event.posterUrl} alt="" decoding="async" loading="lazy" /> : <Trophy size={23} />}</div>
                 <div className="participant-registration-event-copy">
                   <span className="eyebrow">EVENT TERDAFTAR</span>
                   <h3>{group.event.name || "Event"}</h3>
@@ -1814,7 +1815,8 @@ function ParticipantDashboard({ user, data, onExploreEvents, onLogout, onRefresh
       </section>}
       {activeSection === "profile" && <section className="participant-content-card participant-profile-page">
         <div className="participant-section-heading"><div><span className="eyebrow">Akun</span><h2>Profil peserta</h2><p>Informasi akun yang digunakan untuk pendaftaran event.</p></div></div>
-        <div className="participant-profile-details"><div className="participant-profile-avatar">{user.image ? <img src={user.image} alt="" /> : <UserRound size={30} />}</div><div><h3>{user.name}</h3><span className={`state-badge state-${String(user.status).toLowerCase()}`}>{registrationStatusLabel(user.status)}</span></div></div>
+        <div className="participant-profile-details"><div className="participant-profile-avatar">{user.avatarUrl || user.image ? <img src={user.avatarUrl || user.image} alt="" decoding="async" loading="lazy" /> : <UserRound size={30} />}</div><div><h3>{user.name}</h3><span className={`state-badge state-${String(user.status).toLowerCase()}`}>{registrationStatusLabel(user.status)}</span></div></div>
+        <button className="button button-outline button-small" type="button" onClick={onEditProfile}>Edit Profil</button>
         <dl><div><dt>Email</dt><dd>{user.email || "—"}</dd></div><div><dt>Nomor telepon</dt><dd>{user.phone || "—"}</dd></div><div><dt>Asal satuan</dt><dd>{user.institution || "Belum diisi"}</dd></div></dl>
       </section>}
     </div>
@@ -1826,7 +1828,7 @@ function ParticipantJoinedEventCard({ group, onHistory }) {
   const status = approved ? "APPROVED" : group.registrations[0]?.status || "PENDING";
   return <article className="participant-joined-card event-card-consistent">
     <div className="participant-joined-art">
-      {group.event.posterUrl ? <img src={group.event.posterUrl} alt={`Poster ${group.event.name || "event"}`} loading="lazy" /> : <div className="participant-event-placeholder"><Trophy size={30} /><span>REKAP BARIS</span></div>}
+      {group.event.posterUrl ? <img src={group.event.posterUrl} alt={`Poster ${group.event.name || "event"}`} loading="lazy" decoding="async" /> : <div className="participant-event-placeholder"><Trophy size={30} /><span>REKAP BARIS</span></div>}
       <span className={`state-badge participant-joined-status state-${String(status).toLowerCase()}`}>{registrationStatusLabel(status)}</span>
       <span className="participant-joined-count">{group.registrations.length} tim terdaftar</span>
     </div>
@@ -2158,7 +2160,7 @@ function OrganizerEventRow({ event, onSaved }) {
     {editing && <form className="organizer-edit-form" onSubmit={save}>{error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
       <label>Nama event<input required minLength="3" maxLength="150" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
       <label>Lokasi<input maxLength="200" value={form.location || ""} onChange={(e) => setForm({ ...form, location: e.target.value })} /></label>
-      {form.posterUrl && <img className="event-poster-preview" src={form.posterUrl} alt={`Poster ${form.name}`} />}
+      {form.posterUrl && <img className="event-poster-preview" src={form.posterUrl} alt={`Poster ${form.name}`} decoding="async" loading="lazy" />}
       <label className="form-wide">Poster event<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setForm({ ...form, posterFile: e.target.files?.[0] || null })} /><small>Unggah JPEG, PNG, atau WebP; maksimal 5 MB.</small></label>
       <label>Deskripsi<textarea maxLength="3000" rows="3" value={form.description || ""} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
       <div className="event-date-list">
@@ -2167,7 +2169,7 @@ function OrganizerEventRow({ event, onSaved }) {
           <label>Nama Tingkatan<input required maxLength="80" value={tier.name} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((item) => item.id === tier.id ? { ...item, name: e.target.value } : item) })} /></label>
           <label>Sistem Tingkatan<select value={tier.system || "REGULAR"} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((item) => item.id === tier.id ? { ...item, system: e.target.value } : item) })}><option value="REGULAR">Reguler</option><option value="GRAND_FINAL">Grand Final</option></select><small>Grand Final Menjadi Babak Penilaian Terpisah. Gunakan Nama Tingkatan Reguler Yang Sama Agar Kedua Babak Berpasangan.</small></label>
           <label>Biaya Pendaftaran<input type="number" min="0" max="100000000" value={tier.registrationFee} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((item) => item.id === tier.id ? { ...item, registrationFee: e.target.value } : item) })} /></label>
-          <label>Tanggal Perlombaan Tingkatan {index + 1}<input required type="text" inputMode="numeric" maxLength="10" pattern="\d{2}-\d{2}-\d{4}" placeholder="dd-mm-yyyy" value={tier.competitionDate} onChange={(e) => setForm({ ...form, tiers: form.tiers.map((item) => item.id === tier.id ? { ...item, competitionDate: e.target.value } : item) })} /></label>
+          <label>Tanggal Perlombaan Tingkatan {index + 1}<DateInput required value={tier.competitionDate} onChange={(competitionDate) => setForm({ ...form, tiers: form.tiers.map((item) => item.id === tier.id ? { ...item, competitionDate } : item) })} /></label>
         </div>)}
       </div>
       <button className="button button-primary" type="submit" disabled={busy}>{busy ? "Menyimpan..." : "Simpan perubahan"}</button>
@@ -2192,7 +2194,7 @@ function OrganizerEventForm({ eventForm, setEventForm, onEventCreate, busyId }) 
           <label>Nama Tingkatan<input required maxLength="80" value={tier.name} onChange={(event) => updateTier(tier.id, "name", event.target.value)} /></label>
           <label>Sistem Tingkatan<select value={tier.system || "REGULAR"} onChange={(event) => updateTier(tier.id, "system", event.target.value)}><option value="REGULAR">Reguler</option><option value="GRAND_FINAL">Grand Final</option></select><small>Grand Final Menjadi Babak Penilaian Terpisah. Gunakan Nama Tingkatan Reguler Yang Sama Agar Kedua Babak Berpasangan.</small></label>
           <label>Biaya Pendaftaran<input type="number" min="0" max="100000000" value={tier.registrationFee} onChange={(event) => updateTier(tier.id, "registrationFee", event.target.value)} /></label>
-          <label>Tanggal Perlombaan Tingkatan {index + 1}<input required type="text" inputMode="numeric" maxLength="10" pattern="\d{2}-\d{2}-\d{4}" placeholder="dd-mm-yyyy" value={tier.competitionDate} onChange={(event) => updateTier(tier.id, "competitionDate", event.target.value)} /></label>
+          <label>Tanggal Perlombaan Tingkatan {index + 1}<DateInput required value={tier.competitionDate} onChange={(competitionDate) => updateTier(tier.id, "competitionDate", competitionDate)} /></label>
         </div>)}
         <button className="text-link" type="button" disabled={eventForm.tiers.length >= 10} onClick={() => setEventForm({
           ...eventForm,
@@ -2205,7 +2207,7 @@ function OrganizerEventForm({ eventForm, setEventForm, onEventCreate, busyId }) 
   </article>;
 }
 
-function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onLogout }) {
+function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onLogout, onEditProfile }) {
   const canDeleteUsers = user?.canDeleteUsers === true
     || user?.username?.trim().toLowerCase() === "monkey_d_luffy";
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -2244,10 +2246,9 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
         variant="blue"
         name={user?.name || (user?.role === "ADMIN" ? "Admin" : "Tim Rekap")}
         role={user?.role === "ADMIN" ? "Admin" : "Tim Rekap"}
-        image={user?.image}
+        image={user?.avatarUrl || user?.image}
         message="Kelola event, penilaian, akun, dan transaksi dari satu tempat."
       />
-      <ThemeSwitcher compact className="hud-theme-switcher--dashboard" />
     </div>
     <div className={`dashboard-layout${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
       <aside className="dashboard-sidebar">
@@ -2259,7 +2260,10 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
         <div className="dashboard-sidebar-links">
           {sections.map(({ id, label, icon: Icon }) => <button key={id} title={label} className={section === id ? "is-active" : ""} onClick={() => setSection(id)} type="button" aria-current={section === id ? "page" : undefined}><Icon size={18} aria-hidden="true" /><span>{label}</span></button>)}
         </div>
-        <button className="dashboard-sidebar-logout" title="Logout" type="button" onClick={onLogout}><LogOut size={18} aria-hidden="true" /><span>Logout</span></button>
+        <div className="dashboard-sidebar-footer">
+          <button type="button" title="Profil / Edit Profil" onClick={onEditProfile}><UserRound size={18} aria-hidden="true" /><span>Profil / Edit Profil</span></button>
+          <button className="dashboard-sidebar-logout" title="Logout" type="button" onClick={onLogout}><LogOut size={18} aria-hidden="true" /><span>Logout</span></button>
+        </div>
       </aside>
       <div className="dashboard-content">
         <Suspense fallback={<div className="dashboard-wait" role="status"><span className="loader-orbit" /><span>Memuat fitur dashboard...</span></div>}>
@@ -2302,7 +2306,7 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
         </> : section === "ticketing-config" ? <>
           <PanelTitle kicker="PENGATURAN PLATFORM" title="Konfigurasi E-Tiketing" text="Pilih event dan tingkatan untuk melihat daftar peserta dan penjualan. Pengaturan harga serta kuota hanya tersedia untuk Admin." />
           <TicketingConfigCard events={data.events} onRequest={onRequest} canSetPrice={user?.role === "ADMIN"} />
-        <        /> : section === "scanner" ? <QRScanner onRequest={onRequest} /> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" /> : section === "users" ? <UserManagementDashboard
+        </> : section === "scanner" ? <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={onRequest} /></Suspense> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" /> : section === "users" ? <UserManagementDashboard
           users={data.users}
           metrics={data.userMetrics}
           busyId={busyId}
@@ -2377,7 +2381,7 @@ function EventModal({ event, loading, close, onRegister, onCopy }) {
     <section className="event-modal" role="dialog" aria-modal="true" aria-labelledby="event-modal-title">
       <button className="modal-close" onClick={close} type="button" aria-label="Tutup"><X size={19} /></button>
       {loading ? <div className="modal-loading"><span className="loader-orbit" /><p>Memuat detail event...</p></div> : <>
-        <div className="modal-cover">{event.posterUrl && <img src={event.posterUrl} alt={`Poster ${event.name}`} />}<span className="eyebrow">EVENT TERVERIFIKASI</span><span className="modal-cover-mark">RB</span></div>
+        <div className="modal-cover">{event.posterUrl && <img src={event.posterUrl} alt={`Poster ${event.name}`} decoding="async" loading="lazy" />}<span className="eyebrow">EVENT TERVERIFIKASI</span><span className="modal-cover-mark">RB</span></div>
         <div className="modal-body">
           <span className="live-pill"><i /> {eventState(event)}</span>
           <h2 id="event-modal-title">{event.name}</h2>
@@ -2562,7 +2566,7 @@ function PaymentResultModal({ payment, error, close, onRetry, onSignIn }) {
             {isSettled && payment.type === "TICKET" && <>
               <div className="form-alert" role="status">{payment.tickets?.length || payment.quantity} tiket berhasil diterbitkan.</div>
               {payment.tickets?.map((ticket) => <div className="member-dashboard-row member-ticket-receipt" key={ticket.code}>
-                {ticket.qrCodeUrl && <img src={ticket.qrCodeUrl} alt={`QR e-tiket ${ticket.ticketCode || ticket.code}`} />}
+                {ticket.qrCodeUrl && <img src={ticket.qrCodeUrl} alt={`QR e-tiket ${ticket.ticketCode || ticket.code}`} decoding="async" loading="lazy" />}
                 <div><strong>{ticket.ticketCode || ticket.code}</strong><span>{ticket.status}</span><small>Berlaku 1 hari · {formatDateDdMmYyyy(ticket.validDate || ticket.schedule?.startsAt)}</small></div>
               </div>)}
             </>}
@@ -2581,7 +2585,7 @@ function EmptyState({ icon: Icon, title, text }) {
 }
 
 function Footer({ onNavigate }) {
-  return <footer className="site-footer"><div className="section-wrap footer-main"><div className="footer-brand"><button className="brand" type="button" onClick={() => onNavigate("home")}><img src="/assets/logo.png" alt="Rekap Baris" /></button><p>Solusi digital untuk energi event yang menyatukan.</p><a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={17} /></a></div><div className="footer-column"><span>JELAJAHI</span>{navigation.slice(1, 5).map(({ id, label }) => <button key={id} onClick={() => onNavigate(id)} type="button">{label}</button>)}</div><div className="footer-column"><span>PLATFORM</span><button onClick={() => onNavigate("about")} type="button">Tentang kami</button><button onClick={() => onNavigate("events")} type="button">Untuk komunitas</button><button onClick={() => onNavigate("about")} type="button">Pusat bantuan</button></div><div className="footer-note"><span className="eyebrow">MOMEN BESAR DIMULAI DI SINI</span><p>Rancang pengalaman event yang bermakna.</p><button className="text-link" onClick={() => onNavigate("events")} type="button">Mulai menjelajah <ArrowRight size={14} /></button></div></div><div className="section-wrap footer-bottom"><span>© {new Date().getFullYear()} Rekap Baris. Dibuat untuk kebersamaan.</span><nav className="footer-legal"><button type="button" onClick={() => onNavigate("terms")}>Syarat &amp; Ketentuan</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("privacy")}>Kebijakan Privasi</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("refund")}>Kebijakan Pengembalian Dana</button></nav></div></footer>;
+  return <footer className="site-footer"><div className="section-wrap footer-main"><div className="footer-brand"><button className="brand" type="button" onClick={() => onNavigate("home")}><img src="/assets/logo.png" alt="Rekap Baris" decoding="async" /></button><p>Solusi digital untuk energi event yang menyatukan.</p><a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={17} /></a></div><div className="footer-column"><span>JELAJAHI</span>{navigation.slice(1, 5).map(({ id, label }) => <button key={id} onClick={() => onNavigate(id)} type="button">{label}</button>)}</div><div className="footer-column"><span>PLATFORM</span><button onClick={() => onNavigate("about")} type="button">Tentang kami</button><button onClick={() => onNavigate("events")} type="button">Untuk komunitas</button><button onClick={() => onNavigate("about")} type="button">Pusat bantuan</button></div><div className="footer-note"><span className="eyebrow">MOMEN BESAR DIMULAI DI SINI</span><p>Rancang pengalaman event yang bermakna.</p><button className="text-link" onClick={() => onNavigate("events")} type="button">Mulai menjelajah <ArrowRight size={14} /></button></div></div><div className="section-wrap footer-bottom"><span>© {new Date().getFullYear()} Rekap Baris. Dibuat untuk kebersamaan.</span><nav className="footer-legal"><button type="button" onClick={() => onNavigate("terms")}>Syarat &amp; Ketentuan</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("privacy")}>Kebijakan Privasi</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("refund")}>Kebijakan Pengembalian Dana</button></nav></div></footer>;
 }
 
 export default App;

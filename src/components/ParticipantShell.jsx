@@ -26,7 +26,7 @@ export default function ParticipantShell({ user, children }) {
     <aside className="participant-sidebar">
       <div className="participant-sidebar-heading">
         <Link href="/peserta/dashboard" className="participant-brand" title="Simpaskor">
-          <img src="/branding/logo-icon.png" alt="" />
+          <img src="/branding/logo-icon.png" alt="" decoding="async" />
           <strong>Simpaskor</strong>
         </Link>
         <button className="participant-sidebar-toggle" type="button" aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'} aria-expanded={!collapsed} onClick={() => setCollapsed((value) => !value)}>
@@ -34,7 +34,7 @@ export default function ParticipantShell({ user, children }) {
         </button>
       </div>
       <div className="participant-side-user">
-        <span className="participant-avatar">{avatarUrl ? <img src={avatarUrl} alt="" /> : <UserRound size={19} />}</span>
+        <span className="participant-avatar">{avatarUrl ? <img src={avatarUrl} alt="" decoding="async" loading="lazy" /> : <UserRound size={19} />}</span>
         <span><strong>{user.name || 'Peserta'}</strong><small>Area Peserta</small></span>
       </div>
       <nav aria-label="Navigasi peserta">

@@ -163,7 +163,7 @@ export default function ParticipantEventsPage() {
           <div className="participant-event-grid">{group.map((event) => {
             const completed = event.isCompleted || event.status === 'COMPLETED';
             return <article className="participant-event-card event-card-consistent hud-card" key={event.id}>
-              <div className="participant-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt={`Poster ${event.name}`} /> : <span>REKAP BARIS</span>}<span className={`participant-event-category event-${eventAvailability(event).toLowerCase()}`}>{eventAvailability(event)}</span></div>
+              <div className="participant-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt={`Poster ${event.name}`} decoding="async" loading="lazy" /> : <span>REKAP BARIS</span>}<span className={`participant-event-category event-${eventAvailability(event).toLowerCase()}`}>{eventAvailability(event)}</span></div>
               <div className="participant-event-copy"><span className="participant-eyebrow">{event.institution}</span><h2>{event.name}</h2>
                 <div className="participant-event-meta"><span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span><span><MapPin size={14} />{event.location || 'Lokasi segera diumumkan'}</span><span><Users size={14} />{event.participantCount} pasukan disetujui</span></div>
                 {event.registration && <span className={`participant-status status-${event.registration.status.toLowerCase()}`}>Pendaftaran: {event.registration.status}</span>}

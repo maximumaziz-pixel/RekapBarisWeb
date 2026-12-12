@@ -199,7 +199,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
         onClick={() => { setEventId(event.id); setSelectedTierId(""); setSelectedPhaseTierId(""); }}
       >
         <span className="participant-config-event-art">
-          {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <ImagePlus size={28} aria-hidden="true" />}
+          {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <ImagePlus size={28} aria-hidden="true" />}
         </span>
         <span className="participant-config-event-copy">
           <span className="participant-config-event-status">EVENT AKTIF</span>

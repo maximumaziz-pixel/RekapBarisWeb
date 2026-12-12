@@ -107,7 +107,7 @@ export default function ParticipantDashboardPage() {
           return <article className="participant-joined-card event-card-consistent" key={event.id}>
             <div className="participant-joined-art">
               {event.posterUrl
-                ? <img src={event.posterUrl} alt={`Poster ${event.name}`} />
+                ? <img src={event.posterUrl} alt={`Poster ${event.name}`} decoding="async" loading="lazy" />
                 : <div className="participant-joined-placeholder"><Trophy size={30} /><span>REKAP BARIS</span></div>}
               <span className={`participant-status status-${status.toLowerCase()}`}>{statusLabel[status] || status}</span>
               <span className="participant-joined-count">{registrations.length} tim</span>
@@ -122,7 +122,7 @@ export default function ParticipantDashboardPage() {
                   <Link href={assessmentHref(event, registration)}>{registration.teamName || registration.participantName}</Link>
                   <small>{registration.scoringTierName || 'Tingkat belum ditentukan'}</small>
                   {registration.reregisteredAt && registration.reRegistrationQrToken && <span className="participant-reregistration-qr">
-                    <img src={`/api/participant/registrations/${encodeURIComponent(registration.id)}/qr`} alt={`QR daftar ulang ${registration.teamName || registration.participantName}`} />
+                    <img src={`/api/participant/registrations/${encodeURIComponent(registration.id)}/qr`} alt={`QR daftar ulang ${registration.teamName || registration.participantName}`} decoding="async" loading="lazy" />
                     <small>QR Daftar Ulang · Terverifikasi</small>
                   </span>}
                 </span>)}

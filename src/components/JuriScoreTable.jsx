@@ -1,6 +1,6 @@
-import { Fragment } from "react";
+import { Fragment, memo } from "react";
 
-export default function JuriScoreTable({
+function JuriScoreTable({
   categories,
   scoreColumnCount,
   scoreColumnLabels,
@@ -55,6 +55,7 @@ export default function JuriScoreTable({
       </section>)}
     </div>;
   }
+
   return <div className="juri-score-table-scroll"><table className="juri-score-table">
     <colgroup>
       <col className="juri-score-number-column" />
@@ -110,3 +111,5 @@ export default function JuriScoreTable({
     </Fragment>)}</tbody>
   </table></div>;
 }
+
+export default memo(JuriScoreTable);

@@ -79,7 +79,7 @@ export default function ParticipantProfilePage() {
     {profile && <>
       <header className="participant-profile-banner">
         <div><h1>{profile.name || 'Peserta'}</h1><p>{profile.email}</p><span><UserRound size={12} /> PESERTA <i /> <ShieldCheck size={12} /> TERVERIFIKASI</span></div>
-        <span className="participant-profile-banner-photo">{previewUrl ? <img src={previewUrl} alt="Pratinjau foto profil" /> : profile.image ? <img src={profile.image} alt="" /> : <UserRound size={44} />}</span>
+        <span className="participant-profile-banner-photo">{previewUrl ? <img src={previewUrl} alt="Pratinjau foto profil" decoding="async" loading="lazy" /> : profile.image ? <img src={profile.image} alt="" decoding="async" loading="lazy" /> : <UserRound size={44} />}</span>
       </header>
       <div className="participant-profile-tabs" role="tablist" aria-label="Pengaturan profil">
         <button type="button" className={activeTab === 'profile' ? 'is-active' : ''} onClick={() => { setActiveTab('profile'); setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); setError(''); setNotice(''); }} role="tab" aria-selected={activeTab === 'profile'}><UserRound size={14} />Profil</button>
@@ -89,7 +89,7 @@ export default function ParticipantProfilePage() {
         {activeTab === 'profile' ? <section className="participant-panel participant-profile-card" role="tabpanel">
           <div className="participant-panel-heading"><div><span className="participant-eyebrow">PROFIL</span><h2>Data Akun</h2><p>Dipakai panitia untuk menghubungi dan memverifikasi pendaftaran Anda.</p></div><UserRound size={18} /></div>
           <div className="participant-profile-photo-row">
-            <span className="participant-profile-photo">{previewUrl ? <img src={previewUrl} alt="Pratinjau foto profil" /> : profile.image ? <img src={profile.image} alt="Foto profil peserta" /> : <Camera size={24} />}</span>
+            <span className="participant-profile-photo">{previewUrl ? <img src={previewUrl} alt="Pratinjau foto profil" decoding="async" loading="lazy" /> : profile.image ? <img src={profile.image} alt="Foto profil peserta" decoding="async" loading="lazy" /> : <Camera size={24} />}</span>
             <label className="participant-photo-picker">Ubah Foto Profil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhoto(event.target.files?.[0] || null)} /><small>JPG, PNG, WebP · maksimal 5 MB</small></label>
           </div>
           <div className="participant-form-grid">

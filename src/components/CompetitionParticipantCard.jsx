@@ -33,7 +33,7 @@ export default function CompetitionParticipantCard({
     </span>
     <span className="competition-participant-logo" data-fallback={teamName.slice(0, 1).toLocaleUpperCase("id-ID")}>
       {logoUrl
-        ? <img src={logoUrl} alt={`Logo ${teamName}`} loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />
+        ? <img src={logoUrl} alt={`Logo ${teamName}`} loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true; }} />
         : <Shield size={25} aria-hidden="true" />}
     </span>
     <div className="competition-participant-identity">

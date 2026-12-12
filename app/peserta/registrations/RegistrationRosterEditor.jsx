@@ -78,7 +78,7 @@ export default function RegistrationRosterEditor({ registrationId, members, onSa
           {member.photo
             ? <span>{member.photo.name.slice(0, 3).toUpperCase()}</span>
             : member.id
-              ? <img src={`/api/participant/roster/${encodeURIComponent(member.id)}/photo?v=${encodeURIComponent(member.updatedAt || '')}`} alt="" />
+              ? <img src={`/api/participant/roster/${encodeURIComponent(member.id)}/photo?v=${encodeURIComponent(member.updatedAt || '')}`} alt="" decoding="async" loading="lazy" />
               : <UserRound size={20} />}
         </span>
         <label>Nama personil<input className="hud-input" required minLength={2} maxLength={120} value={member.name} onChange={(event) => updateMember(index, { name: event.target.value })} placeholder="Nama lengkap peserta" /></label>

@@ -75,7 +75,7 @@ function OrderHistory() {
         </div>
         {!!tickets.length && <div className="participant-order-tickets">
           {tickets.map((ticket) => <div key={ticket.ticketCode}>
-            <img src={ticket.qrUrl} alt={`QR tiket ${ticket.ticketCode}`} loading="lazy" />
+            <img src={ticket.qrUrl} alt={`QR tiket ${ticket.ticketCode}`} loading="lazy" decoding="async" />
             <span><strong>{ticket.ticketCode}</strong><small>{ticket.isUsed || ticket.status === 'CHECKED_IN' ? 'Terpakai' : `Berlaku ${formatDateDdMmYyyy(ticket.validDate) || 'sesuai jadwal'}`}</small></span>
           </div>)}
         </div>}
@@ -251,7 +251,7 @@ export default function ParticipantHistoryPage() {
         const eventRegistrations = [...event.tiers.values()].flatMap((tier) => tier.teams);
         const firstApproved = eventRegistrations.find((registration) => registration.status === 'APPROVED');
         return <article className="participant-history-event" key={event.id}>
-          <header>{event.posterUrl ? <img src={event.posterUrl} alt="" /> : <span className="participant-history-poster"><Trophy size={20} /></span>}<div><span className="participant-eyebrow">EVENT</span><h2>{event.name}</h2></div></header>
+          <header>{event.posterUrl ? <img src={event.posterUrl} alt="" decoding="async" loading="lazy" /> : <span className="participant-history-poster"><Trophy size={20} /></span>}<div><span className="participant-eyebrow">EVENT</span><h2>{event.name}</h2></div></header>
           {[...event.tiers.values()].map((tier) => {
             const key = `${event.id}:${tier.id}`;
             const isOpen = expanded[key] !== false;

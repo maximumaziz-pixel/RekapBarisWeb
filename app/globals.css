@@ -62,10 +62,25 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
+  overflow-x: hidden;
   background: rgb(var(--brand-bg));
   color: rgb(var(--brand-text));
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
+}
+
+@media (min-width: 1025px) {
+  .pwa-install-banner {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  button,
+  a[role='button'],
+  .button {
+    min-height: 44px;
+  }
 }
 
 h1,

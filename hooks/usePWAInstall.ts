@@ -25,9 +25,21 @@ export default function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstallable, setIsInstallable] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
+  const [isIOS, setIsIOS] = useState(false);
+  const [isMobileOrTablet, setIsMobileOrTablet] = useState(false);
 
   useEffect(() => {
     const displayMode = window.matchMedia('(display-mode: standalone)');
+    const screenQuery = window.matchMedia('(max-width: 1024px)');
+    const touchQuery = window.matchMedia('(pointer: coarse)');
+    const updateDevice = () => {
+      const userAgent = window.navigator.userAgent;
+      const ios = /iPhone|iPad|iPod/i.test(userAgent)
+        || (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+      const mobileOrTabletUA = /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent);
+      setIsIOS(ios);
+      setIsMobileOrTablet(screenQuery.matches && (touchQuery.matches || mobileOrTabletUA));
+    };
     const updateStandalone = () => setIsStandalone(isAppStandalone());
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
@@ -40,12 +52,17 @@ export default function usePWAInstall() {
     };
 
     updateStandalone();
+    updateDevice();
     displayMode.addEventListener('change', updateStandalone);
+    screenQuery.addEventListener('change', updateDevice);
+    touchQuery.addEventListener('change', updateDevice);
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
       displayMode.removeEventListener('change', updateStandalone);
+      screenQuery.removeEventListener('change', updateDevice);
+      touchQuery.removeEventListener('change', updateDevice);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
@@ -63,5 +80,5 @@ export default function usePWAInstall() {
     return choice;
   }, [deferredPrompt, isStandalone]);
 
-  return { isInstallable, isStandalone, handleInstall };
+  return { isInstallable, isStandalone, isIOS, isMobileOrTablet, handleInstall };
 }

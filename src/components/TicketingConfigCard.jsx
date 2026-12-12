@@ -14,6 +14,7 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
   const [categories, setCategories] = useState([initialCategory()]);
   const [summary, setSummary] = useState(null);
   const [ticketsByRegistration, setTicketsByRegistration] = useState({});
+  const [featureEnabled, setFeatureEnabled] = useState(true);
   const [showPriceSettings, setShowPriceSettings] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -41,6 +42,7 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
       setAssignments(scoring.participantAssignments || []);
       setTierId("");
       setCategories(config.categories?.length ? config.categories : [initialCategory()]);
+      setFeatureEnabled(config.enabled !== false);
       setSummary(config.summary || null);
       setTicketsByRegistration(config.ticketsByRegistration || {});
     }).catch((loadError) => {
@@ -101,24 +103,44 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
     }
   };
 
+  const toggleTicketingFeature = async (enabled) => {
+    if (!eventId) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await onRequest(`/admin/events/${encodeURIComponent(eventId)}/ticket-config`, {
+        method: "PUT",
+        body: JSON.stringify({ enabled })
+      });
+      setFeatureEnabled(result.enabled !== false);
+      setNotice(enabled ? "E-Tiketing diaktifkan untuk event ini." : "E-Tiketing dinonaktifkan untuk event ini.");
+    } catch (toggleError) {
+      setError(toggleError.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return <section className="dashboard-config-card">
     <header className="dashboard-config-heading dashboard-flow-heading">
       <span className="dashboard-config-icon"><Ticket size={19} /></span>
       <div><span className="eyebrow">KONFIGURASI E-TICKETING</span><h2>{organizerMode ? "Ringkasan Penjualan Tiket" : "Manajemen E-Tiketing"}</h2><p>{organizerMode ? "Pantau hasil tiket event milik Anda." : "Pilih event dan tingkatan untuk melihat daftar peserta; pengaturan harga khusus Admin."}</p></div>
+      {eventId && <label className="feature-enable-toggle"><span>{featureEnabled ? "E-Tiketing Aktif" : "E-Tiketing Nonaktif"}</span><input type="checkbox" role="switch" checked={featureEnabled} disabled={busy} onChange={(event) => void toggleTicketingFeature(event.target.checked)} /></label>}
       {canManagePrice && <button className="button button-outline button-small dashboard-flow-settings" type="button" disabled={!eventId} onClick={() => setShowPriceSettings((visible) => !visible)}><Settings2 size={15} />Pengaturan E-Tiketing</button>}
     </header>
     <div className="event-flow-picker">
       <span className="eyebrow">1 · PILIH EVENT</span>
       {!eventId ? <>
         <div className="event-flow-grid">{events.map((event) => <button key={event.id} type="button" className="event-flow-choice" onClick={() => { setEventId(event.id); setTierId(""); setShowPriceSettings(false); }}>
-          <span className="event-flow-choice-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <Ticket size={24} />}</span>
+          <span className="event-flow-choice-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <Ticket size={24} />}</span>
           <strong>{event.name}</strong>
           <small>{event.institution || "Event Rekap Baris"} · {formatEventCompetitionDates(event)}</small>
           <span className="event-flow-choice-action">Pilih Event <ChevronRight size={13} /></span>
         </button>)}</div>
         {!events.length && <p className="empty-inline">Belum ada event yang dapat dikonfigurasi.</p>}
       </> : <div className="event-flow-selected">
-        <span className="event-flow-selected-poster">{selectedEvent?.posterUrl ? <img src={selectedEvent.posterUrl} alt="" /> : <Ticket size={23} />}</span>
+        <span className="event-flow-selected-poster">{selectedEvent?.posterUrl ? <img src={selectedEvent.posterUrl} alt="" decoding="async" loading="lazy" /> : <Ticket size={23} />}</span>
         <div><strong>{selectedEvent?.name || "Event terpilih"}</strong><small><MapPin size={13} />{selectedEvent?.location || selectedEvent?.institution || "Event Rekap Baris"}</small></div>
         <button className="button button-outline button-small" type="button" onClick={() => { setEventId(""); setTierId(""); setShowPriceSettings(false); }}><ArrowLeft size={14} /> Ganti Event</button>
       </div>}

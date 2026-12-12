@@ -121,7 +121,7 @@ export default function PublicRegistrationFlow({ events = [], loading, user, onL
         : events.length ? <div className="registration-event-grid">{events.map((event) => {
           const eventTiers = Array.isArray(event.tiers) ? event.tiers.filter((tier) => tier.system !== "GRAND_FINAL") : [];
           return <article className="registration-event-card" key={event.id}>
-            <div className="registration-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <ClipboardList size={28} />}</div>
+            <div className="registration-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <ClipboardList size={28} />}</div>
             <div className="registration-event-content">
               <div className="registration-event-title"><h3>{event.name}</h3><span className={`registration-status-pill ${event.status === "APPROVED" ? "is-active" : ""}`}>{eventStatusLabel(event.status)}</span></div>
               <p>{event.institution || event.description || "Pendaftaran kontingen"}</p>

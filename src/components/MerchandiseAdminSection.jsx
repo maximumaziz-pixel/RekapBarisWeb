@@ -55,7 +55,7 @@ export default function MerchandiseAdminSection({
         <div className="panel-heading"><div><span className="eyebrow">INVENTARIS</span><h3>Sisa Stok</h3></div><span className="merch-stock-total"><Package size={16} />{totalStock}</span></div>
         <p className="merch-stock-updated"><RefreshCw size={12} /> Diperbarui {lastUpdated.toLocaleTimeString("id-ID")}; sinkronisasi otomatis tiap 15 detik.</p>
         {products.length ? <div className="merch-stock-list">{products.map((product) => <div className="merch-stock-item" key={product.id}>
-          {product.imageUrl ? <img src={product.imageUrl} alt="" /> : <span className="merch-stock-placeholder"><ShoppingBag size={16} /></span>}
+          {product.imageUrl ? <img src={product.imageUrl} alt="" decoding="async" loading="lazy" /> : <span className="merch-stock-placeholder"><ShoppingBag size={16} /></span>}
           <div className="merch-stock-product"><strong>{product.name}</strong><small>{product.variants?.length ? `${product.variants.length} varian` : "Satu ukuran"}</small></div>
           <strong className={product.stock <= 5 ? "stock-low" : ""}>{product.stock} unit</strong>
         </div>)}</div> : <div className="event-empty-state"><Package size={22} /><p>Produk belum ditambahkan.</p></div>}

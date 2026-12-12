@@ -130,7 +130,7 @@ export default function ParticipantRosterEditor({
           {teamLogo
             ? <span className="participant-roster-file-preview"><FileText size={22} />{teamLogo.name}</span>
             : teamLogoKey
-              ? <img src={`/api/participant/registrations/${encodeURIComponent(registrationId)}/file/logo?v=${encodeURIComponent(teamLogoKey)}`} alt="Logo pasukan" />
+              ? <img src={`/api/participant/registrations/${encodeURIComponent(registrationId)}/file/logo?v=${encodeURIComponent(teamLogoKey)}`} alt="Logo pasukan" decoding="async" loading="lazy" />
               : <TrophyFallback />}
         </div>
         <label className="participant-roster-identity-field">Logo / foto pasukan <strong>*</strong>
@@ -176,7 +176,7 @@ export default function ParticipantRosterEditor({
           {member.photo
             ? <span>{member.photo.name.slice(0, 3).toUpperCase()}</span>
             : member.id
-              ? <img src={`/api/participant/roster/${encodeURIComponent(member.id)}/photo?v=${encodeURIComponent(member.updatedAt || "")}`} alt="" />
+              ? <img src={`/api/participant/roster/${encodeURIComponent(member.id)}/photo?v=${encodeURIComponent(member.updatedAt || "")}`} alt="" decoding="async" loading="lazy" />
               : <UserRound size={20} />}
         </span>
         <div className="participant-roster-member-fields">

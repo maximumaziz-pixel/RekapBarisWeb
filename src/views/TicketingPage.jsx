@@ -7,10 +7,11 @@ import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi
 import { formatDateDdMmYyyy, formatEventCompetitionDates } from '../utils/eventDates.js';
 import { orderTicketParticipants } from '../utils/publicVotingLive.js';
 import CompetitionParticipantCard from '../components/CompetitionParticipantCard.jsx';
+import EventDirectoryCard from '../components/EventDirectoryCard.jsx';
 import PublicLiveSupportMarquee from '../components/PublicLiveSupportMarquee.jsx';
 
 function getEventStatus(event) {
-  if (event.status === 'COMPLETED') return { value: 'completed', label: 'Event Telah Terlaksana' };
+  if (event.isCompleted || event.status === 'COMPLETED') return { value: 'completed', label: 'Event Telah Terlaksana' };
   const now = Date.now();
   const startsAt = event.startsAt ? new Date(event.startsAt).getTime() : null;
   const endsAt = event.endsAt ? new Date(event.endsAt).getTime() : null;
@@ -43,7 +44,7 @@ export default function TicketingPage() {
   useEffect(() => {
     const controller = new AbortController();
     requestPublicApi('/api/events', { signal: controller.signal })
-      .then(({ events: publicEvents = [] }) => setEvents(publicEvents.filter((event) => event.ticketingEnabled === true || event.status === 'COMPLETED')))
+      .then(({ events: publicEvents = [] }) => setEvents(publicEvents.filter((event) => ['APPROVED', 'COMPLETED'].includes(event.status))))
       .catch((requestError) => {
         if (requestError.name !== 'AbortError') setPageError(requestError.message);
       })
@@ -112,8 +113,16 @@ export default function TicketingPage() {
       return matchesSearch && (eventStatusFilter === 'all' || getEventStatus(event).value === eventStatusFilter);
     });
     if (eventSort === 'name') return filtered.sort((left, right) => left.name.localeCompare(right.name, 'id'));
-    if (eventSort === 'date') return filtered.sort((left, right) => new Date(left.startsAt || 0) - new Date(right.startsAt || 0));
-    return filtered;
+    if (eventSort === 'date') return filtered.sort((left, right) => {
+      const completionOrder = Number(getEventStatus(left).value === 'completed') - Number(getEventStatus(right).value === 'completed');
+      return completionOrder || new Date(right.startsAt || 0).getTime() - new Date(left.startsAt || 0).getTime();
+    });
+    return filtered.sort((left, right) => {
+      const leftCompleted = getEventStatus(left).value === 'completed' ? 1 : 0;
+      const rightCompleted = getEventStatus(right).value === 'completed' ? 1 : 0;
+      return leftCompleted - rightCompleted
+        || new Date(right.startsAt || 0).getTime() - new Date(left.startsAt || 0).getTime();
+    });
   }, [events, eventSort, eventStatusFilter, search]);
 
   const availableTicketCategories = (eventDetail?.ticketCategories || []).filter((ticket) => ticket.active !== false);
@@ -134,8 +143,10 @@ export default function TicketingPage() {
     event.preventDefault();
     setError('');
     setPaymentMessage('');
-    if (eventDetail?.status === 'COMPLETED') {
-      setError('Event telah terlaksana. Penjualan tiket sudah ditutup.');
+    if (eventDetail?.isCompleted || eventDetail?.status === 'COMPLETED' || eventDetail?.ticketingEnabled !== true || eventDetail?.ticketingFeatureEnabled === false) {
+      setError(eventDetail?.ticketingFeatureEnabled === false
+        ? 'E-Tiketing dinonaktifkan oleh penyelenggara.'
+        : 'Event telah terlaksana atau penjualan tiket belum tersedia.');
       return;
     }
     if (!customer.name.trim() || customer.name.trim().length < 2) {
@@ -272,17 +283,20 @@ export default function TicketingPage() {
                 </select>
               </label>
             </div>
-            <div className="voting-event-choices">
+            <div className="voting-event-choices event-grid">
               {loadingEvents && <p className="public-empty-state">Memuat daftar event...</p>}
-              {!loadingEvents && filteredEvents.map((event) => {
+              {!loadingEvents && filteredEvents.map((event, index) => {
                 const status = getEventStatus(event);
-                return <button key={event.id} type="button" className="voting-event-choice" onClick={() => { setSelectedEventId(event.id); setSelectedTierId(''); setSelectedParticipant(null); setError(''); setPaymentMessage(''); setPageError(''); }}>
-                  <span className="voting-event-mark">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <Ticket size={34} />}</span>
-                  <span className={`public-event-status status-${status.value}`}><i />{status.label}</span>
-                  <span className="voting-event-copy"><strong>{event.name}</strong><small>{event.institution || 'Penyelenggara Rekap Baris'}</small></span>
-                  <span className="public-event-metadata"><small><CalendarDays size={15} />{formatEventCompetitionDates(event)}</small><small><Users size={15} />{event.participants || 0} Peserta</small><small><MapPin size={15} />{event.location || 'Lokasi Menyusul'}</small></span>
-                  <span className="voting-event-action">Pilih Event <ChevronRight size={17} /></span>
-                </button>;
+                const disabled = event.ticketingEnabled !== true || event.isCompleted || event.status === 'COMPLETED' || event.ticketingFeatureEnabled === false;
+                return <EventDirectoryCard
+                  key={event.id}
+                  event={event}
+                  index={index}
+                  action="Beli Tiket"
+                  statusLabel={event.ticketingFeatureEnabled === false ? 'E-Tiketing Nonaktif' : status.label}
+                  disabled={disabled}
+                  onClick={() => { setSelectedEventId(event.id); setSelectedTierId(''); setSelectedParticipant(null); setError(''); setPaymentMessage(''); setPageError(''); }}
+                />;
               })}
               {!loadingEvents && filteredEvents.length === 0 && <p className="public-empty-state">Event tiket belum tersedia.</p>}
             </div>
@@ -296,7 +310,7 @@ export default function TicketingPage() {
                 const participantCount = eventDetail.participants.filter((participant) => participant.tierId === tier.id).length;
                 const hasTickets = availableTicketCategories.some((ticket) => ticket.remaining !== 0);
                 const badge = tier.system === 'GRAND_FINAL' || /purna|umum/i.test(tier.name) ? 'PURNA / UMUM' : tier.name.toUpperCase();
-                return <button key={tier.id} type="button" className={`public-tier-card tier-color-${index % 4}`} disabled={eventDetail.status === 'COMPLETED'} onClick={() => { setSelectedTierId(tier.id); setSelectedParticipant(null); setError(''); setPaymentMessage(''); }}>
+                return                 <button key={tier.id} type="button" className={`public-tier-card tier-color-${index % 4}`} disabled={eventDetail.isCompleted || eventDetail.status === 'COMPLETED' || eventDetail.ticketingEnabled !== true || eventDetail.ticketingFeatureEnabled === false} onClick={() => { setSelectedTierId(tier.id); setSelectedParticipant(null); setError(''); setPaymentMessage(''); }}>
                   <span className="public-tier-icon">{tier.system === 'GRAND_FINAL' || /purna|umum/i.test(tier.name) ? <Award size={28} /> : <School size={28} />}</span>
                   <span className="public-tier-badge">{badge}</span>
                   <strong>{tier.name}</strong>
@@ -310,7 +324,7 @@ export default function TicketingPage() {
           </section>
         ) : eventDetail && (
           <section className="public-ticket-results">
-            {eventDetail.status === 'COMPLETED' && <p className="public-page-error" role="status">Event Telah Terlaksana · E-Tiketing ditutup.</p>}
+            {(eventDetail.status === 'COMPLETED' || eventDetail.ticketingEnabled !== true) && <p className="public-page-error" role="status">{eventDetail.ticketingFeatureEnabled === false ? 'E-Tiketing dinonaktifkan oleh penyelenggara.' : 'Event Telah Terlaksana · E-Tiketing ditutup.'}</p>}
             <div className="public-results-heading">
               <div><p>{eventDetail.name} · {ticketTiers.find((tier) => tier.id === selectedTierId)?.name}</p><h2>Pilih Untuk Tonton Siapa</h2></div>
               <span>{selectedTicket ? `${formatPublicPrice(selectedTicket.price)} / tiket` : 'Tiket tidak tersedia'}</span>
@@ -340,7 +354,7 @@ export default function TicketingPage() {
                 metricLabel="Jadwal Tampil"
                 metricValue={selectedSchedule ? `Sesi ${selectedScheduleIndex + 1} · ${new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(new Date(selectedSchedule.startsAt))} WIB` : 'Jadwal menyusul'}
                 actionLabel="Beli Tiket"
-                actionDisabled={eventDetail.status === 'COMPLETED'}
+                actionDisabled={eventDetail.status === 'COMPLETED' || eventDetail.ticketingEnabled !== true}
                 actionType="ticket"
                 onAction={() => chooseParticipant(participant)}
               />)}
@@ -350,7 +364,7 @@ export default function TicketingPage() {
           </section>
         )}
       </div>
-      {selectedParticipant && eventDetail && (
+      {selectedParticipant && eventDetail && eventDetail.status !== 'COMPLETED' && eventDetail.ticketingEnabled === true && (
         <div className="public-checkout-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !processing) setSelectedParticipant(null); }}>
           <section className="public-checkout-panel" role="dialog" aria-modal="true" aria-labelledby="ticket-checkout-title">
             <header className="public-checkout-heading">
@@ -391,7 +405,7 @@ export default function TicketingPage() {
               {paymentMessage && <p role="status" className="mt-4 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-700">{paymentMessage}</p>}
               {ticketReceipt.length > 0 && <div className="public-ticket-receipt" aria-label="E-tiket Anda">
                 {ticketReceipt.map((ticket, index) => <article key={ticket.ticketCode} className="public-ticket-receipt-card">
-                  <img src={ticket.qrCodeUrl} alt={`QR e-tiket ${index + 1}`} />
+                  <img src={ticket.qrCodeUrl} alt={`QR e-tiket ${index + 1}`} decoding="async" loading="lazy" />
                   <div><strong>E-Tiket {index + 1}</strong><code>{ticket.ticketCode}</code><small>Berlaku 1 hari · {formatDateDdMmYyyy(ticket.validDate) || formatEventCompetitionDates(eventDetail)}</small></div>
                 </article>)}
               </div>}

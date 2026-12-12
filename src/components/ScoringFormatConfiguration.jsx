@@ -5,11 +5,8 @@ import {
 } from "lucide-react";
 import AssignJudgeModal from "./AssignJudgeModal.jsx";
 import JuriScoreTable from "./JuriScoreTable.jsx";
+import { formatTimeInput } from "./TimeInput.jsx";
 
-const BUILT_IN_SCORE_TYPES = [
-  "Nilai Akhir", "PBB Terbaik", "Formasi Terbaik", "Variasi Terbaik",
-  "Varfor Terbaik", "Danton Terbaik", "Kostum Terbaik"
-];
 const DEFAULT_SCORE_LEVELS = [
   { name: "KS", color: "#e36b6b", columnCount: 1 },
   { name: "K", color: "#e6c94b", columnCount: 2 },
@@ -25,7 +22,7 @@ const defaultConfiguration = () => ({
     maxPerformanceTime: "",
     tieBreakers: { overall: null, categories: {}, entries: [] },
     scoreFormula: { categoryIds: [], subtractPenalties: true, formulas: [] },
-    columnNames: { scoreLevels: DEFAULT_SCORE_LEVELS },
+    columnNames: { scoreLevels: DEFAULT_SCORE_LEVELS, headerTitle: "FORM PENILAIAN JURI" },
     announcement: { enabled: false, title: "", message: "" },
     rankingAwards: { categories: [], manualResults: [] },
     kejuaraanApproved: false
@@ -244,7 +241,7 @@ function readStages(categories) {
     { key: "formula", type: "formula", displayNumber: 7 + fixedStepOffset, title: "Pengaturan penjumlahan nilai", description: "Atur penjumlahan untuk mengetahui nilai akhir." },
     { key: "tie-break", type: "tie-break", displayNumber: 8 + fixedStepOffset, title: "Pengaturan tie break", description: "Pengaturan apabila ada nilai sama dari setiap unsur." },
     { key: "judges", type: "judges", displayNumber: 9 + fixedStepOffset, title: "Penugasan Dewan Juri", description: "Pengaturan penugasan juri untuk menilai unsur yang telah diatur." },
-    { key: "preview", type: "preview", displayNumber: 10 + fixedStepOffset, title: "Preview form penilaian juri", description: "Pastikan tabel sudah sesuai sebelum menerapkan konfigurasi ke akun juri." }
+    { key: "preview", type: "preview", displayNumber: 10 + fixedStepOffset, title: "Edit Tabel Penilaian", description: "Atur tampilan tabel penilaian sebelum menerapkannya ke akun juri." }
   ];
 }
 
@@ -271,9 +268,10 @@ export default function ScoringFormatConfiguration({
   const [newCategory, setNewCategory] = useState("");
   const [newPenalty, setNewPenalty] = useState({ name: "", value: "" });
   const [newItemName, setNewItemName] = useState("");
-  const [newType, setNewType] = useState(BUILT_IN_SCORE_TYPES[1]);
+  const [newType, setNewType] = useState("");
   const [previewAssignments, setPreviewAssignments] = useState([]);
   const [editingScoreLevel, setEditingScoreLevel] = useState(null);
+  const [editingTable, setEditingTable] = useState(false);
   const [selectedTierId, setSelectedTierId] = useState(activeTier?.id || "");
   const [copySourceTierId, setCopySourceTierId] = useState("");
   const [copyTargetTierId, setCopyTargetTierId] = useState("");
@@ -289,14 +287,24 @@ export default function ScoringFormatConfiguration({
   const activeStageCategory = stage?.categoryId ? categories.find((category) => category.id === stage.categoryId) : null;
   const activeStageGroup = activeStageCategory?.itemGroups.find((group) => group.id === stage.groupId);
   const previewAssignmentViews = useMemo(() => previewAssignments.map((assignment, index) => {
-    const assignedValues = assignment.assignedCategories || [];
-    const assignedCategories = categories.filter((category) => assignedValues.some((value) => {
-      const normalizedValue = normalizedCategory(value);
-      if ([category.id, category.name].some((candidate) => normalizedCategory(candidate) === normalizedValue)) return true;
-      if (!isLegacyCategoryGroup(value)) return false;
-      return [category.id, category.name, category.rankingGroup]
-        .some((candidate) => candidate && assignmentCategoryGroup(candidate) === normalizedValue);
-    }));
+    const assignedValues = new Set(assignment.assignedCategories || []);
+    const assignedCategories = categories.map((category) => {
+      const selectedGroups = category.itemGroups.filter((group) => (
+        assignedValues.has(`scoring-assignment-group:${category.id}:${group.id}`)
+        || assignedValues.has(category.id)
+        || assignedValues.has(category.name)
+        || [...assignedValues].some((value) => isLegacyCategoryGroup(value)
+          && [category.id, category.name, category.rankingGroup]
+            .some((candidate) => candidate && assignmentCategoryGroup(candidate) === normalizedCategory(value)))
+      ));
+      if (!selectedGroups.length) return null;
+      const selectedItems = new Set(selectedGroups.flatMap((group) => group.items));
+      return {
+        ...category,
+        items: category.items.filter((item) => selectedItems.has(item)),
+        itemGroups: selectedGroups
+      };
+    }).filter(Boolean);
     if (!assignedCategories.length) return null;
     return {
       id: assignment.id || assignment.judgeId || `judge-${index + 1}`,
@@ -320,10 +328,22 @@ export default function ScoringFormatConfiguration({
   const selectedCopyTargetId = unconfiguredTiers.some((tier) => tier.id === copyTargetTierId)
     ? copyTargetTierId
     : unconfiguredTiers.find((tier) => tier.id === activeTier?.id)?.id || unconfiguredTiers[0]?.id || "";
+  const availableFormulaTypes = useMemo(() => [...new Set([
+    ...categories.map((category) => category.name).filter(Boolean),
+    "Nilai Akhir"
+  ])], [categories]);
   const formulaTypes = useMemo(() => [...new Set([
-    ...BUILT_IN_SCORE_TYPES,
-    ...draft.settings.scoreFormula.formulas.map((formula) => formula.type).filter(Boolean)
-  ])], [draft.settings.scoreFormula.formulas]);
+    ...availableFormulaTypes,
+    ...draft.settings.scoreFormula.formulas.map((formula) => formula.type).filter(Boolean),
+    ...(draft.settings.tieBreakers.entries || []).map((entry) => entry.type).filter(Boolean)
+  ])], [availableFormulaTypes, draft.settings.scoreFormula.formulas, draft.settings.tieBreakers.entries]);
+
+  useEffect(() => {
+    if (availableFormulaTypes.includes(newType)
+      && !draft.settings.scoreFormula.formulas.some((formula) => formula.type === newType)) return;
+    setNewType(availableFormulaTypes.find((type) =>
+      !draft.settings.scoreFormula.formulas.some((formula) => formula.type === type)) || "");
+  }, [availableFormulaTypes, draft.settings.scoreFormula.formulas, newType]);
 
   useEffect(() => {
     const scope = `${eventId || "new"}:${activeTier?.id || "default"}`;
@@ -658,7 +678,7 @@ export default function ScoringFormatConfiguration({
         formulas: [...settings.scoreFormula.formulas, { id: `formula-${crypto.randomUUID()}`, type, terms: [] }]
       }
     }));
-    setNewType(BUILT_IN_SCORE_TYPES.find((value) =>
+    setNewType(availableFormulaTypes.find((value) =>
       !draft.settings.scoreFormula.formulas.some((formula) => formula.type === value) && value !== type
     ) || "");
   };
@@ -814,7 +834,7 @@ export default function ScoringFormatConfiguration({
       </label>
       <label className="scoring-config-field">MM:SS
         <input inputMode="numeric" maxLength="5" placeholder="mm:ss" value={tier.maxPerformanceTime || ""}
-          onChange={(event) => onTiersChange?.(tiers.map((item) => item.id === tier.id ? { ...item, maxPerformanceTime: event.target.value.replace(/[^0-9:]/g, "").slice(0, 5) } : item))} />
+          onChange={(event) => onTiersChange?.(tiers.map((item) => item.id === tier.id ? { ...item, maxPerformanceTime: formatTimeInput(event.target.value) } : item))} />
       </label>
       <div className="scoring-config-tier-format">
         <button className={`button button-outline button-small${selectedTierId === tier.id ? " is-selected" : ""}`} type="button" disabled={tierBusy || busy} onClick={() => selectTier(tier.id)}>
@@ -1005,7 +1025,7 @@ export default function ScoringFormatConfiguration({
     </section>)}
     <div className="scoring-config-add-row">
       <select value={newType} onChange={(event) => setNewType(event.target.value)} aria-label="Pilih jenis nilai">
-        {BUILT_IN_SCORE_TYPES.filter((type) => !draft.settings.scoreFormula.formulas.some((formula) => formula.type === type)).map((type) => <option key={type}>{type}</option>)}
+        {availableFormulaTypes.filter((type) => !draft.settings.scoreFormula.formulas.some((formula) => formula.type === type)).map((type) => <option key={type}>{type}</option>)}
       </select>
       <button className="button button-outline button-small" type="button" onClick={addFormulaType} disabled={!newType}><Plus size={15} /> Tambah jenis nilai</button>
     </div>
@@ -1029,7 +1049,6 @@ export default function ScoringFormatConfiguration({
               })}
             </select>
           </label>
-          <span className="scoring-tie-break-connector" aria-hidden="true">gunakan pembanding</span>
           <div className="scoring-tie-break-chain" aria-label={`Urutan pembanding untuk ${type}`}>
             {entries.map((entry, index) => <div className="scoring-tie-break-chain-item" key={entry.id}>
               <span className="scoring-tie-break-chain-order">Pembanding {index + 1}</span>
@@ -1098,8 +1117,8 @@ export default function ScoringFormatConfiguration({
         }));
         return <div className="scoring-preview-assignment" key={assignment.id}>
         <div className="scoring-preview-juri-header">
-          <img src="/assets/logo.png" alt="Rekap Baris" />
-          <div className="scoring-preview-juri-identity"><small>FORM PENILAIAN JURI</small><strong>{eventName}</strong><span>{activeTier?.name || "Tingkatan"}</span><span>Nama Peserta</span></div>
+          <img src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
+          <div className="scoring-preview-juri-identity"><small>{draft.settings.columnNames.headerTitle || "FORM PENILAIAN JURI"}</small><strong>{eventName}</strong><span>{activeTier?.name || "Tingkatan"}</span><span>Nama Peserta</span></div>
           <div className="scoring-preview-juri-meta"><span><small>JURI</small><strong>{assignment.judgeName}</strong></span><span className="scoring-preview-number"><small>NOMOR TAMPIL</small><strong>10</strong></span></div>
         </div>
         <JuriScoreTable
@@ -1116,9 +1135,12 @@ export default function ScoringFormatConfiguration({
     <section className="scoring-config-score-levels" aria-labelledby="score-level-heading">
       <div className="scoring-config-score-levels-heading">
         <div>
-          <h4 id="score-level-heading">Aturan nama, warna, dan jumlah kolom</h4>
+          <h4 id="score-level-heading">Edit Tabel Penilaian</h4>
           <p>Atur berapa kolom yang memakai setiap kategori nilai. Contoh: KS = 1 kolom, K = 2 kolom.</p>
         </div>
+        <button className="button button-outline button-small" type="button" onClick={() => setEditingTable((current) => !current)}>
+          <Pencil size={15} />{editingTable ? "Selesai Edit" : "Edit Tabel"}
+        </button>
         <button className="button button-outline button-small" type="button" onClick={() => {
           const nextIndex = draft.settings.columnNames.scoreLevels.length;
           updateSettings((settings) => ({
@@ -1135,11 +1157,16 @@ export default function ScoringFormatConfiguration({
           setEditingScoreLevel(nextIndex);
         }}><Plus size={15} /> Tambah aturan</button>
       </div>
+      <label className="scoring-config-field scoring-table-header-input">Kop tabel penilaian
+        <input maxLength={120} value={draft.settings.columnNames.headerTitle || "FORM PENILAIAN JURI"} onChange={(event) => updateSettings((settings) => ({
+          columnNames: { ...settings.columnNames, headerTitle: event.target.value }
+        }))} />
+      </label>
       <div className="scoring-config-level-table-wrap">
         <table className="scoring-config-level-table">
           <thead><tr><th>Nama kolom</th><th>Warna</th><th>Jumlah kolom</th><th>Aksi</th></tr></thead>
           <tbody>{draft.settings.columnNames.scoreLevels.map((level, index) => {
-            const editing = editingScoreLevel === index;
+            const editing = editingTable || editingScoreLevel === index;
             return <tr key={level.id}>
               <td>{editing
                 ? <input aria-label={`Nama aturan kolom ${index + 1}`} value={level.name} maxLength={24} onChange={(event) => updateSettings((settings) => ({
@@ -1172,8 +1199,8 @@ export default function ScoringFormatConfiguration({
         </table>
       </div>
     </section>
-    <button className="button button-primary scoring-preview-apply" type="button" title="Kirim konfigurasi aktif ke akun juri" disabled={busy} onClick={applyToJudges}>
-      <Check size={17} />Kirim ke Akun Juri
+    <button className="button button-primary scoring-preview-apply" type="button" title="Terapkan konfigurasi aktif ke penilaian juri" disabled={busy} onClick={applyToJudges}>
+      <Check size={17} />Terapkan ke Penilaian Juri
     </button>
   </div>;
 

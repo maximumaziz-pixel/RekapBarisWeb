@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, CheckCircle2, MapPin, Minimize2, SlidersHorizontal, Trophy, Users } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, MapPin, SlidersHorizontal, Trophy, Users } from "lucide-react";
 import ScoringModule from "./ScoringModule.jsx";
-import DashboardConfigModal from "./DashboardConfigModal.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
 export default function ScoringConfigSection({ events = [], saveActionRef, onSaveActionReady, initialCard = "", onReturnDashboard, variant = "scoring" }) {
@@ -9,7 +8,6 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
   const activeEvents = events.filter((event) => event.status === "APPROVED");
   const [eventId, setEventId] = useState("");
   const selectedEvent = activeEvents.find((event) => event.id === eventId);
-  const [minimized, setMinimized] = useState(false);
   const [savedEventIds, setSavedEventIds] = useState(() => new Set());
 
   useEffect(() => {
@@ -17,10 +15,31 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
   }, [activeEvents, eventId]);
 
   const closeConfiguration = () => {
-    setMinimized(false);
     setEventId("");
   };
   const title = isRanking ? "Konfigurasi Peringkat" : "Konfigurasi Nilai";
+
+  if (eventId && selectedEvent) return <section className={`scoring-config-section scoring-config-dashboard scoring-config-fullpage${isRanking ? " ranking-config-dashboard" : ""}`}>
+    <header className="scoring-config-fullpage-heading">
+      <button className="button button-outline button-small" type="button" onClick={closeConfiguration}><ArrowLeft size={15} />Kembali ke daftar event</button>
+      <div><span className="eyebrow">{title.toLocaleUpperCase("id-ID")}</span><h2>{selectedEvent.name}</h2><p>{isRanking ? "Konfigurasi peringkat event." : "Konfigurasi nilai dilakukan berurutan dan disimpan sebelum berpindah langkah."}</p></div>
+    </header>
+    <ScoringModule
+      key={`${isRanking ? "ranking" : "scoring"}-config-${eventId}-${initialCard}`}
+      events={activeEvents}
+      mode="configuration"
+      initialEventId={eventId}
+      initialConfigCard={isRanking ? "ranking" : initialCard}
+      saveActionRef={saveActionRef}
+      onSaveActionReady={onSaveActionReady}
+      onReturnEventList={closeConfiguration}
+      onConfigurationSaved={(savedEventId) => setSavedEventIds((current) => new Set([...current, savedEventId]))}
+      onReturnDashboard={() => {
+        closeConfiguration();
+        onReturnDashboard?.();
+      }}
+    />
+  </section>;
 
   return <section className={`scoring-config-section scoring-config-dashboard${isRanking ? " ranking-config-dashboard" : ""}`}>
     <header className="event-management-heading">
@@ -35,7 +54,7 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
           : Boolean(event.scoringFormatId || event.scoringConfiguration?.categories?.length || event.scoringFormatData));
         return <article className="scoring-config-event-card event-card-consistent" key={event.id}>
           <div className="scoring-config-event-art">
-            {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <CalendarDays size={25} aria-hidden="true" />}
+            {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <CalendarDays size={25} aria-hidden="true" />}
           </div>
           <div className="scoring-config-event-copy">
             <span className={`scoring-config-status ${configured ? "is-configured" : ""}`}>
@@ -56,34 +75,5 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
         </article>;
       })}
     </div> : <div className="event-empty-state"><CalendarDays size={22} /><p>Belum ada event aktif yang dapat dikonfigurasi.</p></div>}
-    {eventId && selectedEvent && <DashboardConfigModal
-      title={`${title} ${selectedEvent.name}`}
-      description={isRanking
-        ? "Atur tingkatan, nama kategori kejuaraan, jenis nilai, urutan peringkat, dan preview."
-        : "Atur tingkatan, unsur, bagian, nilai, penalti, perhitungan, tie-break, penugasan juri, dan preview."}
-      icon={Trophy}
-      tone="gold"
-      iconAnimation="bounce"
-      onClose={closeConfiguration}
-      minimized={minimized}
-      onRestore={() => setMinimized(false)}
-      headerControls={<button className="icon-button scoring-config-minimize" type="button" aria-label="Minimalkan konfigurasi" onClick={() => setMinimized(true)}><Minimize2 size={17} /></button>}
-    >
-      <ScoringModule
-        key={`${isRanking ? "ranking" : "scoring"}-config-${eventId}-${initialCard}`}
-        events={activeEvents}
-        mode="configuration"
-        initialEventId={eventId}
-        initialConfigCard={isRanking ? "ranking" : initialCard}
-        saveActionRef={saveActionRef}
-        onSaveActionReady={onSaveActionReady}
-        onReturnEventList={closeConfiguration}
-        onConfigurationSaved={(savedEventId) => setSavedEventIds((current) => new Set([...current, savedEventId]))}
-        onReturnDashboard={() => {
-          closeConfiguration();
-          onReturnDashboard?.();
-        }}
-      />
-    </DashboardConfigModal>}
   </section>;
 }

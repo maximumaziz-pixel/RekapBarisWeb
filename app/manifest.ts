@@ -2,13 +2,14 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'REKAPBARIS - Event & Scoring Platform',
-    short_name: 'REKAPBARIS',
+    name: 'Rekap Baris',
+    short_name: 'RekapBaris',
     description: 'Platform event, penilaian, dan klasemen REKAPBARIS.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#092849',
-    theme_color: '#1068C9',
+    orientation: 'portrait',
+    background_color: '#0f172a',
+    theme_color: '#1d4ed8',
     icons: [
       {
         src: '/assets/pwa-icon-192.png',

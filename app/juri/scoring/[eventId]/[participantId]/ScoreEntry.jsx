@@ -490,7 +490,7 @@ export default function ScoreEntry({ eventId, participantId }) {
       </span>
     </div>
     <header className="juri-score-identity hud-card">
-      <img className="juri-score-cover-logo" src="/assets/logo.png" alt="Rekap Baris" />
+      <img className="juri-score-cover-logo" src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
       <div className="juri-score-cover-identity">
         <small>FORM PENILAIAN JURI</small>
         <strong>{data.event.name}</strong>

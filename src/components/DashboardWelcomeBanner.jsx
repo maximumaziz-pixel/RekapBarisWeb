@@ -26,7 +26,7 @@ export default function DashboardWelcomeBanner({ name, role, message, image, var
         <span className="dashboard-welcome-quote"><Quote size={15} />{message}</span>
       </div>
       <span className="dashboard-welcome-avatar" aria-hidden="true">
-        {image ? <img src={image} alt="" /> : <UserRound size={48} />}
+        {image ? <img src={image} alt="" decoding="async" loading="lazy" /> : <UserRound size={48} />}
       </span>
     </section>
   );

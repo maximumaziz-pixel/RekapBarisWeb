@@ -229,7 +229,7 @@ export default function RegistrationManagement({
         ? <div className="registration-event-grid">{events.map((event) => {
           const status = event.status === "APPROVED" ? "Aktif" : event.status === "COMPLETED" ? "Event Telah Terlaksana" : event.status === "REJECTED" ? "Ditolak" : "Menunggu Verifikasi";
           return <article className="registration-event-card" key={event.id}>
-            <div className="registration-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <CalendarDays size={28} />}</div>
+            <div className="registration-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <CalendarDays size={28} />}</div>
             <div className="registration-event-content"><div className="registration-event-title"><h3>{event.name}</h3><span className={`registration-status-pill ${event.status === "APPROVED" ? "is-active" : ""}`}>{status}</span></div>
               <p>{event.category || event.description || "Pendaftaran peserta event"}</p>
               <span><CalendarDays size={15} />{formatEventCompetitionDates(event)}</span>
@@ -285,7 +285,7 @@ export default function RegistrationManagement({
           const reregApproved = registration.reRegistrationStatus === "APPROVED";
           return <article className="registration-participant-card" key={registration.id}>
             <div className="registration-display-number"><strong>{String(number).padStart(2, "0")}</strong><small>Nomor Tampil</small></div>
-            <div className="registration-team-logo">{registration.teamLogoUrl ? <img src={registration.teamLogoUrl} alt={`Logo ${registration.teamName || school}`} loading="lazy" /> : <Users size={26} />}</div>
+            <div className="registration-team-logo">{registration.teamLogoUrl ? <img src={registration.teamLogoUrl} alt={`Logo ${registration.teamName || school}`} loading="lazy" decoding="async" /> : <Users size={26} />}</div>
             <div className="registration-team-identity"><strong>{school}</strong><span>{registration.teamName || registration.participantName}</span><span className="registration-tier-badge"><ShieldCheck size={12} />{selectedTier?.name || registration.tierName}</span><span className="registration-tier-date-badge"><CalendarDays size={12} />{selectedTier?.competitionDate || "Tanggal belum ditentukan"}</span></div>
             <div className="registration-status-column registration-verification-column"><span>Status Verifikasi</span><strong className={`registration-status-badge ${registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{registration.status === "APPROVED" ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{registrationStatusText(registration.status)}</strong>
               {registration.status !== "APPROVED" && <button type="button" className="registration-verify-button" disabled={busy} onClick={() => updateRegistration(registration.id, "APPROVED")}><ShieldCheck size={15} />Verifikasi Tim</button>}
@@ -358,7 +358,7 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
           {rosterMembers.length
             ? <div className="registration-roster-table-wrap"><table className="registration-roster-table"><thead><tr><th>No</th><th>Nama Lengkap</th><th>NISN</th><th>Peran</th><th>Foto</th><th>Berkas</th></tr></thead>
               <tbody>{rosterMembers.map((member, index) => <tr key={member.id || index}><td>{index + 1}</td><td>{member.name}</td><td>{member.nisn || "—"}</td><td>{member.position || "PASUKAN"}</td>
-                <td>{member.photoUrl ? <button className="registration-photo-thumb" type="button" onClick={() => setPreviewFile({ label: `Foto ${member.name}`, url: member.photoUrl, filename: `foto-${member.name}.jpg` })}><img src={member.photoUrl} alt={`Foto ${member.name}`} loading="lazy" /></button> : "—"}</td>
+                <td>{member.photoUrl ? <button className="registration-photo-thumb" type="button" onClick={() => setPreviewFile({ label: `Foto ${member.name}`, url: member.photoUrl, filename: `foto-${member.name}.jpg` })}><img src={member.photoUrl} alt={`Foto ${member.name}`} loading="lazy" decoding="async" /></button> : "—"}</td>
                 <td>{member.photoUrl && <button type="button" className="registration-inline-link" onClick={() => setPreviewFile({ label: `Foto ${member.name}`, url: member.photoUrl, filename: `foto-${member.name}.jpg` })}><FileText size={14} />Preview / Unduh</button>}</td></tr>)}</tbody>
               </table></div>
             : <p className="registration-no-data">Belum ada data anggota yang diunggah.</p>}
@@ -389,7 +389,7 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
           {reRegistrationRequest.updatedAt && <p className="registration-update-date">Terakhir diperbarui {new Date(reRegistrationRequest.updatedAt).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })}</p>}
           {reRegistrationRequest.rosterMembers?.length
             ? <div className="registration-rereg-roster">{reRegistrationRequest.rosterMembers.map((member, index) => <article key={member.id || index}>
-              {member.photoUrl && <button className="registration-photo-thumb" type="button" onClick={() => setPreviewFile({ label: `Foto ${member.name}`, url: member.photoUrl, filename: `foto-${member.name}.jpg` })}><img src={member.photoUrl} alt={`Foto ${member.name}`} loading="lazy" /></button>}
+              {member.photoUrl && <button className="registration-photo-thumb" type="button" onClick={() => setPreviewFile({ label: `Foto ${member.name}`, url: member.photoUrl, filename: `foto-${member.name}.jpg` })}><img src={member.photoUrl} alt={`Foto ${member.name}`} loading="lazy" decoding="async" /></button>}
               <div><strong>{member.name}</strong><small>{member.nisn || "—"} · {member.position || "PASUKAN"} · {member.gender || "—"}</small></div>
               {member.photoUrl && <a href={member.photoUrl} download={`foto-${member.name}.jpg`}><Download size={14} />Unduh</a>}
             </article>)}</div>
@@ -405,7 +405,7 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
       }}><section className="registration-file-preview" role="dialog" aria-modal="true" aria-label={`Preview ${previewFile.label}`}>
         <header><strong>{previewFile.label}</strong><button type="button" aria-label="Tutup preview" onClick={() => setPreviewFile(null)}><X size={18} /></button></header>
         {["jpg", "jpeg", "png", "webp"].includes(previewFileType)
-          ? <img src={previewFile.url} alt={previewFile.label} />
+          ? <img src={previewFile.url} alt={previewFile.label} decoding="async" loading="lazy" />
           : previewFileType === "pdf"
             ? <iframe title={previewFile.label} src={previewFile.url} />
             : <div className="registration-no-data">Preview tidak tersedia untuk tipe berkas ini.</div>}

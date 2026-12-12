@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, ChevronRight, MapPin, Settings2, Users, Vote } from "lucide-react";
 import CompetitionParticipantCard from "./CompetitionParticipantCard.jsx";
 import TimeInput from "./TimeInput.jsx";
+import DateInput from "./DateInput.jsx";
 import {
   formatEventCompetitionDates,
   formatWibDateTime,
@@ -21,6 +22,7 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
   const [votingCloseInputsByTier, setVotingCloseInputsByTier] = useState({});
   const [currentTime, setCurrentTime] = useState(Date.now());
   const [price, setPrice] = useState("1000");
+  const [featureEnabled, setFeatureEnabled] = useState(true);
   const [showPriceSettings, setShowPriceSettings] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -58,6 +60,7 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
       setTiers(availableTiers);
       setAssignments(roster);
       setVotesByRegistration(config.votesByRegistration || {});
+      setFeatureEnabled(config.enabled !== false);
       const savedCloseTimes = config.tierVotingClosedAt || {};
       setVotingCloseInputsByTier(Object.fromEntries(availableTiers.map((tier) => {
         const savedAt = savedCloseTimes[tier.id] || tier.votingClosedAt || "";
@@ -137,6 +140,25 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
     }
   };
 
+  const toggleVotingFeature = async (enabled) => {
+    if (!eventId) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await onRequest(`/admin/events/${encodeURIComponent(eventId)}/voting-config`, {
+        method: "PUT",
+        body: JSON.stringify({ enabled })
+      });
+      setFeatureEnabled(result.enabled !== false);
+      setNotice(enabled ? "E-Voting diaktifkan untuk event ini." : "E-Voting dinonaktifkan untuk event ini.");
+    } catch (toggleError) {
+      setError(toggleError.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const persistVotingCloseTime = async (targetTierId, value) => {
     const normalizedDate = value.date.trim();
     const normalizedTime = value.time.trim();
@@ -181,20 +203,21 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
     <header className="dashboard-config-heading dashboard-flow-heading">
       <span className="dashboard-config-icon"><Vote size={19} /></span>
       <div><span className="eyebrow">KONFIGURASI E-VOTING</span><h2>Nominasi Pasukan Terpopuler</h2><p>{organizerMode ? "Atur nominasi hanya untuk event milik Anda." : "Pilih event, tingkatan, dan peserta dari konfigurasi peserta lomba."}</p></div>
+      {eventId && <label className="feature-enable-toggle"><span>{featureEnabled ? "E-Voting Aktif" : "E-Voting Nonaktif"}</span><input type="checkbox" role="switch" checked={featureEnabled} disabled={busy} onChange={(event) => void toggleVotingFeature(event.target.checked)} /></label>}
       {canManagePrice && <button className="button button-outline button-small dashboard-flow-settings" type="button" disabled={!eventId} onClick={() => setShowPriceSettings((visible) => !visible)}><Settings2 size={15} />Pengaturan E-Voting</button>}
     </header>
     <div className="event-flow-picker">
       <span className="eyebrow">1 · PILIH EVENT</span>
       {!eventId ? <>
         <div className="event-flow-grid">{events.map((event) => <button key={event.id} type="button" className="event-flow-choice" onClick={() => { setEventId(event.id); setTierId(""); setShowPriceSettings(false); }}>
-          <span className="event-flow-choice-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" /> : <Vote size={24} />}</span>
+          <span className="event-flow-choice-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <Vote size={24} />}</span>
           <strong>{event.name}</strong>
           <small>{event.institution || "Event Rekap Baris"} · {formatEventCompetitionDates(event)}</small>
           <span className="event-flow-choice-action">Pilih Event <ChevronRight size={13} /></span>
         </button>)}</div>
         {!events.length && <p className="empty-inline">Belum ada event yang dapat dikonfigurasi.</p>}
       </> : <div className="event-flow-selected">
-        <span className="event-flow-selected-poster">{selectedEvent?.posterUrl ? <img src={selectedEvent.posterUrl} alt="" /> : <Vote size={23} />}</span>
+        <span className="event-flow-selected-poster">{selectedEvent?.posterUrl ? <img src={selectedEvent.posterUrl} alt="" decoding="async" loading="lazy" /> : <Vote size={23} />}</span>
         <div><strong>{selectedEvent?.name || "Event terpilih"}</strong><small><MapPin size={13} />{selectedEvent?.location || selectedEvent?.institution || "Event Rekap Baris"}</small></div>
         <button className="button button-outline button-small" type="button" onClick={() => { setEventId(""); setTierId(""); setShowPriceSettings(false); }}><ArrowLeft size={14} /> Ganti Event</button>
       </div>}
@@ -216,8 +239,8 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
             }}>
               <strong>{tier.name}{tier.system === "GRAND_FINAL" ? " · Grand Final" : ""}</strong>
               <label>Tanggal penutupan
-                <input type="text" inputMode="numeric" maxLength="10" pattern="\d{2}-\d{2}-\d{4}" placeholder="dd-mm-yyyy" value={value.date} onChange={(event) => setVotingCloseInputsByTier((current) => ({
-                  ...current, [tier.id]: { ...value, date: event.target.value.replace(/[^\d-]/g, "").slice(0, 10) }
+                <DateInput value={value.date} onChange={(date) => setVotingCloseInputsByTier((current) => ({
+                  ...current, [tier.id]: { ...value, date }
                 }))} />
               </label>
               <label>Jam penutupan (WIB)

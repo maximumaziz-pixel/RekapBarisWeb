@@ -31,6 +31,8 @@ function selectedCategoryIds(values = [], categories = []) {
       exact.forEach((category) => selected.add(category.id));
       continue;
     }
+    categories.filter((category) => category.parentCategoryId === value)
+      .forEach((category) => selected.add(category.id));
     if (["PBB", "VARFOR", "DANTON", "KOSTUM"].includes(normalized)) {
       categories.filter((category) => [category.id, category.name, category.rankingGroup]
         .some((candidate) => candidate && categoryGroup(candidate) === normalized))
@@ -38,6 +40,34 @@ function selectedCategoryIds(values = [], categories = []) {
     }
   }
   return [...selected];
+}
+
+function buildSelectableCategories(categories = []) {
+  return categories.flatMap((category) => {
+    if (category.selectionType === "group") return [{
+      id: category.id,
+      label: category.name || category.id,
+      color: "blue",
+      icon: ClipboardCheck,
+      parentCategoryId: category.parentCategoryId
+    }];
+    if (Array.isArray(category.itemGroups) && category.itemGroups.length) {
+      return category.itemGroups.map((group) => ({
+        id: `scoring-assignment-group:${category.id}:${group.id}`,
+        label: group.name,
+        color: "blue",
+        icon: ClipboardCheck,
+        parentCategoryId: category.id
+      }));
+    }
+    return [{
+      id: category.id,
+      label: category.name || category.id,
+      color: "blue",
+      icon: ClipboardCheck,
+      parentCategoryId: category.parentCategoryId
+    }];
+  });
 }
 
 async function request(path, options = {}) {
@@ -77,14 +107,9 @@ export default function AssignJudgeModal({
   const [notice, setNotice] = useState("");
 
   const activeCategories = configuredCategories ?? categories;
-  const selectableCategories = useMemo(() => activeCategories
-    .filter((category) => typeof category.id === "string" && category.id)
-    .map((category) => ({
-      id: category.id,
-      label: category.name || category.id,
-      color: CATEGORY_OPTIONS.find((option) => option.id === categoryGroup(category.rankingGroup || category.name || category.id))?.color || "blue",
-      icon: CATEGORY_OPTIONS.find((option) => option.id === categoryGroup(category.rankingGroup || category.name || category.id))?.icon || ClipboardCheck,
-    })), [activeCategories]);
+  const selectableCategories = useMemo(() => buildSelectableCategories(
+    activeCategories.filter((category) => typeof category.id === "string" && category.id)
+  ), [activeCategories]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -131,7 +156,7 @@ export default function AssignJudgeModal({
         setCategories(eventCategories);
         setAssignments(result.assignments || []);
         onAssignmentsChange?.(result.assignments || []);
-        const sourceCategories = configuredCategories ?? eventCategories;
+        const sourceCategories = buildSelectableCategories(configuredCategories ?? eventCategories);
         const rows = (result.assignments || []).map((assignment) => ({
           id: assignment.id || `${assignment.judgeId}:${crypto.randomUUID()}`,
           judgeId: assignment.judgeId,
@@ -150,8 +175,8 @@ export default function AssignJudgeModal({
       return;
     }
     const current = assignments.find((assignment) => assignment.judgeId === judgeId);
-    setSelectedCategories(selectedCategoryIds(current?.assignedCategories || [], activeCategories));
-  }, [assignments, activeCategories, judgeId]);
+    setSelectedCategories(selectedCategoryIds(current?.assignedCategories || [], selectableCategories));
+  }, [assignments, selectableCategories, judgeId]);
 
   const close = () => {
     if (saving) return;
@@ -189,7 +214,7 @@ export default function AssignJudgeModal({
 
   const saveInline = async () => {
     if (assignmentRows.some((row) => !row.judgeId || !row.categories?.length)) {
-      setError("Pilih juri dan minimal satu unsur yang dinilai pada setiap baris.");
+      setError("Pilih juri dan minimal satu bagian penilaian pada setiap baris.");
       return;
     }
     const grouped = new Map();
@@ -222,7 +247,7 @@ export default function AssignJudgeModal({
       {loadingAssignment && <p role="status">Memuat daftar juri dan penugasan...</p>}
       {!loadingAssignment && !judges.length && <p>Belum ada akun Dewan Juri aktif dan terverifikasi.</p>}
       {judges.length > 0 && <>
-        <div className="assign-judge-inline-head"><span><UsersRound size={15} /> Daftar Juri</span><span><ListIcon /> Unsur yang dinilai</span></div>
+        <div className="assign-judge-inline-head"><span><UsersRound size={15} /> Daftar Juri</span><span><ListIcon /> Bagian Penilaian</span></div>
         {assignmentRows.map((row) => <div className="assign-judge-inline-row" key={row.id}>
           <label className="scoring-config-field"><span className="visually-hidden">Pilih juri</span>
             <span className="assign-judge-inline-select"><UserRound size={16} aria-hidden="true" />
@@ -240,16 +265,16 @@ export default function AssignJudgeModal({
               className="assign-judge-multiselect-trigger"
               type="button"
               aria-expanded={openCategoryDropdown === row.id}
-              aria-label="Pilih unsur yang dinilai"
+              aria-label="Pilih bagian penilaian"
               disabled={saving}
               onClick={() => setOpenCategoryDropdown((current) => current === row.id ? "" : row.id)}
             >
               <span>{row.categories?.length
                 ? selectableCategories.filter((category) => row.categories.includes(category.id)).map((category) => category.label).join(", ")
-                : "Pilih unsur"}</span>
+                : "Pilih bagian penilaian"}</span>
               <ChevronDown size={16} aria-hidden="true" />
             </button>
-            {openCategoryDropdown === row.id && <div className="assign-judge-multiselect-options" role="group" aria-label="Unsur penilaian">
+            {openCategoryDropdown === row.id && <div className="assign-judge-multiselect-options" role="group" aria-label="Bagian penilaian">
               {selectableCategories.map((category) => <label key={category.id}>
                 <input
                   type="checkbox"
@@ -329,8 +354,8 @@ export default function AssignJudgeModal({
           </label>
 
           <fieldset className="assign-judge-field assign-judge-categories" disabled={!judgeId || saving}>
-            <legend className="assign-judge-step"><ClipboardCheck size={15} /><b>3</b><span>Kategori Penilaian</span></legend>
-            <p>Pilih kategori yang wajib dinilai oleh juri pada event ini.</p>
+            <legend className="assign-judge-step"><ClipboardCheck size={15} /><b>3</b><span>Bagian Penilaian</span></legend>
+            <p>Pilih bagian penilaian yang menjadi tanggung jawab juri pada event ini.</p>
             <div className="assign-judge-category-grid">
               {selectableCategories.map((category) => {
                 const checked = selectedCategories.includes(category.id);

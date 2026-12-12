@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Viewport } from 'next';
 import { JetBrains_Mono, Plus_Jakarta_Sans, Rajdhani } from 'next/font/google';
 import PWAInstallBanner from '../components/PWAInstallBanner';
+import ServiceWorkerRegistration from '../components/ServiceWorkerRegistration';
 import ThemeSwitcher from '../components/ThemeSwitcher';
 import '../src/styles.css';
 import './globals.css';
@@ -31,7 +32,7 @@ const jetBrainsMono = JetBrains_Mono({
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#1068C9',
+  themeColor: '#1d4ed8',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         {children}
         <PWAInstallBanner />
+        <ServiceWorkerRegistration />
         <ThemeSwitcher className="hud-theme-switcher--global" />
       </body>
     </html>
