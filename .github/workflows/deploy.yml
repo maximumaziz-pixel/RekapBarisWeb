@@ -40,7 +40,7 @@ jobs:
             BACKUP_FILE="/var/www/backups/rekapbaris_$(date +%Y%m%d_%H%M%S).sql"
             BACKUP_TEMP="${BACKUP_FILE}.tmp"
             trap 'if [ -n "${BACKUP_TEMP:-}" ]; then rm -f -- "$BACKUP_TEMP"; fi' EXIT
-            pg_dump --no-owner --no-acl "$DATABASE_URL" > "$BACKUP_TEMP"
+            pg_dump --no-owner --no-acl "${DATABASE_URL%%\?*}" > "$BACKUP_TEMP"
             if [ ! -s "$BACKUP_TEMP" ]; then
               echo "Deployment dibatalkan: file backup PostgreSQL kosong."
               exit 1
