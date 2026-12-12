@@ -50,12 +50,11 @@ jobs:
             BACKUP_TEMP=""
 
             # .env dan uploads/ diabaikan Git, sehingga pull tidak menimpa data produksi.
-            # Fast-forward only juga mencegah stash yang dapat menyentuh file lokal.
             git pull --ff-only origin main
 
-            # 2. Terapkan hanya migrasi versioned; tidak menggunakan db push.
+            # 2. Sinkronisasi skema Prisma aman tanpa menghapus data produksi.
             npm install --include=dev
             npx prisma generate
-            npx prisma migrate deploy
+            npx prisma db push
             npm run build
             pm2 restart all
