@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, CalendarDays, Check, ChevronRight, LayoutDashboard, Layers3,
-  Pencil, Plus, Save, Trash2
+  ArrowLeft, Check, ChevronRight, Pencil, Plus, Save, Trash2
 } from "lucide-react";
 import AssignJudgeModal from "./AssignJudgeModal.jsx";
 import JuriScoreTable from "./JuriScoreTable.jsx";
 import { formatTimeInput } from "./TimeInput.jsx";
+import { normalizeTieBreakerEntries } from "../utils/scoring-configuration.js";
 
 const DEFAULT_SCORE_LEVELS = [
   { name: "KS", color: "#e36b6b", columnCount: 1 },
@@ -156,10 +156,9 @@ function normalizeConfiguration(configuration) {
   const legacyTieBreakers = rawSettings.tieBreakers || {};
   const legacyTieCategories = legacyTieBreakers.categories || {};
   const tieEntries = Array.isArray(legacyTieBreakers.entries)
-    ? legacyTieBreakers.entries.map((entry, index) => ({
+    ? normalizeTieBreakerEntries(legacyTieBreakers.entries).map((entry) => ({
       ...entry,
-      type: normalizedFormulaType(entry.type),
-      id: typeof entry.id === "string" && entry.id ? entry.id : `tie-break-${index + 1}`
+      type: normalizedFormulaType(entry.type)
     }))
     : DEFAULT_FORMULA_TYPES
       .flatMap((type) => {
@@ -435,20 +434,6 @@ export default function ScoringFormatConfiguration({
     ...current, settings: { ...current.settings, ...update(current.settings) }
   }));
 
-  const persistDraft = (nextStage = stageKey) => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify({
-        configuration: draft, stageKey: nextStage, formatName, formatId, savedAt: new Date().toISOString()
-      }));
-      setNotice("Draft tersimpan di perangkat ini.");
-      setError("");
-      return true;
-    } catch (storageError) {
-      setError(`Draft tidak dapat disimpan di perangkat: ${storageError.message}`);
-      return false;
-    }
-  };
-
   const validate = () => {
     if (!tiers.length || tiers.some((tier) => !tier.name.trim())) return "Isi nama untuk setiap tingkatan.";
     if (tiers.some((tier) => tier.maxPerformanceTime && !/^\d{2}:[0-5]\d$/.test(tier.maxPerformanceTime))) {
@@ -530,10 +515,10 @@ export default function ScoringFormatConfiguration({
         "Make Up Terbaik": "kostum"
       };
       for (const [type, selections] of tieSelectionsByType) {
-        const orderedSelections = selections.length === 1 ? selections[0] : selections;
-        if (type === "Nilai Akhir") nextTieBreakers.overall = orderedSelections;
+        const primarySelection = selections[0];
+        if (type === "Nilai Akhir") nextTieBreakers.overall = primarySelection;
         const groupId = tieGroupByType[type];
-        if (groupId) nextTieBreakers.categories[groupId] = orderedSelections;
+        if (groupId) nextTieBreakers.categories[groupId] = primarySelection;
       }
       const nextDraft = {
         ...draft,
@@ -559,7 +544,18 @@ export default function ScoringFormatConfiguration({
     }
   };
 
-  saveRef.current = save;
+  const saveCurrentStep = async () => {
+    setError("");
+    setNotice("");
+    if (stage?.type === "tiers") {
+      const saved = await onSaveTiers?.();
+      if (saved) setNotice("Tingkatan berhasil disimpan ke event.");
+      return Boolean(saved);
+    }
+    return save();
+  };
+
+  saveRef.current = saveCurrentStep;
   useEffect(() => {
     if (!saveActionRef) return undefined;
     saveActionRef.current = () => saveRef.current?.();
@@ -569,13 +565,6 @@ export default function ScoringFormatConfiguration({
       onSaveActionReady?.(false);
     };
   }, [saveActionRef, onSaveActionReady]);
-
-  const saveDraftAndNavigate = (target) => {
-    if (!persistDraft()) return;
-    if (target === "tiers") setStageKey("tiers");
-    if (target === "events") onReturnEventList?.();
-    if (target === "dashboard") onReturnDashboard?.();
-  };
 
   const selectTier = (nextTierId) => {
     setSelectedTierId(nextTierId);
@@ -643,7 +632,7 @@ export default function ScoringFormatConfiguration({
       return;
     }
     if (stage?.type === "preview") return;
-    if (!persistDraft(stages[stepIndex + 1]?.key || stageKey)) return;
+    if (stage?.type !== "tiers" && !(await save())) return;
     setError("");
     setStageKey(stages[Math.min(stepIndex + 1, stages.length - 1)]?.key || stageKey);
   };
@@ -914,9 +903,6 @@ export default function ScoringFormatConfiguration({
       </button>
       <p>Sumber hanya menampilkan tingkatan dengan format selesai; tujuan hanya menampilkan tingkatan yang belum diatur.</p>
     </div>}
-    <div className="scoring-wizard-actions">
-      <button className="button button-primary button-small" type="button" disabled={tierBusy} onClick={() => onSaveTiers?.()}><Save size={15} /> Simpan tingkatan</button>
-    </div>
   </div>;
   if (stage?.type === "categories") content = <div className="scoring-wizard-panel">
     <div className="scoring-wizard-list">{categories.map((category, index) => <div className="scoring-config-edit-row" key={category.id}>
@@ -950,7 +936,6 @@ export default function ScoringFormatConfiguration({
       <input value={newCategory} onChange={(event) => setNewCategory(event.target.value)} placeholder="Nama unsur penilaian" aria-label="Nama unsur penilaian" />
       <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah unsur</button>
     </form>
-    <button className="button button-outline button-small" type="button" onClick={() => persistDraft()}><Save size={15} /> Simpan draft</button>
   </div>;
   if (stage?.type === "groups") content = <div className="scoring-wizard-panel">
       <section className="scoring-wizard-category">
@@ -970,7 +955,6 @@ export default function ScoringFormatConfiguration({
         ...current, itemGroups: [...current.itemGroups, { id: `group-${crypto.randomUUID()}`, name: `Bagian ${current.itemGroups.length + 1}`, items: [] }]
       }))}><Plus size={15} /> Tambah bagian</button>
       </section>
-    <button className="button button-outline button-small" type="button" onClick={() => persistDraft()}><Save size={15} /> Simpan draft</button>
   </div>;
   if (stage?.type === "items") content = <div className="scoring-wizard-panel">
     <section className="scoring-wizard-category">
@@ -1012,9 +996,6 @@ export default function ScoringFormatConfiguration({
       <input value={newItemName} onChange={(event) => setNewItemName(event.target.value)} placeholder="Nama item penilaian" aria-label="Nama item penilaian" />
       <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah item</button>
     </form>
-    <div className="scoring-wizard-actions">
-      <button className="button button-outline button-small" type="button" onClick={() => persistDraft()}><Save size={15} /> Simpan draft</button>
-    </div>
   </div>;
   if (stage?.type === "penalties") content = <div className="scoring-wizard-panel">
     <div className="scoring-wizard-list">{draft.penalties.map((penalty, index) => <div className="scoring-config-penalty-row" key={penalty.id}>
@@ -1033,7 +1014,6 @@ export default function ScoringFormatConfiguration({
       <input type="number" min="0" step="1" value={newPenalty.value} onChange={(event) => setNewPenalty((current) => ({ ...current, value: event.target.value }))} placeholder="Pengurangan nilai" />
       <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah jenis pinalti</button>
     </form>
-    <button className="button button-outline button-small" type="button" onClick={() => persistDraft()}><Save size={15} /> Simpan draft</button>
   </div>;
   if (stage?.type === "formula") content = <div className="scoring-wizard-panel">
     {draft.settings.scoreFormula.formulas.map((formula) => <section className="scoring-wizard-formula-row" key={formula.id}>
@@ -1074,7 +1054,6 @@ export default function ScoringFormatConfiguration({
       </select>
       <button className="button button-outline button-small" type="button" onClick={addFormulaType} disabled={!newType}><Plus size={15} /> Tambah jenis nilai</button>
     </div>
-    <button className="button button-outline button-small" type="button" onClick={() => persistDraft()}><Save size={15} /> Simpan draft</button>
   </div>;
   if (stage?.type === "tie-break") content = <div className="scoring-wizard-panel scoring-tie-break-panel">
     <p className="scoring-tie-break-intro">
@@ -1122,7 +1101,6 @@ export default function ScoringFormatConfiguration({
       <button className="button button-outline button-small" type="button" disabled={!formulaTypes.some((type) => !(draft.settings.tieBreakers.entries || []).some((entry) => entry.type === type))} onClick={() => addTieBreaker()}>
         <Plus size={15} /> Tambah jenis tie-break
       </button>
-      <button className="button button-outline button-small" type="button" onClick={() => persistDraft()}><Save size={15} /> Simpan draft</button>
     </div>
   </div>;
   if (stage?.type === "judges") content = <div className="scoring-wizard-panel">
@@ -1272,10 +1250,7 @@ export default function ScoringFormatConfiguration({
     <footer className="scoring-wizard-footer">
       <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Kembali" aria-label="Kembali" disabled={busy || tierBusy || stepIndex === 0} onClick={previous}><ArrowLeft size={16} /></button>
       {stage?.type !== "preview" && <button className="button button-primary button-small scoring-wizard-icon-action" type="button" title="Berikutnya" aria-label="Berikutnya" disabled={busy || tierBusy} onClick={next}><ChevronRight size={17} /></button>}
-      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Simpan draft" aria-label="Simpan draft" onClick={() => persistDraft()}><Save size={16} /></button>
-      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Simpan draft dan kembali ke tingkatan" aria-label="Simpan draft dan kembali ke tingkatan" disabled={busy || tierBusy} onClick={() => saveDraftAndNavigate("tiers")}><Layers3 size={16} /></button>
-      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Simpan draft dan kembali ke pilihan event" aria-label="Simpan draft dan kembali ke pilihan event" disabled={busy || tierBusy} onClick={() => saveDraftAndNavigate("events")}><CalendarDays size={16} /></button>
-      <button className="button button-outline button-small scoring-wizard-icon-action" type="button" title="Simpan draft dan kembali ke dashboard admin" aria-label="Simpan draft dan kembali ke dashboard admin" disabled={busy || tierBusy} onClick={() => saveDraftAndNavigate("dashboard")}><LayoutDashboard size={16} /></button>
+      <button className="button button-outline button-small scoring-wizard-save" type="button" disabled={busy || tierBusy} onClick={saveCurrentStep}><Save size={16} /> Simpan</button>
     </footer>
   </section>;
 }
