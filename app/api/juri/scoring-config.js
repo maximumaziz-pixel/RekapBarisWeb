@@ -9,12 +9,16 @@ export function getEventScoringConfiguration(event, registration) {
   const tiers = Array.isArray(savedConfiguration?.tiers) && savedConfiguration.tiers.length
     ? savedConfiguration.tiers
     : [{ id: 'default', configuration: savedConfiguration }];
-  const tier = tiers.find((item) => item.id === registration.scoringTierId) || tiers[0];
+  const tierKey = normalizedCategory(registration.scoringTierId);
+  const tier = tiers.find((item) => normalizedCategory(item.id) === tierKey)
+    || tiers.find((item) => normalizedCategory(item.name) === tierKey)
+    || tiers.find((item) => item.system !== 'GRAND_FINAL')
+    || tiers[0];
   return {
     configuration: tier?.configuration || savedConfiguration,
     tierId: tier?.id || 'default',
     tierName: tier?.name || 'Tingkatan belum ditentukan',
-    defaultTierId: tiers[0]?.id || 'default',
+    defaultTierId: tiers.find((item) => item.system !== 'GRAND_FINAL')?.id || tiers[0]?.id || 'default',
   };
 }
 
@@ -27,7 +31,7 @@ function categoryList(configuration, criteria) {
   const configuredCategories = Array.isArray(configuration?.categories) ? configuration.categories : [];
   if (configuredCategories.length) return configuredCategories;
   return [...new Map(criteria.map((criterion) => [
-    criterion.categoryId,
+    normalizedCategory(criterion.categoryId),
     { id: criterion.categoryId, name: criterion.categoryName || criterion.categoryId },
   ])).values()];
 }
@@ -62,6 +66,19 @@ function isCategoryAssigned(assignment, category) {
   const categoryGroups = [category.rankingGroup, isDantonCategory(category) ? 'DANTON' : '']
     .filter(Boolean).map(categoryGroup);
   return categoryGroups.some((group) => legacyGroups.has(group));
+}
+
+function assignedGroupItemNames(assignment, category) {
+  const assignedCategories = new Set((assignment.assignedCategories || []).map(normalizedCategory));
+  const groups = Array.isArray(category.itemGroups) ? category.itemGroups : [];
+  return new Set(groups
+    .filter((group) => [
+      group.id,
+      group.name,
+      `scoring-assignment-group:${category.id}:${group.id}`,
+    ].some((value) => value && assignedCategories.has(normalizedCategory(value))))
+    .flatMap((group) => group.items || [])
+    .map(normalizedCategory));
 }
 
 function scoreOptions(configuration, category, criterion) {
@@ -144,7 +161,7 @@ export function getAssignedCategoryLabels(event, user) {
 }
 
 export function buildJudgeScoringForm(event, registration, user) {
-  const { configuration, tierId, defaultTierId } = getEventScoringConfiguration(event, registration);
+  const { configuration, tierId, tierName, defaultTierId } = getEventScoringConfiguration(event, registration);
   if (!configuration) return { error: 'Event belum memiliki konfigurasi penilaian dari Admin.' };
 
   const assignment = getAssignedJudge(event, user);
@@ -158,12 +175,21 @@ export function buildJudgeScoringForm(event, registration, user) {
     : user.username || user.name || user.id;
 
   const activeCriteria = event.criteria.filter((criterion) => (
-    criterion.active && (criterion.tierId || defaultTierId) === tierId
+    criterion.active && (
+      normalizedCategory(criterion.tierId || defaultTierId) === normalizedCategory(tierId)
+      || normalizedCategory(criterion.tierId) === normalizedCategory(tierName)
+    )
   ));
   const categories = categoryList(configuration, activeCriteria);
   const sections = categories.map((category) => {
-    const criteria = activeCriteria.filter((criterion) => criterion.categoryId === category.id);
-    const assignedCriteria = criteria.filter(() => isCategoryAssigned(assignment, category));
+    const criteria = activeCriteria.filter((criterion) => (
+      normalizedCategory(criterion.categoryId) === normalizedCategory(category.id)
+    ));
+    const groupItemNames = assignedGroupItemNames(assignment, category);
+    const categoryAssigned = isCategoryAssigned(assignment, category);
+    const assignedCriteria = criteria.filter((criterion) => (
+      categoryAssigned || groupItemNames.has(normalizedCategory(criterion.name))
+    ));
     const groups = Array.isArray(category.itemGroups) ? category.itemGroups : [];
     const assignedNames = new Set();
     const categoryItemOrder = new Map(
@@ -172,7 +198,7 @@ export function buildJudgeScoringForm(event, registration, user) {
     );
     const itemGroups = groups.map((group) => {
       const fields = (group.items || [])
-        .map((itemName) => assignedCriteria.find((criterion) => criterion.name === itemName))
+        .map((itemName) => assignedCriteria.find((criterion) => normalizedCategory(criterion.name) === normalizedCategory(itemName)))
         .filter((criterion) => criterion && !assignedNames.has(criterion.name))
         .sort((left, right) => categoryItemOrder.get(left.name) - categoryItemOrder.get(right.name));
       fields.forEach((criterion) => assignedNames.add(criterion.name));
@@ -196,7 +222,7 @@ export function buildJudgeScoringForm(event, registration, user) {
       ? category.items
       : groups.flatMap((group) => group.items || []);
     const ungrouped = configuredItemOrder
-      .map((itemName) => assignedCriteria.find((criterion) => criterion.name === itemName))
+      .map((itemName) => assignedCriteria.find((criterion) => normalizedCategory(criterion.name) === normalizedCategory(itemName)))
       .filter((criterion) => criterion && !assignedNames.has(criterion.name));
     if (ungrouped.length) {
       itemGroups.push({
@@ -272,6 +298,6 @@ export function buildJudgeScoringForm(event, registration, user) {
     maxPerformanceTime: configuration.settings?.maxPerformanceTime || '',
     configuration,
     tierId,
-    tierName: getEventScoringConfiguration(event, registration).tierName,
+    tierName,
   };
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { io } from 'socket.io-client';
 import {
   ArrowLeft, CheckCircle2, ClipboardCheck, LoaderCircle, Mic, RotateCcw, Save, Send,
@@ -17,6 +18,7 @@ function getDraftKey(eventId, participantId) {
 }
 
 export default function ScoreEntry({ eventId, participantId }) {
+  const router = useRouter();
   const [data, setData] = useState(null);
   const [values, setValues] = useState({});
   const [zeroReasons, setZeroReasons] = useState({});
@@ -33,6 +35,7 @@ export default function ScoreEntry({ eventId, participantId }) {
   const [voiceNoteError, setVoiceNoteError] = useState('');
   const [recording, setRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [cardLayout, setCardLayout] = useState(false);
   const fieldRefs = useRef({});
   const mounted = useRef(false);
   const syncingDraft = useRef(false);
@@ -73,9 +76,11 @@ export default function ScoreEntry({ eventId, participantId }) {
       if (!response.ok) throw new Error(result.error || 'Antrean penilaian tidak dapat dikirim.');
       window.localStorage.removeItem(getDraftKey(eventId, participantId));
       window.dispatchEvent(new Event('juri-draft-updated'));
+      window.dispatchEvent(new CustomEvent('juri-score-submitted', { detail: { eventId, participantId } }));
       setNotice(result.message || 'Antrean nilai berhasil disinkronkan.');
       setError('');
       setHasLocalChanges(false);
+      router.refresh();
     } catch (syncError) {
       if (syncError instanceof TypeError || syncError?.name === 'TimeoutError' || syncError?.name === 'AbortError') {
         setNotice('Koneksi belum stabil. Nilai tetap tersimpan lokal dan akan dicoba lagi saat online.');
@@ -86,7 +91,7 @@ export default function ScoreEntry({ eventId, participantId }) {
       syncingDraft.current = false;
       setSaving(false);
     }
-  }, [data, eventId, participantId, voiceNote]);
+  }, [data, eventId, participantId, router, voiceNote]);
 
   const loadForm = useCallback(async ({ preserveCurrent = false } = {}) => {
     try {
@@ -141,12 +146,17 @@ export default function ScoreEntry({ eventId, participantId }) {
   useEffect(() => {
     mounted.current = true;
     setIsOnline(navigator.onLine);
+    const compactLayout = window.matchMedia('(max-width: 1100px)');
+    const updateLayout = () => setCardLayout(compactLayout.matches);
+    updateLayout();
+    compactLayout.addEventListener('change', updateLayout);
     loadForm();
     const updateNetworkStatus = () => setIsOnline(navigator.onLine);
     window.addEventListener('online', updateNetworkStatus);
     window.addEventListener('offline', updateNetworkStatus);
     return () => {
       mounted.current = false;
+      compactLayout.removeEventListener('change', updateLayout);
       window.removeEventListener('online', updateNetworkStatus);
       window.removeEventListener('offline', updateNetworkStatus);
     };
@@ -221,8 +231,10 @@ export default function ScoreEntry({ eventId, participantId }) {
         audio: { echoCancellation: true, noiseSuppression: true, sampleRate: 48000 },
       });
       mediaStream.current = stream;
-      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
-        .find((type) => MediaRecorder.isTypeSupported(type));
+      const mimeTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+      const mimeType = typeof MediaRecorder.isTypeSupported === 'function'
+        ? mimeTypes.find((type) => MediaRecorder.isTypeSupported(type))
+        : undefined;
       const recorder = new MediaRecorder(stream, {
         ...(mimeType ? { mimeType } : {}),
         audioBitsPerSecond: 40000,
@@ -454,11 +466,16 @@ export default function ScoreEntry({ eventId, participantId }) {
       }
       window.localStorage.removeItem(getDraftKey(eventId, participantId));
       window.dispatchEvent(new Event('juri-draft-updated'));
+      window.dispatchEvent(new CustomEvent('juri-score-submitted', { detail: { eventId, participantId } }));
+      if (voiceNote && result.voiceNote) {
+        setData((current) => current ? { ...current, voiceNote: result.voiceNote } : current);
+      }
       setVoiceNote(null);
       setVoiceNoteError('');
       setHasLocalChanges(false);
       setNotice(result.message || 'Nilai berhasil disimpan.');
       setConfirmOpen(false);
+      router.refresh();
     } catch (requestError) {
       if (requestError instanceof TypeError || requestError?.name === 'TimeoutError' || requestError?.name === 'AbortError') {
         if (voiceNote) {
@@ -492,13 +509,10 @@ export default function ScoreEntry({ eventId, participantId }) {
     <header className="juri-score-identity hud-card">
       <img className="juri-score-cover-logo" src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
       <div className="juri-score-cover-identity">
-        <small>FORM PENILAIAN JURI</small>
         <strong>{data.event.name}</strong>
-        <span>{data.event.tierName}</span>
-        <span>{data.participant.teamName || data.participant.name}</span>
+        <span>{data.event.tierName} · {data.participant.teamName || data.participant.name}</span>
       </div>
       <div className="juri-score-cover-meta">
-        <span><small>JURI</small><strong>{data.judge.label}</strong></span>
         <span className="juri-score-display-number"><small>NOMOR TAMPIL</small><strong className="font-mono tabular-nums">{data.participant.number}</strong></span>
       </div>
     </header>
@@ -507,9 +521,10 @@ export default function ScoreEntry({ eventId, participantId }) {
     <form className="participant-panel juri-score-form" onSubmit={requestSend}>
       <div className="juri-score-overview">
         <div className="juri-voice-note">
-          {!recording && !voiceNote && <button className="participant-button juri-voice-note-button" type="button" onClick={startRecording} disabled={saving}><Mic size={16} />Rekam Koreksian</button>}
+          {!recording && !voiceNote && !data.voiceNote && !data.event.scoresLocked && <button className="participant-button juri-voice-note-button" type="button" onClick={startRecording} disabled={saving}><Mic size={16} />Rekam Koreksian</button>}
           {recording && <div className="juri-voice-note-recording" role="status"><span className="juri-voice-note-indicator" />Merekam {recordingTime}<button className="participant-button juri-voice-note-button" type="button" onClick={stopRecording}><Square size={13} />Selesai Rekam</button></div>}
-          {voiceNote && <div className="juri-voice-note-preview"><audio controls preload="metadata" src={voiceNoteUrl}>Browser tidak mendukung pemutar audio.</audio><span>{voiceNote.name} · {(voiceNote.size / 1024).toFixed(0)} KB</span><button className="juri-save-local" type="button" onClick={() => { setVoiceNote(null); setVoiceNoteError(''); }} disabled={saving}><RotateCcw size={14} />Rekam Ulang</button></div>}
+          {voiceNote && <div className="juri-voice-note-preview"><audio className="w-full h-11" controls preload="metadata" src={voiceNoteUrl}>Browser tidak mendukung pemutar audio.</audio><span>{voiceNote.name} · {(voiceNote.size / 1024).toFixed(0)} KB</span><button className="juri-save-local" type="button" onClick={() => { setVoiceNote(null); setVoiceNoteError(''); }} disabled={saving || data.event.scoresLocked}><RotateCcw size={14} />Rekam Ulang</button></div>}
+          {!voiceNote && data.voiceNote && <div className="juri-voice-note-preview"><audio className="w-full h-11" controls preload="metadata" src={data.voiceNote.audioUrl}>Browser tidak mendukung pemutar audio.</audio><span>{data.voiceNote.originalName} · tersimpan di server</span>{!data.event.scoresLocked && <button className="juri-save-local" type="button" onClick={startRecording} disabled={saving}><RotateCcw size={14} />Rekam Ulang</button>}</div>}
           {voiceNoteError && <p className="juri-voice-note-error" role="alert">{voiceNoteError}</p>}
         </div>
         <div className="juri-score-total hud-card">Total sementara: <strong className="font-mono tabular-nums">{total.toLocaleString('id-ID', { maximumFractionDigits: 2 })}</strong></div>
@@ -524,6 +539,7 @@ export default function ScoreEntry({ eventId, participantId }) {
         reasons={zeroReasons}
         fieldRefs={fieldRefs}
         readOnly={data.event.scoresLocked}
+        cardLayout={cardLayout}
         showSubtotals
         onZero={(field) => setReasonFieldId(field.id)}
         onSelect={(field, option) => {

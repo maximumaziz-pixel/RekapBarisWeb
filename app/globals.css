@@ -1397,6 +1397,60 @@ a.bg-brand-blue:hover,
 .juri-score-zero-cell .juri-score-static-choice { background: #fff; }
 .juri-score-item-row .juri-score-empty-cell { min-width: 44px; background: rgb(var(--brand-bg)); }
 .juri-score-reason-cell { min-width: 150px; color: rgb(var(--brand-muted)); font-size: 11px; }
+.juri-score-page { width: min(100%, 1440px); max-width: 1440px; min-width: 0; }
+.juri-score-page .juri-score-identity {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+.juri-score-page .juri-score-cover-logo { width: 36px; height: 36px; }
+.juri-score-page .juri-score-cover-identity { justify-items: start; gap: 3px; text-align: left; }
+.juri-score-page .juri-score-cover-identity strong { font-size: 15px; line-height: 1.25; }
+.juri-score-page .juri-score-cover-identity span { font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.juri-score-page .juri-score-cover-meta { justify-content: flex-end; }
+.juri-score-page .juri-score-display-number { min-width: 82px; padding: 5px 8px; border-radius: 9px; }
+.juri-score-page .juri-score-display-number small { font-size: 9px; letter-spacing: .04em; }
+.juri-score-page .juri-score-display-number strong { font-size: 25px; }
+.juri-score-page .juri-score-form { min-width: 0; gap: 12px; padding: clamp(12px, 2vw, 22px); }
+.juri-score-table th,
+.juri-score-table td { white-space: normal; overflow-wrap: anywhere; }
+.juri-score-item-row > td:nth-child(2) strong { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+.juri-score-cards { display: grid; min-width: 0; gap: 12px; }
+.juri-score-category-card { min-width: 0; padding: 12px; background: rgb(var(--brand-surface)); border: 1px solid rgb(var(--brand-border)); border-radius: 11px; }
+.juri-score-category-card > h3 { margin: 0 0 10px; color: rgb(var(--brand-text)); font-size: 15px; overflow-wrap: anywhere; }
+.juri-score-category-fields { display: grid; min-width: 0; gap: 9px; }
+.juri-score-aspect-card { min-width: 0; padding: 10px; background: rgb(var(--brand-bg) / .55); border: 1px solid rgb(var(--brand-border)); border-radius: 9px; }
+.juri-score-aspect-heading { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: start; gap: 8px; color: rgb(var(--brand-text)); }
+.juri-score-aspect-heading > span { display: grid; min-height: 28px; place-items: center; color: rgb(var(--brand-blue)); font-weight: 800; }
+.juri-score-aspect-heading strong { display: block; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; white-space: normal; }
+.juri-score-aspect-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 6px; min-width: 0; margin-top: 9px; }
+.juri-score-card-choice { display: grid; min-width: 0; min-height: 44px; place-items: center; padding: 6px; color: rgb(var(--brand-text)); background: rgb(var(--brand-surface)); border: 1px solid rgb(var(--brand-border)); border-radius: 7px; font-size: 15px; font-weight: 800; }
+.juri-score-card-choice.is-selected { color: rgb(var(--brand-blue)); border: 2px solid rgb(var(--brand-blue)); box-shadow: 0 0 0 2px rgb(var(--brand-blue) / .14); }
+.juri-score-aspect-reason { margin: 8px 0 0; color: rgb(var(--brand-muted)); font-size: 12px; overflow-wrap: anywhere; }
+.juri-score-card-subtotal { display: flex; justify-content: space-between; gap: 8px; margin: 10px 0 0; padding-top: 9px; color: rgb(var(--brand-text)); border-top: 1px solid rgb(var(--brand-border)); font-size: 14px; font-weight: 750; }
+.juri-score-page .juri-voice-note-preview audio { width: 100%; height: 44px; }
+@media (max-width: 1100px) {
+  .juri-score-page .juri-score-identity { gap: 8px; padding: 7px 10px; }
+  .juri-score-page .juri-score-cover-identity strong { font-size: 14px; }
+  .juri-score-page .juri-score-cover-identity span { font-size: 12px; }
+  .juri-score-item-row > td:nth-child(2) strong { font-size: 16px; }
+  .juri-score-item-row button,
+  .juri-score-static-choice { min-height: 44px; padding: 8px; font-size: 16px; font-weight: 800; }
+  .juri-score-table th, .juri-score-table td { padding: 8px 12px; }
+}
+@media (max-width: 600px) {
+  .juri-score-page .juri-score-identity { grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; padding: 7px 8px; }
+  .juri-score-page .juri-score-cover-meta { grid-column: auto; }
+  .juri-score-page .juri-score-display-number { min-width: 70px; padding: 4px 5px; }
+  .juri-score-page .juri-score-display-number strong { font-size: 22px; }
+  .juri-score-page .juri-score-cover-identity strong { font-size: 13px; }
+  .juri-score-page .juri-score-cover-identity span { font-size: 11px; }
+  .juri-score-category-card { padding: 9px; }
+  .juri-score-aspect-options { grid-template-columns: repeat(auto-fit, minmax(42px, 1fr)); gap: 5px; }
+}
 .participant-judge-detail-page { width: min(100%, 1120px); margin-inline: auto; }
 
 @media (max-width: 1200px) {

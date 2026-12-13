@@ -95,6 +95,11 @@ function JuriScoreTable({
             </article>;
           })}
         </div>
+        {showSubtotals && <p className="juri-score-card-subtotal">
+          Subtotal {cleanCategoryName(category.name)}: <strong className="font-mono tabular-nums">
+            {formatScore(subtotals.get(category.id || category.name) || 0)}
+          </strong>
+        </p>}
       </section>)}
     </div>;
   }

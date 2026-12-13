@@ -18,6 +18,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
   const [voiceNoteError, setVoiceNoteError] = useState("");
   const [recording, setRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [cardLayout, setCardLayout] = useState(false);
   const fieldRefs = useRef({});
   const mounted = useRef(false);
   const formTierId = useRef("");
@@ -50,8 +51,10 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
         audio: { echoCancellation: true, noiseSuppression: true, sampleRate: 48000 }
       });
       mediaStream.current = stream;
-      const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]
-        .find((type) => MediaRecorder.isTypeSupported(type));
+      const mimeTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
+      const mimeType = typeof MediaRecorder.isTypeSupported === "function"
+        ? mimeTypes.find((type) => MediaRecorder.isTypeSupported(type))
+        : undefined;
       const recorder = new MediaRecorder(stream, {
         ...(mimeType ? { mimeType } : {}),
         audioBitsPerSecond: 40000
@@ -165,6 +168,14 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
     loadForm();
     return () => { mounted.current = false; };
   }, [loadForm]);
+
+  useEffect(() => {
+    const compactLayout = window.matchMedia("(max-width: 1100px)");
+    const updateLayout = () => setCardLayout(compactLayout.matches);
+    updateLayout();
+    compactLayout.addEventListener("change", updateLayout);
+    return () => compactLayout.removeEventListener("change", updateLayout);
+  }, []);
 
   useEffect(() => {
     const socket = io();
@@ -285,6 +296,9 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
       }
       localStorage.removeItem(draftKey(eventId, participantId, tierId));
       window.dispatchEvent(new Event("juri-score-drafts-updated"));
+      if (voiceNote && result.voiceNote) {
+        setForm((current) => current ? { ...current, voiceNote: result.voiceNote } : current);
+      }
       setVoiceNote(null);
       await onSaved?.();
       if (returnToList) onBack?.();
@@ -317,16 +331,17 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
     <div className="juri-score-toolbar"><button className="button button-outline" type="button" onClick={onBack}><ArrowLeft size={16} /> Kembali ke Peserta</button></div>
     <header className="juri-score-cover scoring-preview-juri-header hud-card">
       <img className="juri-score-cover-logo" src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
-      <div className="juri-score-cover-identity scoring-preview-juri-identity"><small>{form.event.scoringHeaderTitle || "FORM PENILAIAN JURI"}</small><strong>{form.event.name}</strong><span>{form.event.tierName}</span><span>{form.participant.teamName || form.participant.name}</span></div>
-      <div className="juri-score-cover-meta scoring-preview-juri-meta"><span><small>JURI</small><strong>{form.judge.label}</strong></span>
+      <div className="juri-score-cover-identity scoring-preview-juri-identity"><strong>{form.event.name}</strong><span>{form.event.tierName}</span><span>{form.participant.teamName || form.participant.name}</span></div>
+      <div className="juri-score-cover-meta scoring-preview-juri-meta">
       <span className="juri-score-cover-number scoring-preview-number"><small>NOMOR TAMPIL</small><strong>{form.participant.number}</strong></span>
       </div>
     </header>
     <div className="juri-score-overview">
       <div className="juri-voice-note">
-        {!recording && !voiceNote && <button className="button button-outline" type="button" onClick={startRecording} disabled={busy}><Mic size={16} />Rekam Koreksian</button>}
+        {!recording && !voiceNote && !form.voiceNote && !form.event.scoresLocked && <button className="button button-outline" type="button" onClick={startRecording} disabled={busy}><Mic size={16} />Rekam Koreksian</button>}
         {recording && <div className="juri-voice-note-recording" role="status"><span className="juri-voice-note-indicator" />Merekam {recordingTime}<button className="button button-primary button-small" type="button" onClick={stopRecording}><Square size={13} />Selesai Rekam</button></div>}
-        {voiceNote && <div className="juri-voice-note-preview"><audio controls preload="metadata" src={voiceNoteUrl}>Browser tidak mendukung pemutar audio.</audio><span>{voiceNote.name} · {(voiceNote.size / 1024).toFixed(0)} KB</span><button className="button button-outline button-small" type="button" onClick={() => { setVoiceNote(null); setVoiceNoteError(""); }} disabled={busy}><RotateCcw size={14} />Rekam Ulang</button></div>}
+        {voiceNote && <div className="juri-voice-note-preview"><audio className="w-full h-11" controls preload="metadata" src={voiceNoteUrl}>Browser tidak mendukung pemutar audio.</audio><span>{voiceNote.name} · {(voiceNote.size / 1024).toFixed(0)} KB</span><button className="button button-outline button-small" type="button" onClick={() => { setVoiceNote(null); setVoiceNoteError(""); }} disabled={busy || form.event.scoresLocked}><RotateCcw size={14} />Rekam Ulang</button></div>}
+        {!voiceNote && form.voiceNote && <div className="juri-voice-note-preview"><audio className="w-full h-11" controls preload="metadata" src={form.voiceNote.audioUrl}>Browser tidak mendukung pemutar audio.</audio><span>{form.voiceNote.originalName} · tersimpan di server</span>{!form.event.scoresLocked && <button className="button button-outline button-small" type="button" onClick={startRecording} disabled={busy}><RotateCcw size={14} />Rekam Ulang</button>}</div>}
         {voiceNoteError && <p className="juri-voice-note-error" role="alert">{voiceNoteError}</p>}
       </div>
       <div className="juri-score-total hud-card">Total sementara: <strong className="font-mono tabular-nums">{total.toLocaleString("id-ID", { maximumFractionDigits: 2 })}</strong></div>
@@ -342,6 +357,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
         values={values}
         reasons={reasons}
         fieldRefs={fieldRefs}
+        cardLayout={cardLayout}
         showSubtotals
         onZero={setReasonField}
         onSelect={selectScore}

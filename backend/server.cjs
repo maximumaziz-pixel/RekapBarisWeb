@@ -2,6 +2,7 @@ require("dotenv").config();
 
 const crypto = require("node:crypto");
 const path = require("node:path");
+const { createReadStream } = require("node:fs");
 const fs = require("node:fs/promises");
 const http = require("node:http");
 const express = require("express");
@@ -107,7 +108,8 @@ app.use(helmet({
   },
   crossOriginEmbedderPolicy: false
 }));
-app.use(express.json({ limit: "32kb" }));
+app.use(express.json({ limit: "25mb" }));
+app.use(express.urlencoded({ limit: "25mb", extended: true }));
 app.use(cookieParser());
 
 const server = http.createServer(app);
@@ -1140,26 +1142,35 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
       const timeAssigned = [...assigned].some((value) =>
         ["WAKTU", "WAKTU_TAMPIL", "TIME", "PERFORMANCE_TIME"].includes(value));
       const participants = tiers.flatMap((tier) => event.registrations
-        .filter((registration) => tier.system === "GRAND_FINAL"
-          ? registration.grandFinalTierId === tier.id
-          : (registration.scoringTierId || regularTiers[0]?.id || "default") === tier.id)
+        .filter((registration) => registrationMatchesScoringTier(
+          registration,
+          tier,
+          regularTiers[0]?.id || "default"
+        ))
         .map((registration) => {
           const tierId = tier.id || "default";
           const tierName = tier.name || "Tingkat 1";
           const criteria = event.criteria.filter((criterion) =>
-            criterion.active
-            && (criterion.tierId ? criterion.tierId === tierId : tierId === (regularTiers[0]?.id || "default")));
+            criterion.active && criterionMatchesScoringTier(
+              criterion,
+              tier,
+              regularTiers[0]?.id || "default"
+            ));
           const allowedCriteria = criteria.filter((criterion) =>
-            normalizedAssignedCategories.includes(criterion.categoryId));
+            normalizedAssignedCategories.some((categoryId) => (
+              normalizeScoringTierKey(categoryId) === normalizeScoringTierKey(criterion.categoryId)
+            )));
           const allowedIds = new Set(allowedCriteria.map((criterion) => criterion.id));
           const criterionWeights = new Map(allowedCriteria.map((criterion) => [criterion.id, criterion.weight]));
           const scoredIds = new Set(registration.scores.map((score) => score.criterionId).filter((criterionId) => allowedIds.has(criterionId)));
           const scoringReady = allowedIds.size > 0;
           const phaseRecap = recapForTier(registration, tier);
           const indexInTier = event.registrations
-            .filter((item) => tier.system === "GRAND_FINAL"
-              ? item.grandFinalTierId === tier.id
-              : (item.scoringTierId || regularTiers[0]?.id || "default") === tierId)
+            .filter((item) => registrationMatchesScoringTier(
+              item,
+              tier,
+              regularTiers[0]?.id || "default"
+            ))
             .findIndex((item) => item.id === registration.id);
           return {
             id: registration.id,
@@ -1223,13 +1234,27 @@ async function getJuriScoringContext(req, eventId, participantId) {
     registration.id === participantId && registration.status === "APPROVED");
   if (!participant) throw apiError(404, "Peserta tidak terdaftar atau belum diverifikasi.");
   const regularTier = event.scoringTiers.find((tier) => tier.system !== "GRAND_FINAL"
-    && tier.id === participant.scoringTierId)
+    && normalizeScoringTierKey(tier.id) === normalizeScoringTierKey(participant.scoringTierId))
+    || event.scoringTiers.find((tier) => tier.system !== "GRAND_FINAL"
+      && normalizeScoringTierKey(tier.name) === normalizeScoringTierKey(participant.scoringTierId))
     || event.scoringTiers.find((tier) => tier.system !== "GRAND_FINAL");
   const regularTierId = regularTier?.id || "default";
   const requestedTierId = typeof req.query.tierId === "string" ? req.query.tierId : regularTierId;
-  const assignedTierId = requestedTierId === participant.grandFinalTierId
-    ? participant.grandFinalTierId
-    : requestedTierId === regularTierId ? regularTierId : null;
+  const requestedGrandFinal = event.scoringTiers.find((tier) => tier.system === "GRAND_FINAL"
+    && [tier.id, tier.name].some((value) => (
+      normalizeScoringTierKey(value) === normalizeScoringTierKey(requestedTierId)
+    )));
+  const participantGrandFinalKey = normalizeScoringTierKey(participant.grandFinalTierId);
+  const assignedTierId = requestedGrandFinal
+    && [requestedGrandFinal.id, requestedGrandFinal.name].some((value) => (
+      normalizeScoringTierKey(value) === participantGrandFinalKey
+    ))
+    ? requestedGrandFinal.id
+    : regularTier && [regularTier.id, regularTier.name].some((value) => (
+      normalizeScoringTierKey(value) === normalizeScoringTierKey(requestedTierId)
+    ))
+      ? regularTierId
+      : null;
   if (!assignedTierId) {
     throw apiError(403, "Peserta ini tidak ditetapkan Admin untuk babak penilaian yang dipilih.");
   }
@@ -1239,14 +1264,14 @@ async function getJuriScoringContext(req, eventId, participantId) {
   const assignment = event.judgeAssignments.find((item) => item.judgeId === req.user.id);
   if (!assignment) throw apiError(403, "Anda belum ditugaskan pada event ini.");
 
-  const assignedCategoryIds = new Set(normalizeAssignedCategories(
+  const assignedCategoryIds = new Set((normalizeAssignedCategories(
     scoringCategoriesForEvent(event),
     assignment.assignedCategories
-  ) || []);
+  ) || []).map(normalizeScoringTierKey));
   const tierId = assignedTierId;
   const criteria = event.criteria.filter((criterion) =>
     criterion.active
-    && (criterion.tierId || event.scoringTiers[0]?.id || "default") === tierId
+    && criterionMatchesScoringTier(criterion, event.activeTier, regularTierId)
     && isCriterionAssignedToCategories(criterion, assignedCategoryIds, scoringCategoriesForEvent(event)));
   if (!criteria.length) {
     if (event.criteria.length) {
@@ -1260,6 +1285,9 @@ async function getJuriScoringContext(req, eventId, participantId) {
   const scoreLevels = Array.isArray(config.settings?.columnNames?.scoreLevels)
     ? config.settings.columnNames.scoreLevels
     : [];
+  const categoryForCriterion = (criterion) => categories.find((item) => (
+    normalizeScoringTierKey(item.id) === normalizeScoringTierKey(criterion.categoryId)
+  ));
   const expandedLevels = [];
   for (const level of scoreLevels) {
     const count = Math.max(0, Math.min(101 - expandedLevels.length, Number(level.columnCount) || 1));
@@ -1267,14 +1295,14 @@ async function getJuriScoringContext(req, eventId, participantId) {
     if (expandedLevels.length >= 101) break;
   }
   const maxColumnCount = Math.max(1, ...criteria.map((criterion) => {
-    const category = categories.find((item) => item.id === criterion.categoryId);
+    const category = categoryForCriterion(criterion);
     const scale = category?.scoreScales?.[criterion.name];
     return Number.isInteger(scale?.columnCount) && scale.columnCount > 0
       ? Math.min(scale.columnCount, 101)
       : 8;
   }));
   const fields = criteria.map((criterion) => {
-    const category = categories.find((item) => item.id === criterion.categoryId);
+    const category = categoryForCriterion(criterion);
     const scale = category?.scoreScales?.[criterion.name];
     const minScore = Number.isInteger(scale?.minScore) ? scale.minScore : 12;
     const increment = Number.isInteger(scale?.increment) && scale.increment > 0 ? scale.increment : 3;
@@ -1322,10 +1350,18 @@ async function getJuriScoringContext(req, eventId, participantId) {
     score.registrationId === participantId
     && score.judgeId === req.user.id
     && criteria.some((criterion) => criterion.id === score.criterionId));
+  const voiceNote = await prisma.judgeVoiceNote.findFirst({
+    where: {
+      eventId: event.id,
+      registrationId: participant.id,
+      judgeId: req.user.id,
+      expiresAt: { gt: new Date() }
+    },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, originalName: true, mimeType: true, createdAt: true }
+  });
   const participantIndexInTier = event.allRegistrations.filter((item) =>
-    event.activeTier.system === "GRAND_FINAL"
-      ? item.grandFinalTierId === tierId
-      : (item.scoringTierId || regularTierId) === tierId)
+    registrationMatchesScoringTier(item, event.activeTier, regularTierId))
     .findIndex((item) => item.id === participantId);
   const registrationNumber = participant.scoringNumber || participantIndexInTier + 1;
   const label = req.user.name && req.user.username
@@ -1371,6 +1407,10 @@ async function getJuriScoringContext(req, eventId, participantId) {
       })),
       fields,
       savedScores: participantScores.map(({ criterionId, value, zeroReason }) => ({ criterionId, value, zeroReason })),
+      voiceNote: voiceNote ? {
+        ...voiceNote,
+        audioUrl: `/api/juri/voice-notes/${encodeURIComponent(voiceNote.id)}/audio`
+      } : null,
       zeroScoreReasons
     }
   };
@@ -1379,6 +1419,92 @@ async function getJuriScoringContext(req, eventId, participantId) {
 app.get("/api/juri/scoring/:eventId/:participantId", requireAuth, asyncRoute(async (req, res) => {
   const context = await getJuriScoringContext(req, req.params.eventId, req.params.participantId);
   res.json(context.response);
+}));
+
+async function sendVoiceNoteAudio(req, res, note) {
+  const filePath = voiceNoteFilePath(judgeVoiceNoteDirectory, note.fileKey);
+  if (!filePath) throw apiError(404, "File voice note tidak tersedia.");
+  let fileSize;
+  try {
+    fileSize = (await fs.stat(filePath)).size;
+  } catch (error) {
+    if (error.code === "ENOENT") throw apiError(404, "File voice note telah dihapus atau tidak tersedia.");
+    throw error;
+  }
+  const extension = voiceMimeExtensions.get(note.mimeType);
+  if (!extension) throw apiError(415, "Format voice note tidak didukung.");
+  res.set({
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "private, no-store",
+    "Content-Disposition": `${req.query.download === "1" ? "attachment" : "inline"}; filename="koreksian-${note.id}.${extension}"`,
+    "Content-Type": note.mimeType,
+    "X-Content-Type-Options": "nosniff"
+  });
+  const range = req.headers.range;
+  let start = 0;
+  let end = fileSize - 1;
+  if (!range) {
+    res.setHeader("Content-Length", fileSize);
+  } else {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (!match || (!match[1] && !match[2])) {
+      res.setHeader("Content-Range", `bytes */${fileSize}`);
+      return res.status(416).end();
+    }
+    const suffixLength = match[1] ? null : Number(match[2]);
+    start = suffixLength === null ? Number(match[1]) : Math.max(fileSize - suffixLength, 0);
+    end = match[2] && match[1] ? Math.min(Number(match[2]), fileSize - 1) : fileSize - 1;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)
+      || (suffixLength !== null && (!Number.isSafeInteger(suffixLength) || suffixLength <= 0))
+      || start > end || start >= fileSize) {
+      res.setHeader("Content-Range", `bytes */${fileSize}`);
+      return res.status(416).end();
+    }
+    res.status(206).set({
+      "Content-Length": end - start + 1,
+      "Content-Range": `bytes ${start}-${end}/${fileSize}`
+    });
+  }
+  const stream = createReadStream(filePath, { start, end });
+  stream.on("error", (error) => {
+    if (res.headersSent) {
+      console.error("Could not stream judge voice note:", error);
+      res.destroy(error);
+      return;
+    }
+    res.status(error.code === "ENOENT" ? 404 : 500).json({
+      error: error.code === "ENOENT" ? "File voice note tidak tersedia." : "Voice note tidak dapat diputar."
+    });
+  });
+  return stream.pipe(res);
+}
+
+app.get("/api/juri/voice-notes/:noteId/audio", requireAuth, asyncRoute(async (req, res) => {
+  if (req.user.role !== "DEWAN_JURI") throw apiError(403, "Akses khusus Dewan Juri.");
+  const note = await prisma.judgeVoiceNote.findFirst({
+    where: {
+      id: req.params.noteId,
+      judgeId: req.user.id,
+      event: {
+        status: "APPROVED",
+        judgeAssignments: { some: { judgeId: req.user.id } }
+      },
+      registration: { status: "APPROVED" }
+    },
+    select: { id: true, registrationId: true, fileKey: true, mimeType: true, expiresAt: true }
+  });
+  if (!note) throw apiError(404, "Voice note tidak ditemukan atau Anda tidak memiliki akses.");
+  await cleanupExpiredVoiceNotes({
+    prisma,
+    directory: judgeVoiceNoteDirectory,
+    registrationId: note.registrationId
+  });
+  const activeNote = await prisma.judgeVoiceNote.findFirst({
+    where: { id: note.id, judgeId: req.user.id, expiresAt: { gt: new Date() } },
+    select: { id: true, fileKey: true, mimeType: true }
+  });
+  if (!activeNote) throw apiError(410, "Voice note telah kedaluwarsa dan dihapus otomatis setelah 7 hari.");
+  await sendVoiceNoteAudio(req, res, activeNote);
 }));
 
 const judgeVoiceNoteDirectory = path.join(privateUploadPath, "judge-voice-notes");
@@ -1454,6 +1580,7 @@ app.post("/api/juri/scoring/:eventId/:participantId", requireAuth, parseJudgeVoi
 
   let voiceNotePath = null;
   let voiceNoteFileKey = null;
+  let savedVoiceNote = null;
   try {
     if (uploadedVoiceNote) {
       const extension = voiceMimeExtensions.get(uploadedVoiceMimeType);
@@ -1512,7 +1639,7 @@ app.post("/api/juri/scoring/:eventId/:participantId", requireAuth, parseJudgeVoi
       if (auditLogs.length) await tx.scoringAuditLog.createMany({ data: auditLogs });
       if (voiceNoteFileKey) {
         const createdAt = new Date();
-        await tx.judgeVoiceNote.create({
+        savedVoiceNote = await tx.judgeVoiceNote.create({
           data: {
             eventId: context.event.id,
             registrationId: context.participant.id,
@@ -1525,7 +1652,8 @@ app.post("/api/juri/scoring/:eventId/:participantId", requireAuth, parseJudgeVoi
             originalName: path.basename(uploadedVoiceNote.originalname).slice(0, 120),
             createdAt,
             expiresAt: new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000)
-          }
+          },
+          select: { id: true, originalName: true, mimeType: true, createdAt: true }
         });
       }
     });
@@ -1537,7 +1665,13 @@ app.post("/api/juri/scoring/:eventId/:participantId", requireAuth, parseJudgeVoi
     res.json({
       message: uploadedVoiceNote
         ? "Penilaian dan voice note koreksian berhasil disimpan."
-        : "Penilaian berhasil dikirim ke server."
+        : "Penilaian berhasil dikirim ke server.",
+      ...(savedVoiceNote ? {
+        voiceNote: {
+          ...savedVoiceNote,
+          audioUrl: `/api/juri/voice-notes/${encodeURIComponent(savedVoiceNote.id)}/audio`
+        }
+      } : {})
     });
   } catch (error) {
     if (voiceNotePath) await fs.unlink(voiceNotePath).catch((cleanupError) => {
@@ -1597,48 +1731,7 @@ app.get("/api/participant/voice-notes/:noteId/audio", requireAuth, asyncRoute(as
     select: { id: true, fileKey: true, mimeType: true }
   });
   if (!activeNote) throw apiError(410, "Voice note koreksian telah kedaluwarsa dan dihapus otomatis setelah 7 hari.");
-  const filePath = voiceNoteFilePath(judgeVoiceNoteDirectory, activeNote.fileKey);
-  if (!filePath) throw apiError(404, "File voice note tidak tersedia.");
-  let audio;
-  try {
-    audio = await fs.readFile(filePath);
-  } catch (error) {
-    if (error.code === "ENOENT") throw apiError(404, "File voice note telah dihapus atau tidak tersedia.");
-    throw error;
-  }
-
-  const extension = voiceMimeExtensions.get(activeNote.mimeType);
-  const download = req.query.download === "1";
-  const disposition = download ? "attachment" : "inline";
-  const fileName = `koreksian-${activeNote.id}.${extension}`;
-  res.set({
-    "Accept-Ranges": "bytes",
-    "Cache-Control": "private, no-store",
-    "Content-Disposition": `${disposition}; filename="${fileName}"`,
-    "Content-Type": activeNote.mimeType,
-    "X-Content-Type-Options": "nosniff"
-  });
-  const range = req.headers.range;
-  if (range) {
-    const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-    if (!match) {
-      res.setHeader("Content-Range", `bytes */${audio.length}`);
-      return res.status(416).end();
-    }
-    const start = match[1] ? Number(match[1]) : 0;
-    const end = match[2] ? Math.min(Number(match[2]), audio.length - 1) : audio.length - 1;
-    if (start > end || start >= audio.length) {
-      res.setHeader("Content-Range", `bytes */${audio.length}`);
-      return res.status(416).end();
-    }
-    res.status(206).set({
-      "Content-Length": end - start + 1,
-      "Content-Range": `bytes ${start}-${end}/${audio.length}`
-    });
-    return res.end(audio.subarray(start, end + 1));
-  }
-  res.setHeader("Content-Length", audio.length);
-  res.send(audio);
+  await sendVoiceNoteAudio(req, res, activeNote);
 }));
 
 function publicVotingEnabled(event, registrationCount, tiers) {
@@ -4633,6 +4726,27 @@ function scoringCategoriesForEvent(event) {
   });
 }
 
+function normalizeScoringTierKey(value) {
+  return String(value || "").trim().toLocaleUpperCase("id-ID");
+}
+
+function criterionMatchesScoringTier(criterion, tier, defaultTierId) {
+  if (!criterion.tierId) return normalizeScoringTierKey(tier?.id) === normalizeScoringTierKey(defaultTierId);
+  const criterionTier = normalizeScoringTierKey(criterion.tierId);
+  return criterionTier === normalizeScoringTierKey(tier?.id)
+    || criterionTier === normalizeScoringTierKey(tier?.name);
+}
+
+function registrationMatchesScoringTier(registration, tier, defaultTierId) {
+  const registrationTier = normalizeScoringTierKey(
+    tier.system === "GRAND_FINAL"
+      ? registration.grandFinalTierId
+      : registration.scoringTierId || defaultTierId
+  );
+  return registrationTier === normalizeScoringTierKey(tier.id)
+    || registrationTier === normalizeScoringTierKey(tier.name);
+}
+
 function scoringCategoryGroup(value) {
   const normalized = String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("id-ID");
   if (normalized.includes("DANTON")) return "DANTON";
@@ -4672,11 +4786,11 @@ function normalizeAssignedCategories(categories, requestedCategories) {
 }
 
 function isCriterionAssignedToCategories(criterion, assignedCategoryIds, categories) {
-  if (assignedCategoryIds.has(criterion.categoryId)) return true;
+  if (assignedCategoryIds.has(normalizeScoringTierKey(criterion.categoryId))) return true;
   return categories.some((category) => category.selectionType === "group"
-    && assignedCategoryIds.has(category.id)
-    && category.parentCategoryId === criterion.categoryId
-    && category.items.includes(criterion.name));
+    && assignedCategoryIds.has(normalizeScoringTierKey(category.id))
+    && normalizeScoringTierKey(category.parentCategoryId) === normalizeScoringTierKey(criterion.categoryId)
+    && category.items.some((name) => normalizeScoringTierKey(name) === normalizeScoringTierKey(criterion.name)));
 }
 
 const judgeAssignmentsRequestSchema = z.object({

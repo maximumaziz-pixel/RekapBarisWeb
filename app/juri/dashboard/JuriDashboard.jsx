@@ -16,6 +16,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
   const router = useRouter();
   const [selectedEventId, setSelectedEventId] = useState('');
   const [drafts, setDrafts] = useState({});
+  const [recentlyScored, setRecentlyScored] = useState(() => new Set());
   const [sendingDraft, setSendingDraft] = useState('');
   const [notice, setNotice] = useState('');
   const [isOnline, setIsOnline] = useState(true);
@@ -45,17 +46,26 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
     const updateNetworkStatus = () => setIsOnline(window.navigator.onLine);
     window.addEventListener('online', updateNetworkStatus);
     window.addEventListener('offline', updateNetworkStatus);
+    const markSubmitted = (event) => {
+      const { eventId, participantId } = event.detail || {};
+      if (!eventId || !participantId) return;
+      setRecentlyScored((current) => new Set(current).add(`${eventId}:${participantId}`));
+    };
+    window.addEventListener('juri-score-submitted', markSubmitted);
     return () => {
       window.removeEventListener('storage', readDrafts);
       window.removeEventListener('juri-draft-updated', readDrafts);
       window.removeEventListener('online', updateNetworkStatus);
       window.removeEventListener('offline', updateNetworkStatus);
+      window.removeEventListener('juri-score-submitted', markSubmitted);
     };
   }, []);
 
   const selectedEvent = events.find((event) => event.id === selectedEventId);
   const participantCount = events.reduce((total, event) => total + event.participants.length, 0);
-  const scoredCount = events.reduce((total, event) => total + event.participants.filter((participant) => participant.scored).length, 0);
+  const scoredCount = events.reduce((total, event) => total + event.participants.filter((participant) => (
+    participant.scored || recentlyScored.has(`${event.id}:${participant.id}`)
+  )).length, 0);
 
   async function openScoring(event, participant) {
     router.push(`/juri/scoring/${encodeURIComponent(event.id)}/${encodeURIComponent(participant.id)}`);
@@ -79,6 +89,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Draft penilaian tidak dapat dikirim.');
       window.localStorage.removeItem(`${DRAFT_PREFIX}${event.id}:${participant.id}`);
+      setRecentlyScored((current) => new Set(current).add(key));
       readDrafts();
       setNotice(result.message || 'Draft berhasil dikirim ke server.');
       router.refresh();
@@ -112,7 +123,9 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
       </div>
       {events.length ? <div className="juri-event-cards">
         {events.map((event) => {
-          const scored = event.participants.filter((participant) => participant.scored).length;
+          const scored = event.participants.filter((participant) => (
+            participant.scored || recentlyScored.has(`${event.id}:${participant.id}`)
+          )).length;
           const isSelected = selectedEventId === event.id;
           return <article className={`juri-event-card hud-card${isSelected ? ' is-selected' : ''}`} key={event.id}>
             <span className="juri-event-card-icon"><Trophy size={20} /></span>
@@ -143,6 +156,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
           const draftKey = `${selectedEvent.id}:${participant.id}`;
           const draft = drafts[draftKey];
           const busy = sendingDraft === draftKey;
+          const scored = participant.scored || recentlyScored.has(draftKey);
           return <article className="juri-participant-row hud-card" key={participant.id}>
             <span className="juri-participant-number font-mono tabular-nums">{participant.number}</span>
             {participant.logoUrl
@@ -157,9 +171,9 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
               >{formatSchoolTeamName({ teamName: participant.teamName, institution: participant.schoolOrigin }) || 'Nama sekolah/tim belum tersedia'}</button>
             </div>
             <div className="juri-participant-score">
-              <span className={`juri-score-status ${participant.scored ? 'is-scored' : 'is-unscored'}`}>
-                {participant.scored ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}
-                {participant.scored ? 'Sudah Dinilai' : 'Belum Dinilai'}
+              <span className={`juri-score-status ${scored ? 'is-scored' : 'is-unscored'}`}>
+                {scored ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}
+                {scored ? 'Sudah Dinilai' : 'Belum Dinilai'}
               </span>
               <small>Jumlah nilai tersimpan: <strong className="font-mono tabular-nums">{participant.totalScore}</strong></small>
             </div>
@@ -171,7 +185,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
                   {busy ? 'Mengirim...' : 'Kirim Ulang'}
                 </button>
                 : <button className="juri-input-score" type="button" disabled={!participant.scoringReady} onClick={() => openScoring(selectedEvent, participant)}>
-                  <GraduationCap size={15} />{participant.scored ? 'Ubah Nilai' : 'Input Nilai'}
+                  <GraduationCap size={15} />{scored ? 'Ubah Nilai' : 'Input Nilai'}
                 </button>}
             </div>
           </article>;

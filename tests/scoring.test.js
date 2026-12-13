@@ -48,6 +48,45 @@ test("weighted ranking sums configured judge labels and ignores unknown labels",
   assert.equal(results[2].rank, null);
 });
 
+test("judge form matches normalized tier names and only assigned item groups", async () => {
+  const { buildJudgeScoringForm } = await import("../app/api/juri/scoring-config.js");
+  const event = {
+    scoringConfiguration: {
+      tiers: [{
+        id: "tier-smp",
+        name: "SMP",
+        configuration: {
+          categories: [{
+            id: "cat-pbb",
+            name: "PBB",
+            items: ["Langkah Tegap", "Hormat"],
+            itemGroups: [
+              { id: "gerakan-dasar", name: "Gerakan Dasar", items: ["Langkah Tegap"] },
+              { id: "penghormatan", name: "Penghormatan", items: ["Hormat"] },
+            ],
+          }],
+          settings: {},
+        },
+      }],
+    },
+    judgeAssignments: [{
+      judgeId: "judge-1",
+      assignedCategories: ["scoring-assignment-group:CAT-PBB:GERAKAN-DASAR"],
+    }],
+    criteria: [
+      { id: "smp-step", tierId: " smp ", categoryId: "CAT-PBB", categoryName: "PBB", name: "Langkah Tegap", active: true, minScore: 12, maxScore: 100, weight: 1 },
+      { id: "smp-salute", tierId: "SMP", categoryId: "cat-pbb", categoryName: "PBB", name: "Hormat", active: true, minScore: 12, maxScore: 100, weight: 1 },
+      { id: "sma-step", tierId: "SMA", categoryId: "cat-pbb", categoryName: "PBB", name: "Langkah Tegap", active: true, minScore: 12, maxScore: 100, weight: 1 },
+    ],
+  };
+  const registration = { scoringTierId: " TIER-SMP " };
+  const form = buildJudgeScoringForm(event, registration, { id: "judge-1", name: "Juri", username: "juri" });
+
+  assert.ok(!form.error, form.error);
+  assert.equal(form.tierName, "SMP");
+  assert.deepEqual(form.fields.map((field) => field.id), ["smp-step"]);
+});
+
 test("equal totals share a rank and the next distinct total gets the next rank", () => {
   const event = eventFixture();
   event.scores = [

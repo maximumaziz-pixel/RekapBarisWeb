@@ -105,8 +105,18 @@ async function loadScoringContext(
     },
     select: { criterionId: true, judgeLabel: true, value: true, zeroReason: true },
   });
+  const voiceNote = await prisma.judgeVoiceNote.findFirst({
+    where: {
+      eventId,
+      registrationId: registration.id,
+      judgeId: user.id,
+      expiresAt: { gt: new Date() },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, originalName: true, mimeType: true, createdAt: true },
+  });
 
-  return { registration, form, scores, scoresLocked };
+  return { registration, form, scores, scoresLocked, voiceNote };
 }
 
 export async function GET(request: Request) {
@@ -126,7 +136,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: context.error }, { status: context.status || 404 });
     }
 
-    const { registration, form, scores, scoresLocked } = context;
+    const { registration, form, scores, scoresLocked, voiceNote } = context;
     return NextResponse.json({
       event: {
         id: registration.event.id,
@@ -166,6 +176,10 @@ export async function GET(request: Request) {
       timeAssigned: form.timeAssigned,
       maxPerformanceTime: form.maxPerformanceTime,
       savedScores: scores.map(({ criterionId, value, zeroReason }) => ({ criterionId, value, zeroReason })),
+      voiceNote: voiceNote ? {
+        ...voiceNote,
+        audioUrl: `/api/juri/voice-notes/${encodeURIComponent(voiceNote.id)}/audio`,
+      } : null,
       zeroScoreReasons: ZERO_SCORE_REASONS,
     });
   } catch (error) {
