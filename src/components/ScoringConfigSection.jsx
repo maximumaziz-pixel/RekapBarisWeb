@@ -24,13 +24,14 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
 
   if (eventId && selectedEvent) return <>
     <DashboardConfigModal
-      title={`${title} · ${selectedEvent.name}`}
+      title={`${title} • ${selectedEvent.name}`}
       description="Perubahan pada setiap langkah disimpan ke event sebelum melanjutkan."
       icon={SlidersHorizontal}
       tone="blue"
       size="extra-large"
+      compactHeader={!isRanking}
       onClose={closeConfiguration}
-      headerContent={<div className="scoring-modal-step-indicator"><span>LANGKAH {wizardState.step} / {wizardState.total}</span><strong>{wizardState.title}</strong></div>}
+      headerContent={<div className="scoring-modal-step-indicator"><span>Langkah {wizardState.step} / {wizardState.total}</span><strong>— {wizardState.title}</strong></div>}
       footer={<>
         <button className="button button-outline" type="button" disabled={!wizardActionsRef.current || wizardState.step <= 1} onClick={() => wizardActionsRef.current?.previous?.()}>
           <ChevronLeft size={16} /> Sebelumnya

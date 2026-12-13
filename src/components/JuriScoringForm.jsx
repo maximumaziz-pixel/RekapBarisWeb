@@ -184,6 +184,16 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
     sum + (Number(values[field.id]) || 0) * field.weight
   ), 0), [form, values]);
 
+  const selectScore = useCallback((field, option) => {
+    setValues((current) => ({ ...current, [field.id]: String(option.value) }));
+    setReasons((current) => {
+      if (!current[field.id]) return current;
+      const next = { ...current };
+      delete next[field.id];
+      return next;
+    });
+  }, []);
+
   const focusField = (id) => {
     const node = fieldRefs.current[id];
     node?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
@@ -334,14 +344,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
         fieldRefs={fieldRefs}
         showSubtotals
         onZero={setReasonField}
-        onSelect={(field, option) => {
-          setValues((current) => ({ ...current, [field.id]: String(option.value) }));
-          setReasons((current) => {
-            const next = { ...current };
-            delete next[field.id];
-            return next;
-          });
-        }}
+        onSelect={selectScore}
       />
       <div className="juri-score-submit-bar hud-card">
         <p>Setiap item wajib diisi satu kali. Pilihan hanya dapat satu nilai untuk setiap item.</p>

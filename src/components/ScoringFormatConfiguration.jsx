@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, Check, ChevronRight, Pencil, Plus, Save, Trash2
 } from "lucide-react";
@@ -27,6 +27,72 @@ const DEFAULT_FORMULA_TYPES = [
   "Kostum Terbaik",
   "Make Up Terbaik"
 ];
+
+const BufferedInput = memo(function BufferedInput({
+  as: Element = "input",
+  value,
+  onValueChange,
+  onBlur,
+  ...props
+}) {
+  const initialValue = value == null ? "" : String(value);
+  const [buffer, setBuffer] = useState(initialValue);
+  const bufferRef = useRef(initialValue);
+  const timerRef = useRef(null);
+  const onValueChangeRef = useRef(onValueChange);
+  const onBlurRef = useRef(onBlur);
+  onValueChangeRef.current = onValueChange;
+  onBlurRef.current = onBlur;
+
+  const flush = () => {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+      onValueChangeRef.current?.(bufferRef.current);
+    }
+  };
+
+  useEffect(() => {
+    if (!timerRef.current) {
+      bufferRef.current = initialValue;
+      setBuffer(initialValue);
+    }
+  }, [initialValue]);
+
+  useEffect(() => () => {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+      onValueChangeRef.current?.(bufferRef.current);
+    }
+  }, []);
+
+  return <Element
+    {...props}
+    value={buffer}
+    onChange={(event) => {
+      const nextValue = event.target.value;
+      bufferRef.current = nextValue;
+      setBuffer(nextValue);
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        onValueChangeRef.current?.(nextValue);
+      }, 275);
+    }}
+    onBlur={(event) => {
+      flush();
+      onBlurRef.current?.(event);
+    }}
+    onKeyDown={(event) => {
+      if (event.key === "Enter" && Element === "input") flush();
+    }}
+  />;
+}, (previous, next) => {
+  const keys = new Set([...Object.keys(previous), ...Object.keys(next)]);
+  keys.delete("onValueChange");
+  keys.delete("onBlur");
+  return [...keys].every((key) => previous[key] === next[key]);
+});
 
 function normalizedFormulaType(value) {
   const normalized = String(value || "").trim().toLocaleLowerCase("id-ID");
@@ -884,11 +950,11 @@ export default function ScoringFormatConfiguration({
         announcement: { ...settings.announcement, enabled: event.target.checked }
       }))} />
     </label>
-    <label className="scoring-config-field">Judul pengumuman<input maxLength="120" value={draft.settings.announcement.title} onChange={(event) => updateSettings((settings) => ({
-      announcement: { ...settings.announcement, title: event.target.value }
+    <label className="scoring-config-field">Judul pengumuman<BufferedInput maxLength="120" value={draft.settings.announcement.title} onValueChange={(value) => updateSettings((settings) => ({
+      announcement: { ...settings.announcement, title: value }
     }))} /></label>
-    <label className="scoring-config-field">Isi pengumuman<textarea rows="4" maxLength="2000" value={draft.settings.announcement.message} onChange={(event) => updateSettings((settings) => ({
-      announcement: { ...settings.announcement, message: event.target.value }
+    <label className="scoring-config-field">Isi pengumuman<BufferedInput as="textarea" rows="4" maxLength="2000" value={draft.settings.announcement.message} onValueChange={(value) => updateSettings((settings) => ({
+      announcement: { ...settings.announcement, message: value }
     }))} /></label>
     <section className="scoring-announcement-ranking">
       <h4>Hasil peringkat yang diinput manual</h4>
@@ -898,13 +964,13 @@ export default function ScoringFormatConfiguration({
         return <div className="scoring-announcement-ranking-row" key={placement.id}>
           <strong>{placement.categoryName} · {placement.name}</strong>
           <label className="scoring-config-field">Nomor tampil
-            <input maxLength="40" value={manual.displayNumber || ""} onChange={(event) => updateManualRankingResult(placement.id, "displayNumber", event.target.value)} />
+            <BufferedInput maxLength="40" value={manual.displayNumber || ""} onValueChange={(value) => updateManualRankingResult(placement.id, "displayNumber", value)} />
           </label>
           <label className="scoring-config-field">NAMA SEKOLAH/TIM
-            <input maxLength="160" value={manual.schoolName || ""} onChange={(event) => updateManualRankingResult(placement.id, "schoolName", event.target.value)} />
+            <BufferedInput maxLength="160" value={manual.schoolName || ""} onValueChange={(value) => updateManualRankingResult(placement.id, "schoolName", value)} />
           </label>
           <label className="scoring-config-field">Total nilai
-            <input inputMode="decimal" maxLength="20" value={manual.totalScore || ""} onChange={(event) => updateManualRankingResult(placement.id, "totalScore", event.target.value)} />
+            <BufferedInput inputMode="decimal" maxLength="20" value={manual.totalScore || ""} onValueChange={(value) => updateManualRankingResult(placement.id, "totalScore", value)} />
           </label>
         </div>;
       }) : <p className="empty-inline">Belum ada nomor kategori yang memakai input manual.</p>}
@@ -925,8 +991,8 @@ export default function ScoringFormatConfiguration({
         {tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}
       </label>
       <label className="scoring-config-field">MM:SS
-        <input inputMode="numeric" maxLength="5" placeholder="mm:ss" value={tier.maxPerformanceTime || ""}
-          onChange={(event) => onTiersChange?.(tiers.map((item) => item.id === tier.id ? { ...item, maxPerformanceTime: formatTimeInput(event.target.value) } : item))} />
+        <BufferedInput inputMode="numeric" maxLength="5" placeholder="mm:ss" value={tier.maxPerformanceTime || ""}
+          onValueChange={(value) => onTiersChange?.((current) => current.map((item) => item.id === tier.id ? { ...item, maxPerformanceTime: formatTimeInput(value) } : item))} />
       </label>
       <div className="scoring-config-tier-format">
         <button className={`button button-outline button-small${selectedTierId === tier.id ? " is-selected" : ""}`} type="button" disabled={tierBusy || busy} onClick={() => selectTier(tier.id)}>
@@ -964,8 +1030,8 @@ export default function ScoringFormatConfiguration({
   </div>;
   if (stage?.type === "categories") content = <div className="scoring-wizard-panel">
     <div className="scoring-wizard-list">{categories.map((category, index) => <div className="scoring-config-edit-row" key={category.id}>
-      <label className="scoring-config-field">Unsur penilaian {index + 1}<input value={category.name} maxLength="80" onChange={(event) => updateCategory(category.id, {
-        name: event.target.value, rankingGroup: guessRankingGroup(event.target.value)
+      <label className="scoring-config-field">Unsur penilaian {index + 1}<BufferedInput value={category.name} maxLength="80" onValueChange={(value) => updateCategory(category.id, {
+        name: value, rankingGroup: guessRankingGroup(value)
       })} /></label>
       <button className="icon-button" type="button" aria-label={`Hapus unsur ${category.name}`} onClick={() => setDraft((current) => ({
           ...current,
@@ -991,7 +1057,7 @@ export default function ScoringFormatConfiguration({
         }))}><Trash2 size={15} /></button>
     </div>)}</div>
     <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addCategory(); }}>
-      <input value={newCategory} onChange={(event) => setNewCategory(event.target.value)} placeholder="Nama unsur penilaian" aria-label="Nama unsur penilaian" />
+      <BufferedInput value={newCategory} onValueChange={setNewCategory} placeholder="Nama unsur penilaian" aria-label="Nama unsur penilaian" />
       <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah unsur</button>
     </form>
   </div>;
@@ -999,8 +1065,8 @@ export default function ScoringFormatConfiguration({
       <section className="scoring-wizard-category">
       <h4>Bagian pada tabel — Unsur: {activeStageCategory?.name}</h4>
       {activeStageCategory?.itemGroups.map((group, groupIndex) => <div className="scoring-config-edit-row" key={group.id}>
-        <label className="scoring-config-field">Bagian {groupIndex + 1}<input value={group.name} maxLength="80" onChange={(event) => updateCategory(activeStageCategory.id, (current) => ({
-          ...current, itemGroups: current.itemGroups.map((item) => item.id === group.id ? { ...item, name: event.target.value } : item)
+        <label className="scoring-config-field">Bagian {groupIndex + 1}<BufferedInput value={group.name} maxLength="80" onValueChange={(value) => updateCategory(activeStageCategory.id, (current) => ({
+          ...current, itemGroups: current.itemGroups.map((item) => item.id === group.id ? { ...item, name: value } : item)
         }))} /></label>
         <button className="icon-button danger-icon-button" type="button" aria-label={`Hapus bagian ${group.name}`} title="Hapus bagian" disabled={activeStageCategory.itemGroups.length <= 1} onClick={() => updateCategory(activeStageCategory.id, (current) => {
           const removed = current.itemGroups.find((item) => item.id === group.id);
@@ -1024,8 +1090,7 @@ export default function ScoringFormatConfiguration({
       const preview = Array.from({ length: Math.min(scale.columnCount, 16) }, (_, index) => scale.minScore + index * scale.increment);
       return <div className="scoring-config-item-row" key={`${activeStageCategory.id}:${item}`}>
         <label className="scoring-config-field"><span className="visually-hidden">Item penilaian</span>
-          <input value={item} maxLength="120" onChange={(event) => {
-            const name = event.target.value;
+          <BufferedInput value={item} maxLength="120" onValueChange={(name) => {
             updateCategory(activeStageCategory.id, (category) => ({
               ...category,
               items: category.items.map((entry) => entry === item ? name : entry),
@@ -1035,41 +1100,41 @@ export default function ScoringFormatConfiguration({
             }));
           }} /></label>
         <label className="scoring-config-field"><span className="visually-hidden">Jumlah kolom</span>
-          <input type="number" min="1" max="101" step="1" value={scale.columnCount} onChange={(event) => updateCategory(activeStageCategory.id, (category) => ({
-            ...category, scoreScales: { ...category.scoreScales, [item]: { ...scale, columnCount: Number(event.target.value) || 1 } }
+          <BufferedInput type="number" min="1" max="101" step="1" value={scale.columnCount} onValueChange={(value) => updateCategory(activeStageCategory.id, (category) => ({
+            ...category, scoreScales: { ...category.scoreScales, [item]: { ...(category.scoreScales[item] || defaultScale()), columnCount: Number(value) || 1 } }
           }))} /></label>
         <label className="scoring-config-field"><span className="visually-hidden">Range angka antar kolom</span>
-          <input type="number" min="1" max="100000" step="1" value={scale.increment} onChange={(event) => updateCategory(activeStageCategory.id, (category) => ({
-            ...category, scoreScales: { ...category.scoreScales, [item]: { ...scale, increment: Number(event.target.value) || 1 } }
+          <BufferedInput type="number" min="1" max="100000" step="1" value={scale.increment} onValueChange={(value) => updateCategory(activeStageCategory.id, (category) => ({
+            ...category, scoreScales: { ...category.scoreScales, [item]: { ...(category.scoreScales[item] || defaultScale()), increment: Number(value) || 1 } }
           }))} /></label>
         <label className="scoring-config-field"><span className="visually-hidden">Nilai terendah</span>
-          <input type="number" min="0" max="100000" step="1" value={scale.minScore} onChange={(event) => updateCategory(activeStageCategory.id, (category) => ({
-            ...category, scoreScales: { ...category.scoreScales, [item]: { ...scale, minScore: Number(event.target.value) || 0 } }
+          <BufferedInput type="number" min="0" max="100000" step="1" value={scale.minScore} onValueChange={(value) => updateCategory(activeStageCategory.id, (category) => ({
+            ...category, scoreScales: { ...category.scoreScales, [item]: { ...(category.scoreScales[item] || defaultScale()), minScore: Number(value) || 0 } }
           }))} /></label>
         <div className="scoring-config-score-preview" aria-label={`Preview nilai untuk ${item}`}>{preview.map((value, index) => <span key={index}>{value}</span>)}</div>
         <button className="icon-button danger-icon-button" type="button" aria-label={`Hapus item ${item}`} onClick={() => removeItem(item)}><Trash2 size={15} /></button>
       </div>;
     })}
     <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addItem(); }}>
-      <input value={newItemName} onChange={(event) => setNewItemName(event.target.value)} placeholder="Nama item penilaian" aria-label="Nama item penilaian" />
+      <BufferedInput value={newItemName} onValueChange={setNewItemName} placeholder="Nama item penilaian" aria-label="Nama item penilaian" />
       <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah item</button>
     </form>
   </div>;
   if (stage?.type === "penalties") content = <div className="scoring-wizard-panel">
     <div className="scoring-wizard-list">{draft.penalties.map((penalty, index) => <div className="scoring-config-penalty-row" key={penalty.id}>
-      <label className="scoring-config-field">Nama pinalti {index + 1}<input value={penalty.name} maxLength="100" onChange={(event) => setDraft((current) => ({
-        ...current, penalties: current.penalties.map((item) => item.id === penalty.id ? { ...item, name: event.target.value } : item)
+      <label className="scoring-config-field">Nama pinalti {index + 1}<BufferedInput value={penalty.name} maxLength="100" onValueChange={(value) => setDraft((current) => ({
+        ...current, penalties: current.penalties.map((item) => item.id === penalty.id ? { ...item, name: value } : item)
       }))} /></label>
-      <label className="scoring-config-field">Pengurangan nilai<input type="number" min="0" step="1" value={penalty.value} onChange={(event) => setDraft((current) => ({
-        ...current, penalties: current.penalties.map((item) => item.id === penalty.id ? { ...item, value: Number(event.target.value) || 0 } : item)
+      <label className="scoring-config-field">Pengurangan nilai<BufferedInput type="number" min="0" step="1" value={penalty.value} onValueChange={(value) => setDraft((current) => ({
+        ...current, penalties: current.penalties.map((item) => item.id === penalty.id ? { ...item, value: Number(value) || 0 } : item)
       }))} /></label>
       <button className="button button-outline button-small" type="button" onClick={() => setDraft((current) => ({
         ...current, penalties: current.penalties.filter((item) => item.id !== penalty.id)
       }))}><Trash2 size={14} /> Hapus pinalti</button>
     </div>)}</div>
     <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addPenalty(); }}>
-      <input value={newPenalty.name} onChange={(event) => setNewPenalty((current) => ({ ...current, name: event.target.value }))} placeholder="Nama pinalti" />
-      <input type="number" min="0" step="1" value={newPenalty.value} onChange={(event) => setNewPenalty((current) => ({ ...current, value: event.target.value }))} placeholder="Pengurangan nilai" />
+      <BufferedInput value={newPenalty.name} onValueChange={(value) => setNewPenalty((current) => ({ ...current, name: value }))} placeholder="Nama pinalti" />
+      <BufferedInput type="number" min="0" step="1" value={newPenalty.value} onValueChange={(value) => setNewPenalty((current) => ({ ...current, value }))} placeholder="Pengurangan nilai" />
       <button className="button button-outline button-small" type="submit"><Plus size={15} /> Tambah jenis pinalti</button>
     </form>
   </div>;
@@ -1248,8 +1313,8 @@ export default function ScoringFormatConfiguration({
         }}><Plus size={15} /> Tambah aturan</button>
       </div>
       <label className="scoring-config-field scoring-table-header-input">Kop tabel penilaian
-        <input maxLength={120} value={draft.settings.columnNames.headerTitle || "FORM PENILAIAN JURI"} onChange={(event) => updateSettings((settings) => ({
-          columnNames: { ...settings.columnNames, headerTitle: event.target.value }
+        <BufferedInput maxLength={120} value={draft.settings.columnNames.headerTitle || "FORM PENILAIAN JURI"} onValueChange={(value) => updateSettings((settings) => ({
+          columnNames: { ...settings.columnNames, headerTitle: value }
         }))} />
       </label>
       <div className="scoring-config-level-table-wrap">
@@ -1259,8 +1324,8 @@ export default function ScoringFormatConfiguration({
             const editing = editingTable || editingScoreLevel === index;
             return <tr key={level.id}>
               <td>{editing
-                ? <input aria-label={`Nama aturan kolom ${index + 1}`} value={level.name} maxLength={24} onChange={(event) => updateSettings((settings) => ({
-                  columnNames: { ...settings.columnNames, scoreLevels: settings.columnNames.scoreLevels.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item) }
+                ? <BufferedInput aria-label={`Nama aturan kolom ${index + 1}`} value={level.name} maxLength={24} onValueChange={(value) => updateSettings((settings) => ({
+                  columnNames: { ...settings.columnNames, scoreLevels: settings.columnNames.scoreLevels.map((item, itemIndex) => itemIndex === index ? { ...item, name: value } : item) }
                 }))} />
                 : <strong>{level.name}</strong>}</td>
               <td>{editing
@@ -1269,8 +1334,8 @@ export default function ScoringFormatConfiguration({
                 }))} />
                 : <span className="scoring-config-color-chip" style={{ backgroundColor: level.color }} aria-label={`Warna ${level.name}`} />}</td>
               <td>{editing
-                ? <input className="scoring-config-column-count" aria-label={`Jumlah kolom ${level.name}`} type="number" min="1" max="101" step="1" value={level.columnCount} onChange={(event) => updateSettings((settings) => ({
-                  columnNames: { ...settings.columnNames, scoreLevels: settings.columnNames.scoreLevels.map((item, itemIndex) => itemIndex === index ? { ...item, columnCount: Math.max(1, Math.min(101, Number(event.target.value) || 1)) } : item) }
+                ? <BufferedInput className="scoring-config-column-count" aria-label={`Jumlah kolom ${level.name}`} type="number" min="1" max="101" step="1" value={level.columnCount} onValueChange={(value) => updateSettings((settings) => ({
+                  columnNames: { ...settings.columnNames, scoreLevels: settings.columnNames.scoreLevels.map((item, itemIndex) => itemIndex === index ? { ...item, columnCount: Math.max(1, Math.min(101, Number(value) || 1)) } : item) }
                 }))} />
                 : <span>{level.columnCount} kolom</span>}</td>
               <td><div className="scoring-config-level-actions">

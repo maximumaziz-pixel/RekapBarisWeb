@@ -1,5 +1,7 @@
 import { auth } from '../../../../auth';
 import { prisma } from '../../../../lib/prisma';
+import { Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -287,54 +289,52 @@ export async function POST(request: Request) {
     }
 
     await prisma.$transaction(async (transaction) => {
-      for (const score of submittedScores) {
-        const existing = await transaction.competitionScore.findUnique({
-          where: {
-            registrationId_criterionId_judgeId: {
-              registrationId: registration.id,
-              criterionId: score.criterionId,
-              judgeId: judgeResult.user.id,
-            },
-          },
-          select: { value: true, zeroReason: true },
-        });
+      const existingScores = await transaction.competitionScore.findMany({
+        where: {
+          registrationId: registration.id,
+          judgeId: judgeResult.user.id,
+          criterionId: { in: submittedScores.map((score) => score.criterionId) },
+        },
+        select: { criterionId: true, value: true, zeroReason: true },
+      });
+      const existingByCriterion = new Map(existingScores.map((score) => [score.criterionId, score]));
+      const savedAt = new Date();
+      const auditLogs: Prisma.ScoringAuditLogCreateManyInput[] = [];
+      const scoreRows = submittedScores.map((score) => {
         const nextReason = score.zeroReason || null;
-        await transaction.competitionScore.upsert({
-          where: {
-            registrationId_criterionId_judgeId: {
-              registrationId: registration.id,
-              criterionId: score.criterionId,
-              judgeId: judgeResult.user.id,
-            },
-          },
-          create: {
-            eventId,
-            registrationId: registration.id,
-            judgeId: judgeResult.user.id,
-            criterionId: score.criterionId,
-            judgeLabel: form.judgeLabel,
-            value: score.value,
-            zeroReason: nextReason,
-          },
-          update: { value: score.value, zeroReason: nextReason },
-        });
+        const existing = existingByCriterion.get(score.criterionId);
         if (existing?.value !== score.value || (existing?.zeroReason || null) !== nextReason) {
-          await transaction.scoringAuditLog.create({
-            data: {
-              eventId,
-              tierId: form.tierId,
-              registrationId: registration.id,
-              criterionId: score.criterionId,
-              actorId: judgeResult.user.id,
-              actorName: judgeResult.user.name || judgeResult.user.username || judgeResult.user.id,
-              actorRole: 'DEWAN_JURI',
-              field: `score:${score.criterionId}`,
-              oldValue: { value: existing?.value ?? null, zeroReason: existing?.zeroReason ?? null },
-              newValue: { value: score.value, zeroReason: nextReason },
-            },
+          auditLogs.push({
+            eventId,
+            tierId: form.tierId,
+            registrationId: registration.id,
+            criterionId: score.criterionId,
+            actorId: judgeResult.user.id,
+            actorName: judgeResult.user.name || judgeResult.user.username || judgeResult.user.id,
+            actorRole: 'DEWAN_JURI',
+            field: `score:${score.criterionId}`,
+            oldValue: { value: existing?.value ?? null, zeroReason: existing?.zeroReason ?? null },
+            newValue: { value: score.value, zeroReason: nextReason },
           });
         }
+        return { ...score, nextReason };
+      });
+      if (scoreRows.length) {
+        await transaction.$executeRaw(Prisma.sql`
+          INSERT INTO "CompetitionScore"
+            ("id", "eventId", "registrationId", "criterionId", "judgeId", "judgeLabel", "value", "zeroReason", "createdAt", "updatedAt")
+          VALUES ${Prisma.join(scoreRows.map((score) => Prisma.sql`
+            (${randomUUID()}, ${eventId}, ${registration.id}, ${score.criterionId},
+              ${judgeResult.user.id}, ${form.judgeLabel}, ${score.value}, ${score.nextReason}, ${savedAt}, ${savedAt})
+          `))}
+          ON CONFLICT ("registrationId", "criterionId", "judgeId")
+          DO UPDATE SET
+            "value" = EXCLUDED."value",
+            "zeroReason" = EXCLUDED."zeroReason",
+            "updatedAt" = EXCLUDED."updatedAt"
+        `);
       }
+      if (auditLogs.length) await transaction.scoringAuditLog.createMany({ data: auditLogs });
       if (form.timeAssigned) {
         await transaction.eventRegistration.update({
           where: { id: registration.id },

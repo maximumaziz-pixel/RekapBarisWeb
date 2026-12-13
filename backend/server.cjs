@@ -13,7 +13,7 @@ const multer = require("multer");
 const jwt = require("jsonwebtoken");
 const midtransClient = require("midtrans-client");
 const { OAuth2Client } = require("google-auth-library");
-const { PrismaClient } = require("@prisma/client");
+const { Prisma, PrismaClient } = require("@prisma/client");
 const { createPrismaAdapter } = require("./prisma-adapter.cjs");
 const { createReadRetryExtension } = require("./prisma-retry.cjs");
 const { z } = require("zod");
@@ -256,7 +256,7 @@ function createPublicJsonCache(ttlMs, maxEntries = 100) {
   };
 }
 const publicEventCache = createPublicJsonCache(3000, 100);
-const publicResultCache = createPublicJsonCache(3000, 100);
+const publicResultCache = createPublicJsonCache(5000, 100);
 
 const midtrans = new midtransClient.Snap({
   isProduction: process.env.MIDTRANS_IS_PRODUCTION === "true",
@@ -1091,6 +1091,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
               ],
               select: {
                 id: true,
+                status: true,
                 participantName: true,
                 teamName: true,
                 scoringTierId: true,
@@ -1215,7 +1216,8 @@ const zeroScoreReasons = [
 
 async function getJuriScoringContext(req, eventId, participantId) {
   if (req.user.role !== "DEWAN_JURI") throw apiError(403, "Akses khusus Dewan Juri.");
-  let event = await getScoringEvent(eventId);
+  const scoreReadOptions = { judgeId: req.user.id, registrationId: participantId };
+  let event = await getScoringEvent(eventId, undefined, scoreReadOptions);
   if (event.status !== "APPROVED") throw apiError(404, "Event tidak aktif untuk penilaian.");
   const participant = event.allRegistrations.find((registration) =>
     registration.id === participantId && registration.status === "APPROVED");
@@ -1232,7 +1234,7 @@ async function getJuriScoringContext(req, eventId, participantId) {
     throw apiError(403, "Peserta ini tidak ditetapkan Admin untuk babak penilaian yang dipilih.");
   }
   if (assignedTierId !== event.activeTier?.id) {
-    event = await getScoringEvent(eventId, assignedTierId);
+    event = await getScoringEvent(eventId, assignedTierId, scoreReadOptions);
   }
   const assignment = event.judgeAssignments.find((item) => item.judgeId === req.user.id);
   if (!assignment) throw apiError(403, "Anda belum ditugaskan pada event ini.");
@@ -1463,50 +1465,51 @@ app.post("/api/juri/scoring/:eventId/:participantId", requireAuth, parseJudgeVoi
     }
 
     await prisma.$transaction(async (tx) => {
-      for (const score of input.scores) {
-        const where = {
-          registrationId_criterionId_judgeId: {
-            registrationId: context.participant.id,
-            criterionId: score.criterionId,
-            judgeId: req.user.id
-          }
-        };
-        const existing = await tx.competitionScore.findUnique({ where });
+      const existingScores = await tx.competitionScore.findMany({
+        where: {
+          registrationId: context.participant.id,
+          judgeId: req.user.id,
+          criterionId: { in: input.scores.map((score) => score.criterionId) }
+        },
+        select: { criterionId: true, value: true, zeroReason: true }
+      });
+      const existingByCriterion = new Map(existingScores.map((score) => [score.criterionId, score]));
+      const savedAt = new Date();
+      const auditLogs = [];
+      const scoreRows = input.scores.map((score) => {
         const nextReason = score.value === 0 ? score.zeroReason : null;
-        await tx.competitionScore.upsert({
-          where,
-          create: {
+        const existing = existingByCriterion.get(score.criterionId);
+        if (existing?.value !== score.value || (existing?.zeroReason || null) !== (nextReason || null)) {
+          auditLogs.push({
             eventId: context.event.id,
+            tierId: context.event.activeTier.id,
             registrationId: context.participant.id,
             criterionId: score.criterionId,
-            judgeId: req.user.id,
-            judgeLabel: context.response.judge.label,
-            value: score.value,
-            zeroReason: nextReason
-          },
-          update: {
-            judgeLabel: context.response.judge.label,
-            value: score.value,
-            zeroReason: nextReason
-          }
-        });
-        if (existing?.value !== score.value || (existing?.zeroReason || null) !== (nextReason || null)) {
-          await tx.scoringAuditLog.create({
-            data: {
-              eventId: context.event.id,
-              tierId: context.event.activeTier.id,
-              registrationId: context.participant.id,
-              criterionId: score.criterionId,
-              actorId: req.user.id,
-              actorName: req.user.name || req.user.username || req.user.id,
-              actorRole: req.user.role,
-              field: `score:${score.criterionId}`,
-              oldValue: { value: existing?.value ?? null, zeroReason: existing?.zeroReason ?? null },
-              newValue: { value: score.value, zeroReason: nextReason }
-            }
+            actorId: req.user.id,
+            actorName: req.user.name || req.user.username || req.user.id,
+            actorRole: req.user.role,
+            field: `score:${score.criterionId}`,
+            oldValue: { value: existing?.value ?? null, zeroReason: existing?.zeroReason ?? null },
+            newValue: { value: score.value, zeroReason: nextReason }
           });
         }
-      }
+        return { ...score, nextReason };
+      });
+      await tx.$executeRaw(Prisma.sql`
+        INSERT INTO "CompetitionScore"
+          ("id", "eventId", "registrationId", "criterionId", "judgeId", "judgeLabel", "value", "zeroReason", "createdAt", "updatedAt")
+        VALUES ${Prisma.join(scoreRows.map((score) => Prisma.sql`
+          (${crypto.randomUUID()}, ${context.event.id}, ${context.participant.id}, ${score.criterionId},
+            ${req.user.id}, ${context.response.judge.label}, ${score.value}, ${score.nextReason}, ${savedAt}, ${savedAt})
+        `))}
+        ON CONFLICT ("registrationId", "criterionId", "judgeId")
+        DO UPDATE SET
+          "judgeLabel" = EXCLUDED."judgeLabel",
+          "value" = EXCLUDED."value",
+          "zeroReason" = EXCLUDED."zeroReason",
+          "updatedAt" = EXCLUDED."updatedAt"
+      `);
+      if (auditLogs.length) await tx.scoringAuditLog.createMany({ data: auditLogs });
       if (voiceNoteFileKey) {
         const createdAt = new Date();
         await tx.judgeVoiceNote.create({
@@ -3934,7 +3937,8 @@ function recapForTier(registration, tier) {
   return { scoringPenalties: {}, scoringTime: "" };
 }
 
-async function getScoringEvent(eventId, requestedTierId) {
+async function getScoringEvent(eventId, requestedTierId, scoreReadOptions = null) {
+  const judgeFormRead = Boolean(scoreReadOptions?.judgeId && scoreReadOptions?.registrationId);
   const event = await prisma.event.findUnique({
     where: { id: eventId },
     include: {
@@ -3949,13 +3953,43 @@ async function getScoringEvent(eventId, requestedTierId) {
           { participantName: "asc" },
           { id: "asc" }
         ],
-        include: { user: { select: { institution: true, image: true } } }
+        ...(judgeFormRead ? {
+          select: {
+            id: true,
+            participantName: true,
+            teamName: true,
+            scoringTierId: true,
+            grandFinalTierId: true,
+            scoringNumber: true,
+            createdAt: true,
+            scoringPhaseRecaps: true,
+            scoringTime: true,
+            scoringPenalties: true,
+            user: { select: { institution: true, image: true } }
+          }
+        } : { include: { user: { select: { institution: true, image: true } } } })
       },
       judgeAssignments: {
         include: { judge: { select: { id: true, name: true, username: true } } },
         orderBy: { createdAt: "asc" }
       },
-      scores: true
+      scores: judgeFormRead
+        ? {
+          where: {
+            registrationId: scoreReadOptions.registrationId,
+            judgeId: scoreReadOptions.judgeId
+          },
+          select: {
+            eventId: true,
+            registrationId: true,
+            criterionId: true,
+            judgeId: true,
+            judgeLabel: true,
+            value: true,
+            zeroReason: true
+          }
+        }
+        : true
     }
   });
   if (!event) throw apiError(404, "Event tidak ditemukan.");
@@ -5110,16 +5144,35 @@ app.post("/api/admin/scoring-formats/apply", requireAuth, requireStaff, asyncRou
     }
   }
   await prisma.$transaction(async (tx) => {
-    for (const criterion of criteria) {
-      const existing = existingByKey.get(`${criterion.categoryId}\u0000${criterion.name}`);
-      if (existing) {
-        await tx.scoringCriterion.update({
-          where: { id: existing.id },
-          data: { ...criterion, tierId }
-        });
-      } else {
-        await tx.scoringCriterion.create({ data: criterion });
-      }
+    const legacyIds = activeTierCriteria
+      .filter((criterion) => !criterion.tierId && criterion.id)
+      .map((criterion) => criterion.id);
+    if (legacyIds.length) {
+      await tx.scoringCriterion.updateMany({
+        where: { id: { in: legacyIds }, tierId: "" },
+        data: { tierId }
+      });
+    }
+    const updatedAt = new Date();
+    if (criteria.length) {
+      await tx.$executeRaw(Prisma.sql`
+        INSERT INTO "ScoringCriterion"
+          ("id", "eventId", "tierId", "categoryId", "categoryName", "name", "weight", "minScore", "maxScore", "active", "createdAt", "updatedAt")
+        VALUES ${Prisma.join(criteria.map((criterion) => Prisma.sql`
+          (${existingByKey.get(`${criterion.categoryId}\u0000${criterion.name}`)?.id || crypto.randomUUID()},
+            ${criterion.eventId}, ${criterion.tierId}, ${criterion.categoryId}, ${criterion.categoryName},
+            ${criterion.name}, ${criterion.weight}, ${criterion.minScore}, ${criterion.maxScore}, ${criterion.active},
+            ${updatedAt}, ${updatedAt})
+        `))}
+        ON CONFLICT ("eventId", "tierId", "categoryId", "name")
+        DO UPDATE SET
+          "categoryName" = EXCLUDED."categoryName",
+          "weight" = EXCLUDED."weight",
+          "minScore" = EXCLUDED."minScore",
+          "maxScore" = EXCLUDED."maxScore",
+          "active" = EXCLUDED."active",
+          "updatedAt" = EXCLUDED."updatedAt"
+      `);
     }
     const obsoleteIds = activeTierCriteria
       .filter((criterion) => !desiredKeys.has(`${criterion.categoryId}\u0000${criterion.name}`) && criterion.active)

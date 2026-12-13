@@ -134,7 +134,7 @@ export default function EventsPage() {
           <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {events.map((event) => (
               <article key={event.id} className="group overflow-hidden border border-brand-border bg-brand-card shadow-sm hud-card transition duration-200 hover:-translate-y-1 hover:border-brand-gold/70 hover:shadow-gold">
-                <div className={`relative aspect-[16/9] overflow-hidden bg-gradient-to-br ${event.accent}`}>
+                <div className={`relative aspect-[3/4] overflow-hidden bg-gradient-to-br ${event.accent}`}>
                   <div className="bg-batik-pattern absolute inset-0 opacity-20" aria-hidden="true" />
                   <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/70 to-transparent" />
                   <span className={`absolute right-3 top-3 rounded-full px-3 py-1 text-[11px] font-bold shadow ${statusStyle[event.status]}`}>{event.status}</span>

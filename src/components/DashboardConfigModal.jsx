@@ -9,6 +9,7 @@ export default function DashboardConfigModal({
   tone = "gold",
   iconAnimation = "pulse",
   size = "default",
+  compactHeader = false,
   onClose,
   footer,
   headerControls,
@@ -65,18 +66,22 @@ export default function DashboardConfigModal({
     >
       <section
         ref={dialogRef}
-        className={`dashboard-config-modal dashboard-config-modal-${tone}${size === "extra-large" ? " dashboard-config-modal-xl" : ""} hud-card backdrop-blur-sm${minimized ? " is-minimized" : ""} transform scale-95 opacity-0 animate-modal-in`}
+        className={`dashboard-config-modal dashboard-config-modal-${tone}${size === "extra-large" ? " dashboard-config-modal-xl" : ""}${compactHeader ? " dashboard-config-modal-compact" : ""} hud-card backdrop-blur-sm${minimized ? " is-minimized" : ""} transform scale-95 opacity-0 animate-modal-in`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        aria-describedby={descriptionId}
+        {...(!compactHeader ? { "aria-describedby": descriptionId } : {})}
       >
         <header className="dashboard-config-modal-header">
-          <span className={`dashboard-config-modal-icon icon-motion-${iconAnimation}`}><Icon size={22} aria-hidden="true" /></span>
+          {!compactHeader && <span className={`dashboard-config-modal-icon icon-motion-${iconAnimation}`}><Icon size={22} aria-hidden="true" /></span>}
           <div>
-            <span className="eyebrow">PENGATURAN DASHBOARD</span>
+            {!compactHeader && <>
+              <span className="eyebrow">PENGATURAN DASHBOARD</span>
+            </>}
             <h2 id={titleId}>{title}</h2>
-            <p id={descriptionId}>{description}</p>
+            {!compactHeader && <>
+              <p id={descriptionId}>{description}</p>
+            </>}
             {headerContent}
           </div>
           {headerControls}

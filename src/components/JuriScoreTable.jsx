@@ -1,4 +1,42 @@
-import { Fragment, memo } from "react";
+import { Fragment, memo, useCallback, useMemo } from "react";
+
+const JuriScoreItemRow = memo(function JuriScoreItemRow({
+  field,
+  index,
+  value,
+  reason,
+  scoreColumnCount,
+  readOnly,
+  fieldRefs,
+  onZero,
+  onSelect
+}) {
+  const zeroSelected = String(value) === "0";
+  const note = value === "" ? "—" : String(value);
+  const refRow = useCallback((node) => {
+    if (fieldRefs?.current) fieldRefs.current[field.id] = node;
+  }, [field.id, fieldRefs]);
+  return <tr className="juri-score-item-row" ref={refRow} tabIndex={readOnly ? undefined : -1}>
+    <td>{index + 1}</td>
+    <td><strong>{field.name}</strong></td>
+    <td className="juri-score-zero-cell">
+      {readOnly
+        ? <span role="radio" aria-checked={zeroSelected} aria-disabled="true" className={`juri-score-static-choice${zeroSelected ? " is-selected" : ""}`}>0</span>
+        : <button type="button" role="radio" aria-checked={zeroSelected} aria-label={`Nilai 0 untuk ${field.name}`} className={zeroSelected ? "is-selected" : ""} onClick={() => onZero(field)}>0</button>}
+    </td>
+    {Array.from({ length: scoreColumnCount }, (_, optionIndex) => {
+      const option = field.scoreColumns[optionIndex];
+      if (!option) return <td className="juri-score-empty-cell" key={`${field.id}:empty:${optionIndex}`} />;
+      const selected = String(option.value) === String(value);
+      return <td key={`${field.id}:${option.value}`} style={option.color ? { backgroundColor: option.color } : undefined}>
+        {readOnly
+          ? <span role="radio" aria-checked={selected} aria-disabled="true" className={`juri-score-static-choice${selected ? " is-selected" : ""}`}>{option.value}</span>
+          : <button type="button" role="radio" aria-checked={selected} aria-label={`${option.levelName}, nilai ${option.value}, item ${field.name}`} title={`${option.levelName} · ${option.value}`} className={selected ? "is-selected" : ""} onClick={() => onSelect(field, option)}>{option.value}</button>}
+      </td>;
+    })}
+    <td className="juri-score-reason-cell" title={reason || undefined}>{note}</td>
+  </tr>;
+});
 
 function JuriScoreTable({
   categories,
@@ -13,8 +51,13 @@ function JuriScoreTable({
   cardLayout = false,
   showSubtotals = false
 }) {
-  const cleanCategoryName = (name) => String(name || "").replace(/^unsur\s+/i, "").trim();
-  const formatScore = (value) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value);
+  const cleanCategoryName = useCallback((name) => String(name || "").replace(/^unsur\s+/i, "").trim(), []);
+  const formatter = useMemo(() => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }), []);
+  const subtotals = useMemo(() => new Map(categories.map((category) => [
+    category.id || category.name,
+    category.fields.reduce((sum, field) => sum + (Number(values[field.id]) || 0) * (Number(field.weight) || 0), 0)
+  ])), [categories, values]);
+  const formatScore = useCallback((value) => formatter.format(value), [formatter]);
   if (cardLayout) {
     return <div className="juri-score-cards">
       {categories.map((category) => <section className="juri-score-category-card hud-card" key={category.id || category.name}>
@@ -72,41 +115,21 @@ function JuriScoreTable({
     </thead>
     <tbody>{categories.map((category) => <Fragment key={category.id || category.name}>
       <tr className="juri-score-category-row"><th colSpan={scoreColumnCount + 4}>{cleanCategoryName(category.name)}</th></tr>
-      {category.fields.map((field, index) => {
-        const currentValue = values[field.id] ?? "";
-        const zeroSelected = String(currentValue) === "0";
-        const note = currentValue === "" ? "—" : String(currentValue);
-        const refRow = (node) => {
-          if (fieldRefs?.current) fieldRefs.current[field.id] = node;
-        };
-        return <tr className="juri-score-item-row" key={field.id} ref={refRow} tabIndex={readOnly ? undefined : -1}>
-          <td>{index + 1}</td>
-          <td>
-            <strong>{field.name}</strong>
-          </td>
-          <td className="juri-score-zero-cell">
-            {readOnly
-              ? <span role="radio" aria-checked={zeroSelected} aria-disabled="true" className={`juri-score-static-choice${zeroSelected ? " is-selected" : ""}`}>0</span>
-              : <button type="button" role="radio" aria-checked={zeroSelected} aria-label={`Nilai 0 untuk ${field.name}`} className={zeroSelected ? "is-selected" : ""} onClick={() => onZero(field)}>0</button>}
-          </td>
-          {Array.from({ length: scoreColumnCount }, (_, optionIndex) => {
-            const option = field.scoreColumns[optionIndex];
-            if (!option) return <td className="juri-score-empty-cell" key={`${field.id}:empty:${optionIndex}`} />;
-            const selected = String(option.value) === String(currentValue);
-            return <td key={`${field.id}:${option.value}`} style={option.color ? { backgroundColor: option.color } : undefined}>
-              {readOnly
-                ? <span role="radio" aria-checked={selected} aria-disabled="true" className={`juri-score-static-choice${selected ? " is-selected" : ""}`}>{option.value}</span>
-                : <button type="button" role="radio" aria-checked={selected} aria-label={`${option.levelName}, nilai ${option.value}, item ${field.name}`} title={`${option.levelName} · ${option.value}`} className={selected ? "is-selected" : ""} onClick={() => onSelect(field, option)}>{option.value}</button>}
-            </td>;
-          })}
-          <td className="juri-score-reason-cell" title={reasons[field.id] || undefined}>{note}</td>
-        </tr>;
-      })}
+      {category.fields.map((field, index) => <JuriScoreItemRow
+        key={field.id}
+        field={field}
+        index={index}
+        value={values[field.id] ?? ""}
+        reason={reasons[field.id]}
+        scoreColumnCount={scoreColumnCount}
+        readOnly={readOnly}
+        fieldRefs={fieldRefs}
+        onZero={onZero}
+        onSelect={onSelect}
+      />)}
       {showSubtotals && <tr className="juri-score-category-total-row">
         <th colSpan={scoreColumnCount + 3} scope="row">Subtotal {cleanCategoryName(category.name)}</th>
-        <td className="font-mono tabular-nums">{formatScore(category.fields.reduce((sum, field) => (
-          sum + (Number(values[field.id]) || 0) * (Number(field.weight) || 0)
-        ), 0))}</td>
+        <td className="font-mono tabular-nums">{formatScore(subtotals.get(category.id || category.name) || 0)}</td>
       </tr>}
     </Fragment>)}</tbody>
   </table></div>;
