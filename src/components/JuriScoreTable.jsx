@@ -17,8 +17,8 @@ const JuriScoreItemRow = memo(function JuriScoreItemRow({
     if (fieldRefs?.current) fieldRefs.current[field.id] = node;
   }, [field.id, fieldRefs]);
   return <tr className="juri-score-item-row" ref={refRow} tabIndex={readOnly ? undefined : -1}>
-    <td>{index + 1}</td>
-    <td><strong>{field.name}</strong></td>
+    <td className="juri-score-sticky-number">{index + 1}</td>
+    <td className="juri-score-sticky-item"><strong>{field.name}</strong></td>
     <td className="juri-score-zero-cell">
       {readOnly
         ? <span role="radio" aria-checked={zeroSelected} aria-disabled="true" className={`juri-score-static-choice${zeroSelected ? " is-selected" : ""}`}>0</span>
@@ -104,7 +104,8 @@ function JuriScoreTable({
     </div>;
   }
 
-  return <div className="juri-score-table-scroll"><table className="juri-score-table">
+  return <div className="juri-score-table-container">
+    <div className="juri-score-table-scroll" role="region" aria-label="Tabel penilaian, geser horizontal untuk melihat semua kolom" tabIndex={0}><table className="juri-score-table">
     <colgroup>
       <col className="juri-score-number-column" />
       <col className="juri-score-item-column" />
@@ -113,7 +114,7 @@ function JuriScoreTable({
       <col className="juri-score-note-column" />
     </colgroup>
     <thead>
-      <tr><th rowSpan={2}>NO</th><th rowSpan={2}>GERAKAN</th><th></th><th colSpan={scoreColumnCount}>NILAI</th><th rowSpan={2}>KET</th></tr>
+      <tr><th className="juri-score-sticky-number" rowSpan={2}>NO</th><th className="juri-score-sticky-item" rowSpan={2}>GERAKAN</th><th></th><th colSpan={scoreColumnCount}>NILAI</th><th rowSpan={2}>KET</th></tr>
       <tr><th className="juri-score-zero-heading">0</th>{scoreColumnLabels.map((column, index) => (
         <th key={index} style={column.color ? { backgroundColor: column.color, color: "#172334" } : undefined}>{column.name}</th>
       ))}</tr>
@@ -137,7 +138,9 @@ function JuriScoreTable({
         <td className="font-mono tabular-nums">{formatScore(subtotals.get(category.id || category.name) || 0)}</td>
       </tr>}
     </Fragment>)}</tbody>
-  </table></div>;
+  </table></div>
+    <p className="juri-score-table-hint" aria-hidden="true">Geser tabel ke samping untuk melihat semua nilai <span>→</span></p>
+  </div>;
 }
 
 export default memo(JuriScoreTable);

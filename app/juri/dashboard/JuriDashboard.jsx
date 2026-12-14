@@ -114,6 +114,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
       <article className="hud-card"><span><Trophy size={18} /></span><div><small>Event Ditugaskan</small><strong className="font-mono tabular-nums">{events.length}</strong></div></article>
       <article className="hud-card"><span><Users size={18} /></span><div><small>Total Peserta</small><strong className="font-mono tabular-nums">{participantCount}</strong></div></article>
       <article className="hud-card"><span><CheckCircle2 size={18} /></span><div><small>Sudah Dinilai</small><strong className="font-mono tabular-nums">{scoredCount} / {participantCount}</strong></div></article>
+      <article className="hud-card"><span><Clock3 size={18} /></span><div><small>Belum Dinilai</small><strong className="font-mono tabular-nums">{Math.max(0, participantCount - scoredCount)}</strong></div></article>
     </div>
 
     <section className="juri-dashboard-section" aria-labelledby="juri-events-title">
@@ -157,7 +158,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
           const draft = drafts[draftKey];
           const busy = sendingDraft === draftKey;
           const scored = participant.scored || recentlyScored.has(draftKey);
-          return <article className="juri-participant-row hud-card" key={participant.id}>
+          return <article className="juri-participant-row" key={participant.id}>
             <span className="juri-participant-number font-mono tabular-nums">{participant.number}</span>
             {participant.logoUrl
               ? <img className="juri-participant-logo" src={participant.logoUrl} alt="" decoding="async" loading="lazy" />

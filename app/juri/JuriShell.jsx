@@ -1,14 +1,12 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { signOut } from 'next-auth/react';
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, ClipboardCheck, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { CalendarDays, ClipboardCheck, LayoutDashboard } from 'lucide-react';
 import { compressImageFile } from '../../src/utils/compress-image.js';
+import ResponsivePortalShell from '../../src/components/ResponsivePortalShell.jsx';
 
 export default function JuriShell({ user, children }) {
-  const [collapsed, setCollapsed] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || user.image || '');
   const [name, setName] = useState(user.name || '');
@@ -17,7 +15,32 @@ export default function JuriShell({ user, children }) {
   const [photo, setPhoto] = useState(null);
   const [profileError, setProfileError] = useState('');
   const [profileBusy, setProfileBusy] = useState(false);
-  const isScoring = usePathname()?.startsWith('/juri/scoring/');
+  const pathname = usePathname() || '/juri/dashboard';
+  const isScoring = pathname.startsWith('/juri/scoring/');
+  const dashboardItem = {
+    href: '/juri/dashboard',
+    label: 'Dashboard',
+    shortLabel: 'Dashboard',
+    icon: LayoutDashboard,
+    active: (currentPath, hash) => currentPath === '/juri/dashboard' && !hash,
+  };
+  const assignmentsItem = {
+    href: '/juri/dashboard#penugasan',
+    label: 'Event & Peserta',
+    shortLabel: 'Event',
+    icon: CalendarDays,
+    active: (currentPath, hash) => currentPath === '/juri/dashboard' && hash === '#penugasan',
+  };
+  const scoringItem = {
+    href: isScoring ? pathname : '/juri/dashboard#penugasan',
+    label: 'Form Penilaian',
+    shortLabel: 'Nilai',
+    icon: ClipboardCheck,
+    active: () => isScoring,
+    key: 'judge-scoring',
+  };
+  const navigationItems = [dashboardItem, assignmentsItem, scoringItem];
+
   const savePhoto = async (event) => {
     event.preventDefault();
     if (!photo) return;
@@ -37,6 +60,7 @@ export default function JuriShell({ user, children }) {
       setProfileBusy(false);
     }
   };
+
   const saveProfile = async (event) => {
     event.preventDefault();
     setProfileBusy(true);
@@ -59,35 +83,18 @@ export default function JuriShell({ user, children }) {
       setProfileBusy(false);
     }
   };
-  return <div className={`participant-app${collapsed ? ' has-collapsed-sidebar' : ''}${isScoring ? ' is-scoring-route' : ''}`}>
-    <aside className="participant-sidebar">
-      <div className="participant-sidebar-heading">
-        <Link href="/juri/dashboard" className="participant-brand" title="Simpaskor">
-          <img src="/assets/logo.png" alt="Simpaskor" decoding="async" />
-          <span>Simpaskor</span>
-        </Link>
-        <button className="participant-sidebar-toggle" type="button" aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'} aria-expanded={!collapsed} onClick={() => setCollapsed((value) => !value)}>
-          {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
-        </button>
-      </div>
-      <div className="participant-side-user">
-        <span className="participant-avatar">{avatarUrl ? <img src={avatarUrl} alt="" decoding="async" loading="lazy" /> : <UserRound size={19} />}</span>
-        <span><strong>{name || 'Dewan Juri'}</strong><small>Area Penilaian</small></span>
-      </div>
-      <nav aria-label="Navigasi Dewan Juri">
-        <Link href="/juri/dashboard" title="Dashboard" className="is-active" aria-current="page"><LayoutDashboard size={19} /><span>Dashboard</span></Link>
-        <Link href="/juri/dashboard#penugasan" title="Event & Peserta"><ClipboardCheck size={19} /><span>Event & Peserta</span></Link>
-      </nav>
-      <button className="participant-sidebar-profile" type="button" title="Profil" onClick={() => setProfileOpen(true)}><UserRound size={18} /><span>Profil</span></button>
-      <button className="participant-logout" type="button" title="Logout" onClick={() => signOut({ callbackUrl: '/login' })}><LogOut size={18} /><span>Logout</span></button>
-    </aside>
-    <main className="participant-main">
-      <header className="participant-topbar">
-        <div><span className="participant-topbar-label">REKAP BARIS / DEWAN JURI</span><strong>Dashboard Penilaian</strong></div>
-        <span className="participant-top-user">{avatarUrl && <img src={avatarUrl} alt="" decoding="async" loading="lazy" />}{name || 'Dewan Juri'}</span>
-      </header>
-      <div className="participant-page-content">{children}</div>
-    </main>
+
+  return <ResponsivePortalShell
+    user={{ ...user, name, avatarUrl }}
+    roleLabel="Dewan Juri"
+    storageKey="rb-dashboard-sidebar-collapsed:DEWAN_JURI"
+    primaryItems={[dashboardItem, assignmentsItem, scoringItem]}
+    secondaryItems={[]}
+    sidebarItems={navigationItems}
+    onProfile={() => setProfileOpen(true)}
+    isScoringRoute={isScoring}
+  >
+    {children}
     {profileOpen && <div className="participant-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setProfileOpen(false); }}>
       <section className="participant-modal" role="dialog" aria-modal="true" aria-labelledby="judge-profile-title">
         <button className="participant-modal-close" type="button" aria-label="Tutup profil" onClick={() => setProfileOpen(false)}>×</button>
@@ -110,5 +117,5 @@ export default function JuriShell({ user, children }) {
         </form>
       </section>
     </div>}
-  </div>;
+  </ResponsivePortalShell>;
 }

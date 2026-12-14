@@ -265,18 +265,18 @@ export default function RegistrationManagement({
       <header className="registration-list-heading">
         <div className="registration-breadcrumb"><span>PENDAFTARAN PESERTA</span><ChevronRight size={14} /><span>{selectedEvent?.name}</span><ChevronRight size={14} /><strong>{selectedTier?.name}</strong></div>
         <div className="registration-list-title"><button type="button" className="registration-back-button" onClick={() => setStep(2)}><ArrowLeft size={16} />Kembali</button><div><h2>Daftar Peserta (E-Voting Layout)</h2><p>Tingkat: {selectedTier?.name} <span>•</span> Event: {selectedEvent?.name}</p></div></div>
+        <div className="registration-list-controls">
+          <label className="registration-search"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari Nama Sekolah / Tim..." /></label>
+          <select aria-label="Filter status verifikasi" value={verificationFilter} onChange={(event) => setVerificationFilter(event.target.value)}>
+            <option value="ALL">Status Verifikasi: Semua</option><option value="VERIFIED">Sudah Terverifikasi</option><option value="PENDING">Menunggu Verifikasi</option><option value="REJECTED">Ditolak</option>
+          </select>
+          <select aria-label="Filter status daftar ulang" value={reregistrationFilter} onChange={(event) => setReregistrationFilter(event.target.value)}>
+            <option value="ALL">Status Daftar Ulang: Semua</option><option value="DONE">Sudah Daftar Ulang</option><option value="PENDING">Menunggu Persetujuan</option><option value="NOT_DONE">Belum Daftar Ulang</option>
+          </select>
+          <button type="button" className="registration-icon-button" aria-label="Unduh daftar peserta" title="Unduh daftar peserta" onClick={exportCsv}><Download size={18} /></button>
+          <button type="button" className="registration-icon-button" aria-label="Muat ulang daftar" title="Muat ulang" disabled={busy} onClick={refreshRegistrations}><RefreshCw size={17} className={busy ? "is-spinning" : ""} /></button>
+        </div>
       </header>
-      <div className="registration-list-controls">
-        <label className="registration-search"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari Nama Sekolah / Tim..." /></label>
-        <select aria-label="Filter status verifikasi" value={verificationFilter} onChange={(event) => setVerificationFilter(event.target.value)}>
-          <option value="ALL">Status Verifikasi: Semua</option><option value="VERIFIED">Sudah Terverifikasi</option><option value="PENDING">Menunggu Verifikasi</option><option value="REJECTED">Ditolak</option>
-        </select>
-        <select aria-label="Filter status daftar ulang" value={reregistrationFilter} onChange={(event) => setReregistrationFilter(event.target.value)}>
-          <option value="ALL">Status Daftar Ulang: Semua</option><option value="DONE">Sudah Daftar Ulang</option><option value="PENDING">Menunggu Persetujuan</option><option value="NOT_DONE">Belum Daftar Ulang</option>
-        </select>
-        <button type="button" className="registration-icon-button" aria-label="Unduh daftar peserta" title="Unduh daftar peserta" onClick={exportCsv}><Download size={18} /></button>
-        <button type="button" className="registration-icon-button" aria-label="Muat ulang daftar" title="Muat ulang" disabled={busy} onClick={refreshRegistrations}><RefreshCw size={17} className={busy ? "is-spinning" : ""} /></button>
-      </div>
       {busy && <div className="registration-loading"><span className="loader-orbit" />Memuat data pendaftar...</div>}
       {!busy && visibleRegistrations.length
         ? <div className="registration-participant-list">{visibleRegistrations.map((registration) => {

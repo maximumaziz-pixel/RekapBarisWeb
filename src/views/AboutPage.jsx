@@ -27,13 +27,13 @@ export default function AboutPage() {
 
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-5 md:grid-cols-2">
-          <article className="border border-brand-border bg-brand-card p-6 hud-card sm:p-8">
+          <article className="border border-brand-border bg-brand-card p-6 hud-card sm:p-8 lg:col-span-2">
             <Target className="h-8 w-8 text-brand-gold" />
             <p className="mt-5 text-xs font-bold uppercase tracking-wider text-brand-gold">Visi</p>
             <h2 className="mt-2 text-xl font-bold text-brand-text">Menjadi platform digital kompetisi paling terpercaya di Indonesia.</h2>
             <p className="mt-3 text-sm leading-7 text-brand-muted">Kami menghadirkan ekosistem event yang transparan, modern, dan mudah digunakan untuk mendukung perkembangan talenta serta budaya prestasi.</p>
           </article>
-          <article className="border border-brand-border bg-brand-card p-6 hud-card sm:p-8">
+          <article className="border border-brand-border bg-brand-card p-6 hud-card lg:col-span-1 sm:p-8">
             <BadgeCheck className="h-8 w-8 text-brand-gold" />
             <p className="mt-5 text-xs font-bold uppercase tracking-wider text-brand-gold">Misi</p>
             <ul className="mt-2 space-y-3 text-sm leading-6 text-brand-muted">
@@ -47,7 +47,7 @@ export default function AboutPage() {
         <div className="mt-12">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-gold">Keunggulan Platform</p>
           <h2 className="mt-2 text-2xl font-bold text-brand-text sm:text-3xl">Satu platform, banyak pengalaman</h2>
-          <div className="mt-6 grid gap-5 md:grid-cols-3">
+          <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {strengths.map(({ icon: Icon, title, description }) => (
               <article key={title} className="border border-brand-border bg-brand-card p-6 hud-card">
                 <span className="grid h-11 w-11 place-items-center rounded-lg bg-brand-gold/15 text-brand-gold"><Icon className="h-5 w-5" /></span>

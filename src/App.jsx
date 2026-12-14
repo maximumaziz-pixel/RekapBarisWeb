@@ -2,10 +2,10 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from "react-dom";
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Check, ClipboardList, Copy,
-  ChevronDown, ChevronLeft, ChevronRight, Clock3, CreditCard, Download, Heart, House, Info,
-  Instagram, LayoutDashboard, MapPin, Search,
+  ChevronDown, ChevronLeft, ChevronRight, Clock3, CreditCard, Download, Heart, House,
+  Instagram, LayoutDashboard, LogIn, MapPin, Search,
   ExternalLink, LogOut, Medal, Megaphone, Mic, Plus, ScanLine, ShieldCheck, Shirt, ShoppingBag, SlidersHorizontal, Sparkles, Ticket, TicketCheck, Trash2, Trophy, Upload, UserRound, Users, Vote,
-  Menu, X
+  X
 } from "lucide-react";
 import HeroSection from "./components/HeroSection.jsx";
 import HomeServicesSection from "./components/HomeServicesSection.jsx";
@@ -53,13 +53,11 @@ const PrivacyPage = lazy(() => import("./views/PrivacyPage.jsx"));
 const RefundPolicyPage = lazy(() => import("./views/RefundPolicyPage.jsx"));
 
 const navigation = [
-  { id: "home", tab: "home", label: "Home", icon: House },
-  { id: "event", tab: "events", label: "Event", icon: CalendarDays },
-  { id: "result", tab: "results", label: "Result", icon: Trophy },
-  { id: "e-voting", tab: "voting", label: "E-Voting", icon: Vote },
-  { id: "e-ticketing", tab: "tickets", label: "E-Ticketing", icon: TicketCheck },
-  { id: "katalog", tab: "merch", label: "Katalog", icon: Shirt },
-  { id: "tentang", tab: "about", label: "Tentang", icon: Info }
+  { id: "home", tab: "home", label: "Home", mobileLabel: "Home", icon: House },
+  { id: "event", tab: "events", label: "Event", mobileLabel: "Event", icon: CalendarDays },
+  { id: "result", tab: "results", label: "Result", mobileLabel: "Result", icon: Trophy },
+  { id: "e-voting", tab: "voting", label: "E-Voting", mobileLabel: "E-Voting", icon: Vote },
+  { id: "e-ticketing", tab: "tickets", label: "E-Ticketing", mobileLabel: "E-Tiket", icon: TicketCheck }
 ];
 const sectionFromHash = () => navigation.some(({ id }) => `#${id}` === window.location.hash)
   ? window.location.hash.slice(1)
@@ -148,7 +146,6 @@ function App() {
   const [paymentResultError, setPaymentResultError] = useState("");
   const [loading, setLoading] = useState(true);
   const [transitioning, setTransitioning] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Semua");
   const [sortBy, setSortBy] = useState("Default");
@@ -188,19 +185,6 @@ function App() {
     if (transitionTimer.current) window.clearTimeout(transitionTimer.current);
     if (transitionFrame.current) window.cancelAnimationFrame(transitionFrame.current);
   }, []);
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return undefined;
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") setMobileMenuOpen(false);
-    };
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.body.style.overflow = "";
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [mobileMenuOpen]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -252,8 +236,12 @@ function App() {
   const sectionHref = (id) => `${activeTab === "home" ? "" : "/"}#${id}`;
   const onNavigationClick = (id) => {
     setActiveNavSection(id);
-    setMobileMenuOpen(false);
   };
+  const isNavigationSectionActive = (id) => (
+    activeTab === "home"
+      ? activeNavSection === id
+      : navigation.find((item) => item.id === id)?.tab === activeTab
+  );
 
   useEffect(() => {
     const isDashboardPath = ["/dashboard", "/admin"].includes(window.location.pathname);
@@ -459,7 +447,6 @@ function App() {
   }, [user, pendingEventRegistration]);
 
   const openTab = (tab) => {
-    setMobileMenuOpen(false);
     if (tab === activeTab) return;
     setError("");
     setSelectedEvent(null);
@@ -871,83 +858,64 @@ function App() {
     if (sortBy === "Terdekat") return filtered.sort((a, b) => new Date(a.startsAt || "2999-01-01") - new Date(b.startsAt || "2999-01-01"));
     return filtered;
   }, [events, search, sortBy, statusFilter]);
+  const dashboardShellUser = activeTab === "dashboard" && user && (isStaff(user) || isOrganizer(user));
+  const dashboardRoleLabel = user?.role === "ADMIN" ? "Admin" : isOrganizer(user) ? "Penyelenggara" : "Tim Rekap";
 
   return (
-    <div className="app-shell min-h-screen">
-      <header className="topbar border-b border-brand-border bg-brand-bg text-brand-text transition-colors duration-150">
-        <button className="brand" type="button" onClick={() => openTab("home")} aria-label="Rekap Baris, ke beranda">
-          <img src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
-          <span>rekap<span className="brand-light">baris</span><small>.com</small></span>
-        </button>
-        <nav className="desktop-nav" aria-label="Navigasi utama">
-          {navigation.map(({ id, label, icon: Icon }) => (
-            <a key={id} className={`nav-link capitalize ${activeNavSection === id ? "is-active" : ""}`} href={sectionHref(id)} aria-current={activeNavSection === id ? "location" : undefined} onClick={() => onNavigationClick(id)}>
-              <Icon size={24} strokeWidth={1.8} /> {label}
-            </a>
-          ))}
-        </nav>
-        <div className="top-actions">
-          <ThemeSwitcher compact className="hud-theme-switcher--nav" />
-          {user ? (
-            <div className="user-menu">
-              <button className="user-avatar" type="button" aria-label="Edit profil" onClick={() => setProfileOpen(true)}>
-                {user.avatarUrl || user.image ? <img src={user.avatarUrl || user.image} alt="" decoding="async" loading="lazy" /> : <UserRound size={16} />}
-              </button>
-              <span className="user-name">{user.name.split(" ")[0]}</span>
-              <button className="button button-quiet button-small" onClick={() => openTab("dashboard")} type="button">Dashboard</button>
-              <button className="button button-outline button-small" onClick={logout} type="button">Keluar</button>
-            </div>
-          ) : (
-            <>
-              <button className="button button-quiet login-button" onClick={() => startAuth("login")} type="button">Masuk</button>
-              <button className="button button-primary header-signup bg-brand-sky text-slate-950 shadow-sm transition-colors duration-150 hover:bg-brand-sky/90" onClick={() => startAuth("register")} type="button">Daftar <ArrowUpRight size={15} /></button>
-            </>
-          )}
-          <button
-            className="icon-button menu-toggle"
-            type="button"
-            onClick={() => setMobileMenuOpen((isOpen) => !isOpen)}
-            aria-label={mobileMenuOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
-            aria-expanded={mobileMenuOpen}
-            aria-controls="mobile-navigation"
-          >
-            {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+    <div className={`app-shell min-h-screen ${activeTab !== "dashboard" ? "public-site-shell" : ""}${dashboardShellUser ? " dashboard-app-shell-active" : ""}`}>
+      <header className={`topbar border-b border-brand-border bg-brand-bg text-brand-text transition-colors duration-150${dashboardShellUser ? " dashboard-mobile-header" : ""}`}>
+        {dashboardShellUser ? <div className="topbar-inner dashboard-mobile-topbar-inner">
+          <button className="brand" type="button" onClick={() => openTab("home")} aria-label="Rekap Baris, ke beranda">
+            <img src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
+            <span>rekap<span className="brand-light">baris</span><small>.com</small></span>
           </button>
-        </div>
+          <span className="dashboard-mobile-role-badge">{dashboardRoleLabel}</span>
+          <ThemeSwitcher compact className="hud-theme-switcher--nav" />
+        </div> : <div className="topbar-inner">
+          <button className="brand" type="button" onClick={() => openTab("home")} aria-label="Rekap Baris, ke beranda">
+            <img src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
+            <span>rekap<span className="brand-light">baris</span><small>.com</small></span>
+          </button>
+          <nav className="desktop-nav" aria-label="Navigasi utama">
+            {navigation.map(({ id, label, icon: Icon }) => (
+              <a key={id} className={`nav-link capitalize ${isNavigationSectionActive(id) ? "is-active" : ""}`} href={sectionHref(id)} aria-current={isNavigationSectionActive(id) ? "location" : undefined} onClick={() => onNavigationClick(id)}>
+                <Icon size={18} strokeWidth={1.8} /> {label}
+              </a>
+            ))}
+          </nav>
+          <div className="top-actions">
+            <ThemeSwitcher compact className="hud-theme-switcher--nav" />
+            {user ? (
+              <div className="user-menu">
+                <button className="user-avatar" type="button" aria-label="Edit profil" onClick={() => setProfileOpen(true)}>
+                  {user.avatarUrl || user.image ? <img src={user.avatarUrl || user.image} alt="" decoding="async" loading="lazy" /> : <UserRound size={16} />}
+                </button>
+                <span className="user-name">{user.name.split(" ")[0]}</span>
+                <button className="button button-quiet button-small" onClick={() => openTab("dashboard")} type="button">Dashboard</button>
+                <button className="button button-outline button-small" onClick={logout} type="button">Keluar</button>
+              </div>
+            ) : (
+              <>
+                <button className="button button-quiet login-button" onClick={() => startAuth("login")} type="button">Masuk</button>
+                <button className="button button-primary header-signup bg-brand-sky text-slate-950 shadow-sm transition-colors duration-150 hover:bg-brand-sky/90" onClick={() => startAuth("register")} type="button">Daftar <ArrowUpRight size={15} /></button>
+              </>
+            )}
+            <button className="button button-outline mobile-account-button" onClick={() => user ? openTab("dashboard") : startAuth("login")} type="button">
+              {user ? <UserRound size={16} aria-hidden="true" /> : <LogIn size={16} aria-hidden="true" />}
+              {user ? "Akun" : "Login"}
+            </button>
+          </div>
+        </div>}
       </header>
 
-      {mobileMenuOpen && (
-        <div className="mobile-menu-overlay" role="presentation">
-          <button className="mobile-menu-scrim" type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Tutup menu navigasi" />
-          <aside id="mobile-navigation" className="mobile-menu-panel" role="dialog" aria-modal="true" aria-label="Menu navigasi">
-            <div className="mobile-menu-heading">
-              <img src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
-              <button className="icon-button" type="button" onClick={() => setMobileMenuOpen(false)} aria-label="Tutup menu navigasi"><X size={24} /></button>
-            </div>
-            <nav className="mobile-menu-links" aria-label="Navigasi utama">
-              {navigation.map(({ id, label, icon: Icon }) => (
-                <a key={id} className={`mobile-menu-link capitalize ${activeNavSection === id ? "is-active" : ""}`} href={sectionHref(id)} aria-current={activeNavSection === id ? "location" : undefined} onClick={() => onNavigationClick(id)}>
-                  <Icon size={24} aria-hidden="true" /><span>{label}</span><ArrowRight size={15} aria-hidden="true" />
-                </a>
-              ))}
-              {user && <button className={`mobile-menu-link capitalize ${activeTab === "dashboard" ? "is-active" : ""}`} onClick={() => openTab("dashboard")} type="button"><LayoutDashboard size={24} aria-hidden="true" /><span>Dashboard</span><ArrowRight size={15} aria-hidden="true" /></button>}
-            </nav>
-            <div className="mobile-menu-account">
-              {user ? (
-                <>
-                  <p>Masuk sebagai <strong>{user.name}</strong></p>
-                  <button className="button button-outline" onClick={() => { setMobileMenuOpen(false); logout(); }} type="button"><LogOut size={15} /> Keluar</button>
-                </>
-              ) : (
-                <>
-                  <button className="button button-outline" onClick={() => { setMobileMenuOpen(false); startAuth("login"); }} type="button">Masuk</button>
-                  <button className="button button-primary" onClick={() => { setMobileMenuOpen(false); startAuth("register"); }} type="button">Daftar <ArrowUpRight size={15} /></button>
-                </>
-              )}
-            </div>
-          </aside>
-        </div>
-      )}
+      {!dashboardShellUser && <nav className="public-bottom-nav" aria-label="Navigasi utama">
+        {navigation.map(({ id, mobileLabel, icon: Icon }) => (
+          <a key={id} className={`public-bottom-nav-link ${isNavigationSectionActive(id) ? "is-active" : ""}`} href={sectionHref(id)} aria-current={isNavigationSectionActive(id) ? "location" : undefined} onClick={() => onNavigationClick(id)}>
+            <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
+            <span>{mobileLabel}</span>
+          </a>
+        ))}
+      </nav>}
 
       {(error || notice) && (
         <div className={`toast ${error ? "toast-error" : "toast-success"}`} role="status">
@@ -957,7 +925,7 @@ function App() {
         </div>
       )}
 
-      <main className={`main-content ${transitioning ? "page-exit" : "page-enter"}`}>
+      <main className={`main-content ${activeTab !== "dashboard" ? "public-main-content" : ""} ${transitioning ? "page-exit" : "page-enter"}`}>
           <>
             {activeTab === "home" && <HomePage events={events} directoryEvents={visibleEvents} search={search} setSearch={setSearch} statusFilter={statusFilter} setStatusFilter={setStatusFilter} sortBy={sortBy} setSortBy={setSortBy} products={products} catalogEntries={catalogEntries} loading={loading} onSelect={openEvent} onRegister={() => startAuth("register")} onLogin={() => startAuth("login")} onExplore={() => document.getElementById("event")?.scrollIntoView({ behavior: "smooth" })} onOpenVoting={() => openTab("voting")} onOpenTicketing={() => openTab("tickets")} onOpenCatalog={() => openTab("merch")} onTerms={() => openTab("terms")} onPrivacy={() => openTab("privacy")} onRefund={() => openTab("refund")} />}
             {activeTab === "voting" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat E-Voting...</span></div>}><EVotingPage /></Suspense>}
@@ -1339,6 +1307,15 @@ function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh })
 function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onEventCreate, onEventUpdate, onEventStatus, busyId, onExploreEvents, onSelectEvent, onEditProfile, onRefresh, onLogout, transitionView }) {
   const [participantTab, setParticipantTab] = useState("dashboard");
   const [organizerSection, setOrganizerSection] = useState("dashboard");
+  const [organizerSidebarCollapsed, setOrganizerSidebarCollapsed] = useState(() => isOrganizer(user) ? readDashboardSidebarCollapsed(user.role) : false);
+  useEffect(() => {
+    if (!isOrganizer(user)) return;
+    try {
+      window.localStorage.setItem(dashboardSidebarStorageKey(user.role), String(organizerSidebarCollapsed));
+    } catch (error) {
+      console.warn("Preferensi sidebar dashboard tidak dapat disimpan.", error);
+    }
+  }, [organizerSidebarCollapsed, user?.role]);
   const roleNames = {
     PARTICIPANT: "Dashboard Peserta",
     ORGANIZER: "Dashboard Penyelenggara",
@@ -1370,6 +1347,16 @@ function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onE
       { id: "ticketing-config", label: "Konfigurasi E-Tiketing", icon: Ticket },
       { id: "scanner", label: "QR Scanner", icon: ScanLine }
     ];
+    const organizerMenus = [
+      { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+      ...organizerSections.map((item) => item.id === "events" ? { ...item, count: data.events.length } : item),
+      { id: "create", label: "Ajukan Event", icon: Plus }
+    ];
+    const organizerPrimaryMenuIds = ["dashboard", "events", "registrations", "participant-config"];
+    const organizerPrimaryMenus = organizerMenus
+      .filter(({ id }) => organizerPrimaryMenuIds.includes(id))
+      .map((item) => ({ ...item, shortLabel: ({ dashboard: "Home", events: "Event", registrations: "Daftar", "participant-config": "Peserta" })[item.id] }));
+    const organizerSecondaryMenus = organizerMenus.filter(({ id }) => !organizerPrimaryMenuIds.includes(id));
     const loadParticipants = async (eventId) => {
       const result = await api(`/admin/events/${encodeURIComponent(eventId)}/participants`);
       return result;
@@ -1396,7 +1383,19 @@ function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onE
       await onRefresh();
     };
     const loadRegistrationPreview = (registrationId) => api(`/admin/registrations/${encodeURIComponent(registrationId)}/preview`);
-    return <section className="section-wrap dashboard-page organizer-dashboard">
+    return <section className={`dashboard-page dashboard-app-page organizer-dashboard organizer-dashboard-app-page${organizerSidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
+    <DashboardAppSidebar
+      user={user}
+      roleLabel="Penyelenggara"
+      activeId={organizerSection}
+      menus={organizerMenus}
+      collapsed={organizerSidebarCollapsed}
+      onToggleCollapsed={() => setOrganizerSidebarCollapsed((value) => !value)}
+      onSelect={(id) => transitionView(() => setOrganizerSection(id))}
+      onProfile={() => transitionView(() => setOrganizerSection("profile"))}
+      onLogout={onLogout}
+    />
+    <div className="dashboard-app-main">
     <div className="dashboard-heading dashboard-heading-banner">
       <DashboardWelcomeBanner
         variant="blue"
@@ -1407,19 +1406,6 @@ function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onE
         message="Pantau event dan kelola pendaftaran peserta dalam satu tempat."
       />
     </div>
-    <div className="organizer-dashboard-workspace">
-      <aside className="organizer-sidebar" aria-label="Menu akun penyelenggara">
-        <div className="organizer-sidebar-brand"><span><Trophy size={18} /></span><strong>Rekap Baris</strong><small>RUANG PENYELENGGARA</small></div>
-        <nav>
-          <button type="button" className={organizerSection === "dashboard" ? "is-active" : ""} onClick={() => transitionView(() => setOrganizerSection("dashboard"))}><LayoutDashboard size={17} />Dashboard</button>
-          {organizerSections.map(({ id, label, icon: Icon }) => <button key={id} type="button" className={organizerSection === id ? "is-active" : ""} onClick={() => transitionView(() => setOrganizerSection(id))}><Icon size={17} />{label}{id === "events" && <span>{data.events.length}</span>}</button>)}
-          <button type="button" className={organizerSection === "create" ? "is-active" : ""} onClick={() => transitionView(() => setOrganizerSection("create"))}><Plus size={17} />Ajukan Event</button>
-        </nav>
-        <div className="organizer-sidebar-footer">
-          <button type="button" className={organizerSection === "profile" ? "is-active" : ""} onClick={() => transitionView(() => setOrganizerSection("profile"))}><UserRound size={16} />Profil</button>
-          <button type="button" onClick={onLogout}><LogOut size={16} />Keluar</button>
-        </div>
-      </aside>
       <main className="organizer-dashboard-content">
         {organizerSection === "dashboard" && <>
           <div className="organizer-dashboard-metrics">
@@ -1493,6 +1479,16 @@ function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onE
         </article>}
       </main>
     </div>
+    <DashboardMobileNavigation
+      user={user}
+      roleLabel="Penyelenggara"
+      activeId={organizerSection}
+      primaryMenus={organizerPrimaryMenus}
+      secondaryMenus={organizerSecondaryMenus}
+      onSelect={(id) => transitionView(() => setOrganizerSection(id))}
+      onProfile={() => transitionView(() => setOrganizerSection("profile"))}
+      onLogout={onLogout}
+    />
   </section>;
   }
 
@@ -2427,10 +2423,93 @@ function OrganizerEventForm({ eventForm, setEventForm, onEventCreate, busyId }) 
   </article>;
 }
 
+function dashboardSidebarStorageKey(role) {
+  return `rb-dashboard-sidebar-collapsed:${role}`;
+}
+
+function readDashboardSidebarCollapsed(role) {
+  try {
+    return window.localStorage.getItem(dashboardSidebarStorageKey(role)) === "true";
+  } catch (error) {
+    console.warn("Preferensi sidebar dashboard tidak dapat dibaca.", error);
+    return false;
+  }
+}
+
+function DashboardAppSidebar({ user, roleLabel, activeId, menus, collapsed, onToggleCollapsed, onSelect, onProfile, onLogout }) {
+  const selectMenu = (id) => onSelect(id);
+  return <aside className={`dashboard-app-sidebar${collapsed ? " is-collapsed" : ""}`} aria-label={`Menu ${roleLabel}`}>
+    <div className="dashboard-app-sidebar-header">
+      <div className="dashboard-app-brand" title="RekapBaris">
+        <span className="dashboard-app-brand-mark">RB</span>
+        <span className="dashboard-app-brand-copy"><strong>REKAPBARIS</strong><small>{roleLabel.toLocaleUpperCase("id-ID")}</small></span>
+      </div>
+      <button type="button" className="dashboard-app-collapse" aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"} aria-expanded={!collapsed} title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"} onClick={onToggleCollapsed}>
+        {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
+      </button>
+    </div>
+    <nav className="dashboard-app-sidebar-nav">
+      {menus.map(({ id, label, icon: Icon, count }) => <button key={id} type="button" title={label} aria-label={label} aria-current={activeId === id ? "page" : undefined} className={activeId === id ? "is-active" : ""} onClick={() => selectMenu(id)}>
+        <Icon size={19} aria-hidden="true" /><span>{label}</span>{count !== undefined && <small>{count}</small>}
+      </button>)}
+    </nav>
+    <div className="dashboard-app-sidebar-footer">
+      <button type="button" title="Profil" aria-label="Profil" onClick={onProfile}><UserRound size={18} aria-hidden="true" /><span>Profil</span></button>
+      <button type="button" title="Logout" aria-label="Logout" onClick={onLogout}><LogOut size={18} aria-hidden="true" /><span>Logout</span></button>
+    </div>
+  </aside>;
+}
+
+function DashboardMobileNavigation({ user, roleLabel, activeId, primaryMenus, secondaryMenus, onSelect, onProfile, onLogout }) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const selectMenu = (id) => {
+    onSelect(id);
+    setDrawerOpen(false);
+  };
+  return createPortal(<>
+    <nav className="dashboard-mobile-bottom-nav" aria-label={`Navigasi ${roleLabel}`}>
+      {primaryMenus.map(({ id, shortLabel, label, icon: Icon }) => <button key={id} type="button" className={activeId === id ? "is-active" : ""} aria-current={activeId === id ? "page" : undefined} onClick={() => selectMenu(id)}>
+        <Icon size={19} aria-hidden="true" /><span>{shortLabel || label}</span>
+      </button>)}
+      <button type="button" className={secondaryMenus.some(({ id }) => id === activeId) ? "is-active" : ""} aria-expanded={drawerOpen} aria-controls="dashboard-mobile-drawer" onClick={() => setDrawerOpen(true)}>
+        <SlidersHorizontal size={19} aria-hidden="true" /><span>Lainnya</span>
+      </button>
+    </nav>
+    {drawerOpen && <div className="dashboard-mobile-drawer-layer">
+      <button type="button" className="dashboard-mobile-drawer-backdrop" aria-label="Tutup menu" onClick={() => setDrawerOpen(false)} />
+      <aside id="dashboard-mobile-drawer" className="dashboard-mobile-drawer" role="dialog" aria-modal="true" aria-label={`Menu lainnya ${roleLabel}`}>
+        <div className="dashboard-mobile-drawer-header">
+          <div className="dashboard-mobile-account">
+            <span className="dashboard-mobile-account-avatar">{user?.avatarUrl || user?.image ? <img src={user.avatarUrl || user.image} alt="" /> : <UserRound size={20} />}</span>
+            <span><strong>{user?.name || roleLabel}</strong><small>{roleLabel}{user?.email ? ` · ${user.email}` : ""}</small></span>
+          </div>
+          <button type="button" className="dashboard-mobile-drawer-close" aria-label="Tutup menu" onClick={() => setDrawerOpen(false)}><X size={20} /></button>
+        </div>
+        <nav className="dashboard-mobile-drawer-links" aria-label="Menu sekunder">
+          {secondaryMenus.map(({ id, label, icon: Icon, count }) => <button key={id} type="button" className={activeId === id ? "is-active" : ""} aria-current={activeId === id ? "page" : undefined} onClick={() => selectMenu(id)}>
+            <Icon size={18} aria-hidden="true" /><span>{label}</span>{count !== undefined && <small>{count}</small>}
+          </button>)}
+        </nav>
+        <div className="dashboard-mobile-drawer-account-actions">
+          <button type="button" onClick={() => { onProfile(); setDrawerOpen(false); }}><UserRound size={18} aria-hidden="true" />Profil</button>
+          <button type="button" onClick={onLogout}><LogOut size={18} aria-hidden="true" />Logout</button>
+        </div>
+      </aside>
+    </div>}
+  </>, document.body);
+}
+
 function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile }) {
   const canDeleteUsers = user?.canDeleteUsers === true
     || user?.username?.trim().toLowerCase() === "monkey_d_luffy";
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readDashboardSidebarCollapsed(user?.role || "ADMIN"));
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(dashboardSidebarStorageKey(user?.role || "ADMIN"), String(sidebarCollapsed));
+    } catch (error) {
+      console.warn("Preferensi sidebar dashboard tidak dapat disimpan.", error);
+    }
+  }, [sidebarCollapsed, user?.role]);
   const loadEventSummary = useCallback((id) => api(`/admin/events/${encodeURIComponent(id)}/summary`), []);
   const loadEventParticipants = useCallback(async (id) => {
     const result = await api(`/admin/events/${encodeURIComponent(id)}/participants`);
@@ -2454,6 +2533,11 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
     { id: "payments", label: "Rekap Transaksi", icon: CreditCard },
     { id: "merch", label: "Katalog", icon: ShoppingBag },
   ];
+  const primaryMenuIds = ["overview", "registrations", "events", "scoring-config"];
+  const primaryMenus = sections
+    .filter(({ id }) => primaryMenuIds.includes(id))
+    .map((item) => ({ ...item, shortLabel: ({ overview: "Home", registrations: "Daftar", events: "Event", "scoring-config": "Nilai" })[item.id] }));
+  const secondaryMenus = sections.filter(({ id }) => !primaryMenuIds.includes(id));
   const dashboardMenuGroups = [
     { title: "Manajemen Event & Pendaftaran", icon: CalendarDays, sections: ["events", "registrations", "participant-config", "event-summary"] },
     { title: "Konfigurasi & Operasional Penilaian", icon: SlidersHorizontal, sections: ["scoring-config", "score-edit", "leaderboard", "ranking-config"] },
@@ -2468,7 +2552,19 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
     (Array.isArray(event.ticketConfiguration) && event.ticketConfiguration.length > 0) || Number(event.ticketPrice) > 0
   ).length;
 
-  return <section className="section-wrap dashboard-page">
+  return <section className={`dashboard-page dashboard-app-page admin-dashboard-page${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
+    <DashboardAppSidebar
+      user={user}
+      roleLabel={user?.role === "ADMIN" ? "Admin" : "Tim Rekap"}
+      activeId={section}
+      menus={sections}
+      collapsed={sidebarCollapsed}
+      onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
+      onSelect={setSection}
+      onProfile={onEditProfile}
+      onLogout={onLogout}
+    />
+    <div className="dashboard-app-main">
     <div className="dashboard-heading dashboard-heading-banner">
       <DashboardWelcomeBanner
         variant="blue"
@@ -2478,21 +2574,6 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
         message="Kelola event, penilaian, akun, dan transaksi dari satu tempat."
       />
     </div>
-    <div className={`dashboard-layout${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
-      <aside className="dashboard-sidebar">
-        <div className="dashboard-sidebar-brand">
-          <button type="button" className="dashboard-sidebar-collapse" aria-label={sidebarCollapsed ? "Perluas sidebar" : "Ciutkan sidebar"} aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed((value) => !value)}>
-            {sidebarCollapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
-          </button>
-        </div>
-        <div className="dashboard-sidebar-links">
-          {sections.map(({ id, label, icon: Icon }) => <button key={id} title={label} className={section === id ? "is-active" : ""} onClick={() => setSection(id)} type="button" aria-current={section === id ? "page" : undefined}><Icon size={18} aria-hidden="true" /><span>{label}</span></button>)}
-        </div>
-        <div className="dashboard-sidebar-footer">
-          <button type="button" title="Profil / Edit Profil" onClick={onEditProfile}><UserRound size={18} aria-hidden="true" /><span>Profil / Edit Profil</span></button>
-          <button className="dashboard-sidebar-logout" title="Logout" type="button" onClick={onLogout}><LogOut size={18} aria-hidden="true" /><span>Logout</span></button>
-        </div>
-      </aside>
       <div className="dashboard-content">
         <Suspense fallback={<div className="dashboard-wait" role="status"><span className="loader-orbit" /><span>Memuat fitur dashboard...</span></div>}>
         {section === "overview" && !summary ? <div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat data dashboard...</span></div> : section === "overview" ? <>
@@ -2602,6 +2683,16 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
         </Suspense>
       </div>
     </div>
+    <DashboardMobileNavigation
+      user={user}
+      roleLabel={user?.role === "ADMIN" ? "Admin" : "Tim Rekap"}
+      activeId={section}
+      primaryMenus={primaryMenus}
+      secondaryMenus={secondaryMenus}
+      onSelect={setSection}
+      onProfile={onEditProfile}
+      onLogout={onLogout}
+    />
   </section>;
 }
 
@@ -2829,7 +2920,7 @@ function EmptyState({ icon: Icon, title, text }) {
 }
 
 function Footer({ onNavigate }) {
-  return <footer className="site-footer"><div className="section-wrap footer-main"><div className="footer-brand"><button className="brand" type="button" onClick={() => onNavigate("home")}><img src="/assets/logo.png" alt="Rekap Baris" decoding="async" /></button><p>Solusi digital untuk energi event yang menyatukan.</p><a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={17} /></a></div><div className="footer-column"><span>JELAJAHI</span>{navigation.slice(1, 5).map(({ id, label }) => <button key={id} onClick={() => onNavigate(id)} type="button">{label}</button>)}</div><div className="footer-column"><span>PLATFORM</span><button onClick={() => onNavigate("about")} type="button">Tentang kami</button><button onClick={() => onNavigate("events")} type="button">Untuk komunitas</button><button onClick={() => onNavigate("about")} type="button">Pusat bantuan</button></div><div className="footer-note"><span className="eyebrow">MOMEN BESAR DIMULAI DI SINI</span><p>Rancang pengalaman event yang bermakna.</p><button className="text-link" onClick={() => onNavigate("events")} type="button">Mulai menjelajah <ArrowRight size={14} /></button></div></div><div className="section-wrap footer-bottom"><span>© {new Date().getFullYear()} Rekap Baris. Dibuat untuk kebersamaan.</span><nav className="footer-legal"><button type="button" onClick={() => onNavigate("terms")}>Syarat &amp; Ketentuan</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("privacy")}>Kebijakan Privasi</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("refund")}>Kebijakan Pengembalian Dana</button></nav></div></footer>;
+  return <footer className="site-footer"><div className="section-wrap footer-main"><div className="footer-brand"><button className="brand" type="button" onClick={() => onNavigate("home")}><img src="/assets/logo.png" alt="Rekap Baris" decoding="async" /></button><p>Solusi digital untuk energi event yang menyatukan.</p><a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={17} /></a></div><div className="footer-column"><span>JELAJAHI</span>{navigation.slice(1, 5).map(({ id, label }) => <button key={id} onClick={() => onNavigate(id)} type="button">{label}</button>)}</div><div className="footer-column"><span>PLATFORM</span><span className="footer-static-item">Manajemen event terintegrasi</span><span className="footer-static-item">Penilaian dan hasil transparan</span><span className="footer-static-item">Pembayaran digital</span></div><div className="footer-note"><span className="eyebrow">MOMEN BESAR DIMULAI DI SINI</span><p>Rancang pengalaman event yang bermakna.</p><button className="text-link" onClick={() => onNavigate("events")} type="button">Mulai menjelajah <ArrowRight size={14} /></button></div></div><div className="section-wrap footer-bottom"><span>© {new Date().getFullYear()} Rekap Baris. Dibuat untuk kebersamaan.</span><nav className="footer-legal"><button type="button" onClick={() => onNavigate("terms")}>Syarat &amp; Ketentuan</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("privacy")}>Kebijakan Privasi</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("refund")}>Kebijakan Pengembalian Dana</button></nav></div></footer>;
 }
 
 export default App;

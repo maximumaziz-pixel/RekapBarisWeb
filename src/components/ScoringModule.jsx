@@ -1321,13 +1321,13 @@ export default function ScoringModule({
             </label>
             <div className="score-review-table-wrap">
               <table className="score-review-roster-table">
-                <thead><tr><th>No. Urut</th><th>Nama Tim / Peserta</th><th>Status Penilaian</th><th>Aksi</th></tr></thead>
+                <thead><tr><th className="score-sticky-number">No. Urut</th><th className="score-sticky-name">Nama Tim / Peserta</th><th>Status Penilaian</th><th>Aksi</th></tr></thead>
                 <tbody>
                   {sortedParticipants.filter((participant) => `${formatSchoolTeamName(participant)} ${participant.number || ""}`.toLocaleLowerCase("id-ID").includes(scoreParticipantSearch.trim().toLocaleLowerCase("id-ID"))).map((participant, index) => {
                     const status = statusFor(participant);
                     return <tr key={participant.registrationId}>
-                      <td className="score-review-number" data-label="No. Urut">{String(participant.number || index + 1).padStart(2, "0")}</td>
-                      <td className="score-review-name" data-label="Nama Tim / Peserta">{formatSchoolTeamName(participant) || participant.participantName || "Peserta"}</td>
+                      <td className="score-review-number score-sticky-number" data-label="No. Urut">{String(participant.number || index + 1).padStart(2, "0")}</td>
+                      <td className="score-review-name score-sticky-name" data-label="Nama Tim / Peserta">{formatSchoolTeamName(participant) || participant.participantName || "Peserta"}</td>
                       <td data-label="Status Penilaian"><span className={`score-review-status ${status.className}`}><Check size={14} />{status.label === "SUDAH" ? "Selesai Dinilai" : status.label === "PROSES" ? "Dalam Proses" : "Belum Dinilai"}</span></td>
                       <td data-label="Aksi"><button className="button button-outline score-review-open" type="button" onClick={() => {
                         setSelectedParticipantId(participant.registrationId);
@@ -2249,9 +2249,9 @@ export default function ScoringModule({
                   </th>
                 </tr>}
                 <tr>
-                  <th rowSpan="2">{columnNames.number || "No."}</th>
+                  <th className="score-sticky-number" rowSpan="2">{columnNames.number || "No."}</th>
                   {tab !== "master" &&                   <th rowSpan="2">{columnNames.rank || "Peringkat"}</th>}
-                  <th rowSpan="2">NAMA SEKOLAH/TIM</th>
+                  <th className="score-sticky-name" rowSpan="2">NAMA SEKOLAH/TIM</th>
                   {shownCategories.map((category) => <th key={category.id} colSpan={(category.sourceCategories ? category.judges : categoryJudges(category)).length + 1}>{category.name}</th>)}
                   {tab !== "master" && <th rowSpan="2">{columnNames.comparison || group?.comparisonLabel || "Pembanding"}</th>}
                   <th rowSpan="2">{tab === "master" ? columnNames.total || "Nilai akhir" : columnNames.total || "Total"}</th>
@@ -2260,9 +2260,9 @@ export default function ScoringModule({
                 <tr>{shownCategories.flatMap((category) => [...(category.sourceCategories ? category.judges : categoryJudges(category)).map((judge) => <th key={`${category.id}-${judge.id}`}>{labelOf(judge)}</th>), <th key={`${category.id}-total`}>Total</th>])}</tr>
               </thead>
               <tbody>{resultParticipants.map((participant, index) => <tr key={participant.registrationId}>
-                <td className="font-mono tabular-nums">{index + 1}</td>
+                <td className="score-sticky-number font-mono tabular-nums">{index + 1}</td>
                 {tab !== "master" && <td className="font-mono tabular-nums">{participant.rank ?? "—"}</td>}
-                <td>{formatSchoolTeamName(participant) || "—"}</td>
+                <td className="score-sticky-name">{formatSchoolTeamName(participant) || "—"}</td>
                 {shownCategories.flatMap((category) => [...(category.sourceCategories ? category.judges : categoryJudges(category)).map((judge) => <td className="font-mono tabular-nums" key={`${category.id}-${judge.id}`}>{scoreText(categoryValueForJudge(participant, category, judge))}</td>), <td className="font-mono tabular-nums" key={`${category.id}-total`}>{scoreText(categoryTotalFor(participant, category))}</td>])}
                 {tab !== "master" && <td className="font-mono tabular-nums">{comparisonText(participant.comparisonValue, group)}</td>}
                 <td className="font-mono tabular-nums">{scoreText(tab === "master" ? participant.total : participant.rankingTotal)}</td>

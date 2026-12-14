@@ -67,8 +67,10 @@ export default function ParticipantRegistrationsPage() {
             <div className="participant-registration-main">
               <div className="participant-registration-poster">{item.event.posterUrl ? <img src={item.event.posterUrl} alt={`Poster ${item.event.name}`} decoding="async" loading="lazy" /> : <CalendarDays size={25} />}</div>
               <div className="participant-registration-info">
-                <span className={`participant-status status-${item.status.toLowerCase()}`}>{statusLabel[item.status] || item.status}</span>
-                <h2>{item.event.name}</h2>
+                <div className="participant-registration-title-row">
+                  <h2>{item.event.name}</h2>
+                  <span className={`participant-status status-${item.status.toLowerCase()}`}>{statusLabel[item.status] || item.status}</span>
+                </div>
                 <div className="participant-registration-meta">
                   <span><CalendarDays size={14} />{formatEventCompetitionDates(item.event)}</span>
                   <span><MapPin size={14} />{item.event.location || item.event.institution || 'Lokasi segera diumumkan'}</span>
@@ -81,7 +83,7 @@ export default function ParticipantRegistrationsPage() {
                 </p>
               </div>
             </div>
-            <div className="participant-registration-actions hud-card">
+            <div className="participant-registration-actions">
               <button className="participant-outline-button" type="button" aria-expanded={isExpanded} onClick={() => setExpanded((current) => ({ ...current, [item.id]: !isExpanded }))}>
                 <ChevronDown size={15} />{isExpanded ? 'Tutup Detail' : 'Detail Tim'}
               </button>
@@ -92,7 +94,7 @@ export default function ParticipantRegistrationsPage() {
               <button className="participant-outline-button" type="button" onClick={() => setReceipt(item)}><Download size={15} />Bukti Pendaftaran</button>
               {item.status === 'APPROVED' && item.receiptNumber && <a className="participant-outline-button" href={`/api/participant/registrations/${encodeURIComponent(item.id)}/receipt`}><Download size={15} />Unduh Kwitansi Resmi (PDF)</a>}
             </div>
-            {isExpanded && <div className="participant-registration-details hud-card">
+            {isExpanded && <div className="participant-registration-details">
               <div><span>Nama peserta</span><strong>{item.participantName}</strong></div>
               <div><span>Nama tim / pasukan</span><strong>{item.teamName || '—'}</strong></div>
               <div><span>Instansi penyelenggara</span><strong>{item.event.institution || '—'}</strong></div>
