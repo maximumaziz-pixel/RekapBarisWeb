@@ -343,7 +343,7 @@ function App() {
       ["users", () => api("/admin/users")],
       ["userMetrics", () => api("/admin/users/metrics")],
       ["events", () => api("/admin/events")],
-      ["payments", () => api("/admin/payments")],
+      ["payments", () => user?.role === "ADMIN" ? api("/admin/payments") : Promise.resolve({ payments: [] })],
       ["products", () => api("/admin/products")],
       ["merchOrders", () => api("/admin/merch/orders")],
       ["catalogEntries", () => api("/admin/catalog")]
@@ -376,7 +376,7 @@ function App() {
     if (failed.length) {
       setError(`Sebagian data dashboard belum dapat dimuat: ${failed.map((item) => item.label).join(", ")}.`);
     }
-  }, []);
+  }, [user?.role]);
 
   const refreshCatalogData = useCallback(async () => {
     await Promise.all([refreshCatalog(), refreshDashboard()]);
@@ -994,7 +994,7 @@ function App() {
               onProductCreate={createProduct}
               onProductUpdate={updateProduct}
               onVariantUpdate={updateProductVariant}
-              onUserStatus={(id, status) => changeStatus(`/admin/users/${id}/status`, status)}
+              onUserStatus={(id, status, reason = "") => changeStatus(`/admin/users/${id}/status`, status, refreshDashboard, reason)}
               onUserDelete={deleteAccount}
               onEventStatus={(id, status) => changeStatus(`/admin/events/${id}/status`, status)}
               onRequest={api}
@@ -1063,7 +1063,7 @@ function App() {
   );
 }
 
-function HomePage({
+export function HomePage({
   events, directoryEvents, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy,
   products, catalogEntries, loading, onSelect, onRegister, onLogin, onExplore,
   onOpenVoting, onOpenTicketing, onOpenCatalog, onTerms, onPrivacy, onRefund
@@ -1220,13 +1220,13 @@ function AboutPage({ onJoin, id }) {
   return <section id={id} className={`section-wrap about-page home-anchor-section${id ? " home-scroll-reveal" : ""}`}><div className="about-cover"><span className="eyebrow">RUANG UNTUK SEMUA BARIS</span><h1>Tentang Rekap Baris</h1><p>Rekap Baris adalah platform digital untuk membuat pengelolaan event, kompetisi, dukungan komunitas, dan ticketing lebih sederhana.</p><button className="button button-primary button-large" onClick={onJoin} type="button">Bertumbuh bersama <ArrowRight size={16} /></button><div className="about-orbit">RB</div></div><div className="about-values"><div><span>01 / KONEKSI</span><h3>Satu ruang untuk seluruh ekosistem event.</h3><p>Penyelenggara, peserta, juri, dan penonton dapat terhubung lewat pengalaman yang konsisten.</p></div><div><span>02 / TRANSPARANSI</span><h3>Proses yang jelas, data yang tertata.</h3><p>Moderasi event dan akun menjaga ruang publik tetap terpercaya dan nyaman digunakan.</p></div><div><span>03 / KEBERSAMAAN</span><h3>Semangat komunitas tetap menjadi pusatnya.</h3><p>Teknologi hadir untuk mendukung momen kebersamaan, bukan menggantikannya.</p></div></div></section>;
 }
 
-function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh }) {
+function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh, isNextApp = false }) {
   const [section, setSection] = useState("overview");
   const access = Array.isArray(data.staffAccess) ? data.staffAccess : [];
   const permissions = new Set(access.flatMap((entry) => entry.permissions || []));
   const items = [
     { id: "registrations", label: "Pendaftaran", permission: "registrations", icon: ClipboardList },
-    { id: "score-edit", label: "Edit Nilai & Penalti", permission: "score-edit", icon: ShieldCheck },
+    { id: "score-edit", label: isNextApp ? "Rekap Nilai, Waktu & Penalti" : "Edit Nilai & Penalti", permission: "score-edit", icon: ShieldCheck },
     { id: "leaderboard", label: "Leaderboard", permission: "leaderboard", icon: Trophy },
     { id: "scanner", label: "QR Scanner", permission: ["registration-scanner", "ticket-scanner"], icon: ScanLine }
   ].filter((item) => Array.isArray(item.permission)
@@ -1273,10 +1273,10 @@ function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh })
           </div>
           <article className="dashboard-panel organizer-dashboard-panel">
             <div className="panel-heading"><div><span className="eyebrow">RUANG KERJA STAF</span><h3>Event yang ditugaskan</h3></div><Users size={18} /></div>
-            {access.map(({ event, division, permissions: eventPermissions }) => <div className="member-dashboard-row" key={event.id}>
+            {access.length ? access.map(({ event, division, permissions: eventPermissions }) => <div className="member-dashboard-row" key={event.id}>
               <strong>{event.name}</strong><span>{division.replaceAll("_", " ")}</span>
               <small>{event.institution} · {event._count?.registrations || 0} tim · {eventPermissions.join(", ")}</small>
-            </div>)}
+            </div>) : isNextApp && <p className="empty-inline">Belum ada event yang ditugaskan ke akun ini. Hubungi penyelenggara jika Anda seharusnya memiliki akses.</p>}
           </article>
         </>}
         {section === "registrations" && permissions.has("registrations") && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pendaftaran...</span></div>}>
@@ -1291,7 +1291,7 @@ function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh })
           />
         </Suspense>}
         {section === "score-edit" && permissions.has("score-edit") && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat penilaian...</span></div>}>
-          <ScoringModule key="event-staff-scoring" events={scoreAccess.filter((entry) => entry.permissions.includes("score-edit")).map((entry) => entry.event)} mode="recap" initialTab="master" />
+          <ScoringModule key="event-staff-scoring" events={scoreAccess.filter((entry) => entry.permissions.includes("score-edit")).map((entry) => entry.event)} mode="recap" initialTab="master" judgeScoresReadOnly={isNextApp} canManageTierLocks={!isNextApp} />
         </Suspense>}
         {section === "leaderboard" && permissions.has("leaderboard") && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat leaderboard...</span></div>}>
           <ScoringModule key="event-staff-leaderboard" events={scoreAccess.filter((entry) => entry.permissions.includes("leaderboard")).map((entry) => entry.event)} mode="recap" initialTab="overall" />
@@ -1304,7 +1304,7 @@ function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh })
   </section>;
 }
 
-function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onEventCreate, onEventUpdate, onEventStatus, busyId, onExploreEvents, onSelectEvent, onEditProfile, onRefresh, onLogout, transitionView }) {
+export function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onEventCreate, onEventUpdate, onEventStatus, busyId, onExploreEvents, onSelectEvent, onEditProfile, onRefresh, onLogout, transitionView, isNextApp = false }) {
   const [participantTab, setParticipantTab] = useState("dashboard");
   const [organizerSection, setOrganizerSection] = useState("dashboard");
   const [organizerSidebarCollapsed, setOrganizerSidebarCollapsed] = useState(() => isOrganizer(user) ? readDashboardSidebarCollapsed(user.role) : false);
@@ -1324,7 +1324,7 @@ function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onE
     EVENT_STAFF: "Dashboard Staf Panitia"
   };
   if (!data) return <section className="section-wrap dashboard-page"><div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat dashboard...</span></div></section>;
-  if (user.role === "EVENT_STAFF") return <EventStaffDashboard user={user} data={data} onEditProfile={onEditProfile} onLogout={onLogout} onRefresh={onRefresh} />;
+  if (user.role === "EVENT_STAFF") return <EventStaffDashboard user={user} data={data} onEditProfile={onEditProfile} onLogout={onLogout} onRefresh={onRefresh} isNextApp={isNextApp} />;
   if (user.role === "PARTICIPANT") return <ParticipantDashboard
     user={user}
     data={data}
@@ -2499,7 +2499,7 @@ function DashboardMobileNavigation({ user, roleLabel, activeId, primaryMenus, se
   </>, document.body);
 }
 
-function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile }) {
+export function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile }) {
   const canDeleteUsers = user?.canDeleteUsers === true
     || user?.username?.trim().toLowerCase() === "monkey_d_luffy";
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readDashboardSidebarCollapsed(user?.role || "ADMIN"));
@@ -2532,7 +2532,7 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
     { id: "scanner", label: "QR Scanner", icon: ScanLine },
     { id: "payments", label: "Rekap Transaksi", icon: CreditCard },
     { id: "merch", label: "Katalog", icon: ShoppingBag },
-  ];
+  ].filter(({ id }) => id !== "payments" || user?.role === "ADMIN");
   const primaryMenuIds = ["overview", "registrations", "events", "scoring-config"];
   const primaryMenus = sections
     .filter(({ id }) => primaryMenuIds.includes(id))
@@ -2630,14 +2630,14 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
         </> : section === "ticketing-config" ? <>
           <PanelTitle kicker="PENGATURAN PLATFORM" title="Konfigurasi E-Tiketing" text="Pilih event dan tingkatan untuk melihat daftar peserta dan penjualan. Pengaturan harga serta kuota hanya tersedia untuk Admin." />
           <TicketingConfigCard events={data.events} onRequest={onRequest} canSetPrice={user?.role === "ADMIN"} />
-        </> : section === "scanner" ? <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={onRequest} /></Suspense> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" /> : section === "users" ? <UserManagementDashboard
+        </> : section === "scanner" ? <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={onRequest} /></Suspense> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" canUnlockSubmissions={user?.role === "ADMIN"} /> : section === "users" ? <UserManagementDashboard
           users={data.users}
           metrics={data.userMetrics}
           busyId={busyId}
           canDeleteUsers={canDeleteUsers}
           currentUserId={user?.id}
           onApprove={(id) => onUserStatus(id, "ACTIVE")}
-          onReject={(id, reason) => changeStatus(`/admin/users/${encodeURIComponent(id)}/status`, "REJECTED", onRefresh, reason)}
+          onReject={(id, reason) => onUserStatus(id, "REJECTED", reason)}
           onDelete={onUserDelete}
           onCreate={(account) => onRequest("/admin/users", { method: "POST", body: JSON.stringify(account) })}
           onRefresh={onRefresh}
@@ -2661,9 +2661,9 @@ function DashboardPage({ user, summary, data, section, setSection, busyId, produ
             await api(`/admin/scoring/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(registrationId)}/tier`, { method: "PATCH", body: JSON.stringify({ tierId }) });
             await refreshDashboard();
           }}
-        /> : section === "payments" ? <>
+        /> : section === "payments" && user?.role === "ADMIN" ? <>
           <PanelTitle kicker="REKAP TRANSAKSI" title="Voting & ticketing" text="Transaksi pembayaran yang diterima melalui Midtrans." />
-          {data.payments.map((payment) => <div className="moderation-card payment-row" key={payment.id}><div className="moderation-icon"><CreditCard size={18} /></div><div className="moderation-copy"><span className={`state-badge state-${payment.status.toLowerCase()}`}>{payment.status}</span><h3>{payment.type} · {payment.event?.name || payment.product?.name || "Rekap Baris"}</h3><p>{payment.user.name} · {payment.orderId} · {new Date(payment.createdAt).toLocaleDateString("id-ID")}</p></div><strong>{rupiah(payment.amount)}</strong></div>)}
+          {data.payments.map((payment) => <div className="moderation-card payment-row" key={payment.id}><div className="moderation-icon"><CreditCard size={18} /></div><div className="moderation-copy"><span className={`state-badge state-${payment.status.toLowerCase()}`}>{payment.status}</span><h3>{payment.type} · {payment.event?.name || payment.product?.name || "Rekap Baris"}</h3><p>{payment.user?.name || payment.buyerName || payment.buyerEmail || "Pembeli"} · {payment.orderId} · {new Date(payment.createdAt).toLocaleDateString("id-ID")}</p></div><strong>{rupiah(payment.amount)}</strong></div>)}
         </> : section === "merch" ? <>
           <CatalogManagementSection entries={data.catalogEntries || []} onRequest={onRequest} onRefresh={onRefreshCatalog} />
           <MerchandiseAdminSection
@@ -2919,7 +2919,7 @@ function EmptyState({ icon: Icon, title, text }) {
   return <div className="empty-state"><div><Icon size={22} /></div><h3>{title}</h3><p>{text}</p></div>;
 }
 
-function Footer({ onNavigate }) {
+export function Footer({ onNavigate }) {
   return <footer className="site-footer"><div className="section-wrap footer-main"><div className="footer-brand"><button className="brand" type="button" onClick={() => onNavigate("home")}><img src="/assets/logo.png" alt="Rekap Baris" decoding="async" /></button><p>Solusi digital untuk energi event yang menyatukan.</p><a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={17} /></a></div><div className="footer-column"><span>JELAJAHI</span>{navigation.slice(1, 5).map(({ id, label }) => <button key={id} onClick={() => onNavigate(id)} type="button">{label}</button>)}</div><div className="footer-column"><span>PLATFORM</span><span className="footer-static-item">Manajemen event terintegrasi</span><span className="footer-static-item">Penilaian dan hasil transparan</span><span className="footer-static-item">Pembayaran digital</span></div><div className="footer-note"><span className="eyebrow">MOMEN BESAR DIMULAI DI SINI</span><p>Rancang pengalaman event yang bermakna.</p><button className="text-link" onClick={() => onNavigate("events")} type="button">Mulai menjelajah <ArrowRight size={14} /></button></div></div><div className="section-wrap footer-bottom"><span>© {new Date().getFullYear()} Rekap Baris. Dibuat untuk kebersamaan.</span><nav className="footer-legal"><button type="button" onClick={() => onNavigate("terms")}>Syarat &amp; Ketentuan</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("privacy")}>Kebijakan Privasi</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("refund")}>Kebijakan Pengembalian Dana</button></nav></div></footer>;
 }
 

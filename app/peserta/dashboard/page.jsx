@@ -121,7 +121,7 @@ export default function ParticipantDashboardPage() {
                 {registrations.map((registration) => <span key={registration.id}>
                   <Link href={assessmentHref(event, registration)}>{registration.teamName || registration.participantName}</Link>
                   <small>{registration.scoringTierName || 'Tingkat belum ditentukan'}</small>
-                  {registration.reregisteredAt && registration.reRegistrationQrToken && <span className="participant-reregistration-qr">
+                  {registration.reRegistrationStatus === 'APPROVED' && <span className="participant-reregistration-qr">
                     <img src={`/api/participant/registrations/${encodeURIComponent(registration.id)}/qr`} alt={`QR daftar ulang ${registration.teamName || registration.participantName}`} decoding="async" loading="lazy" />
                     <small>QR Daftar Ulang · Terverifikasi</small>
                   </span>}

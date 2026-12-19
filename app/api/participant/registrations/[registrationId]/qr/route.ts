@@ -1,37 +1,26 @@
-import QRCode from 'qrcode';
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { requireParticipant } from '@/lib/participant-api';
 
 export const runtime = 'nodejs';
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ registrationId: string }> },
-) {
-  const { user, response } = await requireParticipant();
-  if (response) return response;
+export async function GET(request: Request, { params }: { params: Promise<{ registrationId: string }> }) {
   const { registrationId } = await params;
-  const registration = await prisma.eventRegistration.findFirst({
-    where: { id: registrationId, userId: user!.id },
-    select: { reRegistrationQrToken: true, reregisteredAt: true },
-  });
-  if (!registration?.reRegistrationQrToken || !registration.reregisteredAt) {
-    return NextResponse.json({ error: 'QR daftar ulang belum tersedia atau belum terverifikasi.' }, { status: 404 });
+  try {
+    const backendBase = process.env.BACKEND_INTERNAL_URL || process.env.API_TARGET || 'http://127.0.0.1:3000';
+    const upstream = await fetch(new URL(
+      `/api/participant/registrations/${encodeURIComponent(registrationId)}/qr`,
+      backendBase,
+    ), {
+      headers: { cookie: request.headers.get('cookie') || '' },
+      cache: 'no-store',
+    });
+    const headers = new Headers({ 'Cache-Control': 'private, no-store' });
+    for (const name of ['content-type', 'x-content-type-options']) {
+      const value = upstream.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    return new NextResponse(await upstream.arrayBuffer(), { status: upstream.status, headers });
+  } catch (error) {
+    console.error('Express participant registration QR service could not be reached:', error);
+    return NextResponse.json({ error: 'Layanan QR daftar ulang tidak dapat dijangkau.' }, { status: 502 });
   }
-  const image = await QRCode.toBuffer(registration.reRegistrationQrToken, {
-    type: 'png',
-    errorCorrectionLevel: 'H',
-    margin: 1,
-    width: 360,
-  });
-  const imageBody = new Uint8Array(image.byteLength);
-  imageBody.set(image);
-  return new NextResponse(imageBody, {
-    headers: {
-      'Content-Type': 'image/png',
-      'Cache-Control': 'private, max-age=300',
-      'X-Content-Type-Options': 'nosniff',
-    },
-  });
 }

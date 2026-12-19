@@ -6118,6 +6118,17 @@ table th {
 .score-review-empty { padding: 28px !important; color: #758297 !important; text-align: center !important; }
 .score-review-detail .score-review-page-heading { gap: 14px; }
 .score-review-detail .score-review-heading-row { margin-bottom: 3px; }
+.score-review-submission-admin { margin-bottom: 14px; padding: 16px; }
+.score-review-submission-admin > .panel-heading { margin-bottom: 12px; }
+.score-review-submission-row { display: grid; grid-template-columns: minmax(180px, .7fr) minmax(260px, 1fr); gap: 12px 18px; padding: 12px 0; border-top: 1px solid #e0e6ee; }
+.score-review-submission-row > div:first-child { display: grid; align-content: start; gap: 4px; color: #33445d; }
+.score-review-submission-row > div:first-child span,
+.score-review-submission-row > div:first-child small { color: #65748a; font-size: 12px; }
+.score-review-unlock-control { display: flex; align-items: end; gap: 9px; }
+.score-review-unlock-control label { display: grid; flex: 1; gap: 5px; color: #47566c; font-size: 12px; font-weight: 700; }
+.score-review-unlock-control input { min-width: 0; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; }
+.score-review-submission-history { grid-column: 1 / -1; display: grid; gap: 5px; margin: 0; padding-left: 20px; color: #65748a; font-size: 11px; }
+.score-review-submission-history li span { display: block; }
 .score-review-official-sheet { padding: clamp(14px, 2.2vw, 28px); border: 1px solid #d8dee8; border-radius: 10px; background: #fff; }
 .score-review-official-header { display: grid; grid-template-columns: 100px minmax(0, 1fr) 100px; align-items: center; gap: 18px; min-height: 95px; padding-bottom: 17px; border-bottom: 3px double #263b56; text-align: center; }
 .score-review-official-header > img { width: 100px; height: 75px; object-fit: contain; }
@@ -6207,6 +6218,9 @@ table th {
   .score-review-official-header > div b { font-size: 9px; }
   .score-review-event-mark { width: 48px; height: 48px; font-size: 10px; }
   .score-review-identity { grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 10px; font-size: 11px; }
+  .score-review-submission-row { grid-template-columns: minmax(0, 1fr); }
+  .score-review-unlock-control { align-items: stretch; flex-direction: column; }
+  .score-review-submission-history { grid-column: auto; }
   .score-review-detail-table th,
   .score-review-detail-table td { padding: 6px 5px; font-size: 9px; }
   .score-review-summary { grid-template-columns: minmax(0, 1fr); }

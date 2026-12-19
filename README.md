@@ -1584,7 +1584,7 @@ Salin keluaran `cat` di atas **hanya** ke kolom nilai Secret `VPS_SSH_KEY` di Gi
 
 ### 5.3. File `.github/workflows/deploy.yml`
 
-File di bawah otomatis jalan setiap `push` ke branch `main` dan menjalankan `git pull`, `npm ci`, `npx prisma generate`, `npx prisma migrate deploy`, `npm run build`, lalu `pm2 reload ecosystem.config.js --env production` di VPS:
+File di bawah otomatis jalan setiap `push` ke branch `main` dan menjalankan backup database beserta `uploads/` dan `private-uploads/`, `npm ci`, `npx prisma generate`, pemeriksaan status migrasi tanpa menerapkannya, `npm run build`, lalu `pm2 startOrReload ecosystem.config.js --env production` di VPS. Workflow berhenti bila masih ada migrasi yang belum diterapkan.
 
 ```yaml
 name: Deploy Rekap Baris to VPS
@@ -1617,15 +1617,16 @@ jobs:
           command_timeout: 15m
           script: |
             set -eu
+            export PATH=$PATH:/usr/local/bin:~/.nvm/versions/node/$(ls ~/.nvm/versions/node 2>/dev/null | tail -n 1)/bin
             cd /var/www/rekapbaris
-            git pull origin main
-            npm ci
-            npx prisma generate
 
-            # Backup database + upload sebelum migrasi; workflow berhenti bila backup gagal.
             PGPASSFILE=/home/ubuntu/.pgpass DATABASE_NAME=rekapbaris_db PGUSER=rekapbaris_user PGHOST=127.0.0.1 PGPORT=5432 APP_DIR=/var/www/rekapbaris /home/ubuntu/backup-rekapbaris.sh
 
-            npx prisma migrate deploy
+            git fetch origin main
+            git merge --ff-only origin/main
+            npx prisma migrate status
+            npm ci
+            npx prisma generate
             npm run build
             mkdir -p uploads private-uploads
 
@@ -1637,7 +1638,7 @@ jobs:
 
 Setelah membuat file ini, commit dan push ke `main`. Buka tab **Actions** di GitHub dan pastikan run terbaru berstatus **Success**.
 
-> **Jika database berubah:** sertakan migrasi Prisma (`prisma/migrations/`) yang sudah diuji di komputer lokal. Workflow menjalankan `npx prisma migrate deploy` dan tidak boleh memakai `migrate dev` di VPS. Backup database sebelum merge perubahan skema yang berisiko.
+> **Jika database berubah:** sertakan migrasi Prisma (`prisma/migrations/`) yang sudah diuji dan ditinjau. Workflow hanya menjalankan `npx prisma migrate status` untuk memeriksa status tanpa mengubah database; deploy akan berhenti jika migrasi belum diterapkan. Terapkan migrasi secara manual setelah persetujuan dan backup terverifikasi. Jangan memakai `migrate dev` di VPS.
 
 ---
 

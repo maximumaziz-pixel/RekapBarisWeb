@@ -25,7 +25,7 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:push": "prisma db push",
     "prisma:seed": "prisma db seed",
-    "test:auth": "node --test tests/auth-password.test.js tests/auth-rate-limit.test.js tests/event-schema.test.js tests/midtrans-notification.test.js tests/phone-whatsapp.test.js tests/roles.test.js tests/scoring.test.js tests/shared-session-token.test.mjs tests/super-admin.test.js tests/ticket-code.test.mjs",
+    "test:auth": "node --test tests/account-auth-policy.test.cjs tests/auth-password.test.js tests/auth-rate-limit.test.js tests/event-schema.test.js tests/midtrans-notification.test.js tests/phone-whatsapp.test.js tests/roles.test.js tests/scoring.test.js tests/shared-session-token.test.mjs tests/super-admin.test.js tests/ticket-code.test.mjs",
     "db:generate": "npm run prisma:generate",
     "db:push": "npm run prisma:push",
     "db:seed": "npm run prisma:seed",

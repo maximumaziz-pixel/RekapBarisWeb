@@ -131,6 +131,7 @@ model User {
   judgeAssignments       JudgeAssignment[]
   judgeVoiceNotes        JudgeVoiceNote[]
   competitionScores      CompetitionScore[]  @relation("CompetitionScoreJudge")
+  judgeScoreSubmissions  JudgeScoreSubmission[]
   transactions           Transaction[]
   orders                 Order[]
 
@@ -183,6 +184,7 @@ model Event {
   judgeScores            Score[]
   judgeAssignments       JudgeAssignment[]
   judgeVoiceNotes        JudgeVoiceNote[]
+  judgeScoreSubmissions  JudgeScoreSubmission[]
 
   @@index([status, startsAt])
   @@index([organizerId])
@@ -253,10 +255,12 @@ model EventRegistration {
   createdAt             DateTime                    @default(now())
   payments              Payment[]
   scores                CompetitionScore[]
+  judgeScoreSubmissions JudgeScoreSubmission[]
   rosterMembers         RegistrationMember[]
   reRegistrationRequest RegistrationReRegistration?
   judgeVoiceNotes       JudgeVoiceNote[]
 
+  @@unique([id, eventId])
   @@unique([eventId, scoringTierId, scoringNumber])
   @@index([eventId, status])
   @@index([eventId, participantName])
@@ -358,6 +362,25 @@ model JudgeAssignment {
   @@index([judgeId])
 }
 
+model JudgeScoreSubmission {
+  id             String            @id @default(cuid())
+  eventId        String
+  event          Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registrationId String
+  registration   EventRegistration @relation(fields: [registrationId, eventId], references: [id, eventId], onDelete: Cascade)
+  judgeId        String
+  judge          User              @relation(fields: [judgeId], references: [id], onDelete: Restrict)
+  tierId         String            @default("")
+  locked         Boolean           @default(true)
+  submittedAt    DateTime          @default(now())
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([eventId, registrationId, judgeId, tierId])
+  @@index([judgeId, eventId])
+  @@index([eventId, registrationId, tierId, locked])
+}
+
 model ScoringFormat {
   id            String   @id @default(cuid())
   name          String
@@ -389,6 +412,23 @@ model CompetitionScore {
   @@unique([registrationId, criterionId, judgeId])
   @@index([eventId, registrationId])
   @@index([eventId, criterionId])
+}
+
+model UnattributedCompetitionScoreReview {
+  id             String   @id
+  sourceScoreId  String   @unique
+  eventId        String
+  registrationId String
+  criterionId    String
+  judgeLabel     String
+  value          Int
+  zeroReason     String?
+  scoreCreatedAt DateTime
+  scoreUpdatedAt DateTime
+  status         String   @default("NEEDS_REVIEW")
+  discoveredAt   DateTime @default(now())
+
+  @@index([eventId, registrationId, status])
 }
 
 model ScoringAuditLog {

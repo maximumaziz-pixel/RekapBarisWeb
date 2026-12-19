@@ -1,13 +1,16 @@
-import { auth } from '../../auth';
+import { ExpressAuthorizationError, getExpressUser } from '../../lib/express-auth';
 import { redirect } from 'next/navigation';
 import JuriShell from './JuriShell';
 
 export default async function JuriLayout({ children }) {
-  const session = await auth();
+  let user;
+  try {
+    user = await getExpressUser('DEWAN_JURI');
+  } catch (error) {
+    if (error instanceof ExpressAuthorizationError) redirect('/');
+    throw error;
+  }
+  if (!user) redirect('/login');
 
-  if (!session?.user?.id) redirect('/login');
-  if (session.user.role !== 'DEWAN_JURI') redirect('/');
-  if (!session.user.isVerified) redirect('/login?status=verification-pending');
-
-  return <JuriShell user={session.user}>{children}</JuriShell>;
+  return <JuriShell user={user}>{children}</JuriShell>;
 }

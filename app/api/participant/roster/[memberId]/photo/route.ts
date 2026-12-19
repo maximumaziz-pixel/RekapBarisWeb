@@ -1,46 +1,23 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { requireParticipant } from '@/lib/participant-api';
 
-const rosterDirectory = path.join(process.cwd(), 'uploads', 'private', 'registration-rosters');
-const mimeTypes: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+export const runtime = 'nodejs';
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ memberId: string }> },
-) {
-  const { user, response } = await requireParticipant();
-  if (response) return response;
+export async function GET(request: Request, { params }: { params: Promise<{ memberId: string }> }) {
   const { memberId } = await params;
-  const member = await prisma.registrationMember.findFirst({
-    where: { id: memberId, registration: { userId: user!.id } },
-    select: { photoKey: true },
-  });
-  if (!member || !/^[a-f0-9-]+\.(jpg|png|webp)$/.test(member.photoKey)) {
-    return NextResponse.json({ error: 'Foto personil tidak ditemukan.' }, { status: 404 });
-  }
-
-  const photoPath = path.resolve(rosterDirectory, member.photoKey);
-  if (!photoPath.startsWith(`${path.resolve(rosterDirectory)}${path.sep}`)) {
-    return NextResponse.json({ error: 'Foto personil tidak ditemukan.' }, { status: 404 });
-  }
   try {
-    const image = await readFile(photoPath);
-    const extension = path.extname(member.photoKey).slice(1);
-    return new NextResponse(image, {
-      headers: {
-        'Content-Type': mimeTypes[extension],
-        'Cache-Control': 'private, max-age=300',
-        'X-Content-Type-Options': 'nosniff',
-      },
+    const backendBase = process.env.BACKEND_INTERNAL_URL || process.env.API_TARGET || 'http://127.0.0.1:3000';
+    const upstream = await fetch(new URL(`/api/participant/roster/${encodeURIComponent(memberId)}/photo`, backendBase), {
+      headers: { cookie: request.headers.get('cookie') || '' },
+      cache: 'no-store',
     });
-  } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
-      return NextResponse.json({ error: 'File foto personil tidak ditemukan.' }, { status: 404 });
+    const headers = new Headers({ 'Cache-Control': 'private, no-store' });
+    for (const name of ['content-type', 'x-content-type-options']) {
+      const value = upstream.headers.get(name);
+      if (value) headers.set(name, value);
     }
-    console.error('Failed to read participant roster photo:', error);
-    return NextResponse.json({ error: 'Foto personil tidak dapat dibuka.' }, { status: 500 });
+    return new NextResponse(await upstream.arrayBuffer(), { status: upstream.status, headers });
+  } catch (error) {
+    console.error('Express participant roster photo service could not be reached:', error);
+    return NextResponse.json({ error: 'Layanan foto personil tidak dapat dijangkau.' }, { status: 502 });
   }
 }

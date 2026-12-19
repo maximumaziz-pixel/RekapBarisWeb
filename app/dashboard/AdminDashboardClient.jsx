@@ -1,0 +1,413 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
+import ProfileSettingsModal from '../../src/components/ProfileSettingsModal.jsx';
+import { compressImageFile } from '../../src/utils/compress-image.js';
+import { isValidDateDdMmYyyy } from '../../src/utils/eventDates.js';
+import AdminDashboardShell from './AdminDashboardShell.jsx';
+import AdminEventSummaryPanel from './AdminEventSummaryPanel.jsx';
+
+const DashboardPage = dynamic(
+  () => import('../../src/App.jsx').then((module) => module.DashboardPage),
+  { ssr: false, loading: () => <main className="min-h-screen bg-brand-bg p-8 text-brand-muted">Memuat dashboard...</main> },
+);
+
+const emptyEventForm = {
+  name: '',
+  category: '',
+  institution: '',
+  contactPersonName: '',
+  contactPersonPhone: '',
+  bankName: '',
+  bankAccountNumber: '',
+  description: '',
+  posterFile: null,
+  location: '',
+  quota: '',
+  rulesUrl: '',
+  tiers: [{ id: 'tier-1', name: 'Tingkat 1', registrationFee: 0, competitionDate: '', system: 'REGULAR', maxPerformanceTime: '' }],
+};
+
+const emptyProductForm = { name: '', description: '', imageUrl: '', price: '', stock: '', variants: '' };
+const emptyStaffData = { users: [], userMetrics: {}, events: [], payments: [], products: [], merchOrders: [], catalogEntries: [] };
+const staffRequests = [
+  ['summary', '/admin/summary', 'summary'],
+  ['users', '/admin/users', 'users'],
+  ['userMetrics', '/admin/users/metrics', 'metrics'],
+  ['events', '/admin/events', 'events'],
+  ['payments', '/admin/payments', 'payments'],
+  ['products', '/admin/products', 'products'],
+  ['merchOrders', '/admin/merch/orders', 'orders'],
+  ['catalogEntries', '/admin/catalog', 'entries'],
+];
+const summaryFields = [
+  'users',
+  'pendingUsers',
+  'events',
+  'pendingEvents',
+  'settledPayments',
+  'revenue',
+  'votingVotes',
+  'ticketSales',
+  'merchRevenue',
+  'merchProducts',
+];
+
+async function request(path, options = {}) {
+  const normalizedPath = path.startsWith('/api/') ? path : `/api${path}`;
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const headers = new Headers(options.headers || {});
+  if (!isFormData && options.body && !(options.body instanceof Blob) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const response = await fetch(normalizedPath, {
+    credentials: 'include',
+    ...options,
+    headers,
+  });
+  const contentType = response.headers.get('content-type') || '';
+  const result = response.status === 204 || !contentType.includes('application/json')
+    ? null
+    : await response.json();
+  if (!response.ok) {
+    throw new Error(result?.error || `Permintaan gagal (HTTP ${response.status}).`);
+  }
+  if (response.status !== 204 && !contentType.includes('application/json')) {
+    throw new Error('Server mengembalikan respons yang tidak valid.');
+  }
+  return result;
+}
+
+function eventPayload(form) {
+  if (form.tiers.some((tier) => !isValidDateDdMmYyyy(tier.competitionDate))) {
+    throw new Error('Tanggal Perlombaan setiap tingkatan wajib menggunakan format dd-mm-yyyy.');
+  }
+  const { posterFile, receiptStampFile, receiptSignatureFile, ...fields } = form;
+  delete fields.posterUrl;
+  delete fields.receiptStampUrl;
+  delete fields.receiptSignatureUrl;
+  return {
+    ...fields,
+    quota: form.quota === '' ? null : Number(form.quota),
+    tiers: form.tiers.map((tier) => ({
+      ...tier,
+      registrationFee: tier.registrationFee === '' ? 0 : Number(tier.registrationFee),
+    })),
+  };
+}
+
+export default function AdminDashboardClient() {
+  const router = useRouter();
+  const [user, setUser] = useState(null);
+  const userRoleRef = useRef(null);
+  const [summary, setSummary] = useState(null);
+  const [data, setData] = useState(emptyStaffData);
+  const [section, setSection] = useState('overview');
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [productForm, setProductForm] = useState(emptyProductForm);
+  const [productImageFile, setProductImageFile] = useState(null);
+  const [eventForm, setEventForm] = useState(emptyEventForm);
+
+  const refreshDashboard = useCallback(async () => {
+    const requests = staffRequests.filter(([name]) => name !== 'payments' || userRoleRef.current === 'ADMIN');
+    const results = await Promise.allSettled(requests.map(([, path]) => request(path)));
+    const nextData = {};
+    const failed = [];
+    results.forEach((result, index) => {
+      const [name, , key] = requests[index];
+      if (result.status === 'fulfilled') {
+        if (name === 'summary') {
+          const value = result.value?.summary;
+          if (value && typeof value === 'object' && summaryFields.every((field) => Number.isFinite(value[field]))) {
+            setSummary(value);
+          } else {
+            failed.push(name);
+          }
+        } else nextData[name] = Array.isArray(result.value?.[key]) ? result.value[key] : result.value?.[key] || {};
+      } else {
+        failed.push(name);
+      }
+    });
+    if (Object.keys(nextData).length) setData((current) => ({ ...current, ...nextData }));
+    if (failed.length) {
+      const message = `Sebagian data dashboard belum dapat dimuat: ${failed.join(', ')}.`;
+      setError(message);
+      throw new Error(message);
+    }
+    setError('');
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const initialize = async () => {
+      try {
+        const result = await request('/auth/me');
+        if (!active) return;
+        userRoleRef.current = result.user.role;
+        setUser(result.user);
+        await refreshDashboard();
+      } catch (loadError) {
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Dashboard tidak dapat dimuat.');
+      }
+    };
+    initialize();
+    return () => { active = false; };
+  }, [refreshDashboard]);
+
+  const send = async (path, options) => request(path, options);
+  const loadEventSummary = useCallback((eventId) => (
+    request(`/admin/events/${encodeURIComponent(eventId)}/summary`, { cache: 'no-store' })
+  ), []);
+  const refreshMerchOrders = useCallback(async () => {
+    const [orderResult, productResult] = await Promise.all([
+      request('/admin/merch/orders'),
+      request('/admin/products'),
+    ]);
+    setData((current) => ({ ...current, merchOrders: orderResult.orders, products: productResult.products }));
+    return orderResult.orders;
+  }, []);
+  const refreshCatalog = useCallback(async () => {
+    await refreshDashboard();
+  }, [refreshDashboard]);
+
+  const uploadPoster = async (eventId, file) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      throw new Error('Poster harus JPEG, PNG, atau WebP.');
+    }
+    const compressed = await compressImageFile(file);
+    if (compressed.size > 5 * 1024 * 1024) throw new Error('Ukuran poster maksimal 5 MB.');
+    await request(`/events/${encodeURIComponent(eventId)}/poster`, {
+      method: 'PUT',
+      headers: { 'Content-Type': compressed.type },
+      body: compressed,
+    });
+  };
+
+  const createEvent = async (event) => {
+    event.preventDefault();
+    setBusyId('event-create');
+    setError('');
+    try {
+      const payload = eventPayload(eventForm);
+      const result = await request('/events', { method: 'POST', body: JSON.stringify(payload) });
+      if (eventForm.posterFile) {
+        try {
+          await uploadPoster(result.event.id, eventForm.posterFile);
+        } catch (uploadError) {
+          setNotice(`Event tersimpan, tetapi poster gagal diunggah: ${uploadError.message}`);
+        }
+      }
+      setEventForm(emptyEventForm);
+      await refreshDashboard();
+      setNotice((current) => current || 'Event berhasil diajukan.');
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Event tidak dapat disimpan.');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const updateEvent = async (eventId) => {
+    setBusyId(`event-update-${eventId}`);
+    setError('');
+    try {
+      const payload = eventPayload(eventForm);
+      const result = await request(`/events/${encodeURIComponent(eventId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      if (eventForm.posterFile) await uploadPoster(eventId, eventForm.posterFile);
+      const { receiptStampFile, receiptSignatureFile } = eventForm;
+      if (receiptStampFile || receiptSignatureFile) {
+        const assets = new FormData();
+        if (receiptStampFile) assets.append('stamp', receiptStampFile);
+        if (receiptSignatureFile) assets.append('signature', receiptSignatureFile);
+        await request(`/organizer/events/${encodeURIComponent(eventId)}/receipt-assets`, {
+          method: 'POST',
+          body: assets,
+        });
+      }
+      await refreshDashboard();
+      setNotice('Perubahan event berhasil disimpan.');
+      return result;
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Event tidak dapat diperbarui.');
+      throw actionError;
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const createProduct = async (event) => {
+    event.preventDefault();
+    setBusyId('product-create');
+    setError('');
+    try {
+      let imageUrl = productForm.imageUrl;
+      if (productImageFile) {
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(productImageFile.type)) {
+          throw new Error('Foto produk harus JPEG, PNG, atau WebP.');
+        }
+        const uploaded = await request('/admin/products/image', {
+          method: 'POST',
+          headers: { 'Content-Type': productImageFile.type },
+          body: productImageFile,
+        });
+        imageUrl = uploaded.imageUrl;
+      }
+      const variants = productForm.variants.split(',').filter(Boolean).map((item) => {
+        const [size, stock] = item.split(':');
+        return { size: size.trim(), stock: Number(stock) };
+      });
+      await request('/admin/products', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...productForm,
+          imageUrl,
+          price: Number(productForm.price),
+          stock: Number(productForm.stock),
+          variants,
+        }),
+      });
+      setProductForm(emptyProductForm);
+      setProductImageFile(null);
+      await refreshDashboard();
+      setNotice('Produk katalog ditambahkan.');
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Produk tidak dapat dibuat.');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const withRefresh = async (operation, successMessage) => {
+    setError('');
+    try {
+      const result = await operation();
+      await refreshDashboard();
+      if (successMessage) setNotice(successMessage);
+      return result;
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'Permintaan tidak dapat diproses.');
+      throw actionError;
+    }
+  };
+
+  const updateUserStatus = async (id, status, reason = '') => withRefresh(
+    () => request(`/admin/users/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, ...(reason ? { reason } : {}) }),
+    }),
+    'Perubahan status akun berhasil disimpan.',
+  );
+  const updateEventStatus = async (id, status) => withRefresh(
+    () => request(`/admin/events/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    'Perubahan status event berhasil disimpan.',
+  );
+  const updateProduct = async (id, changes) => withRefresh(
+    () => request(`/admin/products/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+    'Stok katalog berhasil diperbarui.',
+  );
+  const updateVariant = async (id, stock) => withRefresh(
+    () => request(`/admin/product-variants/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ stock }) }),
+    'Stok varian katalog berhasil diperbarui.',
+  );
+  const updateOrder = async (id, status) => withRefresh(
+    () => request(`/admin/merch/orders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    status === 'APPROVED' ? 'PO disetujui. Pemesan sekarang dapat melanjutkan pembayaran.' : 'Permintaan PO ditolak.',
+  );
+  const deleteUser = async (account) => withRefresh(
+    () => request(`/admin/users/${encodeURIComponent(account.id)}`, { method: 'DELETE' }),
+    'Akun berhasil dihapus.',
+  );
+
+  const logout = async () => {
+    setError('');
+    try {
+      await request('/auth/logout', { method: 'POST' });
+      router.replace('/login');
+      router.refresh();
+    } catch (logoutError) {
+      setError(logoutError instanceof Error ? logoutError.message : 'Logout tidak dapat diproses.');
+    }
+  };
+
+  const retryDashboard = async () => {
+    setError('');
+    try {
+      const result = await request('/auth/me');
+      userRoleRef.current = result.user.role;
+      setUser(result.user);
+      await refreshDashboard();
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Dashboard tidak dapat dimuat.');
+    }
+  };
+
+  const onRequest = (path, options) => {
+    const accountPath = path === '/profile' || path === '/profile/photo';
+    const resolved = accountPath ? `/account${path}` : path;
+    return send(resolved, options);
+  };
+
+  if (error && !user) return <main className="min-h-screen bg-brand-bg p-8 text-brand-text"><p role="alert">{error}</p><button className="button button-primary mt-4" type="button" onClick={retryDashboard}>Coba lagi</button><a className="ml-4" href="/login">Kembali ke login</a></main>;
+  if (user && !summary && error) return <main className="min-h-screen bg-brand-bg p-8 text-brand-text"><p role="alert">{error}</p><button className="button button-primary mt-4" type="button" onClick={retryDashboard}>Coba lagi</button></main>;
+  if (!user || !summary) return <main className="dashboard-wait min-h-screen bg-brand-bg p-8 text-brand-muted" role="status"><span className="loader-orbit" />Memuat dashboard...</main>;
+
+  return <>
+    {error && <div className="toast toast-error" role="alert">{error}<button type="button" onClick={retryDashboard}>Coba lagi</button><button type="button" onClick={() => setError('')}>Tutup</button></div>}
+    {notice && <div className="toast toast-success" role="status">{notice}<button type="button" onClick={() => setNotice('')}>Tutup</button></div>}
+    {section === 'overview' || section === 'event-summary' ? (
+      <AdminDashboardShell
+        user={user}
+        summary={summary}
+        activeSection={section}
+        onSelect={setSection}
+        onLogout={logout}
+        onEditProfile={() => setProfileOpen(true)}
+      >
+        {section === 'event-summary' ? <AdminEventSummaryPanel events={data.events} onLoadSummary={loadEventSummary} /> : null}
+      </AdminDashboardShell>
+    ) : <DashboardPage
+      user={user}
+      summary={summary}
+      data={data}
+      section={section}
+      setSection={setSection}
+      busyId={busyId}
+      productForm={productForm}
+      setProductForm={setProductForm}
+      setProductImageFile={setProductImageFile}
+      eventForm={eventForm}
+      setEventForm={setEventForm}
+      products={data.products}
+      onEventCreate={createEvent}
+      onEventUpdate={updateEvent}
+      onProductCreate={createProduct}
+      onProductUpdate={updateProduct}
+      onVariantUpdate={updateVariant}
+      onUserStatus={updateUserStatus}
+      onUserDelete={deleteUser}
+      onEventStatus={updateEventStatus}
+      onRequest={onRequest}
+      onOrderStatus={updateOrder}
+      onRefreshMerchOrders={refreshMerchOrders}
+      onRefresh={refreshDashboard}
+      onRefreshCatalog={refreshCatalog}
+      onLogout={logout}
+      onEditProfile={() => setProfileOpen(true)}
+    />}
+    {profileOpen && <ProfileSettingsModal
+      user={user}
+      onRequest={onRequest}
+      onClose={() => setProfileOpen(false)}
+      onSaved={(updatedUser) => setUser((current) => ({ ...current, ...updatedUser }))}
+    />}
+  </>;
+}

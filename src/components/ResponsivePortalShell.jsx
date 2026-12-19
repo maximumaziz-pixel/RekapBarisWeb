@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { signOut } from 'next-auth/react';
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, LogOut, MoreHorizontal, UserRound, X } from 'lucide-react';
 import ThemeSwitcher from '../../components/ThemeSwitcher';
+import { logoutWithExpress } from '../../utils/express-auth-client.js';
 
 function readCollapsedPreference(storageKey) {
   try {
@@ -49,6 +49,8 @@ export default function ResponsivePortalShell({
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || user.image || '');
+  const [logoutError, setLogoutError] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     setCollapsed(readCollapsedPreference(storageKey));
@@ -84,7 +86,17 @@ export default function ResponsivePortalShell({
     closeDrawer();
     onProfile?.();
   };
-  const logout = () => signOut({ callbackUrl: '/login' });
+  const logout = async () => {
+    setLogoutError('');
+    setLoggingOut(true);
+    try {
+      await logoutWithExpress();
+      window.location.assign('/login');
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : 'Logout tidak dapat diproses.');
+      setLoggingOut(false);
+    }
+  };
   const profileControl = profileHref
     ? <Link href={profileHref} title="Profil" aria-label="Profil" className={`portal-shell-link${pathname === profileHref ? ' is-active' : ''}`} onClick={closeDrawer}><UserRound size={19} aria-hidden="true" /><span>Profil</span></Link>
     : <button type="button" className="portal-shell-link" title="Profil" aria-label="Profil" onClick={openProfile}><UserRound size={19} aria-hidden="true" /><span>Profil</span></button>;
@@ -108,8 +120,9 @@ export default function ResponsivePortalShell({
           {sidebarItems.map((item) => <MenuLink key={item.href} item={item} pathname={pathname} hash={hash} />)}
       </nav>
       <div className="portal-shell-sidebar-footer">
+        {logoutError && <p className="participant-alert" role="alert">{logoutError}</p>}
         {profileControl}
-        <button type="button" className="portal-shell-link portal-shell-logout" title="Logout" aria-label="Logout" onClick={logout}><LogOut size={19} aria-hidden="true" /><span>Logout</span></button>
+        <button type="button" className="portal-shell-link portal-shell-logout" title="Logout" aria-label="Logout" onClick={logout} disabled={loggingOut}><LogOut size={19} aria-hidden="true" /><span>{loggingOut ? 'Keluar...' : 'Logout'}</span></button>
       </div>
     </aside>
 
@@ -153,7 +166,7 @@ export default function ResponsivePortalShell({
         </nav>
         <div className="portal-shell-drawer-footer">
           {profileControl}
-          <button type="button" className="portal-shell-link portal-shell-logout" onClick={logout}><LogOut size={19} aria-hidden="true" /><span>Logout</span></button>
+          <button type="button" className="portal-shell-link portal-shell-logout" onClick={logout} disabled={loggingOut}><LogOut size={19} aria-hidden="true" /><span>{loggingOut ? 'Keluar...' : 'Logout'}</span></button>
         </div>
       </aside>
     </div>}

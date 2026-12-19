@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireParticipant } from '@/lib/participant-api';
 
 export const runtime = 'nodejs';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ registrationId: string }> }) {
-  const { response } = await requireParticipant();
-  if (response) return response;
   const { registrationId } = await params;
-  const backendBase = process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:3000';
+  const backendBase = process.env.BACKEND_INTERNAL_URL || process.env.API_TARGET || 'http://127.0.0.1:3000';
 
   try {
     const upstream = await fetch(new URL(

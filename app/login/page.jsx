@@ -1,11 +1,32 @@
 'use client';
 
-import { useState } from 'react';
-import { signIn } from 'next-auth/react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 
 const verificationMessage = 'Akun Anda sedang dalam proses verifikasi oleh Admin';
+
+function safeReturnTo(value) {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return '';
+  try {
+    const target = new URL(value, window.location.origin);
+    return target.origin === window.location.origin
+      ? `${target.pathname}${target.search}${target.hash}`
+      : '';
+  } catch {
+    return '';
+  }
+}
+
+function loginErrorMessage(message) {
+  const normalized = String(message || '').toLowerCase();
+  if (normalized.includes('ditolak')) return 'Akun Anda ditolak. Silakan hubungi Admin Rekap Baris.';
+  if (normalized.includes('verifikasi') || normalized.includes('menunggu persetujuan') || normalized.includes('belum disetujui')) return verificationMessage;
+  if (normalized.includes('password salah') || normalized.includes('tidak sesuai')) {
+    return 'Email, nomor WhatsApp, atau password tidak sesuai.';
+  }
+  return message || 'Login tidak dapat diproses. Periksa data dan status akun Anda.';
+}
 
 export default function LoginPage() {
   const [identifier, setIdentifier] = useState('');
@@ -15,36 +36,37 @@ export default function LoginPage() {
   const [forgotMode, setForgotMode] = useState(false);
   const [resetPhone, setResetPhone] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [resetComplete, setResetComplete] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [returnTo, setReturnTo] = useState('');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setReturnTo(safeReturnTo(params.get('returnTo')));
+    const token = params.get('resetToken') || '';
+    setResetToken(token);
+    if (token) window.history.replaceState(null, '', `${window.location.pathname}${params.get('returnTo') ? `?returnTo=${encodeURIComponent(safeReturnTo(params.get('returnTo')))}` : ''}`);
+  }, []);
 
   async function submit(event) {
     event.preventDefault();
     setError('');
     setSubmitting(true);
     try {
-      const result = await signIn('credentials', {
-        identifier: identifier.trim(),
-        password,
-        redirect: false,
-        callbackUrl: '/auth/redirect',
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: identifier.trim(), password }),
       });
-      if (result?.error) {
-        const code = result.code || (result.url ? new URL(result.url).searchParams.get('code') : '');
-        setError(code === 'account_rejected'
-          ? 'Akun Anda ditolak. Silakan hubungi Admin Rekap Baris.'
-          : code === 'verification_pending' || result.error.toLowerCase().includes('verifikasi')
-            ? verificationMessage
-            : decodeURIComponent(result.error).includes('CredentialsSignin')
-          ? 'Email, nomor WhatsApp, atau password tidak sesuai.'
-          : 'Login tidak dapat diproses. Periksa data dan status akun Anda.');
-      } else if (result?.url) {
-        window.location.assign(result.url);
-      }
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `Login gagal (HTTP ${response.status}).`);
+      window.location.assign(returnTo || '/auth/redirect');
     } catch (loginError) {
-      const message = loginError instanceof Error ? loginError.message : '';
-      setError(message.toLowerCase().includes('ditolak')
-        ? 'Akun Anda ditolak. Silakan hubungi Admin Rekap Baris.'
-        : message.toLowerCase().includes('verifikasi') ? verificationMessage : 'Login tidak dapat diproses. Silakan coba kembali.');
+      setError(loginErrorMessage(loginError instanceof Error ? loginError.message : ''));
     } finally {
       setSubmitting(false);
     }
@@ -57,8 +79,10 @@ export default function LoginPage() {
     try {
       const response = await fetch('/api/auth/forgot-password', {
         method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: resetPhone.trim(), method: 'whatsapp' }),
+        body: JSON.stringify({ phone: resetPhone.trim() }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Permintaan reset password gagal.');
@@ -70,16 +94,43 @@ export default function LoginPage() {
     }
   }
 
+  async function submitResetPassword(event) {
+    event.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      const response = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: resetToken, password: newPassword }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Reset password gagal.');
+      setResetComplete(true);
+      setResetToken('');
+      setNewPassword('');
+      window.history.replaceState(null, '', '/login');
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Reset password gagal.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function loginWithGoogle() {
     setError('');
     setSubmitting(true);
     try {
-      await signIn('google', { callbackUrl: '/auth/redirect' });
+      window.sessionStorage.setItem('rb-google-return-to', returnTo || '/auth/redirect');
     } catch {
-      setError('Login Google tidak dapat dimulai. Silakan coba kembali.');
-      setSubmitting(false);
+      // OAuth still works when browser storage is unavailable.
     }
+    window.location.assign('/api/auth/google');
   }
+
+  const isResetMode = Boolean(resetToken) && !resetComplete;
 
   return <main className="auth-page-shell">
     <section className="auth-page-card hud-card">
@@ -89,11 +140,16 @@ export default function LoginPage() {
         <div className="auth-page-trust"><ShieldCheck size={17} /> Akun dilindungi dan diverifikasi Admin</div>
       </aside>
       <section className="auth-page-form-panel">
-        <span className="auth-page-eyebrow">REKAP BARIS / {forgotMode ? 'RESET PASSWORD' : 'MASUK'}</span>
-        <h2>{forgotMode ? 'Lupa Password?' : 'Masuk ke Akun'}</h2>
-        <p className="auth-page-intro">{forgotMode ? 'Masukkan nomor WhatsApp akun. Jika terdaftar, tautan reset akan dikirim.' : 'Gunakan email atau nomor WhatsApp yang terdaftar.'}</p>
+        <span className="auth-page-eyebrow">REKAP BARIS / {isResetMode || forgotMode ? 'RESET PASSWORD' : 'MASUK'}</span>
+        <h2>{isResetMode ? 'Buat Password Baru' : resetComplete ? 'Password Diperbarui' : forgotMode ? 'Lupa Password?' : 'Masuk ke Akun'}</h2>
+        <p className="auth-page-intro">{isResetMode ? 'Masukkan password baru untuk akun Anda.' : resetComplete ? 'Password berhasil diperbarui. Silakan masuk.' : forgotMode ? 'Masukkan nomor WhatsApp akun. Jika terdaftar, tautan reset akan dikirim.' : 'Gunakan email atau nomor WhatsApp yang terdaftar.'}</p>
         {error && <div className="auth-page-alert" role="alert">{error}</div>}
-        {forgotMode ? <form className="auth-page-form" onSubmit={submitForgotPassword}>
+        {isResetMode ? <form className="auth-page-form" onSubmit={submitResetPassword}>
+          <label>Password Baru
+            <input className="hud-input" autoComplete="new-password" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required minLength={8} maxLength={128} />
+          </label>
+          <button className="auth-page-primary" type="submit" disabled={submitting}>{submitting ? 'Menyimpan...' : 'Simpan Password'}<ArrowRight size={17} /></button>
+        </form> : resetComplete ? <p className="auth-page-switch"><Link href="/login">Kembali ke Login</Link></p> : forgotMode ? <form className="auth-page-form" onSubmit={submitForgotPassword}>
           <label>Nomor WhatsApp Terdaftar
             <input className="hud-input" autoComplete="tel" type="tel" value={resetPhone} onChange={(event) => { setResetPhone(event.target.value); setForgotSent(false); }} required minLength={8} maxLength={30} placeholder="08xxxxxxxxxx" />
           </label>
@@ -116,7 +172,7 @@ export default function LoginPage() {
           </form>
           <div className="auth-page-divider"><span>atau</span></div>
           <button className="auth-page-google" type="button" onClick={loginWithGoogle} disabled={submitting}><b aria-hidden="true">G</b> Masuk dengan Akun Google</button>
-          <p className="auth-page-switch">Belum memiliki akun? <Link href="/register">Daftar sekarang</Link></p>
+          <p className="auth-page-switch">Belum memiliki akun? <Link href={returnTo ? `/register?returnTo=${encodeURIComponent(returnTo)}` : '/register'}>Daftar sekarang</Link></p>
         </>}
       </section>
     </section>

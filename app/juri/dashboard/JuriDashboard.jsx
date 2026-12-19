@@ -9,8 +9,16 @@ import {
 import DashboardWelcomeBanner from '../../../src/components/DashboardWelcomeBanner.jsx';
 import { formatSchoolTeamName } from '../../../src/utils/ranking-awards.js';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
-
-const DRAFT_PREFIX = 'rekapbaris:juri-score-draft:';
+import {
+  getJuriScoreDraftKey,
+  getJuriScoreDraftContext,
+  getJuriScoreSubmissionKey,
+  LEGACY_JURI_SCORE_DRAFT_PREFIX,
+  JURI_SCORE_DRAFT_PREFIX,
+  hasLegacyJuriScoreDraft,
+  shouldKeepLegacyJuriDraft,
+  shouldReplaceJuriDraft,
+} from '../score-drafts.js';
 
 export default function JuriDashboard({ judgeName, judgeImage, events }) {
   const router = useRouter();
@@ -25,11 +33,41 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
     const loadedDrafts = {};
     for (let index = 0; index < window.localStorage.length; index += 1) {
       const key = window.localStorage.key(index);
-      if (!key?.startsWith(DRAFT_PREFIX)) continue;
+      if (!key?.startsWith(JURI_SCORE_DRAFT_PREFIX)
+        && !key?.startsWith(LEGACY_JURI_SCORE_DRAFT_PREFIX)) continue;
       try {
         const draft = JSON.parse(window.localStorage.getItem(key));
         if (draft?.eventId && draft?.participantId && Array.isArray(draft.scores)) {
-          loadedDrafts[`${draft.eventId}:${draft.participantId}`] = draft;
+          const event = events.find((item) => item.id === draft.eventId);
+          const regularParticipant = event?.participants.find((participant) => (
+            participant.id === draft.participantId
+            && event.tiers.find((tier) => tier.id === participant.phaseTierId)?.system !== 'GRAND_FINAL'
+          ));
+          const draftContext = getJuriScoreDraftContext(
+            key,
+            draft,
+            regularParticipant?.phaseTierId || 'default'
+          );
+          if (!draftContext) continue;
+          const { tierId, hasExplicitTierId } = draftContext;
+          if (!hasExplicitTierId && !shouldKeepLegacyJuriDraft(
+            window.localStorage,
+            draft.eventId,
+            draft.participantId,
+            tierId
+          )) continue;
+          const draftKey = getJuriScoreDraftKey(draft.eventId, draft.participantId, tierId);
+          const existingDraft = loadedDrafts[draftKey];
+          const candidateDraft = {
+            ...draft,
+            tierId,
+            hasExplicitTierId,
+            isLegacyKey: draftContext.isLegacyKey,
+            ...(draftContext.isLegacyKey ? { legacyKey: key } : {}),
+          };
+          if (shouldReplaceJuriDraft(existingDraft, candidateDraft)) {
+            loadedDrafts[draftKey] = candidateDraft;
+          }
         }
       } catch (error) {
         console.error('Draft penilaian tersimpan tidak dapat dibaca.', error);
@@ -47,9 +85,9 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
     window.addEventListener('online', updateNetworkStatus);
     window.addEventListener('offline', updateNetworkStatus);
     const markSubmitted = (event) => {
-      const { eventId, participantId } = event.detail || {};
+      const { eventId, participantId, tierId } = event.detail || {};
       if (!eventId || !participantId) return;
-      setRecentlyScored((current) => new Set(current).add(`${eventId}:${participantId}`));
+      setRecentlyScored((current) => new Set(current).add(`${eventId}:${participantId}:${tierId || 'default'}`));
     };
     window.addEventListener('juri-score-submitted', markSubmitted);
     return () => {
@@ -64,15 +102,17 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
   const selectedEvent = events.find((event) => event.id === selectedEventId);
   const participantCount = events.reduce((total, event) => total + event.participants.length, 0);
   const scoredCount = events.reduce((total, event) => total + event.participants.filter((participant) => (
-    participant.scored || recentlyScored.has(`${event.id}:${participant.id}`)
+    participant.scored || recentlyScored.has(`${event.id}:${participant.id}:${participant.phaseTierId || participant.tierId || 'default'}`)
   )).length, 0);
 
   async function openScoring(event, participant) {
-    router.push(`/juri/scoring/${encodeURIComponent(event.id)}/${encodeURIComponent(participant.id)}`);
+    const tierId = participant.phaseTierId || participant.tierId || 'default';
+    router.push(`/juri/scoring/${encodeURIComponent(event.id)}/${encodeURIComponent(participant.id)}?tierId=${encodeURIComponent(tierId)}`);
   }
 
   async function sendDraft(event, participant, draft) {
-    const key = `${event.id}:${participant.id}`;
+    const tierId = draft.tierId || participant.phaseTierId || participant.tierId || 'default';
+    const key = `${event.id}:${participant.id}:${tierId}`;
     setSendingDraft(key);
     setNotice('');
     try {
@@ -83,12 +123,21 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
         body: JSON.stringify({
           eventId: event.id,
           participantId: participant.id,
+          tierId,
           scores: draft.scores,
         }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Draft penilaian tidak dapat dikirim.');
-      window.localStorage.removeItem(`${DRAFT_PREFIX}${event.id}:${participant.id}`);
+      try {
+        if (hasLegacyJuriScoreDraft(window.localStorage, event.id, participant.id)) {
+          window.localStorage.setItem(getJuriScoreSubmissionKey(event.id, participant.id, tierId), new Date().toISOString());
+        }
+      } catch (storageError) {
+        console.error('Status submission tersimpan, tetapi draft lokal lama tidak dapat ditandai.', storageError);
+      }
+      window.localStorage.removeItem(getJuriScoreDraftKey(event.id, participant.id, tierId));
+      if (draft.legacyKey) window.localStorage.removeItem(draft.legacyKey);
       setRecentlyScored((current) => new Set(current).add(key));
       readDrafts();
       setNotice(result.message || 'Draft berhasil dikirim ke server.');
@@ -117,7 +166,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
       <article className="hud-card"><span><Clock3 size={18} /></span><div><small>Belum Dinilai</small><strong className="font-mono tabular-nums">{Math.max(0, participantCount - scoredCount)}</strong></div></article>
     </div>
 
-    <section className="juri-dashboard-section" aria-labelledby="juri-events-title">
+    <section id="penugasan" className="juri-dashboard-section" aria-labelledby="juri-events-title">
       <div className="juri-dashboard-section-heading">
         <div><span className="participant-eyebrow">PENUGASAN</span><h2 id="juri-events-title">Pilih Event untuk Dinilai</h2></div>
         <span>{events.length} event</span>
@@ -125,7 +174,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
       {events.length ? <div className="juri-event-cards">
         {events.map((event) => {
           const scored = event.participants.filter((participant) => (
-            participant.scored || recentlyScored.has(`${event.id}:${participant.id}`)
+            participant.scored || recentlyScored.has(`${event.id}:${participant.id}:${participant.phaseTierId || participant.tierId || 'default'}`)
           )).length;
           const isSelected = selectedEventId === event.id;
           return <article className={`juri-event-card hud-card${isSelected ? ' is-selected' : ''}`} key={event.id}>
@@ -154,11 +203,12 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
       </div>
       <div className="juri-participant-list">
         {selectedEvent.participants.map((participant) => {
-          const draftKey = `${selectedEvent.id}:${participant.id}`;
+          const tierId = participant.phaseTierId || participant.tierId || 'default';
+          const draftKey = `${selectedEvent.id}:${participant.id}:${tierId}`;
           const draft = drafts[draftKey];
           const busy = sendingDraft === draftKey;
           const scored = participant.scored || recentlyScored.has(draftKey);
-          return <article className="juri-participant-row" key={participant.id}>
+          return <article className="juri-participant-row" key={`${participant.id}:${tierId}`}>
             <span className="juri-participant-number font-mono tabular-nums">{participant.number}</span>
             {participant.logoUrl
               ? <img className="juri-participant-logo" src={participant.logoUrl} alt="" decoding="async" loading="lazy" />
@@ -170,6 +220,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
                 disabled={!participant.scoringReady}
                 onClick={() => openScoring(selectedEvent, participant)}
               >{formatSchoolTeamName({ teamName: participant.teamName, institution: participant.schoolOrigin }) || 'Nama sekolah/tim belum tersedia'}</button>
+              <small>{participant.tierName}</small>
             </div>
             <div className="juri-participant-score">
               <span className={`juri-score-status ${scored ? 'is-scored' : 'is-unscored'}`}>

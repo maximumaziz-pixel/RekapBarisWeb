@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, FileUp, ShieldCheck } from 'lucide-react';
 
@@ -17,6 +17,12 @@ export default function RegisterPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [returnTo, setReturnTo] = useState('');
+
+  useEffect(() => {
+    const value = new URLSearchParams(window.location.search).get('returnTo');
+    if (value?.startsWith('/') && !value.startsWith('//')) setReturnTo(value);
+  }, []);
 
   function update(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -67,7 +73,7 @@ export default function RegisterPage() {
         <h2>Buat Akun Baru</h2>
         <p className="auth-page-intro">Pilih jenis akun dan lengkapi data. Akun peserta dan penyelenggara aktif langsung; akun Dewan Juri menunggu persetujuan Admin.</p>
         {error && <div className="auth-page-alert" role="alert">{error}</div>}
-        {success && <div className="auth-page-success" role="status">{success}<div><Link href="/login">Lanjut ke halaman login</Link></div></div>}
+        {success && <div className="auth-page-success" role="status">{success}<div><Link href={returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : '/login'}>Lanjut ke halaman login</Link></div></div>}
         <form className="auth-page-form" onSubmit={submit}>
           <fieldset className="auth-role-picker">
             <legend>Daftar sebagai</legend>
@@ -115,7 +121,7 @@ export default function RegisterPage() {
                 : 'Akun peserta langsung aktif setelah pendaftaran.'}
           </p>
         </form>
-        <p className="auth-page-switch">Sudah memiliki akun? <Link href="/login">Masuk</Link></p>
+        <p className="auth-page-switch">Sudah memiliki akun? <Link href={returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : '/login'}>Masuk</Link></p>
       </section>
     </section>
   </main>;

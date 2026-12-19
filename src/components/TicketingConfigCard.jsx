@@ -125,8 +125,8 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
   return <section className="dashboard-config-card">
     <header className="dashboard-config-heading dashboard-flow-heading">
       <span className="dashboard-config-icon"><Ticket size={19} /></span>
-      <div><span className="eyebrow">KONFIGURASI E-TICKETING</span><h2>{organizerMode ? "Ringkasan Penjualan Tiket" : "Manajemen E-Tiketing"}</h2><p>{organizerMode ? "Pantau hasil tiket event milik Anda." : "Pilih event dan tingkatan untuk melihat daftar peserta; pengaturan harga khusus Admin."}</p></div>
-      {eventId && <label className="feature-enable-toggle"><span>{featureEnabled ? "E-Tiketing Aktif" : "E-Tiketing Nonaktif"}</span><input type="checkbox" role="switch" checked={featureEnabled} disabled={busy} onChange={(event) => void toggleTicketingFeature(event.target.checked)} /></label>}
+      <div><span className="eyebrow">KONFIGURASI E-TICKETING</span><h2>{organizerMode ? "Ringkasan Penjualan Tiket" : "Manajemen E-Tiketing"}</h2><p>{organizerMode ? "Pantau penjualan dan atur kategori tiket untuk event milik Anda." : "Pilih event dan tingkatan untuk melihat daftar peserta; pengaturan harga khusus Admin."}</p></div>
+      {eventId && canManagePrice && <label className="feature-enable-toggle"><span>{featureEnabled ? "E-Tiketing Aktif" : "E-Tiketing Nonaktif"}</span><input type="checkbox" role="switch" checked={featureEnabled} disabled={busy} onChange={(event) => void toggleTicketingFeature(event.target.checked)} /></label>}
       {canManagePrice && <button className="button button-outline button-small dashboard-flow-settings" type="button" disabled={!eventId} onClick={() => setShowPriceSettings((visible) => !visible)}><Settings2 size={15} />Pengaturan E-Tiketing</button>}
     </header>
     <div className="event-flow-picker">

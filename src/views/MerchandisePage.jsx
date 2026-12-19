@@ -1,37 +1,69 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Search, ShoppingBag, ShoppingCart, Sparkles } from 'lucide-react';
 import { adminWhatsAppUrl, catalogInquiryMessage } from '../utils/admin-whatsapp.js';
+
+async function readApiResponse(response, fallbackMessage) {
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.error?.message || data?.error || fallbackMessage);
+  }
+  return data;
+}
 
 export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
   const [search, setSearch] = useState('');
   const [products, setProducts] = useState([]);
   const [catalogEntries, setCatalogEntries] = useState([]);
+  const [user, setUser] = useState(null);
+  const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState(null);
   const [quantity, setQuantity] = useState(1);
-  const [customer, setCustomer] = useState({ name: '', email: '', phone: '' });
+  const [variantId, setVariantId] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [processing, setProcessing] = useState(false);
+  const [busyOrderId, setBusyOrderId] = useState('');
 
   useEffect(() => {
-    let active = true;
-    Promise.all([fetch('/api/merch'), fetch('/api/catalog')])
-      .then(async ([productsResponse, catalogResponse]) => {
-        const [productsData, catalogData] = await Promise.all([productsResponse.json(), catalogResponse.json()]);
-        if (!productsResponse.ok || !catalogResponse.ok) {
-          throw new Error(productsData.error?.message || catalogData.error?.message || 'Katalog tidak dapat dimuat.');
+    const controller = new AbortController();
+    async function loadPage() {
+      try {
+        const [authResponse, productsResponse, catalogResponse] = await Promise.all([
+          fetch('/api/auth/me', { signal: controller.signal, cache: 'no-store' }),
+          fetch('/api/merch', { signal: controller.signal, cache: 'no-store' }),
+          fetch('/api/catalog', { signal: controller.signal, cache: 'no-store' }),
+        ]);
+        if (authResponse.status !== 401) {
+          const authData = await readApiResponse(authResponse, 'Status login tidak dapat diperiksa.');
+          setUser(authData.user || null);
         }
-        if (active) {
-          setProducts(productsData.products || []);
-          setCatalogEntries(catalogData.entries || []);
+        const [productsData, catalogData] = await Promise.all([
+          readApiResponse(productsResponse, 'Katalog produk tidak dapat dimuat.'),
+          readApiResponse(catalogResponse, 'Katalog layanan tidak dapat dimuat.'),
+        ]);
+        setProducts(productsData.products || []);
+        setCatalogEntries(catalogData.entries || []);
+        if (authResponse.ok) {
+          const ordersResponse = await fetch('/api/merch/orders/mine', {
+            signal: controller.signal,
+            cache: 'no-store',
+          });
+          const ordersData = await readApiResponse(ordersResponse, 'Riwayat pre-order tidak dapat dimuat.');
+          setOrders(ordersData.orders || []);
         }
-      })
-      .catch((requestError) => { if (active) setLoadError(requestError.message); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      } catch (requestError) {
+        if (requestError.name !== 'AbortError') setLoadError(requestError.message);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    void loadPage();
+    return () => controller.abort();
   }, []);
 
   const filteredProducts = useMemo(() => {
@@ -39,31 +71,25 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
     return products.filter((product) => !query || product.name.toLowerCase().includes(query));
   }, [search]);
 
-  async function buyProduct() {
+  async function submitPreOrder() {
     setError('');
-    if (!customer.name.trim() || !customer.email.trim()) {
-      setError('Nama dan email pembeli wajib diisi.');
+    setNotice('');
+    if (!user) {
+      setError('Masuk ke akun terlebih dahulu untuk mengajukan pre-order.');
       return;
     }
     setProcessing(true);
     try {
-      const response = await fetch('/api/payments/checkout', {
+      const response = await fetch('/api/merch/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'MERCH',
-          amount: selected.price * quantity,
-          customerName: customer.name,
-          customerEmail: customer.email,
-          phone: customer.phone,
-          itemName: selected.name,
-          quantity,
-          metadata: { merchandiseId: selected.id },
-        }),
+        credentials: 'same-origin',
+        body: JSON.stringify({ productId: selected.id, quantity, ...(variantId ? { variantId } : {}) }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error?.message || 'Pesanan tidak dapat diproses.');
-      window.location.assign(result.redirectUrl || `/payment/finish?transaction=${result.transactionId}`);
+      const result = await readApiResponse(response, 'Permintaan pre-order tidak dapat diproses.');
+      setOrders((current) => [result.order, ...current]);
+      setSelected(null);
+      setNotice('Permintaan pre-order terkirim. Pembayaran tersedia setelah Admin menyetujuinya.');
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -71,6 +97,31 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
     }
   }
 
+  async function payApprovedOrder(order) {
+    setBusyOrderId(order.id);
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch('/api/payments/merch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          quantity: order.quantity,
+          merchOrderId: order.id,
+          ...(order.variantId ? { variantId: order.variantId } : {}),
+        }),
+      });
+      const result = await readApiResponse(response, 'Pembayaran pre-order tidak dapat disiapkan.');
+      if (typeof result.redirectUrl !== 'string' || !result.redirectUrl) {
+        throw new Error('Server tidak mengembalikan tujuan pembayaran.');
+      }
+      window.location.assign(result.redirectUrl);
+    } catch (requestError) {
+      setError(requestError.message);
+      setBusyOrderId('');
+    }
+  }
   return (
     <main className="min-h-screen bg-brand-bg public-merch-page">
       <section className="relative overflow-hidden bg-brand-blue py-12 text-white public-hud-hero sm:py-16">
@@ -84,6 +135,8 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
 
       <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         {loadError && <p className="rounded-md bg-red-500/10 p-3 text-sm text-red-500" role="alert">{loadError}</p>}
+        {error && <p className="mb-4 rounded-md bg-red-500/10 p-3 text-sm text-red-500" role="alert">{error}</p>}
+        {notice && <p className="mb-4 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-700" role="status">{notice}</p>}
         {catalogEntries.length > 0 && <div className="mb-10">
           <h2 className="mb-5 text-2xl font-bold text-brand-text">Layanan & Paket</h2>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -124,14 +177,38 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
                 <h2 className="min-h-12 font-bold text-brand-text">{product.name}</h2>
                 <p className="mt-2 text-lg font-bold text-brand-gold">Rp{product.price.toLocaleString('id-ID')}</p>
                 <p className="mt-1 text-xs text-brand-muted">Sisa stok: <span className="font-bold text-brand-text">{product.stock}</span></p>
-                <button type="button" disabled={!product.stock} onClick={() => { setSelected(product); setQuantity(1); setError(''); }} className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand-blue px-4 text-sm font-bold text-white public-hud-button disabled:opacity-50 hover:brightness-110">
-                  <ShoppingCart className="h-4 w-4" />{product.stock ? 'Beli Sekarang' : 'Stok Habis'}
-                </button>
+                {user
+                  ? <button type="button" disabled={!(product.variants?.length ? product.variants.some((variant) => variant.stock > 0) : product.stock > 0)} onClick={() => { setSelected(product); setVariantId(product.variants?.find((variant) => variant.stock > 0)?.id || ''); setQuantity(1); setError(''); }} className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand-blue px-4 text-sm font-bold text-white public-hud-button disabled:opacity-50 hover:brightness-110">
+                    <ShoppingCart className="h-4 w-4" />{product.stock || product.variants?.some((variant) => variant.stock > 0) ? 'Ajukan Pre-order' : 'Stok Habis'}
+                  </button>
+                  : <Link href="/login" className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand-blue px-4 text-sm font-bold text-white public-hud-button hover:brightness-110">
+                    <ShoppingCart className="h-4 w-4" />Masuk untuk memesan
+                  </Link>}
               </div>
             </article>
           ))}
           {!filteredProducts.length && <p className="text-sm text-brand-muted">Belum ada produk fisik yang cocok.</p>}
         </div>}
+
+        {user && <section className="mt-10 border border-brand-border bg-brand-card p-5 hud-card sm:p-7">
+          <h2 className="text-xl font-bold text-brand-text">Pre-order saya</h2>
+          <p className="mt-1 text-sm text-brand-muted">Pembayaran dapat dilakukan setelah Admin menyetujui permintaan pre-order.</p>
+          {orders.length ? <div className="mt-4 space-y-3">
+            {orders.map((order) => <article key={order.id} className="flex flex-col gap-3 border-t border-brand-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <strong className="text-brand-text">{order.product?.name || 'Produk'}{order.variant?.size ? ` · ${order.variant.size}` : ''}</strong>
+                <p className="text-sm text-brand-muted">{order.quantity} item · Rp{((order.product?.price || 0) * order.quantity).toLocaleString('id-ID')}</p>
+                {order.payment && <small className="text-brand-muted">Status pembayaran: {order.payment.status}</small>}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="rounded-full border border-brand-border px-3 py-1 text-xs font-bold text-brand-muted">{order.status.replaceAll('_', ' ')}</span>
+                {order.status === 'APPROVED' && <button type="button" disabled={busyOrderId === order.id} onClick={() => void payApprovedOrder(order)} className="min-h-10 rounded-md bg-brand-blue px-4 text-sm font-bold text-white disabled:opacity-60">
+                  {busyOrderId === order.id ? 'Menyiapkan pembayaran...' : 'Lanjut Bayar'}
+                </button>}
+              </div>
+            </article>)}
+          </div> : <p className="mt-4 text-sm text-brand-muted">Belum ada permintaan pre-order.</p>}
+        </section>}
       </section>
 
       {selected && (
@@ -140,22 +217,22 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
             <p className="text-xs font-bold uppercase text-brand-gold">Pesanan Produk</p>
             <h2 id="merch-order-title" className="mt-1 text-xl font-bold text-brand-text">{selected.name}</h2>
             <p className="mt-1 text-brand-gold">Rp{selected.price.toLocaleString('id-ID')}</p>
+            {selected.variants?.length > 0 && <label className="mt-4 block text-sm font-semibold text-brand-text">Ukuran
+              <select value={variantId} onChange={(event) => { setVariantId(event.target.value); setQuantity(1); }} className="hud-input mt-2 min-h-11 w-full px-3">
+                {selected.variants.map((variant) => <option key={variant.id} value={variant.id} disabled={!variant.stock}>{variant.size}{variant.stock ? ` · stok ${variant.stock}` : ' · habis'}</option>)}
+              </select>
+            </label>}
             <div className="mt-5 flex items-center justify-between rounded-lg border border-brand-border p-3">
               <span className="text-sm font-semibold text-brand-muted">Jumlah</span>
               <div className="flex items-center gap-3">
                 <button type="button" aria-label="Kurangi jumlah" onClick={() => setQuantity((value) => Math.max(1, value - 1))} className="grid h-9 w-9 place-items-center rounded-md border border-brand-border"><Minus className="h-4 w-4" /></button>
                 <strong className="min-w-5 text-center text-brand-text">{quantity}</strong>
-                <button type="button" aria-label="Tambah jumlah" onClick={() => setQuantity((value) => Math.min(selected.stock, value + 1))} className="grid h-9 w-9 place-items-center rounded-md border border-brand-border"><Plus className="h-4 w-4" /></button>
+                <button type="button" aria-label="Tambah jumlah" onClick={() => setQuantity((value) => Math.min(10, variantId ? selected.variants.find((variant) => variant.id === variantId)?.stock || 0 : selected.stock, value + 1))} className="grid h-9 w-9 place-items-center rounded-md border border-brand-border"><Plus className="h-4 w-4" /></button>
               </div>
             </div>
-            <div className="mt-5 space-y-3">
-              <input aria-label="Nama pembeli" value={customer.name} onChange={(event) => setCustomer({ ...customer, name: event.target.value })} placeholder="Nama lengkap" className="hud-input min-h-11 w-full px-3 text-sm" />
-              <input aria-label="Email pembeli" type="email" value={customer.email} onChange={(event) => setCustomer({ ...customer, email: event.target.value })} placeholder="Email" className="hud-input min-h-11 w-full px-3 text-sm" />
-              <input aria-label="Nomor WhatsApp" value={customer.phone} onChange={(event) => setCustomer({ ...customer, phone: event.target.value })} placeholder="No. WhatsApp" className="hud-input min-h-11 w-full px-3 text-sm" />
-            </div>
-            <div className="mt-5 flex justify-between border-t border-brand-border pt-4"><span className="text-sm text-brand-muted">Total pembayaran</span><strong className="text-brand-gold">Rp{(selected.price * quantity).toLocaleString('id-ID')}</strong></div>
+            <p className="mt-4 text-sm text-brand-muted">Permintaan akan ditinjau Admin. Pembayaran baru tersedia setelah pre-order disetujui.</p>
             {error && <p className="mt-3 rounded-md bg-red-500/10 p-3 text-sm text-red-500">{error}</p>}
-            <button type="button" disabled={processing} onClick={buyProduct} className="mt-5 min-h-12 w-full rounded-md bg-brand-blue px-4 font-bold text-white public-hud-button disabled:opacity-60">{processing ? 'Menyiapkan pembayaran...' : 'Bayar dengan QRIS'}</button>
+            <button type="button" disabled={processing || Boolean(selected.variants?.length && !variantId)} onClick={submitPreOrder} className="mt-5 min-h-12 w-full rounded-md bg-brand-blue px-4 font-bold text-white public-hud-button disabled:opacity-60">{processing ? 'Mengirim permintaan...' : 'Ajukan Pre-order'}</button>
           </section>
         </div>
       )}

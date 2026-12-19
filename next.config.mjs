@@ -8,10 +8,18 @@ const sharedConfig = {
     VITE_ADMIN_WHATSAPP: process.env.VITE_ADMIN_WHATSAPP || '',
   },
   async rewrites() {
-    return [
-      { source: '/api/events/:path*', destination: `${backendUrl}/api/events/:path*` },
-      { source: '/api/payments/:path*', destination: `${backendUrl}/api/payments/:path*` },
-    ];
+    return {
+      afterFiles: [
+        { source: '/api/events/:path*', destination: `${backendUrl}/api/events/:path*` },
+        { source: '/api/merch/:path*', destination: `${backendUrl}/api/merch/:path*` },
+        { source: '/api/catalog', destination: `${backendUrl}/api/catalog` },
+        { source: '/api/auth/me', destination: `${backendUrl}/api/auth/me` },
+        { source: '/api/payments/:path*', destination: `${backendUrl}/api/payments/:path*` },
+      ],
+      fallback: [
+        { source: '/api/:path*', destination: `${backendUrl}/api/:path*` },
+      ],
+    };
   },
 };
 

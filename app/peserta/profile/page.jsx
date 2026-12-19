@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { signOut } from 'next-auth/react';
 import { Camera, LockKeyhole, Save, ShieldCheck, UserRound } from 'lucide-react';
 import { compressImageFile } from '../../../src/utils/compress-image.js';
+import { logoutWithExpress } from '../../../utils/express-auth-client.js';
 
 export default function ParticipantProfilePage() {
   const [profile, setProfile] = useState(null);
@@ -13,9 +13,21 @@ export default function ParticipantProfilePage() {
   const [activeTab, setActiveTab] = useState('profile');
   const [photo, setPhoto] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const previewUrl = useMemo(() => photo ? URL.createObjectURL(photo) : '', [photo]);
+  const logout = async () => {
+    setLoggingOut(true);
+    setError('');
+    try {
+      await logoutWithExpress();
+      window.location.assign('/login');
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Logout tidak dapat diproses.');
+      setLoggingOut(false);
+    }
+  };
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
@@ -42,9 +54,16 @@ export default function ParticipantProfilePage() {
     setNotice('');
     try {
       if (photo && activeTab === 'profile') {
-        const imageData = new FormData();
-        imageData.set('photo', await compressImageFile(photo));
-        const photoResponse = await fetch('/api/participant/profile/photo', { method: 'POST', credentials: 'include', body: imageData });
+        const compressedPhoto = await compressImageFile(photo);
+        if (compressedPhoto.size > 5 * 1024 * 1024) {
+          throw new Error('Foto profil setelah diproses masih melebihi 5 MB.');
+        }
+        const photoResponse = await fetch('/api/participant/profile/photo', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': compressedPhoto.type },
+          body: compressedPhoto,
+        });
         const photoResult = await photoResponse.json();
         if (!photoResponse.ok) throw new Error(photoResult.error || 'Foto profil tidak dapat disimpan.');
         setProfile((current) => ({ ...current, image: photoResult.image, avatarUrl: photoResult.avatarUrl || photoResult.image }));
@@ -90,7 +109,17 @@ export default function ParticipantProfilePage() {
           <div className="participant-panel-heading"><div><span className="participant-eyebrow">PROFIL</span><h2>Data Akun</h2><p>Dipakai panitia untuk menghubungi dan memverifikasi pendaftaran Anda.</p></div><UserRound size={18} /></div>
           <div className="participant-profile-photo-row">
             <span className="participant-profile-photo">{previewUrl ? <img src={previewUrl} alt="Pratinjau foto profil" decoding="async" loading="lazy" /> : profile.image ? <img src={profile.image} alt="Foto profil peserta" decoding="async" loading="lazy" /> : <Camera size={24} />}</span>
-            <label className="participant-photo-picker">Ubah Foto Profil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhoto(event.target.files?.[0] || null)} /><small>JPG, PNG, WebP · maksimal 5 MB</small></label>
+            <label className="participant-photo-picker">Ubah Foto Profil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+              const file = event.target.files?.[0] || null;
+              if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)) {
+                event.target.value = '';
+                setPhoto(null);
+                setError('Pilih foto JPG, PNG, atau WebP dengan ukuran maksimal 5 MB.');
+                return;
+              }
+              setPhoto(file);
+              setError('');
+            }} /><small>JPG, PNG, WebP · maksimal 5 MB</small></label>
           </div>
           <div className="participant-form-grid">
             <label className="profile-form-wide">Nama Pasukan / Peserta<input value={profile.name || ''} onChange={(event) => setProfile({ ...profile, name: event.target.value })} required minLength={2} maxLength={120} /></label>
@@ -109,7 +138,7 @@ export default function ParticipantProfilePage() {
           <div className="participant-profile-submit"><button className="participant-button" type="submit" disabled={busy}>{busy ? 'Menyimpan...' : 'Ubah Password'}<Save size={15} /></button></div>
         </section>}
       </form>
-      <section className="participant-account-card"><div><strong>Akun</strong><small>Keluar dari perangkat ini.</small></div><button type="button" onClick={() => signOut({ callbackUrl: '/login' })}>Keluar</button></section>
+      <section className="participant-account-card"><div><strong>Akun</strong><small>Keluar dari perangkat ini.</small></div><button type="button" onClick={logout} disabled={loggingOut}>{loggingOut ? 'Keluar...' : 'Keluar'}</button></section>
     </>}
   </section>;
 }

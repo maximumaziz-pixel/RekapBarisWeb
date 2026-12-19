@@ -10,14 +10,13 @@ import {
 } from 'lucide-react';
 import LoadingScreen from '../../../../../src/components/LoadingScreen.jsx';
 import JuriScoreTable from '../../../../../src/components/JuriScoreTable.jsx';
+import {
+  getJuriScoreDraftKey,
+  getJuriScoreSubmissionKey,
+  hasLegacyJuriScoreDraft,
+} from '../../../score-drafts.js';
 
-const DRAFT_PREFIX = 'rekapbaris:juri-score-draft:';
-
-function getDraftKey(eventId, participantId) {
-  return `${DRAFT_PREFIX}${eventId}:${participantId}`;
-}
-
-export default function ScoreEntry({ eventId, participantId }) {
+export default function ScoreEntry({ eventId, participantId, tierId }) {
   const router = useRouter();
   const [data, setData] = useState(null);
   const [values, setValues] = useState({});
@@ -45,12 +44,14 @@ export default function ScoreEntry({ eventId, participantId }) {
   const recordingChunks = useRef([]);
   const recordingTimer = useRef(null);
   const recordingStartedAt = useRef(0);
+  const requestedTierId = tierId || '';
 
   const syncPendingDraft = useCallback(async () => {
     if (!mounted.current || !navigator.onLine || !data || data.event.scoresLocked || voiceNote || syncingDraft.current) return;
+    const scoringTierId = formTierId.current || requestedTierId;
     let draft;
     try {
-      draft = JSON.parse(window.localStorage.getItem(getDraftKey(eventId, participantId)) || 'null');
+      draft = JSON.parse(window.localStorage.getItem(getJuriScoreDraftKey(eventId, participantId, scoringTierId)) || 'null');
     } catch (storageError) {
       console.error('Antrean penilaian lokal tidak dapat dibaca.', storageError);
       return;
@@ -69,14 +70,21 @@ export default function ScoreEntry({ eventId, participantId }) {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ eventId, participantId, scores: draft.scores }),
+        body: JSON.stringify({ eventId, participantId, tierId: scoringTierId, scores: draft.scores }),
         signal: AbortSignal.timeout(10000),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Antrean penilaian tidak dapat dikirim.');
-      window.localStorage.removeItem(getDraftKey(eventId, participantId));
+      try {
+        if (hasLegacyJuriScoreDraft(window.localStorage, eventId, participantId)) {
+          window.localStorage.setItem(getJuriScoreSubmissionKey(eventId, participantId, scoringTierId), new Date().toISOString());
+        }
+      } catch (storageError) {
+        console.error('Submission tersimpan, tetapi draft lokal lama tidak dapat ditandai.', storageError);
+      }
+      window.localStorage.removeItem(getJuriScoreDraftKey(eventId, participantId, scoringTierId));
       window.dispatchEvent(new Event('juri-draft-updated'));
-      window.dispatchEvent(new CustomEvent('juri-score-submitted', { detail: { eventId, participantId } }));
+      window.dispatchEvent(new CustomEvent('juri-score-submitted', { detail: { eventId, participantId, tierId: scoringTierId } }));
       setNotice(result.message || 'Antrean nilai berhasil disinkronkan.');
       setError('');
       setHasLocalChanges(false);
@@ -91,18 +99,24 @@ export default function ScoreEntry({ eventId, participantId }) {
       syncingDraft.current = false;
       setSaving(false);
     }
-  }, [data, eventId, participantId, router, voiceNote]);
+  }, [data, eventId, participantId, requestedTierId, router, voiceNote]);
 
   const loadForm = useCallback(async ({ preserveCurrent = false } = {}) => {
+    if (!preserveCurrent) {
+      setLoading(true);
+      setData(null);
+      setHasLocalChanges(false);
+    }
     try {
-      const response = await fetch(`/api/juri/score?eventId=${encodeURIComponent(eventId)}&participantId=${encodeURIComponent(participantId)}`, {
+      const tierQuery = requestedTierId ? `&tierId=${encodeURIComponent(requestedTierId)}` : '';
+      const response = await fetch(`/api/juri/score?eventId=${encodeURIComponent(eventId)}&participantId=${encodeURIComponent(participantId)}${tierQuery}`, {
         credentials: 'include',
         cache: 'no-store',
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Data dan konfigurasi penilaian gagal dimuat.');
       if (!mounted.current) return;
-      formTierId.current = result.event.tierId || '';
+      formTierId.current = result.event.tierId || requestedTierId;
       const savedValues = Object.fromEntries(result.savedScores.map((score) => [score.criterionId, String(score.value)]));
       const savedReasons = Object.fromEntries(result.savedScores
         .filter((score) => score.zeroReason)
@@ -111,7 +125,7 @@ export default function ScoreEntry({ eventId, participantId }) {
       let draftReasons = {};
       if (!preserveCurrent) {
         try {
-          const draft = JSON.parse(window.localStorage.getItem(getDraftKey(eventId, participantId)) || 'null');
+          const draft = JSON.parse(window.localStorage.getItem(getJuriScoreDraftKey(eventId, participantId, formTierId.current)) || 'null');
           if (draft && Array.isArray(draft.scores)) {
             draftValues = Object.fromEntries(draft.scores.map((score) => [score.criterionId, String(score.value)]));
             draftReasons = Object.fromEntries(draft.scores
@@ -141,7 +155,7 @@ export default function ScoreEntry({ eventId, participantId }) {
     } finally {
       if (mounted.current && !preserveCurrent) setLoading(false);
     }
-  }, [eventId, participantId]);
+  }, [eventId, participantId, requestedTierId]);
 
   useEffect(() => {
     mounted.current = true;
@@ -172,11 +186,13 @@ export default function ScoreEntry({ eventId, participantId }) {
         ...(Number(values[field.id]) === 0 && zeroReasons[field.id] ? { zeroReason: zeroReasons[field.id] } : {}),
       }));
     try {
-      const key = getDraftKey(eventId, participantId);
+      const scoringTierId = formTierId.current || requestedTierId;
+      const key = getJuriScoreDraftKey(eventId, participantId, scoringTierId);
       const existing = JSON.parse(window.localStorage.getItem(key) || 'null');
       window.localStorage.setItem(key, JSON.stringify({
         eventId,
         participantId,
+        tierId: scoringTierId,
         scores,
         queued: Boolean(existing?.queued),
         savedAt: new Date().toISOString(),
@@ -186,7 +202,7 @@ export default function ScoreEntry({ eventId, participantId }) {
       console.error('Nilai juri tidak dapat dicadangkan ke penyimpanan lokal.', storageError);
       setError('Cadangan lokal gagal disimpan. Periksa ruang penyimpanan browser sebelum melanjutkan.');
     }
-  }, [data, eventId, hasLocalChanges, participantId, values, zeroReasons]);
+  }, [data, eventId, hasLocalChanges, participantId, requestedTierId, values, zeroReasons]);
 
   useEffect(() => {
     if (!isOnline || !data) return undefined;
@@ -364,9 +380,11 @@ export default function ScoreEntry({ eventId, participantId }) {
   function saveLocalDraft(message = 'Penilaian tersimpan sementara di perangkat ini.') {
     try {
       const scores = buildScores();
-      window.localStorage.setItem(getDraftKey(eventId, participantId), JSON.stringify({
+      const scoringTierId = formTierId.current || requestedTierId;
+      window.localStorage.setItem(getJuriScoreDraftKey(eventId, participantId, scoringTierId), JSON.stringify({
         eventId,
         participantId,
+        tierId: scoringTierId,
         scores,
         queued: true,
         savedAt: new Date().toISOString(),
@@ -444,10 +462,16 @@ export default function ScoreEntry({ eventId, participantId }) {
         body = new FormData();
         body.set('eventId', eventId);
         body.set('participantId', participantId);
+        body.set('tierId', formTierId.current || requestedTierId);
         body.set('scores', JSON.stringify(buildScores()));
         body.set('voiceNote', voiceNote, voiceNote.name);
       } else {
-        body = JSON.stringify({ eventId, participantId, scores: buildScores() });
+        body = JSON.stringify({
+          eventId,
+          participantId,
+          tierId: formTierId.current || requestedTierId,
+          scores: buildScores(),
+        });
       }
       const response = await fetch('/api/juri/score', {
         method: 'POST',
@@ -464,9 +488,17 @@ export default function ScoreEntry({ eventId, participantId }) {
         }
         throw new Error(result.error || 'Nilai tidak dapat disimpan.');
       }
-      window.localStorage.removeItem(getDraftKey(eventId, participantId));
+      const scoringTierId = formTierId.current || requestedTierId;
+      try {
+        if (hasLegacyJuriScoreDraft(window.localStorage, eventId, participantId)) {
+          window.localStorage.setItem(getJuriScoreSubmissionKey(eventId, participantId, scoringTierId), new Date().toISOString());
+        }
+      } catch (storageError) {
+        console.error('Submission tersimpan, tetapi draft lokal lama tidak dapat ditandai.', storageError);
+      }
+      window.localStorage.removeItem(getJuriScoreDraftKey(eventId, participantId, scoringTierId));
       window.dispatchEvent(new Event('juri-draft-updated'));
-      window.dispatchEvent(new CustomEvent('juri-score-submitted', { detail: { eventId, participantId } }));
+      window.dispatchEvent(new CustomEvent('juri-score-submitted', { detail: { eventId, participantId, tierId: scoringTierId } }));
       if (voiceNote && result.voiceNote) {
         setData((current) => current ? { ...current, voiceNote: result.voiceNote } : current);
       }

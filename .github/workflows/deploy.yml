@@ -5,10 +5,18 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
+concurrency:
+  group: rekapbaris-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
     name: Deploy production (aman data)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Deploy ke VPS via SSH
         uses: appleboy/ssh-action@v1.2.0
@@ -16,48 +24,28 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT }}
+          command_timeout: 15m
           script: |
-            set -e
+            set -eu
             export PATH=$PATH:/usr/local/bin:~/.nvm/versions/node/$(ls ~/.nvm/versions/node 2>/dev/null | tail -n 1)/bin
             cd /var/www/rekapbaris
 
             # 1. Wajib backup database sebelum menarik kode atau menjalankan migrasi.
-            umask 077
-            mkdir -p /var/www/backups
-            if [ ! -f .env ]; then
-              echo "Deployment dibatalkan: file .env produksi tidak ditemukan."
-              exit 1
-            fi
-            DATABASE_URL=$(awk -F= '/^DATABASE_URL=/ { sub(/^[^=]*=/, ""); sub(/^[ \t]*["\047]/, ""); sub(/["\047][ \t]*$/, ""); sub(/\r$/, ""); print; exit }' .env)
-            if [ -z "$DATABASE_URL" ]; then
-              echo "Deployment dibatalkan: DATABASE_URL tidak tersedia pada .env."
-              exit 1
-            fi
-            if ! command -v pg_dump >/dev/null 2>&1; then
-              echo "Deployment dibatalkan: pg_dump tidak ditemukan pada VPS."
-              exit 1
-            fi
-            BACKUP_FILE="/var/www/backups/rekapbaris_$(date +%Y%m%d_%H%M%S).sql"
-            BACKUP_TEMP="${BACKUP_FILE}.tmp"
-            trap 'if [ -n "${BACKUP_TEMP:-}" ]; then rm -f -- "$BACKUP_TEMP"; fi' EXIT
-            pg_dump --no-owner --no-acl "${DATABASE_URL%%\?*}" > "$BACKUP_TEMP"
-            find /var/www/backups -name "rekapbaris_*.sql" -type f -mtime +14 -delete || true
-            find ~/backups -name "db_*.sql" -type f -mtime +14 -delete || true
-            if [ ! -s "$BACKUP_TEMP" ]; then
-              echo "Deployment dibatalkan: file backup PostgreSQL kosong."
-              exit 1
-            fi
-            mv -- "$BACKUP_TEMP" "$BACKUP_FILE"
-            trap - EXIT
-            BACKUP_TEMP=""
+            # Backup database dan berkas upload sebelum menarik kode atau migrasi.
+            PGPASSFILE=/home/ubuntu/.pgpass DATABASE_NAME=rekapbaris_db PGUSER=rekapbaris_user PGHOST=127.0.0.1 PGPORT=5432 APP_DIR=/var/www/rekapbaris /home/ubuntu/backup-rekapbaris.sh
 
-            # .env dan uploads/ diabaikan Git, sehingga reset --hard tidak menimpa data produksi.
             git fetch origin main
-            git reset --hard origin/main
+            git merge --ff-only origin/main
 
-            # 2. Terapkan pembaruan dependensi, skema Prisma, build, dan restart PM2.
-            npm install --include=dev
+            # 2. Perbarui dependensi dan Prisma Client. Migrasi database tetap manual.
+            npx prisma migrate status
+            npm ci
             npx prisma generate
-            npx prisma db push --accept-data-loss
             npm run build
-            pm2 restart all
+            mkdir -p uploads private-uploads
+
+            pm2 startOrReload ecosystem.config.js --env production --update-env
+            pm2 save
+            curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused http://127.0.0.1:3000/api/health
+            curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused http://127.0.0.1:3001/login

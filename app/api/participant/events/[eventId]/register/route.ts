@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireParticipant } from '@/lib/participant-api';
 
 export const runtime = 'nodejs';
 const maxBodyBytes = 32 * 1024 * 1024;
@@ -23,8 +22,6 @@ async function readBoundedBody(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ eventId: string }> }) {
-  const { response } = await requireParticipant();
-  if (response) return response;
   const contentLength = Number(request.headers.get('content-length') || 0);
   if (contentLength > maxBodyBytes) {
     return NextResponse.json({ error: 'Ukuran seluruh berkas pendaftaran maksimal 32 MB.' }, { status: 413 });
@@ -36,7 +33,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!body) return NextResponse.json({ error: 'Ukuran seluruh berkas pendaftaran maksimal 32 MB.' }, { status: 413 });
 
   const { eventId } = await params;
-  const backendBase = process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:3000';
+  const backendBase = process.env.BACKEND_INTERNAL_URL || process.env.API_TARGET || 'http://127.0.0.1:3000';
   try {
     const upstream = await fetch(new URL(`/api/events/${encodeURIComponent(eventId)}/register`, backendBase), {
       method: 'POST',
