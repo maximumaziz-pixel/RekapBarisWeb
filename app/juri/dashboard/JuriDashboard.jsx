@@ -10,14 +10,9 @@ import DashboardWelcomeBanner from '../../../src/components/DashboardWelcomeBann
 import { formatSchoolTeamName } from '../../../src/utils/ranking-awards.js';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import {
-  getJuriScoreDraftKey,
-  getJuriScoreDraftContext,
-  getJuriScoreSubmissionKey,
-  LEGACY_JURI_SCORE_DRAFT_PREFIX,
-  JURI_SCORE_DRAFT_PREFIX,
-  hasLegacyJuriScoreDraft,
-  shouldKeepLegacyJuriDraft,
-  shouldReplaceJuriDraft,
+  markJuriScoreSubmitted,
+  readJuriScoreDrafts,
+  removeJuriScoreDraft,
 } from '../score-drafts.js';
 
 export default function JuriDashboard({ judgeName, judgeImage, events }) {
@@ -30,50 +25,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
   const [isOnline, setIsOnline] = useState(true);
 
   function readDrafts() {
-    const loadedDrafts = {};
-    for (let index = 0; index < window.localStorage.length; index += 1) {
-      const key = window.localStorage.key(index);
-      if (!key?.startsWith(JURI_SCORE_DRAFT_PREFIX)
-        && !key?.startsWith(LEGACY_JURI_SCORE_DRAFT_PREFIX)) continue;
-      try {
-        const draft = JSON.parse(window.localStorage.getItem(key));
-        if (draft?.eventId && draft?.participantId && Array.isArray(draft.scores)) {
-          const event = events.find((item) => item.id === draft.eventId);
-          const regularParticipant = event?.participants.find((participant) => (
-            participant.id === draft.participantId
-            && event.tiers.find((tier) => tier.id === participant.phaseTierId)?.system !== 'GRAND_FINAL'
-          ));
-          const draftContext = getJuriScoreDraftContext(
-            key,
-            draft,
-            regularParticipant?.phaseTierId || 'default'
-          );
-          if (!draftContext) continue;
-          const { tierId, hasExplicitTierId } = draftContext;
-          if (!hasExplicitTierId && !shouldKeepLegacyJuriDraft(
-            window.localStorage,
-            draft.eventId,
-            draft.participantId,
-            tierId
-          )) continue;
-          const draftKey = getJuriScoreDraftKey(draft.eventId, draft.participantId, tierId);
-          const existingDraft = loadedDrafts[draftKey];
-          const candidateDraft = {
-            ...draft,
-            tierId,
-            hasExplicitTierId,
-            isLegacyKey: draftContext.isLegacyKey,
-            ...(draftContext.isLegacyKey ? { legacyKey: key } : {}),
-          };
-          if (shouldReplaceJuriDraft(existingDraft, candidateDraft)) {
-            loadedDrafts[draftKey] = candidateDraft;
-          }
-        }
-      } catch (error) {
-        console.error('Draft penilaian tersimpan tidak dapat dibaca.', error);
-      }
-    }
-    setDrafts(loadedDrafts);
+    setDrafts(readJuriScoreDrafts(window.localStorage, events));
   }
 
   useEffect(() => {
@@ -130,14 +82,11 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Draft penilaian tidak dapat dikirim.');
       try {
-        if (hasLegacyJuriScoreDraft(window.localStorage, event.id, participant.id)) {
-          window.localStorage.setItem(getJuriScoreSubmissionKey(event.id, participant.id, tierId), new Date().toISOString());
-        }
+        markJuriScoreSubmitted(window.localStorage, event.id, participant.id, tierId);
       } catch (storageError) {
         console.error('Status submission tersimpan, tetapi draft lokal lama tidak dapat ditandai.', storageError);
       }
-      window.localStorage.removeItem(getJuriScoreDraftKey(event.id, participant.id, tierId));
-      if (draft.legacyKey) window.localStorage.removeItem(draft.legacyKey);
+      removeJuriScoreDraft(window.localStorage, event.id, participant.id, tierId, draft.legacyKey);
       setRecentlyScored((current) => new Set(current).add(key));
       readDrafts();
       setNotice(result.message || 'Draft berhasil dikirim ke server.');

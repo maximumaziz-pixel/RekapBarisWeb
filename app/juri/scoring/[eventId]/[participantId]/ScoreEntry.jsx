@@ -11,9 +11,10 @@ import {
 import LoadingScreen from '../../../../../src/components/LoadingScreen.jsx';
 import JuriScoreTable from '../../../../../src/components/JuriScoreTable.jsx';
 import {
+  getJuriScoreDraft,
   getJuriScoreDraftKey,
-  getJuriScoreSubmissionKey,
-  hasLegacyJuriScoreDraft,
+  markJuriScoreSubmitted,
+  removeJuriScoreDraft,
 } from '../../../score-drafts.js';
 
 export default function ScoreEntry({ eventId, participantId, tierId }) {
@@ -63,6 +64,18 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
         return score.value === 0 && !score.zeroReason;
       })) return;
 
+    let legacyDraftKey;
+    try {
+      legacyDraftKey = getJuriScoreDraft(
+        window.localStorage,
+        eventId,
+        participantId,
+        scoringTierId
+      )?.legacyKey;
+    } catch (storageError) {
+      console.error('Draft legacy tidak dapat dibaca untuk dibersihkan setelah submission.', storageError);
+    }
+
     syncingDraft.current = true;
     setSaving(true);
     try {
@@ -76,13 +89,11 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Antrean penilaian tidak dapat dikirim.');
       try {
-        if (hasLegacyJuriScoreDraft(window.localStorage, eventId, participantId)) {
-          window.localStorage.setItem(getJuriScoreSubmissionKey(eventId, participantId, scoringTierId), new Date().toISOString());
-        }
+        markJuriScoreSubmitted(window.localStorage, eventId, participantId, scoringTierId);
       } catch (storageError) {
         console.error('Submission tersimpan, tetapi draft lokal lama tidak dapat ditandai.', storageError);
       }
-      window.localStorage.removeItem(getJuriScoreDraftKey(eventId, participantId, scoringTierId));
+      removeJuriScoreDraft(window.localStorage, eventId, participantId, scoringTierId, legacyDraftKey);
       window.dispatchEvent(new Event('juri-draft-updated'));
       window.dispatchEvent(new CustomEvent('juri-score-submitted', { detail: { eventId, participantId, tierId: scoringTierId } }));
       setNotice(result.message || 'Antrean nilai berhasil disinkronkan.');
@@ -125,7 +136,12 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
       let draftReasons = {};
       if (!preserveCurrent) {
         try {
-          const draft = JSON.parse(window.localStorage.getItem(getJuriScoreDraftKey(eventId, participantId, formTierId.current)) || 'null');
+          const draft = getJuriScoreDraft(
+            window.localStorage,
+            eventId,
+            participantId,
+            formTierId.current || 'default'
+          );
           if (draft && Array.isArray(draft.scores)) {
             draftValues = Object.fromEntries(draft.scores.map((score) => [score.criterionId, String(score.value)]));
             draftReasons = Object.fromEntries(draft.scores
@@ -457,19 +473,31 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
     setSaving(true);
     setError('');
     try {
+      const scoringTierId = formTierId.current || requestedTierId;
+      let legacyDraftKey;
+      try {
+        legacyDraftKey = getJuriScoreDraft(
+          window.localStorage,
+          eventId,
+          participantId,
+          scoringTierId
+        )?.legacyKey;
+      } catch (storageError) {
+        console.error('Draft legacy tidak dapat dibaca untuk dibersihkan setelah submission.', storageError);
+      }
       let body;
       if (voiceNote) {
         body = new FormData();
         body.set('eventId', eventId);
         body.set('participantId', participantId);
-        body.set('tierId', formTierId.current || requestedTierId);
+        body.set('tierId', scoringTierId);
         body.set('scores', JSON.stringify(buildScores()));
         body.set('voiceNote', voiceNote, voiceNote.name);
       } else {
         body = JSON.stringify({
           eventId,
           participantId,
-          tierId: formTierId.current || requestedTierId,
+          tierId: scoringTierId,
           scores: buildScores(),
         });
       }
@@ -488,15 +516,12 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
         }
         throw new Error(result.error || 'Nilai tidak dapat disimpan.');
       }
-      const scoringTierId = formTierId.current || requestedTierId;
       try {
-        if (hasLegacyJuriScoreDraft(window.localStorage, eventId, participantId)) {
-          window.localStorage.setItem(getJuriScoreSubmissionKey(eventId, participantId, scoringTierId), new Date().toISOString());
-        }
+        markJuriScoreSubmitted(window.localStorage, eventId, participantId, scoringTierId);
       } catch (storageError) {
         console.error('Submission tersimpan, tetapi draft lokal lama tidak dapat ditandai.', storageError);
       }
-      window.localStorage.removeItem(getJuriScoreDraftKey(eventId, participantId, scoringTierId));
+      removeJuriScoreDraft(window.localStorage, eventId, participantId, scoringTierId, legacyDraftKey);
       window.dispatchEvent(new Event('juri-draft-updated'));
       window.dispatchEvent(new CustomEvent('juri-score-submitted', { detail: { eventId, participantId, tierId: scoringTierId } }));
       if (voiceNote && result.voiceNote) {
