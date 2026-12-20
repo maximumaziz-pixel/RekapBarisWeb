@@ -33,7 +33,7 @@ jobs:
 
             # 1. Wajib backup database sebelum menarik kode atau menjalankan migrasi.
             # Backup database dan berkas upload sebelum menarik kode atau migrasi.
-            PGPASSFILE=/home/ubuntu/.pgpass DATABASE_NAME=rekapbaris_db PGUSER=rekapbaris_user PGHOST=127.0.0.1 PGPORT=5432 APP_DIR=/var/www/rekapbaris /home/ubuntu/backup-rekapbaris.sh
+            PGPASSFILE=/home/ubuntu/.pgpass DATABASE_NAME=rekapbaris PGUSER=rekapbaris_user PGHOST=127.0.0.1 PGPORT=5432 APP_DIR=/var/www/rekapbaris /home/ubuntu/backup-rekapbaris.sh
 
             git fetch origin main
             git merge --ff-only origin/main
