@@ -39,7 +39,14 @@ function CatalogCard({ entry }) {
   </article>;
 }
 
-export default function HomeServicesSection({ entries = [], products = [], onBrowse, homeReveal = false }) {
+export default function HomeServicesSection({
+  entries = [],
+  products = [],
+  catalogError = false,
+  productsError = false,
+  onBrowse,
+  homeReveal = false
+}) {
   const activeEntries = entries.filter((entry) => entry.isActive !== false);
   return (
     <section className={`section-wrap home-services home-anchor-section${homeReveal ? " home-scroll-reveal" : ""}`} id="katalog" aria-labelledby="home-services-title">
@@ -53,7 +60,9 @@ export default function HomeServicesSection({ entries = [], products = [], onBro
             <CatalogCard key={entry.id} entry={entry} />
           ))}
       </div>}
-      {!activeEntries.length && !products.length && <p className="empty-inline">Belum ada layanan atau produk katalog yang ditampilkan.</p>}
+      {!activeEntries.length && <p className="empty-inline">{catalogError
+        ? "Layanan katalog sementara belum dapat dimuat. Silakan coba kembali nanti."
+        : "Belum ada layanan katalog yang ditampilkan."}</p>}
       {products.length > 0 && <div className="home-catalog-products">
         <h3>Produk katalog</h3>
         <div className="home-product-grid">{products.slice(0, 4).map((product) => (
@@ -64,6 +73,12 @@ export default function HomeServicesSection({ entries = [], products = [], onBro
             <small>{new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(product.price || 0)}</small>
           </article>
         ))}</div>
+      </div>}
+      {!products.length && <div className="home-catalog-products">
+        <h3>Produk katalog</h3>
+        <p className="empty-inline">{productsError
+          ? "Produk katalog sementara belum dapat dimuat. Silakan coba kembali nanti."
+          : "Belum ada produk katalog yang tersedia."}</p>
       </div>}
       {onBrowse && <div className="home-services-action">
         <button className="button button-primary" type="button" onClick={onBrowse}>Jelajahi seluruh katalog</button>

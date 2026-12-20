@@ -1065,7 +1065,7 @@ function App() {
 
 export function HomePage({
   events, directoryEvents, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy,
-  products, catalogEntries, loading, onSelect, onRegister, onLogin, onExplore,
+  products, catalogEntries, contentErrors = {}, loading, onSelect, onRegister, onLogin, onExplore,
   onOpenVoting, onOpenTicketing, onOpenCatalog, onTerms, onPrivacy, onRefund
 }) {
   const votingEvents = events.filter((event) => event.votingEnabled);
@@ -1080,6 +1080,7 @@ export function HomePage({
       <EventPage
         id="event"
         events={directoryEvents}
+        error={contentErrors.events}
         loading={loading}
         search={search}
         setSearch={setSearch}
@@ -1097,6 +1098,7 @@ export function HomePage({
         title="E-Voting"
         description="Daftar ini menampilkan event yang mengaktifkan E-Voting. Ketersediaan mengikuti konfigurasi event."
         events={votingEvents}
+        error={contentErrors.events}
         loading={loading}
         onOpen={onOpenVoting}
       />
@@ -1105,17 +1107,25 @@ export function HomePage({
         title="E-Ticketing"
         description="Daftar ini menampilkan event yang mengaktifkan E-Ticketing. Informasi tiket mengikuti pengaturan masing-masing event."
         events={ticketingEvents}
+        error={contentErrors.events}
         loading={loading}
         onOpen={onOpenTicketing}
       />
-      <HomeServicesSection entries={catalogEntries} products={products} onBrowse={onOpenCatalog} homeReveal />
+      <HomeServicesSection
+        entries={catalogEntries}
+        products={products}
+        catalogError={contentErrors.catalog}
+        productsError={contentErrors.products}
+        onBrowse={onOpenCatalog}
+        homeReveal
+      />
       <AboutPage id="tentang" onJoin={onRegister} />
       <HomeContactSection onTerms={onTerms} onPrivacy={onPrivacy} onRefund={onRefund} onContact={onRegister} />
     </>
   );
 }
 
-function HomeFeatureSection({ id, title, description, events, loading, onOpen }) {
+function HomeFeatureSection({ id, title, description, events, error, loading, onOpen }) {
   return <section id={id} className="section-wrap home-feature-section home-anchor-section home-scroll-reveal" aria-labelledby={`${id}-title`}>
     <div className="section-heading">
       <span className="eyebrow">REKAP BARIS / {title.toLocaleUpperCase("id-ID")}</span>
@@ -1131,12 +1141,14 @@ function HomeFeatureSection({ id, title, description, events, loading, onOpen })
           ))}</ul>
           {events.length > 6 && <p className="home-feature-count">Menampilkan 6 dari {events.length} event.</p>}
         </>
-        : <p className="empty-inline">Belum ada event dengan fitur {title} yang aktif.</p>}
+        : <p className="empty-inline">{error
+          ? `Informasi event untuk ${title} belum dapat dimuat. Silakan coba kembali nanti.`
+          : `Belum ada event dengan fitur ${title} yang aktif.`}</p>}
     <button className="button button-primary" type="button" onClick={onOpen}>Buka {title} <ArrowRight size={15} /></button>
   </section>;
 }
 
-function EventPage({ id, events, loading, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy, onSelect }) {
+function EventPage({ id, events, error, loading, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy, onSelect }) {
   const pendingEvents = events.filter((event) => !event.isCompleted && event.status !== "COMPLETED");
   const completedEvents = events.filter((event) => event.isCompleted || event.status === "COMPLETED");
   return (
@@ -1155,7 +1167,13 @@ function EventPage({ id, events, loading, search, setSearch, statusFilter, setSt
             <div className="event-grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{group.map((event, index) => <EventDirectoryCard key={event.id} event={event} index={index} onClick={() => onSelect(event)} action={event.isCompleted || event.status === "COMPLETED" ? "Lihat hasil" : "Lihat detail"} statusLabel={eventState(event)} />)}</div>
           </section>)}
         </div>
-      ) : <EmptyState icon={CalendarDays} title="Belum ada event yang cocok" text="Coba kata pencarian atau filter yang berbeda. Event baru akan tampil setelah diverifikasi." />}
+      ) : <EmptyState
+        icon={CalendarDays}
+        title={error ? "Event sementara belum dapat dimuat" : "Belum ada event yang cocok"}
+        text={error
+          ? "Silakan coba kembali nanti. Bagian beranda lainnya tetap dapat digunakan."
+          : "Coba kata pencarian atau filter yang berbeda. Event baru akan tampil setelah diverifikasi."}
+      />}
       <div className="directory-note"><ShieldCheck size={16} /><span>Event ditampilkan setelah melewati verifikasi tim Rekap Baris.</span></div>
     </section>
   );

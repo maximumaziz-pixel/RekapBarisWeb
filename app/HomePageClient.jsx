@@ -70,7 +70,7 @@ export default function HomePageClient() {
   const [statusFilter, setStatusFilter] = useState('Semua');
   const [sortBy, setSortBy] = useState('Default');
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [contentErrors, setContentErrors] = useState({});
   const [user, setUser] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [accountError, setAccountError] = useState('');
@@ -111,14 +111,14 @@ export default function HomePageClient() {
         request('/api/catalog'),
       ]);
       if (!active) return;
-      const failures = [];
       if (eventsResult.status === 'fulfilled') setEvents(eventsResult.value.events || []);
-      else failures.push('event');
       if (productsResult.status === 'fulfilled') setProducts(productsResult.value.products || []);
-      else failures.push('produk');
       if (catalogResult.status === 'fulfilled') setCatalogEntries(catalogResult.value.entries || []);
-      else failures.push('katalog');
-      setLoadError(failures.length ? `Sebagian konten belum dapat dimuat: ${failures.join(', ')}.` : '');
+      setContentErrors({
+        events: eventsResult.status === 'rejected',
+        products: productsResult.status === 'rejected',
+        catalog: catalogResult.status === 'rejected',
+      });
       setLoading(false);
     };
     const loadAccount = async () => {
@@ -211,6 +211,13 @@ export default function HomePageClient() {
   };
 
   return <div className="app-shell min-h-screen public-site-shell">
+    <style jsx global>{`
+      .public-site-shell .home-scroll-reveal {
+        opacity: 1;
+        transform: none;
+        transition: none;
+      }
+    `}</style>
     <header className="topbar border-b border-brand-border bg-brand-bg text-brand-text">
       <div className="topbar-inner">
         <Link className="brand" href="/" aria-label="Rekap Baris, ke beranda">
@@ -241,7 +248,6 @@ export default function HomePageClient() {
       </div>
     </header>
     {authNotice && <div className="section-wrap form-alert" role="status">{authNotice}</div>}
-    {loadError && <div className="section-wrap form-alert form-alert-warning" role="status">{loadError}</div>}
     <SourceHomePage
       events={events}
       directoryEvents={visibleEvents}
@@ -253,6 +259,7 @@ export default function HomePageClient() {
       setSortBy={setSortBy}
       products={products}
       catalogEntries={catalogEntries}
+      contentErrors={contentErrors}
       loading={loading}
       onSelect={(event) => router.push(`/events/${encodeURIComponent(event.id)}`)}
       onRegister={() => router.push('/register')}
