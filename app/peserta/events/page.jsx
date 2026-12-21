@@ -173,10 +173,10 @@ export default function ParticipantEventsPage() {
         <p className="m-0 text-xs text-slate-500 dark:text-slate-400">Jelajahi event dan daftarkan tim Anda.</p>
       </div>
       <Link className="participant-outline-button min-h-10" href="/peserta/registrations">Pendaftaran Saya</Link>
-      <div className="participant-event-filters !m-0 !flex !flex-wrap items-end gap-3 [&_label]:min-w-28 [&_.participant-event-search]:min-w-[220px]">
+      <div className="participant-event-filters participant-events-filter-layout !m-0">
         <label className="participant-event-search"><span className="sr-only">Cari event</span><input className="hud-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari event" /></label>
-        <label><span>STATUS</span><select className="hud-input" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>Semua</option><option>Tersedia</option><option>Berlangsung</option><option>Selesai</option></select></label>
-        <label><span>URUTKAN</span><select className="hud-input" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}><option value="default">Default</option><option value="oldest">Tanggal terdekat</option><option value="newest">Tanggal terbaru</option></select></label>
+        <label className="participant-event-select"><span>STATUS</span><select className="hud-input" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>Semua</option><option>Tersedia</option><option>Berlangsung</option><option>Selesai</option></select></label>
+        <label className="participant-event-select"><span>URUTKAN</span><select className="hud-input" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}><option value="default">Default</option><option value="oldest">Tanggal terdekat</option><option value="newest">Tanggal terbaru</option></select></label>
       </div>
     </div>
     {notice && <div className="participant-success" role="status">{notice}</div>}

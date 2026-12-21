@@ -290,7 +290,7 @@ export default function HomePageClient() {
             <Link className="button button-primary header-signup md:!inline-flex" href="/register"><UserRound size={15} />Daftar</Link>
           </>}
           <Link
-            className="mobile-account-button !inline-flex md:!hidden min-h-9 items-center gap-1.5 rounded-full border border-brand-border px-3 text-xs font-semibold text-brand-text"
+            className="mobile-account-button min-h-9 items-center gap-1.5 rounded-full border border-brand-border px-3 text-xs font-semibold text-brand-text"
             href={user ? dashboardPath(user.role) : '/login'}
             aria-label={user ? 'Dashboard' : undefined}
             title={user ? 'Dashboard' : undefined}

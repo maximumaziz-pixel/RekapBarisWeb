@@ -2764,3 +2764,75 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .participant-page-heading h1 { font-size: 21px; }
   .participant-dashboard-content { padding: 16px 13px 24px; }
 }
+
+.public-page-heading-actions { display: flex; align-items: center; gap: 10px; }
+.public-page-heading-actions .hud-theme-switcher { position: static; flex: 0 0 38px; }
+.auth-page-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.auth-page-heading-row .auth-page-eyebrow { margin: 0; }
+.auth-page-heading-row .hud-theme-switcher { position: static; flex: 0 0 38px; }
+
+.participant-events-filter-layout.participant-event-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(135px, 170px));
+  align-items: end;
+}
+.participant-events-filter-layout .participant-event-search,
+.participant-events-filter-layout .participant-event-select { min-width: 0; width: 100%; }
+.participant-events-filter-layout .participant-event-select select { width: 100%; min-width: 0; }
+
+.participant-joined-teams > span {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  gap: 3px;
+}
+.participant-joined-teams > span a {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.participant-joined-teams > span small { grid-column: 1; }
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .public-site-shell .topbar-inner { gap: 6px; padding-inline: 12px; }
+  .public-site-shell .topbar .brand img { width: 40px; height: 40px; max-height: 40px; }
+  .public-site-shell .desktop-nav { gap: 0; }
+  .public-site-shell .nav-link { gap: 3px; padding-inline: 5px; font-size: 11px; }
+  .public-site-shell .nav-link svg { width: 15px; height: 15px; }
+  .public-site-shell .top-actions { gap: 4px; }
+  .public-site-shell .mobile-account-button { display: inline-flex; min-width: 36px; justify-content: center; padding-inline: 8px; }
+  .participant-events-filter-layout.participant-event-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .participant-events-filter-layout .participant-event-search { grid-column: 1 / -1; }
+}
+
+@media (max-width: 600px) {
+  .participant-registration-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-items: stretch;
+    gap: 8px;
+  }
+  .participant-registration-actions > * {
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    justify-content: center;
+    padding-inline: 8px;
+    border-radius: 9999px !important;
+    overflow-wrap: anywhere;
+    text-align: center;
+    white-space: normal;
+  }
+  .participant-registration-actions > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(100%, 260px);
+  }
+}
+
+@media (max-width: 767px) {
+  .participant-events-filter-layout.participant-event-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .participant-events-filter-layout .participant-event-search { grid-column: 1 / -1; }
+}

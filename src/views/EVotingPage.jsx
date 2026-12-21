@@ -9,6 +9,7 @@ import { announceVoteSuccess, orderVotingParticipants } from '../utils/publicVot
 import CompetitionParticipantCard from '../components/CompetitionParticipantCard.jsx';
 import EventDirectoryCard from '../components/EventDirectoryCard.jsx';
 import PublicLiveSupportMarquee from '../components/PublicLiveSupportMarquee.jsx';
+import ThemeSwitcher from '../../components/ThemeSwitcher';
 
 function getEventStatus(event) {
   if (event.isCompleted || event.status === 'COMPLETED') return { value: 'completed', label: 'Event Telah Terlaksana' };
@@ -253,7 +254,10 @@ export default function EVotingPage() {
         <header className="public-page-heading">
           <div className="public-page-heading-top">
             <p className="public-brand-line">REKAP BARIS / E-VOTING</p>
-            <span className="public-directory-badge"><i /> DIREKTORI EVENT</span>
+            <div className="public-page-heading-actions">
+              <span className="public-directory-badge"><i /> DIREKTORI EVENT</span>
+              <ThemeSwitcher compact className="hud-theme-switcher--nav" />
+            </div>
           </div>
           <div className="public-page-title-row">
             <div>

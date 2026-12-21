@@ -89,7 +89,7 @@ export default function ParticipantDashboardPage() {
         <div><span className="participant-eyebrow">PORTAL PESERTA</span><h1>Dashboard</h1></div>
         <Link className="participant-button" href="/peserta/events">Jelajahi Event<ArrowRight size={14} /></Link>
       </header>
-      <div className="participant-joined-heading flex-wrap !justify-between gap-3">
+      <div className="participant-joined-heading">
         <span><Trophy size={17} /></span>
         <div><h2>Event yang Diikuti</h2><p>{events.length} event terdaftar</p></div>
       </div>

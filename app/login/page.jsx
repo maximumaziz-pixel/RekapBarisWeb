@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import ThemeSwitcher from '../../components/ThemeSwitcher';
 
 const verificationMessage = 'Akun Anda sedang dalam proses verifikasi oleh Admin';
 
@@ -140,7 +141,10 @@ export default function LoginPage() {
         <div className="auth-page-trust"><ShieldCheck size={17} /> Akun dilindungi dan diverifikasi Admin</div>
       </aside>
       <section className="auth-page-form-panel">
-        <span className="auth-page-eyebrow">REKAP BARIS / {isResetMode || forgotMode ? 'RESET PASSWORD' : 'MASUK'}</span>
+        <div className="auth-page-heading-row">
+          <span className="auth-page-eyebrow">REKAP BARIS / {isResetMode || forgotMode ? 'RESET PASSWORD' : 'MASUK'}</span>
+          <ThemeSwitcher compact className="hud-theme-switcher--nav" />
+        </div>
         <h2>{isResetMode ? 'Buat Password Baru' : resetComplete ? 'Password Diperbarui' : forgotMode ? 'Lupa Password?' : 'Masuk ke Akun'}</h2>
         <p className="auth-page-intro">{isResetMode ? 'Masukkan password baru untuk akun Anda.' : resetComplete ? 'Password berhasil diperbarui. Silakan masuk.' : forgotMode ? 'Masukkan nomor WhatsApp akun. Jika terdaftar, tautan reset akan dikirim.' : 'Gunakan email atau nomor WhatsApp yang terdaftar.'}</p>
         {error && <div className="auth-page-alert" role="alert">{error}</div>}

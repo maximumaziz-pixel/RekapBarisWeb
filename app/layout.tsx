@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { JetBrains_Mono, Plus_Jakarta_Sans, Rajdhani } from 'next/font/google';
 import PWAInstallBanner from '../components/PWAInstallBanner';
 import ServiceWorkerRegistration from '../components/ServiceWorkerRegistration';
-import ThemeSwitcher from '../components/ThemeSwitcher';
+import GlobalThemeSwitcher from '../components/GlobalThemeSwitcher';
 import '../src/styles.css';
 import './globals.css';
 import '../hud-theme.css';
@@ -51,7 +51,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {children}
         <PWAInstallBanner />
         <ServiceWorkerRegistration />
-        <ThemeSwitcher className="hud-theme-switcher--global" />
+        <GlobalThemeSwitcher />
       </body>
     </html>
   );
