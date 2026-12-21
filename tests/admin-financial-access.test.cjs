@@ -144,7 +144,7 @@ test("payments endpoint denies non-ADMIN roles and allows all ADMIN identities",
   }
   assert.deepEqual(await invokeMiddleware(requireAdmin, { user: { role: "ADMIN", username: "admin" } }), { passed: true });
   assert.deepEqual(await invokeMiddleware(requireAdmin, {
-    user: { role: "ADMIN", username: "monkey_d_luffy", email: "super@example.test" },
+    user: { role: "ADMIN", username: "admin-alt", email: "super@example.test" },
   }), { passed: true });
 });
 
@@ -177,7 +177,7 @@ test("financial endpoints enforce the role matrix and return the expected HTTP p
     assert.equal(orders[0].quantity, sampleOrder.quantity);
   }
 
-  for (const identity of [{ username: "admin" }, { username: "monkey_d_luffy", email: "super@example.test" }]) {
+  for (const identity of [{ username: "admin" }, { username: "admin-alt", email: "super@example.test" }]) {
     const cookie = sessionFor("ADMIN", identity);
     const paymentsResponse = await request("/api/admin/payments", cookie);
     assert.equal(paymentsResponse.status, 200);

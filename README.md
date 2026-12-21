@@ -608,7 +608,16 @@ Jika seed menampilkan pesan bahwa username dan email dimiliki dua akun berbeda, 
 
 ### Akses khusus Super Admin
 
-Fitur hapus akun hanya tersedia untuk akun dengan username tepat `monkey_d_luffy`. Akun Super Admin default dari seed menggunakan username tersebut dan email `admin@rekapbaris.com`. Pastikan password `SEED_ADMIN_PASSWORD` disimpan dengan aman.
+Fitur hapus akun hanya tersedia untuk akun yang kolom `User.isSuperAdmin`-nya bernilai `true`; server memeriksa nilai database untuk setiap permintaan penghapusan. Seed baru menandai akun Admin seed sebagai Super Admin. Pada database yang sudah ada, setelah migrasi menambahkan kolom, lakukan backfill manual pada akun Admin yang telah diverifikasi sebelum reload aplikasi:
+
+```sql
+UPDATE "User"
+SET "isSuperAdmin" = TRUE
+WHERE "email" = 'admin@rekapbaris.com'
+  AND "role" = 'ADMIN';
+```
+
+Pastikan baris akun yang diperbarui adalah akun yang benar dan password `SEED_ADMIN_PASSWORD` disimpan dengan aman. Kolom baru default-nya `false`; tanpa backfill, fitur hapus akun tetap terkunci untuk semua akun lama.
 
 Penghapusan bersifat permanen dan tombol hanya terlihat oleh Super Admin. Beberapa akun mungkin belum bisa dihapus jika masih terhubung ke catatan transaksi atau data lain yang perlu dipertahankan; server akan menolak permintaan tersebut agar riwayat tidak ikut hilang.
 

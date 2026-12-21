@@ -307,6 +307,7 @@ function publicUser(user) {
     eventName: user.eventName || null,
     role: user.role,
     status: user.status,
+    isSuperAdmin: isSuperAdminUser(user),
     canDeleteUsers: isSuperAdminUser(user)
   };
 }
@@ -1053,7 +1054,7 @@ app.get("/api/event-staff/dashboard", requireAuth, asyncRoute(async (req, res) =
 app.get("/api/profile", requireAuth, asyncRoute(async (req, res) => {
   const user = await prisma.user.findUnique({
     where: { id: req.user.id },
-    select: { id: true, name: true, username: true, email: true, role: true, phone: true, institution: true, avatarUrl: true, image: true }
+    select: { id: true, name: true, username: true, email: true, role: true, phone: true, institution: true, avatarUrl: true, image: true, isSuperAdmin: true }
   });
   if (!user) throw apiError(404, "Profil tidak ditemukan.");
   res.json({ user: { ...user, avatarUrl: user.avatarUrl || user.image || null } });
@@ -6540,12 +6541,17 @@ app.patch("/api/admin/users/:id/status", requireAuth, requireStaff, asyncRoute(a
 }));
 
 app.delete("/api/admin/users/:id", requireAuth, asyncRoute(async (req, res) => {
-  if (!isSuperAdminUser(req.user)) {
-    throw apiError(403, "Anda tidak memiliki hak akses untuk menghapus akun");
-  }
-  if (req.params.id === req.user.id) throw apiError(400, "Akun yang sedang digunakan tidak dapat dihapus dari sini.");
   try {
     await prisma.$transaction(async (tx) => {
+      const actor = await tx.user.findUnique({
+        where: { id: req.user.id },
+        select: { id: true, isSuperAdmin: true }
+      });
+      if (!isSuperAdminUser(actor)) {
+        throw apiError(403, "Anda tidak memiliki hak akses untuk menghapus akun");
+      }
+      if (req.params.id === actor.id) throw apiError(400, "Akun yang sedang digunakan tidak dapat dihapus dari sini.");
+
       const target = await tx.user.findUnique({
         where: { id: req.params.id },
         select: {
@@ -6575,7 +6581,7 @@ app.delete("/api/admin/users/:id", requireAuth, asyncRoute(async (req, res) => {
       if (target._count.organizedEvents > 0) {
         await tx.event.updateMany({
           where: { organizerId: target.id },
-          data: { organizerId: req.user.id }
+          data: { organizerId: actor.id }
         });
       }
       await tx.user.delete({ where: { id: target.id } });

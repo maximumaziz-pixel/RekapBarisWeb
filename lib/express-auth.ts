@@ -12,6 +12,7 @@ export type ExpressUser = {
   eventName: string | null;
   role: string;
   status: string;
+  isSuperAdmin: boolean;
   canDeleteUsers: boolean;
 };
 

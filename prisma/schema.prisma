@@ -114,6 +114,7 @@ model User {
   passwordResetExpiresAt DateTime?
   authVersion            Int                 @default(0)
   role                   UserRole            @default(PARTICIPANT)
+  isSuperAdmin           Boolean             @default(false)
   status                 UserStatus          @default(PENDING)
   createdAt              DateTime            @default(now())
   updatedAt              DateTime            @updatedAt

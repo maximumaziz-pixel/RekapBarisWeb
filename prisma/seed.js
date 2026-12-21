@@ -24,6 +24,7 @@ export const seedAccounts = [
     nameKey: 'SEED_ADMIN_NAME',
     defaultName: 'Super Admin Rekap Baris',
     role: 'ADMIN',
+    isSuperAdmin: true,
     passwordKey: 'SEED_ADMIN_PASSWORD',
   },
   ...Array.from({ length: 9 }, (_, index) => {
@@ -107,7 +108,7 @@ export function getValidatedSeedAccounts(env = process.env) {
   return accounts;
 }
 
-export async function seedAccount(prisma, { username, email, name, role, passwordHash }) {
+export async function seedAccount(prisma, { username, email, name, role, passwordHash, isSuperAdmin }) {
   const [existingByUsername, existingByEmail] = await Promise.all([
     prisma.user.findUnique({ where: { username } }),
     prisma.user.findUnique({ where: { email } }),
@@ -136,6 +137,7 @@ export async function seedAccount(prisma, { username, email, name, role, passwor
     password: passwordHash,
     passwordHash,
     role,
+    isSuperAdmin: isSuperAdmin === true,
     status: 'ACTIVE',
     isVerified: true,
     isApproved: true,

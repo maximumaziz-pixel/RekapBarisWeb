@@ -606,7 +606,7 @@ function App() {
   };
 
   const deleteAccount = async (account) => {
-    if (!user?.canDeleteUsers) {
+    if (!Boolean(user?.isSuperAdmin)) {
       throw new Error("Anda tidak memiliki hak akses untuk menghapus akun");
     }
     setBusyId(account.id);
@@ -2504,8 +2504,7 @@ function DashboardMobileNavigation({ user, roleLabel, activeId, primaryMenus, se
 }
 
 export function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile }) {
-  const canDeleteUsers = user?.canDeleteUsers === true
-    || user?.username?.trim().toLowerCase() === "monkey_d_luffy";
+  const canDeleteUsers = Boolean(user?.isSuperAdmin);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readDashboardSidebarCollapsed(user?.role || "ADMIN"));
   useEffect(() => {
     try {

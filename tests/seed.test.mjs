@@ -46,4 +46,24 @@ test('seed creates a missing account without updating any account', async () => 
   });
   assert.equal(created.username, 'new-admin');
   assert.equal(created.passwordHash, 'new-password-hash');
+  assert.equal(created.isSuperAdmin, false);
+});
+
+test('seed assigns the Super Admin database flag only when explicitly configured', async () => {
+  let created;
+  const prisma = {
+    user: {
+      findUnique: async () => null,
+      create: async ({ data }) => { created = data; },
+    },
+  };
+  await seedAccount(prisma, {
+    username: 'admin',
+    email: 'admin@example.com',
+    name: 'Super Admin',
+    role: 'ADMIN',
+    passwordHash: 'new-password-hash',
+    isSuperAdmin: true,
+  });
+  assert.equal(created.isSuperAdmin, true);
 });
