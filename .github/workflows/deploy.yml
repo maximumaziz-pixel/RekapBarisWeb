@@ -63,9 +63,9 @@ jobs:
             git merge --ff-only origin/main
 
             # 2. Perbarui dependensi dan Prisma Client. Migrasi database tetap manual.
-            npx prisma migrate status
+            ./node_modules/.bin/prisma migrate status
             npm ci
-            npx prisma generate
+            ./node_modules/.bin/prisma generate
             npm run build
             mkdir -p uploads private-uploads
 
