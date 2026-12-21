@@ -29,6 +29,14 @@ import EventDirectoryCard from "./components/EventDirectoryCard.jsx";
 import DateInput from "./components/DateInput.jsx";
 import { formatTimeInput } from "./components/TimeInput.jsx";
 import PWAInstallBanner from "../components/PWAInstallBanner";
+import {
+  getAdminDefaultSelection,
+  getAdminMenus,
+  getAdminMobileMenus,
+  resolveAdminSection,
+  ADMIN_MOBILE_PRIMARY_IDS,
+  ADMIN_MOBILE_SECONDARY_IDS,
+} from "./config/adminMenu.js";
 
 const QRScanner = lazy(() => import("./components/QRScanner.jsx"));
 const GoogleAuthModal = lazy(() => import("./components/AuthModal.jsx"));
@@ -2503,7 +2511,7 @@ function DashboardMobileNavigation({ user, roleLabel, activeId, primaryMenus, se
   </>, document.body);
 }
 
-export function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile }) {
+export function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile, syncAdminQuery = false }) {
   const canDeleteUsers = Boolean(user?.isSuperAdmin);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readDashboardSidebarCollapsed(user?.role || "ADMIN"));
   useEffect(() => {
@@ -2518,35 +2526,15 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
     const result = await api(`/admin/events/${encodeURIComponent(id)}/participants`);
     return result;
   }, []);
-  const sections = [
-    { id: "overview", label: "Dashboard", icon: LayoutDashboard },
-    { id: "registrations", label: "Pendaftaran", icon: ClipboardList },
-    { id: "scoring-config", label: "Konfigurasi Nilai", icon: SlidersHorizontal },
-    { id: "participant-config", label: "Konfigurasi Peserta Lomba", icon: Users },
-    { id: "score-edit", label: "Edit Nilai & Penalti", icon: ShieldCheck },
-    { id: "leaderboard", label: "Leaderboard", icon: Trophy },
-    { id: "ranking-config", label: "Konfigurasi Peringkat", icon: BadgeCheck },
-    { id: "announcement", label: "Konfigurasi Pengumuman", icon: Megaphone },
-    { id: "users", label: "Manajemen Akun", icon: Users },
-    { id: "events", label: "Manajemen Event", icon: CalendarDays },
-    { id: "event-summary", label: "Rekap Event", icon: ClipboardList },
-    { id: "voting-config", label: "Konfigurasi E-Voting", icon: Vote },
-    { id: "ticketing-config", label: "Konfigurasi E-Ticketing", icon: Ticket },
-    { id: "scanner", label: "QR Scanner", icon: ScanLine },
-    { id: "payments", label: "Rekap Transaksi", icon: CreditCard },
-    { id: "merch", label: "Katalog", icon: ShoppingBag },
-  ].filter(({ id }) => id !== "payments" || user?.role === "ADMIN");
-  const primaryMenuIds = ["overview", "registrations", "events", "scoring-config"];
-  const primaryMenus = sections
-    .filter(({ id }) => primaryMenuIds.includes(id))
-    .map((item) => ({ ...item, shortLabel: ({ overview: "Home", registrations: "Daftar", events: "Event", "scoring-config": "Nilai" })[item.id] }));
-  const secondaryMenus = sections.filter(({ id }) => !primaryMenuIds.includes(id));
-  const dashboardMenuGroups = [
-    { title: "Manajemen Event & Pendaftaran", icon: CalendarDays, sections: ["events", "registrations", "participant-config", "event-summary"] },
-    { title: "Konfigurasi & Operasional Penilaian", icon: SlidersHorizontal, sections: ["scoring-config", "score-edit", "leaderboard", "ranking-config"] },
-    { title: "E-Voting, E-Ticketing & QR Scanner", icon: Vote, sections: ["voting-config", "ticketing-config", "scanner", "payments"] },
-    { title: "Katalog, Akun & Pengumuman", icon: ShoppingBag, sections: ["merch", "users", "announcement"] }
-  ];
+  const sections = getAdminMenus(user?.role);
+  const selection = resolveAdminSection(section, user?.role);
+  const primaryMenus = getAdminMobileMenus(user?.role, ADMIN_MOBILE_PRIMARY_IDS);
+  const secondaryMenus = getAdminMobileMenus(user?.role, ADMIN_MOBILE_SECONDARY_IDS);
+  const selectMenu = (menuId) => {
+    const next = getAdminDefaultSelection(menuId, user?.role);
+    if (next) setSection(next.section);
+  };
+  const activeMenu = sections.find((item) => item.id === selection.menuId);
   const approvedEvents = data.events.filter((event) => event.status === "APPROVED");
   const activeVotingEvents = approvedEvents.filter((event) =>
     Array.isArray(event.votingConfiguration?.registrationIds) && event.votingConfiguration.registrationIds.length > 0
@@ -2559,11 +2547,11 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
     <DashboardAppSidebar
       user={user}
       roleLabel={user?.role === "ADMIN" ? "Admin" : "Tim Rekap"}
-      activeId={section}
+      activeId={selection.menuId}
       menus={sections}
       collapsed={sidebarCollapsed}
       onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
-      onSelect={setSection}
+      onSelect={selectMenu}
       onProfile={onEditProfile}
       onLogout={onLogout}
     />
@@ -2571,6 +2559,11 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
       <DashboardAccountHeader user={user} onProfile={onEditProfile} />
       <div className="dashboard-content">
         <Suspense fallback={<div className="dashboard-wait" role="status"><span className="loader-orbit" /><span>Memuat fitur dashboard...</span></div>}>
+        {activeMenu?.tabs.length > 1 && <nav className="member-dashboard-tabs admin-menu-tabs" aria-label={`Tab ${activeMenu.label}`}>
+          {activeMenu.tabs.map((tab) => <button key={tab.id} type="button" className={selection.tabId === tab.id ? "is-active" : ""} aria-current={selection.tabId === tab.id ? "page" : undefined} onClick={() => setSection(tab.section)}>
+            {tab.icon && <tab.icon size={15} aria-hidden="true" />}{tab.label}
+          </button>)}
+        </nav>}
         {section === "overview" && !summary ? <div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat data dashboard...</span></div> : section === "overview" ? <>
           <div className="dashboard-welcome"><div><span className="eyebrow">RINGKASAN PLATFORM</span><h2>Aktivitas Rekap Baris</h2></div><span className="live-pill"><i /> DATA TERBARU</span></div>
           <div className="dashboard-metric-grid">
@@ -2585,21 +2578,6 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
             <Metric label="Produk katalog" value={summary.merchProducts} icon={ShoppingBag} />
             <Metric label="Pendapatan produk" value={rupiah(summary.merchRevenue)} icon={CreditCard} />
           </div>
-          <section className="dashboard-menu-groups" aria-label="Kategori menu pengelolaan">
-            {dashboardMenuGroups.map(({ title, icon: GroupIcon, sections: sectionIds }) => <article className="dashboard-menu-group" key={title}>
-              <div className="dashboard-menu-group-heading"><GroupIcon size={20} aria-hidden="true" /><h3>{title}</h3></div>
-              <div className="dashboard-menu-group-links">
-                {sectionIds.map((id) => {
-                  const item = sections.find((candidate) => candidate.id === id);
-                  if (!item) return null;
-                  const ItemIcon = item.icon;
-                  return <button type="button" key={item.id} onClick={() => setSection(item.id)}>
-                    <ItemIcon size={15} aria-hidden="true" /><span>{item.label}</span><ChevronRight size={14} aria-hidden="true" />
-                  </button>;
-                })}
-              </div>
-            </article>)}
-          </section>
           <div className="dashboard-panels">
             <div className="dashboard-panel"><div className="panel-heading"><div><span className="eyebrow">PERLU TINDAKAN</span><h3>Verifikasi akun</h3></div><button className="text-link" type="button" onClick={() => setSection("users")}>Buka Manajemen Akun <ArrowRight size={14} /></button></div>
               <p className="empty-inline">{summary.pendingUsers ? `${summary.pendingUsers} akun menunggu verifikasi. Buka Manajemen Akun untuk meninjau seluruh pengajuan.` : "Tidak ada akun yang menunggu verifikasi."}</p>
@@ -2619,13 +2597,13 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
             await refreshDashboard();
           }}
           onLoadRegistrationPreview={(id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`)}
-        /> : section === "scoring-config" ? <ScoringConfigSection events={data.events} onReturnDashboard={() => setSection("overview")} /> : section === "participant-config" ? <ParticipantConfigurationSection events={data.events} /> : section === "leaderboard" ? <ScoringModule key="scoring-leaderboard" events={data.events} mode="recap" initialTab="overall" /> : section === "event-summary" ? <EventSummaryDashboard events={data.events} onLoadSummary={loadEventSummary} /> : section === "ranking-config" ? <ScoringConfigSection key="ranking-config" events={data.events} variant="ranking" onReturnDashboard={() => setSection("overview")} /> : section === "announcement" ? <ScoringModule key="announcement-config" events={data.events} mode="recap" initialTab="announcement" /> : section === "voting-config" ? <>
+        /> : section === "scoring-config" ? <ScoringConfigSection events={data.events} onReturnDashboard={() => setSection("overview")} /> : section === "participant-config" ? <ParticipantConfigurationSection events={data.events} /> : section === "leaderboard" ? <ScoringModule key="scoring-leaderboard" events={data.events} mode="recap" initialTab="overall" syncQuery={syncAdminQuery} /> : section === "event-summary" ? <EventSummaryDashboard events={data.events} onLoadSummary={loadEventSummary} /> : section === "ranking-config" ? <ScoringConfigSection key="ranking-config" events={data.events} variant="ranking" onReturnDashboard={() => setSection("overview")} /> : section === "announcement" ? <ScoringModule key="announcement-config" events={data.events} mode="recap" initialTab="announcement" syncQuery={syncAdminQuery} /> : section === "voting-config" ? <>
           <PanelTitle kicker="PENGATURAN PLATFORM" title="Konfigurasi E-Voting" text="Pilih event dan tingkatan, lalu kelola nominasi peserta. Pengaturan harga hanya tersedia untuk Admin." />
           <VotingConfigCard events={data.events} onRequest={onRequest} canSetPrice={user?.role === "ADMIN"} />
         </> : section === "ticketing-config" ? <>
           <PanelTitle kicker="PENGATURAN PLATFORM" title="Konfigurasi E-Tiketing" text="Pilih event dan tingkatan untuk melihat daftar peserta dan penjualan. Pengaturan harga serta kuota hanya tersedia untuk Admin." />
           <TicketingConfigCard events={data.events} onRequest={onRequest} canSetPrice={user?.role === "ADMIN"} />
-        </> : section === "scanner" ? <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={onRequest} /></Suspense> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" canUnlockSubmissions={user?.role === "ADMIN"} /> : section === "users" ? <UserManagementDashboard
+        </> : section === "scanner" ? <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={onRequest} /></Suspense> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" canUnlockSubmissions={user?.role === "ADMIN"} syncQuery={syncAdminQuery} /> : section === "users" ? <UserManagementDashboard
           users={data.users}
           metrics={data.userMetrics}
           busyId={busyId}
@@ -2656,11 +2634,11 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
             await api(`/admin/scoring/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(registrationId)}/tier`, { method: "PATCH", body: JSON.stringify({ tierId }) });
             await refreshDashboard();
           }}
+          hideRegistrationReview
         /> : section === "payments" && user?.role === "ADMIN" ? <>
           <PanelTitle kicker="REKAP TRANSAKSI" title="Voting & ticketing" text="Transaksi pembayaran yang diterima melalui Midtrans." />
           {data.payments.map((payment) => <div className="moderation-card payment-row" key={payment.id}><div className="moderation-icon"><CreditCard size={18} /></div><div className="moderation-copy"><span className={`state-badge state-${payment.status.toLowerCase()}`}>{payment.status}</span><h3>{payment.type} · {payment.event?.name || payment.product?.name || "Rekap Baris"}</h3><p>{payment.user?.name || payment.buyerName || payment.buyerEmail || "Pembeli"} · {payment.orderId} · {new Date(payment.createdAt).toLocaleDateString("id-ID")}</p></div><strong>{rupiah(payment.amount)}</strong></div>)}
-        </> : section === "merch" ? <>
-          <CatalogManagementSection entries={data.catalogEntries || []} onRequest={onRequest} onRefresh={onRefreshCatalog} />
+        </> : section === "catalog" ? <CatalogManagementSection entries={data.catalogEntries || []} onRequest={onRequest} onRefresh={onRefreshCatalog} /> : section === "merch" ? <>
           <MerchandiseAdminSection
             products={products}
             orders={data.merchOrders || []}
@@ -2681,10 +2659,10 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
     <DashboardMobileNavigation
       user={user}
       roleLabel={user?.role === "ADMIN" ? "Admin" : "Tim Rekap"}
-      activeId={section}
+      activeId={selection.menuId}
       primaryMenus={primaryMenus}
       secondaryMenus={secondaryMenus}
-      onSelect={setSection}
+      onSelect={selectMenu}
       onProfile={onEditProfile}
       onLogout={onLogout}
     />

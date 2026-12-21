@@ -52,7 +52,8 @@ export default function EventManagementSection({
   onLoadRegistrationPreview,
   onRegistrationTierChange,
   registrationOnly = false,
-  organizerMode = false
+  organizerMode = false,
+  hideRegistrationReview = false
 }) {
   const [view, setView] = useState(registrationOnly ? "registration-list" : "list");
   const [editEventId, setEditEventId] = useState("");
@@ -131,8 +132,14 @@ export default function EventManagementSection({
   const openVerify = async (eventId) => {
     setVerifyEventId(eventId);
     setView(registrationOnly ? "registration-tier-list" : "verify");
-    setRosterBusy(true);
+    setRosterBusy(!hideRegistrationReview);
     setRosterError("");
+    if (hideRegistrationReview) {
+      setRegistrations([]);
+      setRegistrationTiers([]);
+      setSelectedTierId("");
+      return;
+    }
     try {
       const result = await onLoadParticipants(eventId);
       setRegistrations(Array.isArray(result) ? result : result.registrations || []);
@@ -445,7 +452,7 @@ export default function EventManagementSection({
           {rosterError && <p className="form-alert form-alert-error">{rosterError}</p>}
           {registrationOnly && rosterBusy && <div className="event-roster-loading"><span className="loader-orbit" />Memuat data pendaftar...</div>}
           {!registrationOnly && !organizerMode && (rosterBusy ? <div className="event-roster-loading"><span className="loader-orbit" />Memuat data...</div> : <div className="event-verify-actions">
-            <button type="button" onClick={() => openVerify(selectedEvent.id)}><Users size={15} /> Cek data pendaftar</button>
+            {!hideRegistrationReview && <button type="button" onClick={() => openVerify(selectedEvent.id)}><Users size={15} /> Cek data pendaftar</button>}
             {selectedEvent.status === "PENDING" && <>
               <button type="button" className="approve-button" onClick={() => onEventStatus(selectedEvent.id, "APPROVED")}><Check size={15} /> Setujui</button>
               <button type="button" className="reject-button" onClick={() => onEventStatus(selectedEvent.id, "REJECTED")}><X size={15} /> Tolak</button>
@@ -508,7 +515,7 @@ export default function EventManagementSection({
     return (
       <section className="event-management-section admin-registration-section">
         <header className="event-draft-header event-list-header">
-          <div><span className="eyebrow">MANAJEMEN PESERTA</span><h2>Pendaftaran</h2><p>Pilih event untuk melihat data tim dan meninjau pendaftaran peserta.</p></div>
+          <div><span className="eyebrow">MANAJEMEN PESERTA</span><h2>Pendaftaran</h2><p>{hideRegistrationReview ? "Pendaftaran peserta dikelola dari menu Peserta." : "Pilih event untuk melihat data tim dan meninjau pendaftaran peserta."}</p></div>
         </header>
         {events.length ? <div className="admin-registration-event-list">
           {events.map((event) => (
@@ -525,11 +532,11 @@ export default function EventManagementSection({
                 </div>
                 <span className="admin-registration-count"><Users size={15} />{event._count?.registrations ?? 0} tim</span>
               </div>
-              <div className="admin-registration-event-actions">
+              {!hideRegistrationReview && <div className="admin-registration-event-actions">
                 <button type="button" className="button button-outline" onClick={() => openVerify(event.id)}>
                   <Users size={15} /> Data pendaftar <ChevronRight size={15} />
                 </button>
-              </div>
+              </div>}
             </article>
           ))}
         </div> : <div className="event-empty-state"><CalendarDays size={22} /><p>Belum ada event dengan pendaftaran.</p></div>}
@@ -541,7 +548,7 @@ export default function EventManagementSection({
     return (
       <section className="event-management-section event-verify-section">
         <header className="event-draft-header event-list-header">
-          <div><span className="eyebrow">MANAJEMEN EVENT</span><h2>{organizerMode ? "Event Saya" : "Verifikasi Event"}</h2><p>{organizerMode ? "Kelola event yang terhubung dengan akun Anda." : "Pilih event untuk meninjau pendaftar dan status verifikasinya."}</p></div>
+          <div><span className="eyebrow">MANAJEMEN EVENT</span><h2>{organizerMode ? "Event Saya" : "Verifikasi Event"}</h2><p>{organizerMode ? "Kelola event yang terhubung dengan akun Anda." : hideRegistrationReview ? "Pilih event untuk meninjau status verifikasinya." : "Pilih event untuk meninjau pendaftar dan status verifikasinya."}</p></div>
           <button type="button" className="button button-outline" onClick={() => setView("list")}><ArrowLeft size={15} /> Kembali ke daftar event</button>
         </header>
         {events.length ? <div className="event-list-grid">

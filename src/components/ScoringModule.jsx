@@ -131,7 +131,7 @@ export default function ScoringModule({
   events = [], mode = "recap", initialEventId = "", initialTab = "", initialConfigCard = "",
   saveActionRef, onSaveActionReady, onReturnEventList, onConfigurationSaved, onReturnDashboard,
   wizardActionsRef, onWizardStateChange, canUnlockSubmissions = false,
-  judgeScoresReadOnly = false, canManageTierLocks = true
+  judgeScoresReadOnly = false, canManageTierLocks = true, syncQuery = false
 }) {
   const isAdminLeaderboard = mode === "recap" && initialTab === "overall";
   const isAnnouncementView = mode === "recap" && initialTab === "announcement";
@@ -142,7 +142,15 @@ export default function ScoringModule({
   const [tierDrafts, setTierDrafts] = useState([]);
   const [tierBusy, setTierBusy] = useState(false);
   const [tierLockBusyId, setTierLockBusyId] = useState("");
-  const [tab, setTab] = useState(initialTab || (mode === "configuration" ? "configuration" : "recap"));
+  const [tab, setTab] = useState(() => {
+    if (syncQuery && initialTab === "overall" && typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("menu") === "hasil-lomba" && params.get("tab") === "leaderboard") {
+        return params.get("resultTab") || initialTab;
+      }
+    }
+    return initialTab || (mode === "configuration" ? "configuration" : "recap");
+  });
   const [rankingStage, setRankingStage] = useState("tiers");
   const [eventDetailOpen, setEventDetailOpen] = useState(false);
   const [selectedParticipantId, setSelectedParticipantId] = useState("");
@@ -176,6 +184,43 @@ export default function ScoringModule({
   const isAdminScoreEditor = mode === "recap" && initialTab === "master";
   const isScoreReviewFullscreen = isAdminScoreEditor
     && ["participants", "participant-sheet"].includes(scoreEditorStage);
+
+  useEffect(() => {
+    if (!syncQuery) return undefined;
+    const syncFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("menu") !== "hasil-lomba") return;
+      const selectedTab = params.get("tab");
+      if (selectedTab === "leaderboard") setTab(params.get("resultTab") || "overall");
+      else if (selectedTab === "score-edit") setTab("master");
+      else if (selectedTab === "announcement") setTab("announcement");
+    };
+    window.addEventListener("popstate", syncFromUrl);
+    return () => window.removeEventListener("popstate", syncFromUrl);
+  }, [syncQuery]);
+
+  useEffect(() => {
+    if (!syncQuery || initialTab !== "overall" || !scoring) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("menu") !== "hasil-lomba" || params.get("tab") !== "leaderboard") return;
+    const resultTab = params.get("resultTab");
+    if (resultTab && resultTab !== "overall" && !(scoring.rankings || []).some((ranking) => ranking.id === resultTab)) {
+      setTab("overall");
+    }
+  }, [initialTab, scoring, syncQuery]);
+
+  useEffect(() => {
+    if (!syncQuery || initialTab !== "overall") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("menu") !== "hasil-lomba" || params.get("tab") !== "leaderboard") return;
+    if (tab !== "overall" && !(scoring?.rankings || []).some((ranking) => ranking.id === tab)) return;
+    const nextResultTab = tab === "overall" ? "" : tab;
+    if ((params.get("resultTab") || "") === nextResultTab) return;
+    if (nextResultTab) params.set("resultTab", nextResultTab);
+    else params.delete("resultTab");
+    const query = params.toString();
+    window.history.pushState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+  }, [initialTab, scoring, syncQuery, tab]);
 
   useEffect(() => {
     if (!events.some((event) => event.id === eventId)) {

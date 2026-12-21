@@ -8,6 +8,7 @@ import { compressImageFile } from '../../src/utils/compress-image.js';
 import { isValidDateDdMmYyyy } from '../../src/utils/eventDates.js';
 import AdminDashboardShell from './AdminDashboardShell.jsx';
 import AdminEventSummaryPanel from './AdminEventSummaryPanel.jsx';
+import { resolveAdminMenuSelection, resolveAdminSection } from '../../src/config/adminMenu.js';
 
 const DashboardPage = dynamic(
   () => import('../../src/AppShared.jsx').then((module) => module.DashboardPage),
@@ -54,6 +55,20 @@ const summaryFields = [
   'merchRevenue',
   'merchProducts',
 ];
+
+function selectionFromLocation(role) {
+  const params = new URLSearchParams(window.location.search);
+  return resolveAdminMenuSelection(params.get('menu'), params.get('tab'), role);
+}
+
+function writeAdminSelection(selection, method = 'pushState', clearResultTab = false) {
+  const params = new URLSearchParams(window.location.search);
+  params.set('menu', selection.menuId);
+  params.set('tab', selection.tabId);
+  if (clearResultTab) params.delete('resultTab');
+  const query = params.toString();
+  window.history[method](null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+}
 
 async function request(path, options = {}) {
   const normalizedPath = path.startsWith('/api/') ? path : `/api${path}`;
@@ -105,6 +120,7 @@ export default function AdminDashboardClient() {
   const [summary, setSummary] = useState(null);
   const [data, setData] = useState(emptyStaffData);
   const [section, setSection] = useState('overview');
+  const [selectionReady, setSelectionReady] = useState(false);
   const [busyId, setBusyId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -158,6 +174,22 @@ export default function AdminDashboardClient() {
     initialize();
     return () => { active = false; };
   }, [refreshDashboard]);
+
+  useEffect(() => {
+    if (!user?.role) return undefined;
+    const applyLocation = () => {
+      const selection = selectionFromLocation(user.role);
+      setSection(selection.section);
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('menu') !== selection.menuId || params.get('tab') !== selection.tabId) {
+        writeAdminSelection(selection, 'replaceState');
+      }
+      setSelectionReady(true);
+    };
+    applyLocation();
+    window.addEventListener('popstate', applyLocation);
+    return () => window.removeEventListener('popstate', applyLocation);
+  }, [user?.role]);
 
   const send = async (path, options) => request(path, options);
   const loadEventSummary = useCallback((eventId) => (
@@ -356,6 +388,17 @@ export default function AdminDashboardClient() {
     return send(resolved, options);
   };
 
+  const selectAdminMenu = (menuId, tabId) => {
+    const selection = resolveAdminMenuSelection(menuId, tabId, user?.role);
+    setSection(selection.section);
+    if (selectionReady) writeAdminSelection(selection, 'pushState', true);
+  };
+  const selectAdminSection = (sectionId) => {
+    const selection = resolveAdminSection(sectionId, user?.role);
+    setSection(selection.section);
+    if (selectionReady) writeAdminSelection(selection, 'pushState', true);
+  };
+
   if (error && !user) return <main className="min-h-screen bg-brand-bg p-8 text-brand-text"><p role="alert">{error}</p><button className="button button-primary mt-4" type="button" onClick={retryDashboard}>Coba lagi</button><a className="ml-4" href="/login">Kembali ke login</a></main>;
   if (user && !summary && error) return <main className="min-h-screen bg-brand-bg p-8 text-brand-text"><p role="alert">{error}</p><button className="button button-primary mt-4" type="button" onClick={retryDashboard}>Coba lagi</button></main>;
   if (!user || !summary) return <main className="dashboard-wait min-h-screen bg-brand-bg p-8 text-brand-muted" role="status"><span className="loader-orbit" />Memuat dashboard...</main>;
@@ -369,7 +412,7 @@ export default function AdminDashboardClient() {
           user={user}
           summary={summary}
           activeSection={section}
-          onSelect={setSection}
+          onSelect={selectAdminMenu}
           onLogout={logout}
           onEditProfile={() => setProfileOpen(true)}
         >
@@ -380,7 +423,7 @@ export default function AdminDashboardClient() {
         summary={summary}
         data={data}
         section={section}
-        setSection={setSection}
+        setSection={selectAdminSection}
         busyId={busyId}
         productForm={productForm}
         setProductForm={setProductForm}
@@ -403,6 +446,7 @@ export default function AdminDashboardClient() {
         onRefreshCatalog={refreshCatalog}
         onLogout={logout}
         onEditProfile={() => setProfileOpen(true)}
+        syncAdminQuery
       />}
     </div>
     {profileOpen && <ProfileSettingsModal

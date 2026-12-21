@@ -2,71 +2,22 @@
 
 import {
   ArrowRight,
-  BadgeCheck,
   CalendarDays,
   ClipboardList,
   CreditCard,
-  LayoutDashboard,
-  Megaphone,
-  ScanLine,
-  ShieldCheck,
   ShoppingBag,
-  SlidersHorizontal,
   Ticket,
   Trophy,
   Users,
-  Vote,
 } from 'lucide-react';
 import ResponsivePortalShell from '../../src/components/ResponsivePortalShell.jsx';
-
-const sections = [
-  { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'registrations', label: 'Pendaftaran', icon: ClipboardList },
-  { id: 'scoring-config', label: 'Konfigurasi Nilai', icon: SlidersHorizontal },
-  { id: 'participant-config', label: 'Konfigurasi Peserta Lomba', icon: Users },
-  { id: 'score-edit', label: 'Edit Nilai & Penalti', icon: ShieldCheck },
-  { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
-  { id: 'ranking-config', label: 'Konfigurasi Peringkat', icon: BadgeCheck },
-  { id: 'announcement', label: 'Konfigurasi Pengumuman', icon: Megaphone },
-  { id: 'users', label: 'Manajemen Akun', icon: Users },
-  { id: 'events', label: 'Manajemen Event', icon: CalendarDays },
-  { id: 'event-summary', label: 'Rekap Event', icon: ClipboardList },
-  { id: 'voting-config', label: 'Konfigurasi E-Voting', icon: Vote },
-  { id: 'ticketing-config', label: 'Konfigurasi E-Ticketing', icon: Ticket },
-  { id: 'scanner', label: 'QR Scanner', icon: ScanLine },
-  { id: 'payments', label: 'Rekap Transaksi', icon: CreditCard },
-  { id: 'merch', label: 'Katalog', icon: ShoppingBag },
-];
-
-const primaryMenuIds = ['overview', 'registrations', 'events', 'scoring-config'];
-const shortLabels = {
-  overview: 'Home',
-  registrations: 'Daftar',
-  events: 'Event',
-  'scoring-config': 'Nilai',
-};
-const menuGroups = [
-  {
-    title: 'Manajemen Event & Pendaftaran',
-    icon: CalendarDays,
-    sections: ['events', 'registrations', 'participant-config', 'event-summary'],
-  },
-  {
-    title: 'Konfigurasi & Operasional Penilaian',
-    icon: SlidersHorizontal,
-    sections: ['scoring-config', 'score-edit', 'leaderboard', 'ranking-config'],
-  },
-  {
-    title: 'E-Voting, E-Ticketing & QR Scanner',
-    icon: Vote,
-    sections: ['voting-config', 'ticketing-config', 'scanner', 'payments'],
-  },
-  {
-    title: 'Katalog, Akun & Pengumuman',
-    icon: ShoppingBag,
-    sections: ['merch', 'users', 'announcement'],
-  },
-];
+import {
+  getAdminMenus,
+  getAdminMobileMenus,
+  ADMIN_MOBILE_PRIMARY_IDS,
+  ADMIN_MOBILE_SECONDARY_IDS,
+  resolveAdminSection,
+} from '../../src/config/adminMenu.js';
 
 function formatCurrency(value) {
   return new Intl.NumberFormat('id-ID', {
@@ -90,16 +41,19 @@ function Metric({ label, value, icon: Icon, tone = '' }) {
 export default function AdminDashboardShell({ user, summary, activeSection = 'overview', children, onSelect, onLogout, onEditProfile }) {
   const collapseKey = `rb-dashboard-sidebar-collapsed:${user?.role || 'ADMIN'}`;
   const roleLabel = user?.role === 'ADMIN' ? 'Admin' : 'Tim Rekap';
-  const menus = sections.filter(({ id }) => id !== 'payments' || user?.role === 'ADMIN');
+  const menus = getAdminMenus(user?.role);
+  const activeSelection = resolveAdminSection(activeSection, user?.role);
+  const activeMenuId = activeSelection.menuId;
   const dashboardMenus = menus.map((item) => ({
     ...item,
     key: item.id,
-    shortLabel: shortLabels[item.id] || item.label,
-    active: () => item.id === activeSection,
-    onSelect: () => onSelect(item.id),
+    active: () => item.id === activeMenuId,
+    onSelect: () => onSelect(item.id, item.tabs[0]?.id),
   }));
-  const primaryItems = dashboardMenus.filter(({ id }) => primaryMenuIds.includes(id));
-  const secondaryItems = dashboardMenus.filter(({ id }) => !primaryMenuIds.includes(id));
+  const primaryItems = getAdminMobileMenus(user?.role, ADMIN_MOBILE_PRIMARY_IDS)
+    .map(({ id }) => dashboardMenus.find((item) => item.id === id));
+  const secondaryItems = getAdminMobileMenus(user?.role, ADMIN_MOBILE_SECONDARY_IDS)
+    .map(({ id }) => dashboardMenus.find((item) => item.id === id));
 
   return (
     <ResponsivePortalShell
@@ -114,6 +68,15 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
       pageContentClassName="!max-w-none"
     >
         <div className="dashboard-content">
+          {activeMenuId === 'dashboard' && menus.find(({ id }) => id === 'dashboard')?.tabs.length > 1 && (
+            <nav className="member-dashboard-tabs admin-menu-tabs" aria-label="Tab Dashboard">
+              {menus.find(({ id }) => id === 'dashboard').tabs.map((tab) => (
+                <button key={tab.id} type="button" className={activeSelection.tabId === tab.id ? 'is-active' : ''} aria-current={activeSelection.tabId === tab.id ? 'page' : undefined} onClick={() => onSelect('dashboard', tab.id)}>
+                  {tab.label}
+                </button>
+              ))}
+            </nav>
+          )}
           {children ? children : <>
           <div className="dashboard-welcome">
             <div><span className="eyebrow">RINGKASAN PLATFORM</span><h2>Aktivitas Rekap Baris</h2></div>
@@ -129,30 +92,11 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
             <Metric label="Produk katalog" value={summary.merchProducts} icon={ShoppingBag} />
             <Metric label="Pendapatan produk" value={formatCurrency(summary.merchRevenue)} icon={CreditCard} />
           </div>
-          <section className="dashboard-menu-groups" aria-label="Kategori menu pengelolaan">
-            {menuGroups.map(({ title, icon: GroupIcon, sections: sectionIds }) => (
-              <article className="dashboard-menu-group" key={title}>
-                <div className="dashboard-menu-group-heading"><GroupIcon size={20} aria-hidden="true" /><h3>{title}</h3></div>
-                <div className="dashboard-menu-group-links">
-                  {sectionIds.map((id) => {
-                    const item = menus.find((candidate) => candidate.id === id);
-                    if (!item) return null;
-                    const ItemIcon = item.icon;
-                    return (
-                      <button type="button" key={item.id} onClick={() => onSelect(item.id)}>
-                        <ItemIcon size={15} aria-hidden="true" /><span>{item.label}</span><ArrowRight size={14} />
-                      </button>
-                    );
-                  })}
-                </div>
-              </article>
-            ))}
-          </section>
           <div className="dashboard-panels">
             <div className="dashboard-panel">
               <div className="panel-heading">
                 <div><span className="eyebrow">PERLU TINDAKAN</span><h3>Verifikasi akun</h3></div>
-                <button className="text-link" type="button" onClick={() => onSelect('users')}>Buka Manajemen Akun <ArrowRight size={14} /></button>
+                <button className="text-link" type="button" onClick={() => onSelect('akun', 'users')}>Buka Manajemen Akun <ArrowRight size={14} /></button>
               </div>
               <p className="empty-inline">
                 {summary.pendingUsers
