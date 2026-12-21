@@ -1,3 +1,35 @@
+@font-face {
+  font-family: "Lemon Milk";
+  src: url("/fonts/LEMONMILK-Bold.otf") format("opentype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Bebas Neue";
+  src: url("/fonts/BebasNeue-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Alte Haas Grotesk";
+  src: url("/fonts/AlteHaasGroteskBold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cascadia Code Local";
+  src: url("/fonts/CascadiaCode-Regular-VTT.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
   --font-body: var(--next-font-sans, "Plus Jakarta Sans"), system-ui, sans-serif;
   --font-heading: var(--next-font-display, "Rajdhani"), sans-serif;
@@ -267,6 +299,34 @@ th,
   border: 1px solid rgb(226 232 240 / .8);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
+}
+
+.font-logo-rekap,
+body .font-logo-rekap,
+#app .font-logo-rekap {
+  font-family: "Lemon Milk", sans-serif !important;
+  font-weight: 700;
+}
+
+.font-logo-baris,
+body .font-logo-baris,
+#app .font-logo-baris {
+  font-family: "Bebas Neue", sans-serif !important;
+  font-weight: 400;
+}
+
+.font-brand-nav,
+body .font-brand-nav,
+#app .font-brand-nav {
+  font-family: "Alte Haas Grotesk", sans-serif !important;
+  font-weight: 700;
+}
+
+.font-mono-label,
+body .font-mono-label,
+#app .font-mono-label {
+  font-family: "Cascadia Code Local", monospace !important;
+  font-weight: 400;
 }
 
 .dark .glass-nav,
@@ -544,7 +604,6 @@ th,
   text-anchor: middle;
 }
 
-.topbar,
 .dashboard-sidebar,
 .organizer-sidebar,
 .juri-sidebar,
@@ -555,6 +614,20 @@ th,
   border-color: var(--hud-border) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+}
+
+.topbar {
+  color: var(--hud-text);
+  background: rgb(255 255 255 / .88) !important;
+  border: 1px solid rgb(226 232 240 / .8) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.dark .topbar,
+:root[data-theme="dark"] .topbar {
+  background: rgb(9 9 11 / .88) !important;
+  border-color: rgb(255 255 255 / .1) !important;
 }
 
 .dashboard-sidebar-links > button,
@@ -2559,12 +2632,18 @@ th,
   color: var(--hud-text);
   background-color: var(--hud-surface);
   border-color: var(--hud-border);
-  border-radius: 0;
   clip-path: polygon(13px 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%, 0 13px);
   box-shadow: inset 0 0 0 1px rgb(var(--brand-blue) / .035), 0 8px 24px var(--hud-glow);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   animation: hud-card-enter 250ms ease both;
+}
+
+.hud-card {
+  border: 1px solid var(--hud-border);
+  border-radius: 1rem;
+  clip-path: none;
+  box-shadow: 0 1px 3px rgb(15 23 42 / .04);
 }
 
 .hud-card {

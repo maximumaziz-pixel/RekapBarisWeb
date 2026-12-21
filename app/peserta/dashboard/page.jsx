@@ -94,18 +94,21 @@ export default function ParticipantDashboardPage() {
     />
     {error && <div className="participant-alert participant-dashboard-refresh" role="status">Pembaruan terbaru belum dapat dimuat. Menampilkan data terakhir yang tersedia.</div>}
     <div className="participant-dashboard-content">
-      <header className="participant-dashboard-title"><span className="participant-eyebrow">PORTAL PESERTA</span><h1>Dashboard</h1></header>
-      <div className="participant-joined-heading">
+      <header className="participant-dashboard-title !flex !flex-wrap !items-center !justify-between !gap-3 !mb-5 !text-left">
+        <div><span className="participant-eyebrow">PORTAL PESERTA</span><h1>Dashboard</h1></div>
+        <Link className="participant-button" href="/peserta/events">Jelajahi Event<ArrowRight size={14} /></Link>
+      </header>
+      <div className="participant-joined-heading flex-wrap !justify-between gap-3">
         <span><Trophy size={17} /></span>
         <div><h2>Event yang Diikuti</h2><p>{events.length} event terdaftar</p></div>
       </div>
-      {events.length ? <div className="participant-joined-grid">
+      {events.length ? <div className="participant-joined-grid !grid-cols-1 !gap-3 md:!grid-cols-2 md:!gap-4 lg:!gap-6">
         {events.map(({ event, registrations }) => {
           const approved = registrations.filter((registration) => registration.status === 'APPROVED');
           const status = approved.length ? 'APPROVED' : registrations[0]?.status || 'PENDING';
           const firstApproved = approved[0];
-          return <article className="participant-joined-card event-card-consistent" key={event.id}>
-            <div className="participant-joined-art">
+          return <article className="participant-joined-card event-card-consistent hud-card !rounded-2xl !border-slate-200/80 dark:!border-white/10" key={event.id}>
+            <div className="participant-joined-art !h-28 md:!h-40">
               {event.posterUrl
                 ? <img src={event.posterUrl} alt={`Poster ${event.name}`} decoding="async" loading="lazy" />
                 : <div className="participant-joined-placeholder"><Trophy size={30} /><span>REKAP BARIS</span></div>}
@@ -117,7 +120,7 @@ export default function ParticipantDashboardPage() {
               <h2>{event.name}</h2>
               <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
               <span><MapPin size={14} />{event.location || 'Lokasi segera diumumkan'}</span>
-              <div className="participant-joined-teams">
+              <div className="participant-joined-teams divide-y divide-slate-100 dark:divide-white/10">
                 {registrations.map((registration) => <span key={registration.id}>
                   <Link href={assessmentHref(event, registration)}>{registration.teamName || registration.participantName}</Link>
                   <small>{registration.scoringTierName || 'Tingkat belum ditentukan'}</small>
@@ -142,10 +145,10 @@ export default function ParticipantDashboardPage() {
             </div>
           </article>;
         })}
-      </div> : <div className="participant-empty participant-panel participant-dashboard-empty">
+      </div> : <div className="participant-empty participant-panel participant-dashboard-empty hud-card rounded-2xl border border-slate-200/80 p-4 dark:border-white/10 md:p-5 lg:p-6">
         <span className="participant-dashboard-empty-icon"><Trophy size={23} /></span>
         <h2>Belum ada event yang diikuti</h2>
-        <p>Daftar event untuk mendaftarkan pasukan dan mulai mengikuti rangkaian perlombaan.</p>
+        <p className="line-clamp-2">Daftar event untuk mendaftarkan pasukan dan mulai mengikuti rangkaian perlombaan.</p>
         <Link className="participant-button" href="/peserta/events">Jelajahi Daftar Event<ArrowRight size={14} /></Link>
       </div>}
     </div>

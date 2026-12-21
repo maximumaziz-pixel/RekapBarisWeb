@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CalendarDays, MapPin, Plus, Trash2, Users, X } from 'lucide-react';
+import ActionButton from '../../../src/components/ActionButton.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import { compressImageFile } from '../../../src/utils/compress-image.js';
 
@@ -165,33 +166,45 @@ export default function ParticipantEventsPage() {
     }
   }
 
-  return <section className="participant-page">
-    <div className="participant-page-heading"><div><span className="participant-eyebrow">EVENT PESERTA</span><h1>Daftar Event</h1><p>Jelajahi daftar event yang tersedia dan daftarkan tim Anda.</p></div><Link className="participant-outline-button" href="/peserta/registrations">Pendaftaran Saya</Link></div>
+  return <section className="participant-page !gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 !mb-0">
+      <div className="min-w-[220px] flex-1">
+        <span className="participant-eyebrow">EVENT PESERTA</span><h1 className="my-1 text-xl font-bold md:text-2xl">Daftar Event</h1>
+        <p className="m-0 text-xs text-slate-500 dark:text-slate-400">Jelajahi event dan daftarkan tim Anda.</p>
+      </div>
+      <Link className="participant-outline-button min-h-10" href="/peserta/registrations">Pendaftaran Saya</Link>
+      <div className="participant-event-filters !m-0 !flex !flex-wrap items-end gap-3 [&_label]:min-w-28 [&_.participant-event-search]:min-w-[220px]">
+        <label className="participant-event-search"><span className="sr-only">Cari event</span><input className="hud-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari event" /></label>
+        <label><span>STATUS</span><select className="hud-input" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>Semua</option><option>Tersedia</option><option>Berlangsung</option><option>Selesai</option></select></label>
+        <label><span>URUTKAN</span><select className="hud-input" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}><option value="default">Default</option><option value="oldest">Tanggal terdekat</option><option value="newest">Tanggal terbaru</option></select></label>
+      </div>
+    </div>
     {notice && <div className="participant-success" role="status">{notice}</div>}
     {error && !selected && <div className="participant-alert" role="alert">{error}</div>}
-    <div className="participant-event-filters">
-      <label className="participant-event-search"><span className="sr-only">Cari event</span><input className="hud-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari event" /></label>
-      <label><span>STATUS</span><select className="hud-input" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option>Semua</option><option>Tersedia</option><option>Berlangsung</option><option>Selesai</option></select></label>
-      <label><span>URUTKAN</span><select className="hud-input" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}><option value="default">Default</option><option value="oldest">Tanggal terdekat</option><option value="newest">Tanggal terbaru</option></select></label>
-    </div>
     {!loading && <p className="participant-event-count">Menampilkan {visibleEvents.length} dari {events.length} event</p>}
     {loading ? <div className="participant-loading"><span className="loader-orbit" />Memuat katalog event...</div>
       : !visibleEvents.length ? <div className="participant-panel participant-empty">{events.length ? 'Tidak ada event yang sesuai dengan pencarian.' : 'Belum ada event aktif yang dibuka untuk pendaftaran.'}</div>
         : <div className="event-directory-groups">{[['Event Belum Terlaksana', pendingEvents], ['Event Sudah Terlaksana', completedEvents]].map(([title, group]) => group.length > 0 && <section className="event-directory-group" key={title}>
           <h2>{title}</h2>
-          <div className="participant-event-grid">{group.map((event) => {
+          <div className="participant-event-grid !grid-cols-1 !gap-3 md:!grid-cols-2 md:!gap-4 lg:!gap-6">{group.map((event) => {
             const completed = event.isCompleted || event.status === 'COMPLETED';
-            return <article className="participant-event-card event-card-consistent hud-card" key={event.id}>
-              <div className="participant-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt={`Poster ${event.name}`} decoding="async" loading="lazy" /> : <span>REKAP BARIS</span>}<span className={`participant-event-category event-${eventAvailability(event).toLowerCase()}`}>{eventAvailability(event)}</span></div>
-              <div className="participant-event-copy"><span className="participant-eyebrow">{event.institution}</span><h2>{event.name}</h2>
-                <div className="participant-event-meta"><span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span><span><MapPin size={14} />{event.location || 'Lokasi segera diumumkan'}</span><span><Users size={14} />{event.participantCount} pasukan terdaftar</span></div>
+            return <article className="participant-event-card event-card-consistent hud-card !grid-cols-1 !rounded-2xl !border-slate-200/80 dark:!border-white/10 md:!grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]" key={event.id}>
+              <div className="participant-event-poster !hidden md:!grid">{event.posterUrl ? <img src={event.posterUrl} alt={`Poster ${event.name}`} decoding="async" loading="lazy" /> : <span>REKAP BARIS</span>}</div>
+              <div className="participant-event-copy !gap-3 !p-4 md:!p-5 lg:!p-6">
+                <span className="participant-eyebrow line-clamp-1">{event.institution || 'Penyelenggara event'}</span>
+                <div className="flex min-w-0 items-start justify-between gap-2">
+                  <h2 className="min-w-0 flex-1 line-clamp-2 !text-base">{event.name}</h2>
+                  <span className={`participant-event-category event-${eventAvailability(event).toLowerCase()} !static shrink-0 !px-2 !py-1 !text-[10px]`}>{eventAvailability(event)}</span>
+                </div>
+                {event.description && <p className="!min-h-0 line-clamp-2 !text-xs">{event.description}</p>}
+                <div className="participant-event-meta [&>span]:!text-xs"><span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span><span><MapPin size={14} />{event.location || 'Lokasi segera diumumkan'}</span><span><Users size={14} />{event.participantCount} pasukan terdaftar</span></div>
                 {event.registration && <span className={`participant-status status-${event.registration.status.toLowerCase()}`}>Pendaftaran: {event.registration.status}</span>}
-                  <div className="participant-registration-actions">
-                    <button className="participant-outline-button" type="button" onClick={() => {
+                  <div className="participant-event-action-row grid grid-cols-2 gap-2">
+                    <ActionButton variant="secondary" size="sm" className="min-h-12 !h-12 px-2 text-xs" type="button" onClick={() => {
                       setDetailsNotice('');
                       setDetailsEvent(event);
-                    }}>Detail Event</button>
-                    <button className="participant-button participant-event-register" type="button" disabled={completed || event.registrationDetails?.availableQuota === 0} onClick={() => startRegistration(event)}>{completed ? 'Event Telah Terlaksana · Pendaftaran Ditutup' : event.registrationDetails?.availableQuota === 0 ? 'Kuota Penuh' : event.registration ? 'Tambahkan Tim' : 'Daftar Event Ini'}{!completed && <ArrowRight size={15} />}</button>
+                    }}>Detail</ActionButton>
+                    <ActionButton variant="primary" size="sm" className="min-h-12 !h-12 w-full px-2 text-xs" type="button" disabled={completed || event.registrationDetails?.availableQuota === 0} onClick={() => startRegistration(event)}>{completed ? 'Pendaftaran ditutup' : event.registrationDetails?.availableQuota === 0 ? 'Kuota Penuh' : event.registration ? 'Tambah Tim' : 'Daftar Event'}{!completed && <ArrowRight size={15} />}</ActionButton>
                   </div>
                 </div>
             </article>;

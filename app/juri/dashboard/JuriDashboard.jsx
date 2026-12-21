@@ -6,6 +6,7 @@ import {
   CalendarDays, CheckCircle2, Clock3, GraduationCap, MapPin, RefreshCw,
   Send, Trophy, Users,
 } from 'lucide-react';
+import ActionButton from '../../../src/components/ActionButton.jsx';
 import DashboardWelcomeBanner from '../../../src/components/DashboardWelcomeBanner.jsx';
 import { formatSchoolTeamName } from '../../../src/utils/ranking-awards.js';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
@@ -116,7 +117,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
     </div>
 
     <section id="penugasan" className="juri-dashboard-section" aria-labelledby="juri-events-title">
-      <div className="juri-dashboard-section-heading">
+      <div className="juri-dashboard-section-heading flex flex-wrap items-center justify-between gap-3 mb-5">
         <div><span className="participant-eyebrow">PENUGASAN</span><h2 id="juri-events-title">Pilih Event untuk Dinilai</h2></div>
         <span>{events.length} event</span>
       </div>
@@ -136,9 +137,9 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
             </div>
             <div className="juri-event-card-footer">
               <span>{scored}/{event.participants.length} peserta dinilai</span>
-              <button type="button" onClick={() => setSelectedEventId(isSelected ? '' : event.id)}>
+              <ActionButton variant="secondary" size="md" className="!h-11 !min-h-11" type="button" onClick={() => setSelectedEventId(isSelected ? '' : event.id)}>
                 {isSelected ? 'Tutup Peserta' : 'Lihat Peserta'}
-              </button>
+              </ActionButton>
             </div>
           </article>;
         })}
@@ -146,7 +147,7 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
     </section>
 
     {selectedEvent && <section className="juri-participant-section" aria-labelledby="juri-participants-title">
-      <div className="juri-dashboard-section-heading">
+      <div className="juri-dashboard-section-heading flex flex-wrap items-center justify-between gap-3 mb-5">
         <div><span className="participant-eyebrow">DAFTAR PESERTA</span><h2 id="juri-participants-title">{selectedEvent.name}</h2></div>
         <span>{selectedEvent.participants.length} peserta</span>
       </div>
@@ -181,13 +182,13 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
             <div className="juri-participant-actions">
               {draft && <span className="juri-draft-status"><RefreshCw size={13} />Draft belum terkirim</span>}
               {draft
-                ? <button className="juri-input-score" type="button" disabled={busy || !isOnline} onClick={() => sendDraft(selectedEvent, participant, draft)}>
-                  {busy ? <RefreshCw size={15} className="juri-saving-icon" /> : <Send size={15} />}
+                ? <ActionButton variant="accent" size="md" className="juri-input-score !h-12 !min-h-12 !rounded-xl !px-4" type="button" disabled={busy || !isOnline} loading={busy} onClick={() => sendDraft(selectedEvent, participant, draft)}>
+                  <Send size={15} />
                   {busy ? 'Mengirim...' : 'Kirim Ulang'}
-                </button>
-                : <button className="juri-input-score" type="button" disabled={!participant.scoringReady} onClick={() => openScoring(selectedEvent, participant)}>
+                </ActionButton>
+                : <ActionButton variant="primary" size="md" className="juri-input-score !h-12 !min-h-12 !rounded-xl !px-4" type="button" disabled={!participant.scoringReady} onClick={() => openScoring(selectedEvent, participant)}>
                   <GraduationCap size={15} />{scored ? 'Ubah Nilai' : 'Input Nilai'}
-                </button>}
+                </ActionButton>}
             </div>
           </article>;
         })}

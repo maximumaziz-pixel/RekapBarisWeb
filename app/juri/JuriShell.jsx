@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, ClipboardCheck, LayoutDashboard } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, LayoutDashboard, UserRound } from 'lucide-react';
 import { compressImageFile } from '../../src/utils/compress-image.js';
 import ResponsivePortalShell from '../../src/components/ResponsivePortalShell.jsx';
 
@@ -38,6 +38,13 @@ export default function JuriShell({ user, children }) {
     icon: ClipboardCheck,
     active: () => isScoring,
     key: 'judge-scoring',
+  };
+  const profileItem = {
+    label: 'Profil',
+    shortLabel: 'Profil',
+    icon: UserRound,
+    key: 'judge-profile',
+    onClick: () => setProfileOpen(true),
   };
   const navigationItems = [dashboardItem, assignmentsItem, scoringItem];
 
@@ -88,7 +95,7 @@ export default function JuriShell({ user, children }) {
     user={{ ...user, name, avatarUrl }}
     roleLabel="Dewan Juri"
     storageKey="rb-dashboard-sidebar-collapsed:DEWAN_JURI"
-    primaryItems={[dashboardItem, assignmentsItem, scoringItem]}
+    primaryItems={[dashboardItem, assignmentsItem, scoringItem, profileItem]}
     secondaryItems={[]}
     sidebarItems={navigationItems}
     onProfile={() => setProfileOpen(true)}

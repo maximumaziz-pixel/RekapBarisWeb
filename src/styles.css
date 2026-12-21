@@ -22,7 +22,7 @@
 .dark,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --brand-bg: 15 23 42;
+  --brand-bg: 9 9 11;
   --brand-surface: 15 23 42;
   --brand-card: 30 41 59;
   --brand-text: 248 250 252;
@@ -43,7 +43,7 @@
   background: #f5faff;
   font-synthesis: weight;
   text-rendering: optimizeLegibility;
-  --bg: #f4f8fc;
+  --bg: #f8fafc;
   --surface: #ffffff;
   --surface-soft: #f1f5f9;
   --ink: #142d48;
@@ -58,10 +58,10 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b132b;
-  --surface: rgb(255 255 255 / .10);
-  --surface-soft: rgb(255 255 255 / .14);
-  --ink: #ffffff;
+  --bg: #09090b;
+  --surface: rgb(24 24 27 / .72);
+  --surface-soft: #18181b;
+  --ink: #f8fafc;
   --muted: #94a3b8;
   --line: rgb(255 255 255 / .2);
   --green: #60a5fa;
@@ -76,7 +76,7 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 90px; }
 html, body { overflow-x: hidden; }
-body { margin: 0; min-width: 320px; background: #f5faff; color: var(--ink); transition: background .25s ease, color .25s ease; }
+body { margin: 0; min-width: 320px; background: #f8fafc; color: var(--ink); transition: background .25s ease, color .25s ease; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .6; }
@@ -3421,7 +3421,7 @@ textarea:focus-visible {
   --brand-blue: 29 78 216;
   --brand-gold: 212 175 55;
   --brand-sky: 226 240 255;
-  --bg: #f5faff;
+  --bg: #f8fafc;
   --surface: #ffffff;
   --surface-soft: #f1f5f9;
   --ink: #142d48;
@@ -3439,19 +3439,19 @@ textarea:focus-visible {
 .dark,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --brand-bg: 15 23 42;
-  --brand-surface: 15 23 42;
-  --brand-card: 30 41 59;
+  --brand-bg: 9 9 11;
+  --brand-surface: 24 24 27;
+  --brand-card: 24 24 27;
   --brand-text: 248 250 252;
   --brand-muted: 148 163 184;
   --brand-border: 51 65 85;
   --brand-blue: 96 165 250;
   --brand-gold: 224 189 89;
   --brand-sky: 20 41 66;
-  --bg: #0b132b;
-  --surface: rgb(255 255 255 / .10);
-  --surface-soft: rgb(255 255 255 / .14);
-  --ink: #fff;
+  --bg: #09090b;
+  --surface: rgb(24 24 27 / .72);
+  --surface-soft: #18181b;
+  --ink: #f8fafc;
   --muted: #94a3b8;
   --line: rgb(255 255 255 / .2);
   --green: #60a5fa;
@@ -3470,7 +3470,7 @@ body {
 
 body {
   color: var(--ink);
-  background: #f4f8fc;
+  background: #f8fafc;
 }
 
 .dark body,

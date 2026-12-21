@@ -5,9 +5,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { io } from 'socket.io-client';
 import {
-  ArrowLeft, CheckCircle2, ClipboardCheck, LoaderCircle, Mic, RotateCcw, Save, Send,
+  ArrowLeft, CheckCircle2, Mic, RotateCcw, Save, Send,
   ShieldCheck, Square, X,
 } from 'lucide-react';
+import ActionButton from '../../../../../src/components/ActionButton.jsx';
 import LoadingScreen from '../../../../../src/components/LoadingScreen.jsx';
 import JuriScoreTable from '../../../../../src/components/JuriScoreTable.jsx';
 import {
@@ -557,8 +558,8 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
   const recordingTime = `${String(Math.floor(recordingSeconds / 60)).padStart(2, '0')}:${String(recordingSeconds % 60).padStart(2, '0')}`;
 
   return <section className="juri-score-page">
-    <div className="juri-score-toolbar">
-      <Link className="juri-back-link" href="/juri/dashboard"><ArrowLeft size={16} />Kembali ke Peserta</Link>
+    <div className="juri-score-toolbar flex flex-wrap items-center justify-between gap-2">
+      <Link className="juri-back-link min-h-12" href="/juri/dashboard"><ArrowLeft size={16} />Kembali ke Peserta</Link>
       <span className={`juri-connection-status${isOnline ? ' is-online' : ' is-offline'}`} role="status">
         <span aria-hidden="true" />{isOnline ? 'Online' : 'Offline — Tersimpan Lokal'}
       </span>
@@ -578,10 +579,10 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
     <form className="participant-panel juri-score-form" onSubmit={requestSend}>
       <div className="juri-score-overview">
         <div className="juri-voice-note">
-          {!recording && !voiceNote && !data.voiceNote && !data.event.scoresLocked && <button className="participant-button juri-voice-note-button" type="button" onClick={startRecording} disabled={saving}><Mic size={16} />Rekam Koreksian</button>}
-          {recording && <div className="juri-voice-note-recording" role="status"><span className="juri-voice-note-indicator" />Merekam {recordingTime}<button className="participant-button juri-voice-note-button" type="button" onClick={stopRecording}><Square size={13} />Selesai Rekam</button></div>}
-          {voiceNote && <div className="juri-voice-note-preview"><audio className="w-full h-11" controls preload="metadata" src={voiceNoteUrl}>Browser tidak mendukung pemutar audio.</audio><span>{voiceNote.name} · {(voiceNote.size / 1024).toFixed(0)} KB</span><button className="juri-save-local" type="button" onClick={() => { setVoiceNote(null); setVoiceNoteError(''); }} disabled={saving || data.event.scoresLocked}><RotateCcw size={14} />Rekam Ulang</button></div>}
-          {!voiceNote && data.voiceNote && <div className="juri-voice-note-preview"><audio className="w-full h-11" controls preload="metadata" src={data.voiceNote.audioUrl}>Browser tidak mendukung pemutar audio.</audio><span>{data.voiceNote.originalName} · tersimpan di server</span>{!data.event.scoresLocked && <button className="juri-save-local" type="button" onClick={startRecording} disabled={saving}><RotateCcw size={14} />Rekam Ulang</button>}</div>}
+          {!recording && !voiceNote && !data.voiceNote && !data.event.scoresLocked && <ActionButton variant="secondary" size="lg" className="participant-button juri-voice-note-button !h-12 !min-h-12 !w-fit" type="button" onClick={startRecording} disabled={saving}><Mic size={16} />Rekam Koreksian</ActionButton>}
+          {recording && <div className="juri-voice-note-recording" role="status"><span className="juri-voice-note-indicator" />Merekam {recordingTime}<ActionButton variant="danger" size="md" className="participant-button juri-voice-note-button !h-12 !min-h-12" type="button" onClick={stopRecording}><Square size={13} />Selesai Rekam</ActionButton></div>}
+          {voiceNote && <div className="juri-voice-note-preview"><audio className="w-full h-11" controls preload="metadata" src={voiceNoteUrl}>Browser tidak mendukung pemutar audio.</audio><span>{voiceNote.name} · {(voiceNote.size / 1024).toFixed(0)} KB</span><ActionButton variant="secondary" size="md" className="juri-save-local !h-12 !min-h-12" type="button" onClick={() => { setVoiceNote(null); setVoiceNoteError(''); }} disabled={saving || data.event.scoresLocked}><RotateCcw size={14} />Rekam Ulang</ActionButton></div>}
+          {!voiceNote && data.voiceNote && <div className="juri-voice-note-preview"><audio className="w-full h-11" controls preload="metadata" src={data.voiceNote.audioUrl}>Browser tidak mendukung pemutar audio.</audio><span>{data.voiceNote.originalName} · tersimpan di server</span>{!data.event.scoresLocked && <ActionButton variant="secondary" size="md" className="juri-save-local !h-12 !min-h-12" type="button" onClick={startRecording} disabled={saving}><RotateCcw size={14} />Rekam Ulang</ActionButton>}</div>}
           {voiceNoteError && <p className="juri-voice-note-error" role="alert">{voiceNoteError}</p>}
         </div>
         <div className="juri-score-total hud-card">Total sementara: <strong className="font-mono tabular-nums">{total.toLocaleString('id-ID', { maximumFractionDigits: 2 })}</strong></div>
@@ -611,9 +612,9 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
       />
 
       <p className="juri-score-help">Pilih satu nilai pada setiap item. Nilai 0 memerlukan alasan. Penilaian tersimpan di server saat memilih Simpan Penilaian atau Kirim Penilaian.</p>
-      <div className="juri-score-actions">
-        <button className="participant-button juri-save-score" type="submit" disabled={saving || recording || data.event.scoresLocked}><Send size={16} />Kirim Penilaian</button>
-        <button className="juri-save-local" type="button" onClick={saveDraft} disabled={saving || recording || data.event.scoresLocked}><Save size={16} />Simpan Penilaian</button>
+      <div className="juri-score-actions flex flex-wrap items-center gap-2">
+        <ActionButton variant="primary" size="lg" className="participant-button juri-save-score !h-12 !min-h-12" type="submit" disabled={saving || recording || data.event.scoresLocked}><Send size={16} />Kirim Penilaian</ActionButton>
+        <ActionButton variant="secondary" size="lg" className="juri-save-local !h-12 !min-h-12" type="button" onClick={saveDraft} disabled={saving || recording || data.event.scoresLocked}><Save size={16} />Simpan Penilaian</ActionButton>
       </div>
     </form>
 
@@ -621,16 +622,16 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
       if (event.target === event.currentTarget && !saving) setReasonFieldId('');
     }}>
       <section className="juri-modal juri-reason-modal" role="dialog" aria-modal="true" aria-labelledby="juri-zero-reason-title">
-        <button className="juri-modal-close" type="button" aria-label="Tutup pilihan alasan" disabled={saving} onClick={() => setReasonFieldId('')}><X size={19} /></button>
+        <button className="juri-modal-close min-h-11 min-w-11" type="button" aria-label="Tutup pilihan alasan" disabled={saving} onClick={() => setReasonFieldId('')}><X size={19} /></button>
         <span className="participant-eyebrow">NILAI 0 · {activeReasonField.name}</span>
         <h2 id="juri-zero-reason-title">Pilih alasan nilai nol</h2>
-        <div className="juri-zero-reason-options">{zeroScoreReasons.map((reason) => <button key={reason} type="button" onClick={() => {
+        <div className="juri-zero-reason-options">{zeroScoreReasons.map((reason) => <ActionButton variant="secondary" size="md" className="!h-12 !min-h-12" key={reason} type="button" onClick={() => {
           setHasLocalChanges(true);
           setValues((current) => ({ ...current, [reasonFieldId]: '0' }));
           setZeroReasons((current) => ({ ...current, [reasonFieldId]: reason }));
           setReasonFieldId('');
           setError('');
-        }}>{reason}</button>)}</div>
+        }}>{reason}</ActionButton>)}</div>
       </section>
     </div>}
 
@@ -638,7 +639,7 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
       if (event.target === event.currentTarget && !saving) setConfirmOpen(false);
     }}>
       <section className="juri-modal juri-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="juri-confirm-title">
-        <button className="juri-modal-close" type="button" aria-label="Tutup konfirmasi" disabled={saving} onClick={() => setConfirmOpen(false)}><X size={19} /></button>
+        <button className="juri-modal-close min-h-11 min-w-11" type="button" aria-label="Tutup konfirmasi" disabled={saving} onClick={() => setConfirmOpen(false)}><X size={19} /></button>
         <div className="juri-modal-heading">
           <span className="juri-modal-icon"><ShieldCheck size={21} /></span>
           <div><span className="participant-eyebrow">KONFIRMASI NILAI</span><h2 id="juri-confirm-title">Kirim Penilaian?</h2><p>Pastikan setiap nilai dan alasan nilai 0 sudah benar.</p></div>
@@ -648,11 +649,11 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
           <span>{field.name}{Number(values[field.id]) === 0 ? ` · ${zeroReasons[field.id]}` : ''}</span><strong>{values[field.id]}</strong>
         </div>)}</div>
         <div className="juri-confirm-actions">
-          <button type="button" className="juri-confirm-cancel" disabled={saving} onClick={() => setConfirmOpen(false)}>Kembali Periksa</button>
-          <button type="button" className="participant-button juri-confirm-submit" disabled={saving} onClick={submitScores}>
-            {saving ? <LoaderCircle size={16} className="juri-saving-icon" /> : <Send size={16} />}
+          <ActionButton variant="secondary" size="lg" className="juri-confirm-cancel !h-12 !min-h-12" type="button" disabled={saving} onClick={() => setConfirmOpen(false)}>Kembali Periksa</ActionButton>
+          <ActionButton variant="primary" size="lg" className="participant-button juri-confirm-submit !h-12 !min-h-12" type="button" disabled={saving} loading={saving} onClick={submitScores}>
+            {!saving && <Send size={16} />}
             {saving ? 'Mengirim Nilai...' : 'Konfirmasi & Kirim'}
-          </button>
+          </ActionButton>
         </div>
       </section>
     </div>}

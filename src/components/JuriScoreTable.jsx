@@ -105,7 +105,7 @@ function JuriScoreTable({
   }
 
   return <div className="juri-score-table-container">
-    <div className="juri-score-table-scroll" role="region" aria-label="Tabel penilaian, geser horizontal untuk melihat semua kolom" tabIndex={0}><table className="juri-score-table">
+    <div className="juri-score-table-scroll !overflow-x-auto !rounded-2xl [&_.juri-score-table_th]:!px-4 [&_.juri-score-table_th]:!py-3 [&_.juri-score-table_td]:!px-4 [&_.juri-score-table_td]:!py-3" role="region" aria-label="Tabel penilaian, geser horizontal untuk melihat semua kolom" tabIndex={0}><table className="juri-score-table min-w-[900px]">
     <colgroup>
       <col className="juri-score-number-column" />
       <col className="juri-score-item-column" />

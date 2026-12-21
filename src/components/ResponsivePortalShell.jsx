@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, LogOut, MoreHorizontal, UserRound, X } from 'lucide-react';
 import ThemeSwitcher from '../../components/ThemeSwitcher';
 import { logoutWithExpress } from '../../utils/express-auth-client.js';
+import ActionButton from './ActionButton.jsx';
 
 function readCollapsedPreference(storageKey) {
   try {
@@ -17,14 +18,30 @@ function readCollapsedPreference(storageKey) {
 }
 
 function MenuLink({ item, pathname, hash = '', onClick, compact = false }) {
-  const active = item.active ? item.active(pathname, hash) : pathname === item.href.split('#')[0];
+  const active = item.active
+    ? item.active(pathname, hash)
+    : item.href
+      ? pathname === item.href.split('#')[0]
+      : false;
   const Icon = item.icon;
+  const className = `portal-shell-link${active ? ' is-active' : ''}${compact ? ' is-compact' : ''}`;
+  if (item.onSelect) return <button
+    type="button"
+    title={item.label}
+    aria-label={item.label}
+    aria-current={active ? 'page' : undefined}
+    className={className}
+    onClick={() => { onClick?.(); item.onSelect(); }}
+  >
+    <Icon size={19} aria-hidden="true" />
+    <span>{item.label}</span>
+  </button>;
   return <Link
     href={item.href}
     title={item.label}
     aria-label={item.label}
     aria-current={active ? 'page' : undefined}
-    className={`portal-shell-link${active ? ' is-active' : ''}${compact ? ' is-compact' : ''}`}
+    className={className}
     onClick={onClick}
   >
     <Icon size={19} aria-hidden="true" />
@@ -41,12 +58,16 @@ export default function ResponsivePortalShell({
   sidebarItems,
   profileHref,
   onProfile,
+  onLogout: onLogoutAction,
+  homeHref,
+  pageContentClassName = '',
   isScoringRoute = false,
   children,
 }) {
   const pathname = usePathname() || '';
   const [hash, setHash] = useState('');
   const [collapsed, setCollapsed] = useState(false);
+  const [loadedStorageKey, setLoadedStorageKey] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || user.image || '');
   const [logoutError, setLogoutError] = useState('');
@@ -54,15 +75,17 @@ export default function ResponsivePortalShell({
 
   useEffect(() => {
     setCollapsed(readCollapsedPreference(storageKey));
+    setLoadedStorageKey(storageKey);
   }, [storageKey]);
 
   useEffect(() => {
+    if (loadedStorageKey !== storageKey) return;
     try {
       window.localStorage.setItem(storageKey, String(collapsed));
     } catch (error) {
       console.warn('Preferensi sidebar tidak dapat disimpan.', error);
     }
-  }, [collapsed, storageKey]);
+  }, [collapsed, loadedStorageKey, storageKey]);
 
   useEffect(() => {
     setAvatarUrl(user.avatarUrl || user.image || '');
@@ -87,6 +110,11 @@ export default function ResponsivePortalShell({
     onProfile?.();
   };
   const logout = async () => {
+    if (onLogoutAction) {
+      closeDrawer();
+      await onLogoutAction();
+      return;
+    }
     setLogoutError('');
     setLoggingOut(true);
     try {
@@ -101,12 +129,12 @@ export default function ResponsivePortalShell({
     ? <Link href={profileHref} title="Profil" aria-label="Profil" className={`portal-shell-link${pathname === profileHref ? ' is-active' : ''}`} onClick={closeDrawer}><UserRound size={19} aria-hidden="true" /><span>Profil</span></Link>
     : <button type="button" className="portal-shell-link" title="Profil" aria-label="Profil" onClick={openProfile}><UserRound size={19} aria-hidden="true" /><span>Profil</span></button>;
 
-  return <div className={`participant-app responsive-portal-shell${collapsed ? ' is-collapsed' : ''}${isScoringRoute ? ' is-scoring-route' : ''}`}>
+  return <div className={`participant-app responsive-portal-shell pb-24 md:pb-8${collapsed ? ' is-collapsed' : ''}${isScoringRoute ? ' is-scoring-route' : ''}`}>
     <aside className="portal-shell-sidebar" aria-label={`Menu ${roleLabel}`}>
       <div className="portal-shell-sidebar-heading">
-        <Link href={sidebarItems[0]?.href || '/'} className="portal-shell-brand" title="RekapBaris">
-          <span className="portal-shell-brand-mark">RB</span>
-          <span className="portal-shell-brand-copy"><strong>REKAPBARIS</strong><small>{roleLabel}</small></span>
+        <Link href={homeHref || sidebarItems[0]?.href || '/'} className="portal-shell-brand" title="RekapBaris">
+          <span className="portal-shell-brand-mark !bg-blue-700 !text-amber-400">RB</span>
+          <span className="portal-shell-brand-copy font-brand-nav"><strong>RekapBaris</strong><small>{roleLabel}</small></span>
         </Link>
         <button type="button" className="portal-shell-collapse" aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'} onClick={() => setCollapsed((value) => !value)}>
           {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
@@ -116,8 +144,8 @@ export default function ResponsivePortalShell({
         <span className="portal-shell-avatar">{avatarUrl ? <img src={avatarUrl} alt="" decoding="async" loading="lazy" /> : <UserRound size={19} />}</span>
         <span><strong>{user.name || roleLabel}</strong><small>{roleLabel}</small></span>
       </div>
-        <nav className="portal-shell-nav" aria-label={`Menu utama ${roleLabel}`}>
-          {sidebarItems.map((item) => <MenuLink key={item.href} item={item} pathname={pathname} hash={hash} />)}
+      <nav className="portal-shell-nav" aria-label={`Menu utama ${roleLabel}`}>
+        {sidebarItems.map((item) => <MenuLink key={item.key || item.href || item.label} item={item} pathname={pathname} hash={hash} />)}
       </nav>
       <div className="portal-shell-sidebar-footer">
         {logoutError && <p className="participant-alert" role="alert">{logoutError}</p>}
@@ -126,23 +154,26 @@ export default function ResponsivePortalShell({
       </div>
     </aside>
 
-    <header className="portal-shell-mobile-header">
-      <Link href={sidebarItems[0]?.href || '/'} className="portal-shell-mobile-brand" aria-label="REKAPBARIS">
-        <span className="portal-shell-brand-mark">RB</span><strong>REKAPBARIS</strong>
+    <header className="portal-shell-mobile-header glass-nav">
+      <Link href={homeHref || sidebarItems[0]?.href || '/'} className="portal-shell-mobile-brand" aria-label="REKAPBARIS">
+        <span className="portal-shell-brand-mark !bg-blue-700 !text-amber-400">RB</span><strong className="font-brand-nav">RekapBaris</strong>
       </Link>
-      <span className="portal-shell-role-badge">{roleLabel}</span>
+      <span className="portal-shell-role-badge">{roleLabel.toLocaleUpperCase('id-ID')}</span>
       <ThemeSwitcher compact className="portal-shell-theme-switcher hud-theme-switcher--nav" />
     </header>
 
-    <main className="portal-shell-main">
-      <div className="portal-shell-page-content">{children}</div>
+    <main className="portal-shell-main pb-24 md:pb-8">
+      <div className={`portal-shell-page-content${pageContentClassName ? ` ${pageContentClassName}` : ''}`}>{children}</div>
     </main>
 
-    <nav className={`portal-shell-bottom-nav${primaryItems.length === 3 ? ' has-three-primary' : ''}`} aria-label={`Navigasi ${roleLabel}`}>
+    <nav className="portal-shell-bottom-nav glass-nav" aria-label={`Navigasi ${roleLabel}`}>
       {primaryItems.map((item) => {
         const Icon = item.icon;
+        if (item.onSelect || item.onClick) return <button key={item.key || item.href || item.label} type="button" title={item.label} aria-label={item.label} aria-current={item.active?.(pathname, hash) ? 'page' : undefined} className={item.active?.(pathname, hash) ? 'is-active' : ''} onClick={() => { closeDrawer(); (item.onSelect || item.onClick)(); }}>
+          <Icon size={19} aria-hidden="true" /><span>{item.shortLabel || item.label}</span>
+        </button>;
         const active = item.active ? item.active(pathname, hash) : pathname === item.href.split('#')[0];
-        return <Link key={item.key || item.href} href={item.href} title={item.label} aria-label={item.label} aria-current={active ? 'page' : undefined} className={active ? 'is-active' : ''}>
+        return <Link key={item.key || item.href || item.label} href={item.href} title={item.label} aria-label={item.label} aria-current={active ? 'page' : undefined} className={active ? 'is-active' : ''}>
           <Icon size={19} aria-hidden="true" /><span>{item.shortLabel || item.label}</span>
         </Link>;
       })}
@@ -152,7 +183,7 @@ export default function ResponsivePortalShell({
     </nav>
 
     {drawerOpen && <div className="portal-shell-drawer-layer">
-      <button type="button" className="portal-shell-drawer-backdrop" aria-label="Tutup menu lainnya" onClick={closeDrawer} />
+      <button type="button" className="portal-shell-drawer-backdrop backdrop-blur-sm" aria-label="Tutup menu lainnya" onClick={closeDrawer} />
       <aside id="portal-shell-mobile-drawer" className="portal-shell-drawer" role="dialog" aria-modal="true" aria-label={`Menu lainnya ${roleLabel}`}>
         <div className="portal-shell-drawer-header">
           <div className="portal-shell-drawer-account">
@@ -162,11 +193,14 @@ export default function ResponsivePortalShell({
           <button type="button" className="portal-shell-drawer-close" aria-label="Tutup menu" onClick={closeDrawer}><X size={20} /></button>
         </div>
         <nav className="portal-shell-drawer-nav" aria-label="Menu sekunder">
-          {secondaryItems.map((item) => <MenuLink key={item.href} item={item} pathname={pathname} hash={hash} onClick={closeDrawer} />)}
+          {secondaryItems.map((item) => <MenuLink key={item.key || item.href || item.label} item={item} pathname={pathname} hash={hash} onClick={closeDrawer} />)}
         </nav>
         <div className="portal-shell-drawer-footer">
+          {logoutError && <p className="participant-alert" role="alert">{logoutError}</p>}
           {profileControl}
-          <button type="button" className="portal-shell-link portal-shell-logout" onClick={logout} disabled={loggingOut}><LogOut size={19} aria-hidden="true" /><span>{loggingOut ? 'Keluar...' : 'Logout'}</span></button>
+          <ActionButton variant="danger" type="button" onClick={logout} loading={loggingOut} className="w-full !justify-start">
+            <LogOut size={19} aria-hidden="true" />{loggingOut ? 'Keluar...' : 'Logout'}
+          </ActionButton>
         </div>
       </aside>
     </div>}

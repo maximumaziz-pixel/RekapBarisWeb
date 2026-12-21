@@ -1,31 +1,24 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   BadgeCheck,
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
   ClipboardList,
   CreditCard,
   LayoutDashboard,
-  LogOut,
   Megaphone,
-  Menu,
   ScanLine,
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
   Ticket,
   Trophy,
-  UserRound,
   Users,
   Vote,
-  X,
 } from 'lucide-react';
 import DashboardWelcomeBanner from '../../src/components/DashboardWelcomeBanner.jsx';
+import ResponsivePortalShell from '../../src/components/ResponsivePortalShell.jsx';
 
 const sections = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
@@ -95,189 +88,33 @@ function Metric({ label, value, icon: Icon, tone = '' }) {
   );
 }
 
-function DashboardSidebar({ roleLabel, menus, activeSection, collapsed, onToggleCollapsed, onSelect, onProfile, onLogout }) {
-  return (
-    <aside className="dashboard-app-sidebar" aria-label={`Menu ${roleLabel}`}>
-      <div className="dashboard-app-sidebar-header">
-        <div className="dashboard-app-brand" title="RekapBaris">
-          <span className="dashboard-app-brand-mark">RB</span>
-          <span className="dashboard-app-brand-copy">
-            <strong>REKAPBARIS</strong><small>{roleLabel.toLocaleUpperCase('id-ID')}</small>
-          </span>
-        </div>
-        <button
-          type="button"
-          className="dashboard-app-collapse"
-          aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-          aria-expanded={!collapsed}
-          title={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-          onClick={onToggleCollapsed}
-        >
-          {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
-        </button>
-      </div>
-      <nav className="dashboard-app-sidebar-nav">
-        {menus.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            title={label}
-            aria-label={label}
-            aria-current={id === activeSection ? 'page' : undefined}
-            className={id === activeSection ? 'is-active' : ''}
-            onClick={() => onSelect(id)}
-          >
-            <Icon size={19} aria-hidden="true" /><span>{label}</span>
-          </button>
-        ))}
-      </nav>
-      <div className="dashboard-app-sidebar-footer">
-        <button type="button" title="Profil" aria-label="Profil" onClick={onProfile}>
-          <UserRound size={18} aria-hidden="true" /><span>Profil</span>
-        </button>
-        <button type="button" title="Logout" aria-label="Logout" onClick={onLogout}>
-          <LogOut size={18} aria-hidden="true" /><span>Logout</span>
-        </button>
-      </div>
-    </aside>
-  );
-}
-
-function MobileNavigation({ user, roleLabel, menus, activeSection, drawerOpen, setDrawerOpen, onSelect, onProfile, onLogout }) {
-  const [mounted, setMounted] = useState(false);
-  const primaryMenus = menus
-    .filter(({ id }) => primaryMenuIds.includes(id))
-    .map((item) => ({ ...item, shortLabel: shortLabels[item.id] }));
-  const secondaryMenus = menus.filter(({ id }) => !primaryMenuIds.includes(id));
-
-  useEffect(() => setMounted(true), []);
-
-  useEffect(() => {
-    if (!drawerOpen) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') setDrawerOpen(false);
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [drawerOpen]);
-
-  const selectMenu = (id) => {
-    onSelect(id);
-    setDrawerOpen(false);
-  };
-
-  return (
-    <>
-      <nav className="dashboard-mobile-bottom-nav" aria-label={`Navigasi ${roleLabel}`}>
-        {primaryMenus.map(({ id, shortLabel, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            className={id === activeSection ? 'is-active' : ''}
-            aria-current={id === activeSection ? 'page' : undefined}
-            onClick={() => selectMenu(id)}
-          >
-            <Icon size={19} aria-hidden="true" /><span>{shortLabel || label}</span>
-          </button>
-        ))}
-        <button type="button" aria-expanded={drawerOpen} aria-controls="admin-mobile-drawer" onClick={() => setDrawerOpen(true)}>
-          <SlidersHorizontal size={19} aria-hidden="true" /><span>Lainnya</span>
-        </button>
-      </nav>
-      {mounted && drawerOpen && createPortal(
-        <div className="dashboard-mobile-drawer-layer">
-          <button
-            type="button"
-            className="dashboard-mobile-drawer-backdrop"
-            aria-label="Tutup menu"
-            onClick={() => setDrawerOpen(false)}
-          />
-          <aside
-            id="admin-mobile-drawer"
-            className="dashboard-mobile-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Menu lainnya ${roleLabel}`}
-          >
-            <div className="dashboard-mobile-drawer-header">
-              <div className="dashboard-mobile-account">
-                <span className="dashboard-mobile-account-avatar">
-                  {user?.avatarUrl || user?.image ? <img src={user.avatarUrl || user.image} alt="" /> : <UserRound size={20} />}
-                </span>
-                <span><strong>{user?.name || roleLabel}</strong><small>{roleLabel}{user?.email ? ` · ${user.email}` : ''}</small></span>
-              </div>
-              <button type="button" className="dashboard-mobile-drawer-close" aria-label="Tutup menu" onClick={() => setDrawerOpen(false)}>
-                <X size={20} />
-              </button>
-            </div>
-            <nav className="dashboard-mobile-drawer-links" aria-label="Menu sekunder">
-              {secondaryMenus.map(({ id, label, icon: Icon }) => (
-                <button key={id} type="button" className={id === activeSection ? 'is-active' : ''} aria-current={id === activeSection ? 'page' : undefined} onClick={() => selectMenu(id)}>
-                  <Icon size={18} aria-hidden="true" /><span>{label}</span>
-                </button>
-              ))}
-            </nav>
-            <div className="dashboard-mobile-drawer-account-actions">
-              <button type="button" onClick={() => { onProfile(); setDrawerOpen(false); }}>
-                <UserRound size={18} aria-hidden="true" />Profil
-              </button>
-              <button type="button" onClick={onLogout}><LogOut size={18} aria-hidden="true" />Logout</button>
-            </div>
-          </aside>
-        </div>,
-        document.body,
-      )}
-    </>
-  );
-}
-
 export default function AdminDashboardShell({ user, summary, activeSection = 'overview', children, onSelect, onLogout, onEditProfile }) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const collapseKey = `rb-dashboard-sidebar-collapsed:${user?.role || 'ADMIN'}`;
   const roleLabel = user?.role === 'ADMIN' ? 'Admin' : 'Tim Rekap';
   const menus = sections.filter(({ id }) => id !== 'payments' || user?.role === 'ADMIN');
-
-  useEffect(() => {
-    try {
-      setSidebarCollapsed(window.localStorage.getItem(`rb-dashboard-sidebar-collapsed:${user?.role || 'ADMIN'}`) === 'true');
-    } catch (error) {
-      console.warn('Preferensi sidebar dashboard tidak dapat dibaca.', error);
-    }
-  }, [user?.role]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(`rb-dashboard-sidebar-collapsed:${user?.role || 'ADMIN'}`, String(sidebarCollapsed));
-    } catch (error) {
-      console.warn('Preferensi sidebar dashboard tidak dapat disimpan.', error);
-    }
-  }, [sidebarCollapsed, user?.role]);
+  const dashboardMenus = menus.map((item) => ({
+    ...item,
+    key: item.id,
+    shortLabel: shortLabels[item.id] || item.label,
+    active: () => item.id === activeSection,
+    onSelect: () => onSelect(item.id),
+  }));
+  const primaryItems = dashboardMenus.filter(({ id }) => primaryMenuIds.includes(id));
+  const secondaryItems = dashboardMenus.filter(({ id }) => !primaryMenuIds.includes(id));
 
   return (
-    <section className={`dashboard-app-shell-active dashboard-page dashboard-app-page admin-dashboard-page${sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}>
-      <header className="topbar border-b border-brand-border bg-brand-bg text-brand-text transition-colors duration-150 dashboard-mobile-header">
-        <div className="topbar-inner dashboard-mobile-topbar-inner">
-          <a className="brand" href="/dashboard" aria-label="Rekap Baris, ke dashboard">
-            <img src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
-            <span>rekap<span className="brand-light">baris</span><small>.com</small></span>
-          </a>
-          <span className="dashboard-mobile-role-badge">{user?.name || roleLabel}</span>
-          <button type="button" className="icon-button" aria-label="Buka navigasi" onClick={() => setDrawerOpen(true)}>
-            <Menu size={19} aria-hidden="true" />
-          </button>
-        </div>
-      </header>
-      <DashboardSidebar
-        roleLabel={roleLabel}
-        menus={menus}
-        activeSection={activeSection}
-        collapsed={sidebarCollapsed}
-        onToggleCollapsed={() => setSidebarCollapsed((value) => !value)}
-        onSelect={onSelect}
-        onProfile={onEditProfile}
-        onLogout={onLogout}
-      />
-      <main className="dashboard-app-main">
+    <ResponsivePortalShell
+      user={user}
+      roleLabel={roleLabel}
+      storageKey={collapseKey}
+      homeHref="/dashboard"
+      sidebarItems={dashboardMenus}
+      primaryItems={primaryItems}
+      secondaryItems={secondaryItems}
+      onProfile={onEditProfile}
+      onLogout={onLogout}
+      pageContentClassName="!max-w-none"
+    >
         <div className="dashboard-heading dashboard-heading-banner">
           <DashboardWelcomeBanner
             variant="blue"
@@ -343,18 +180,6 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
           </div>
           </>}
           </div>
-      </main>
-      <MobileNavigation
-        user={user}
-        roleLabel={roleLabel}
-        menus={menus}
-        activeSection={activeSection}
-        drawerOpen={drawerOpen}
-        setDrawerOpen={setDrawerOpen}
-        onSelect={onSelect}
-        onProfile={onEditProfile}
-        onLogout={onLogout}
-      />
-    </section>
+    </ResponsivePortalShell>
   );
 }

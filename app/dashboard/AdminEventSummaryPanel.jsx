@@ -11,6 +11,7 @@ import {
   Users,
   Vote,
 } from 'lucide-react';
+import ActionButton from '../../src/components/ActionButton.jsx';
 import { formatSchoolTeamName } from '../../src/utils/ranking-awards.js';
 import { formatEventCompetitionDates } from '../../src/utils/eventDates.js';
 
@@ -45,7 +46,7 @@ export function EventSummaryView({
 
   if (!selectedId) return (
     <section className="event-summary-section">
-      <header className="event-management-heading">
+      <header className="event-management-heading flex flex-wrap items-center justify-between gap-3 mb-5">
         <div><span className="eyebrow">RINGKASAN TERINTEGRASI</span><h2>Ringkasan Per Event</h2><p>Pilih poster untuk melihat data peserta, hasil penilaian, tiket, dan e-voting dalam satu dashboard.</p></div>
       </header>
       {events.length ? <div className="event-summary-poster-grid">{events.map((event) => {
@@ -65,7 +66,10 @@ export function EventSummaryView({
 
   return (
     <section className="event-summary-section">
-      <button className="text-link event-summary-back" type="button" onClick={onBack}><ArrowLeft size={15} /> Kembali ke semua event</button>
+      <header className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div><span className="eyebrow">RINGKASAN EVENT</span><h2 className="mt-1 text-xl font-bold">Ringkasan Per Event</h2></div>
+        <ActionButton variant="secondary" size="sm" onClick={onBack}><ArrowLeft size={15} /> Kembali ke semua event</ActionButton>
+      </header>
       {isSelectedEventLoading ? <div className="event-summary-loading" role="status"><span className="loader-orbit" /><span>Memuat ringkasan event...</span></div>
         : error ? <div className="form-alert form-alert-error" role="alert">{error}</div>
           : data && <>
@@ -74,11 +78,11 @@ export function EventSummaryView({
               <div><span className="eyebrow">DASHBOARD KHUSUS EVENT</span><h2>{data.event.name}</h2><p>{data.event.category || 'Kategori belum ditentukan'} · {data.event.institution}</p><small><MapPin size={14} />{data.event.location || 'Lokasi belum ditentukan'} <span>·</span> <CalendarDays size={14} />{eventSummaryAvailability(data.event)}</small></div>
             </header>
 
-            <div className="event-summary-metrics">
-              <article className="event-summary-metric"><span><Users size={17} /> Peserta</span><strong>{data.participants.length}</strong><small>{data.participants.filter((participant) => participant.status === 'APPROVED').length} disetujui · {data.participants.filter((participant) => participant.status === 'PENDING').length} menunggu</small></article>
-              <article className="event-summary-metric"><span><Ticket size={17} /> Tiket terjual</span><strong>{ticketSales.quantity || 0}</strong><small>{ticketSales.settledTransactions || 0} transaksi lunas · {formatEventSummaryCurrency(ticketSales.revenue)}</small></article>
-              <article className="event-summary-metric"><span><Vote size={17} /> Vote terjual</span><strong>{votingSales.quantity || 0}</strong><small>{votingSales.settledTransactions || 0} transaksi lunas · {formatEventSummaryCurrency(votingSales.revenue)}</small></article>
-              <article className="event-summary-metric"><span><CreditCard size={17} /> Total pendapatan</span><strong>{formatEventSummaryCurrency((ticketSales.revenue || 0) + (votingSales.revenue || 0))}</strong><small>Tiket dan voting berstatus lunas</small></article>
+            <div className="event-summary-metrics !grid-cols-2 !gap-3 md:!grid-cols-2 md:!gap-4 lg:!grid-cols-4 lg:!gap-6">
+              <article className="event-summary-metric hud-card !rounded-2xl !border-slate-200/80 !p-4 dark:!border-white/10 md:!p-5 lg:!p-6"><span><Users size={17} /> Peserta</span><strong>{data.participants.length}</strong><small>{data.participants.filter((participant) => participant.status === 'APPROVED').length} disetujui · {data.participants.filter((participant) => participant.status === 'PENDING').length} menunggu</small></article>
+              <article className="event-summary-metric hud-card !rounded-2xl !border-slate-200/80 !p-4 dark:!border-white/10 md:!p-5 lg:!p-6"><span><Ticket size={17} /> Tiket terjual</span><strong>{ticketSales.quantity || 0}</strong><small>{ticketSales.settledTransactions || 0} transaksi lunas · {formatEventSummaryCurrency(ticketSales.revenue)}</small></article>
+              <article className="event-summary-metric hud-card !rounded-2xl !border-slate-200/80 !p-4 dark:!border-white/10 md:!p-5 lg:!p-6"><span><Vote size={17} /> Vote terjual</span><strong>{votingSales.quantity || 0}</strong><small>{votingSales.settledTransactions || 0} transaksi lunas · {formatEventSummaryCurrency(votingSales.revenue)}</small></article>
+              <article className="event-summary-metric hud-card !rounded-2xl !border-slate-200/80 !p-4 dark:!border-white/10 md:!p-5 lg:!p-6"><span><CreditCard size={17} /> Total pendapatan</span><strong>{formatEventSummaryCurrency((ticketSales.revenue || 0) + (votingSales.revenue || 0))}</strong><small>Tiket dan voting berstatus lunas</small></article>
             </div>
 
             <div className="event-summary-panels">

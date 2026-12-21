@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { io } from "socket.io-client";
+import ActionButton from "./ActionButton.jsx";
 import ScoringFormatConfiguration from "./ScoringFormatConfiguration.jsx";
 import RankingConfiguration from "./RankingConfiguration.jsx";
 import {
@@ -1336,11 +1337,11 @@ export default function ScoringModule({
         <div className="score-review-breadcrumb"><span>PENGELOLAAN NILAI EVENT</span><ChevronRight size={15} /><strong>{scoring?.event.name || selectedEvent?.name || "Event"}</strong><ChevronRight size={15} /><span>{activeTier?.name || "Tingkatan"}</span></div>
         <div className="score-review-page-heading">
           <button className="button button-outline score-review-back" type="button" onClick={() => setScoreEditorStage("tiers")}><ArrowLeft size={16} /> Kembali ke Tingkatan</button>
-          <div className="score-review-heading-row">
+          <div className="score-review-heading-row flex flex-wrap items-center justify-between gap-3 mb-5">
             <div><h2>Daftar Peserta — Tingkat {activeTier?.name || "..."}</h2><p>Pilih peserta untuk melihat rincian nilai dari masing-masing juri.</p></div>
-            <button className="button button-primary score-review-download-all" type="button" disabled={bundleBusy || !sortedParticipants.length} onClick={() => void downloadAllParticipantPdfs()}>
+            <ActionButton variant="accent" size="md" className="score-review-download-all !h-12 !min-h-12 md:!h-11 md:!min-h-11" type="button" disabled={bundleBusy || !sortedParticipants.length} loading={bundleBusy} onClick={() => void downloadAllParticipantPdfs()}>
               <Download size={17} /> {bundleBusy ? `Menyiapkan PDF... ${bundleProgress}%` : "Download Semua Nilai (ZIP/PDF)"}
-            </button>
+            </ActionButton>
           </div>
         </div>
         {!scoring || scoring.activeTier?.id !== tierId
@@ -1350,7 +1351,7 @@ export default function ScoringModule({
               <Search size={18} aria-hidden="true" />
               <input value={scoreParticipantSearch} onChange={(event) => setScoreParticipantSearch(event.target.value)} placeholder="Cari nama tim/peserta atau nomor urut..." aria-label="Cari nama peserta atau nomor urut" />
             </label>
-            <div className="score-review-table-wrap">
+            <div className="score-review-table-wrap rounded-2xl border border-slate-200/80 dark:border-white/10 [&_.score-review-roster-table_th]:px-4 [&_.score-review-roster-table_th]:py-3 [&_.score-review-roster-table_td]:px-4 [&_.score-review-roster-table_td]:py-3">
               <table className="score-review-roster-table">
                 <thead><tr><th className="score-sticky-number">No. Urut</th><th className="score-sticky-name">Nama Tim / Peserta</th><th>Status Penilaian</th><th>Aksi</th></tr></thead>
                 <tbody>
@@ -1360,10 +1361,10 @@ export default function ScoringModule({
                       <td className="score-review-number score-sticky-number" data-label="No. Urut">{String(participant.number || index + 1).padStart(2, "0")}</td>
                       <td className="score-review-name score-sticky-name" data-label="Nama Tim / Peserta">{formatSchoolTeamName(participant) || participant.participantName || "Peserta"}</td>
                       <td data-label="Status Penilaian"><span className={`score-review-status ${status.className}`}><Check size={14} />{status.label === "SUDAH" ? "Selesai Dinilai" : status.label === "PROSES" ? "Dalam Proses" : "Belum Dinilai"}</span></td>
-                      <td data-label="Aksi"><button className="button button-outline score-review-open" type="button" onClick={() => {
+                      <td data-label="Aksi"><ActionButton variant="secondary" size="md" className="score-review-open !h-12 !min-h-12" type="button" onClick={() => {
                         setSelectedParticipantId(participant.registrationId);
                         setScoreEditorStage("participant-sheet");
-                      }}>Lihat Nilai <ChevronRight size={16} /></button></td>
+                      }}>Lihat Nilai <ChevronRight size={16} /></ActionButton></td>
                     </tr>;
                   })}
                   {!sortedParticipants.length && <tr className="score-review-empty-row"><td colSpan="4" className="score-review-empty">Belum ada peserta pada tingkatan ini.</td></tr>}
@@ -1375,9 +1376,9 @@ export default function ScoringModule({
       </div> : <div className="score-review-page score-review-detail">
         <div className="score-review-breadcrumb"><span>PENGELOLAAN NILAI EVENT</span><ChevronRight size={15} /><strong>{scoring?.event.name || selectedEvent?.name || "Event"}</strong><ChevronRight size={15} /><span>{activeTier?.name || "Tingkatan"}</span></div>
         <div className="score-review-page-heading">
-          <div className="score-review-heading-row">
+          <div className="score-review-heading-row flex flex-wrap items-center justify-between gap-3 mb-5">
             <div><h2>Lembar Rincian Nilai Peserta</h2><p>Rekapitulasi penilaian peserta untuk tingkat perlombaan {activeTier?.name || "—"}.</p></div>
-            <button className="button button-primary" type="button" disabled={busy || !reportParticipant} onClick={() => void downloadParticipantPdf(reportParticipant)}><Download size={17} /> Download PDF Peserta Ini</button>
+            <ActionButton variant="accent" size="md" className="!h-12 !min-h-12 md:!h-11 md:!min-h-11" type="button" disabled={busy || !reportParticipant} loading={busy} onClick={() => void downloadParticipantPdf(reportParticipant)}><Download size={17} /> Download PDF Peserta Ini</ActionButton>
           </div>
           <button className="button button-outline score-review-back" type="button" onClick={() => setScoreEditorStage("participants")}><ArrowLeft size={16} /> Kembali ke Daftar Peserta</button>
         </div>
@@ -2060,7 +2061,7 @@ export default function ScoringModule({
             <button className="button button-outline button-small" type="button" onClick={() => setScoreEditorStage("tiers")}><ArrowLeft size={14} /> Kembali ke tingkatan</button>
             <button className="button button-outline button-small" type="button" onClick={() => printScoringSheet("#admin-master-table", scoreEditorStage === "judge-master" ? "Master Data Per Juri" : "Master Data Keseluruhan", scoreEditorStage === "judge-master" ? `Master data juri ${labelOf(judges.find((judge) => judge.id === selectedJudgeId) || {})}` : "Master data keseluruhan")}><Printer size={15} /> Cetak / PDF</button>
           </> : <>
-            <button className="button button-outline button-small" type="button" onClick={() => exportResults(tab === "master" ? scoring?.masterParticipants || participants : (scoring?.rankings || []).find((item) => item.id === tab)?.participants || [])}><Download size={15} /> Unduh CSV</button><a className="button button-outline button-small" href="/?view=account" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Akun peserta</a><button className="button button-outline button-small" type="button" onClick={() => setEventDetailOpen(false)}>Kembali ke daftar event</button>
+            <ActionButton variant="accent" size="md" className="!h-12 !min-h-12 md:!h-11 md:!min-h-11" type="button" onClick={() => exportResults(tab === "master" ? scoring?.masterParticipants || participants : (scoring?.rankings || []).find((item) => item.id === tab)?.participants || [])}><Download size={15} /> Unduh CSV</ActionButton><a className="button button-outline button-small" href="/?view=account" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Akun peserta</a><button className="button button-outline button-small" type="button" onClick={() => setEventDetailOpen(false)}>Kembali ke daftar event</button>
           </>}
         </>}
       </div></div>
@@ -2297,7 +2298,7 @@ export default function ScoringModule({
             </>;
           }
           if (isAdminLeaderboard) {
-            return <div className="scoring-table-scroll">
+            return <div className="scoring-table-scroll rounded-2xl border border-slate-200/80 dark:border-white/10 [&_.scoring-master-table_th]:px-4 [&_.scoring-master-table_th]:py-3 [&_.scoring-master-table_td]:px-4 [&_.scoring-master-table_td]:py-3">
               <div className="scoring-result-table-head"><span>PERINGKAT {selectedLeaderboardType?.name || resultTabLabel}</span><span>{group?.comparisonLabel ? `Pembanding: ${group.comparisonLabel}` : "Nilai terbesar ke terkecil"}</span></div>
               <LeaderboardCards items={resultParticipants.map((participant) => ({
                 id: participant.registrationId,
@@ -2361,8 +2362,8 @@ export default function ScoringModule({
                 </tr>}
                 <tr>
                   <th className="score-sticky-number" rowSpan="2">{columnNames.number || "No."}</th>
-                  {tab !== "master" &&                   <th rowSpan="2">{columnNames.rank || "Peringkat"}</th>}
-                  <th className="score-sticky-name" rowSpan="2">NAMA SEKOLAH/TIM</th>
+                  {tab !== "master" && <th className="sticky left-[58px] z-[5] bg-white dark:bg-zinc-900" rowSpan="2">{columnNames.rank || "Peringkat"}</th>}
+                  <th className={`score-sticky-name ${tab !== "master" ? "!left-[116px]" : ""}`} rowSpan="2">NAMA SEKOLAH/TIM</th>
                   {shownCategories.map((category) => <th key={category.id} colSpan={(category.sourceCategories ? category.judges : categoryJudges(category)).length + 1}>{category.name}</th>)}
                   {tab !== "master" && <th rowSpan="2">{columnNames.comparison || group?.comparisonLabel || "Pembanding"}</th>}
                   <th rowSpan="2">{tab === "master" ? columnNames.total || "Nilai akhir" : columnNames.total || "Total"}</th>
@@ -2372,8 +2373,8 @@ export default function ScoringModule({
               </thead>
               <tbody>{resultParticipants.map((participant, index) => <tr key={participant.registrationId}>
                 <td className="score-sticky-number font-mono tabular-nums">{index + 1}</td>
-                {tab !== "master" && <td className="font-mono tabular-nums">{participant.rank ?? "—"}</td>}
-                <td className="score-sticky-name">{formatSchoolTeamName(participant) || "—"}</td>
+                {tab !== "master" && <td className="sticky left-[58px] z-[4] bg-white font-mono tabular-nums dark:bg-zinc-900">{participant.rank ?? "—"}</td>}
+                <td className={`score-sticky-name ${tab !== "master" ? "!left-[116px]" : ""}`}>{formatSchoolTeamName(participant) || "—"}</td>
                 {shownCategories.flatMap((category) => [...(category.sourceCategories ? category.judges : categoryJudges(category)).map((judge) => <td className="font-mono tabular-nums" key={`${category.id}-${judge.id}`}>{scoreText(categoryValueForJudge(participant, category, judge))}</td>), <td className="font-mono tabular-nums" key={`${category.id}-total`}>{scoreText(categoryTotalFor(participant, category))}</td>])}
                 {tab !== "master" && <td className="font-mono tabular-nums">{comparisonText(participant.comparisonValue, group)}</td>}
                 <td className="font-mono tabular-nums">{scoreText(tab === "master" ? participant.total : participant.rankingTotal)}</td>
@@ -2383,7 +2384,7 @@ export default function ScoringModule({
           </div>;
         })()}
       {isRankedResultView && <div className="leaderboard-print-actions">
-        <button className="button button-primary" type="button" onClick={printLeaderboard}><Download size={16} /> Ekspor sebagai PDF</button>
+        <ActionButton variant="accent" size="md" className="!h-12 !min-h-12 md:!h-11 md:!min-h-11" type="button" onClick={printLeaderboard}><Download size={16} /> Ekspor sebagai PDF</ActionButton>
       </div>}
     </section>}
   </div>;

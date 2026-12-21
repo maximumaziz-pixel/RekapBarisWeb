@@ -1,15 +1,25 @@
 import { LoaderCircle } from 'lucide-react';
 
 const variants = {
-  primary: 'bg-brand-blue text-white shadow-sm hover:brightness-110 focus-visible:outline-brand-blue',
-  gold: 'bg-brand-gold text-slate-950 shadow-gold hover:brightness-105 focus-visible:outline-brand-gold',
-  secondary: 'border border-brand-border bg-brand-surface text-brand-text hover:bg-brand-bg focus-visible:outline-brand-blue',
-  quiet: 'text-brand-muted hover:bg-brand-bg hover:text-brand-text focus-visible:outline-brand-blue',
+  primary: 'rounded-xl bg-blue-700 text-white hover:bg-blue-800 focus-visible:outline-blue-700',
+  accent: 'rounded-full bg-amber-500 font-semibold text-slate-950 hover:bg-amber-400 focus-visible:outline-amber-500',
+  secondary: 'rounded-xl border border-slate-300 bg-transparent text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-100 dark:hover:bg-white/10 focus-visible:outline-blue-700',
+  ghost: 'rounded-xl text-slate-700 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-white/10 focus-visible:outline-blue-700',
+  danger: 'rounded-xl border border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/15 focus-visible:outline-red-500',
+  gold: 'rounded-full bg-amber-500 font-semibold text-slate-950 hover:bg-amber-400 focus-visible:outline-amber-500',
+  quiet: 'rounded-xl text-slate-700 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-white/10 focus-visible:outline-blue-700',
+};
+
+const sizes = {
+  sm: 'h-9 px-3 text-xs',
+  md: 'h-10 px-4 text-sm',
+  lg: 'h-11 px-5 text-sm',
 };
 
 export default function ActionButton({
   children,
   variant = 'primary',
+  size = 'md',
   className = '',
   loading = false,
   type = 'button',
@@ -18,7 +28,7 @@ export default function ActionButton({
 }) {
   return (
     <button
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55 ${variants[variant] || variants.primary} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 font-semibold transition-colors duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-55 ${sizes[size] || sizes.md} ${variants[variant] || variants.primary} ${className}`}
       type={type}
       disabled={disabled || loading}
       {...props}

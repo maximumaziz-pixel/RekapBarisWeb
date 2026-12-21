@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { CalendarDays, House, LogIn, Ticket, Trophy, UserRound, Vote } from 'lucide-react';
+import ThemeSwitcher from '../components/ThemeSwitcher';
 import ProfileSettingsModal from '../src/components/ProfileSettingsModal.jsx';
 import { logoutWithExpress } from '../utils/express-auth-client.js';
 
@@ -22,11 +23,11 @@ const WhatsAppFloat = dynamic(
 );
 
 const navigation = [
-  { id: 'home', label: 'Home', mobileLabel: 'Home', icon: House, href: '/' },
-  { id: 'events', label: 'Event', mobileLabel: 'Event', icon: CalendarDays, href: '/events' },
-  { id: 'results', label: 'Result', mobileLabel: 'Result', icon: Trophy, href: '/result' },
-  { id: 'voting', label: 'E-Voting', mobileLabel: 'E-Voting', icon: Vote, href: '/e-voting' },
-  { id: 'tickets', label: 'E-Ticketing', mobileLabel: 'E-Tiket', icon: Ticket, href: '/ticketing' },
+  { id: 'home', label: 'Home', mobileLabel: 'Home', icon: House },
+  { id: 'event', label: 'Event', mobileLabel: 'Event', icon: CalendarDays },
+  { id: 'result', label: 'Result', mobileLabel: 'Result', icon: Trophy },
+  { id: 'e-voting', label: 'E-Voting', mobileLabel: 'E-Voting', icon: Vote },
+  { id: 'e-ticketing', label: 'E-Ticketing', mobileLabel: 'E-Tiket', icon: Ticket },
 ];
 
 const authResultMessages = {
@@ -71,6 +72,7 @@ export default function HomePageClient() {
   const [sortBy, setSortBy] = useState('Default');
   const [loading, setLoading] = useState(true);
   const [contentErrors, setContentErrors] = useState({});
+  const [activeSection, setActiveSection] = useState('home');
   const [user, setUser] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [accountError, setAccountError] = useState('');
@@ -132,6 +134,41 @@ export default function HomePageClient() {
     loadPublicContent();
     loadAccount();
     return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!('IntersectionObserver' in window)) return undefined;
+
+    const sectionIds = navigation.map(({ id }) => id);
+    const visibleRatios = new Map();
+    const observedSections = new Set();
+    const sectionObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) visibleRatios.set(entry.target.id, entry.intersectionRatio);
+        else visibleRatios.delete(entry.target.id);
+      });
+      const current = [...visibleRatios.entries()].sort((left, right) => right[1] - left[1])[0];
+      if (current) setActiveSection(current[0]);
+    }, { rootMargin: '-64px 0px -55% 0px', threshold: [0, 0.1, 0.25, 0.5] });
+
+    const observeSections = () => {
+      sectionIds.forEach((id) => {
+        const section = document.getElementById(id);
+        if (section && !observedSections.has(section)) {
+          observedSections.add(section);
+          sectionObserver.observe(section);
+        }
+      });
+    };
+
+    observeSections();
+    const pageObserver = new MutationObserver(observeSections);
+    pageObserver.observe(document.querySelector('.public-site-shell') || document.body, { childList: true, subtree: true });
+
+    return () => {
+      pageObserver.disconnect();
+      sectionObserver.disconnect();
+    };
   }, []);
 
   const visibleEvents = useMemo(() => {
@@ -210,7 +247,7 @@ export default function HomePageClient() {
     router.push(target);
   };
 
-  return <div className="app-shell min-h-screen public-site-shell">
+  return <div className="app-shell min-h-screen pb-24 md:pb-0 public-site-shell">
     <style jsx global>{`
       .public-site-shell .home-scroll-reveal {
         opacity: 1;
@@ -218,20 +255,21 @@ export default function HomePageClient() {
         transition: none;
       }
     `}</style>
-    <header className="topbar border-b border-brand-border bg-brand-bg text-brand-text">
-      <div className="topbar-inner">
+    <header className="topbar glass-nav sticky top-0 z-40 !h-14 md:!h-16 border-b border-brand-border bg-brand-bg text-brand-text">
+      <div className="topbar-inner mx-auto max-w-7xl px-4 md:px-6 lg:px-8">
         <Link className="brand" href="/" aria-label="Rekap Baris, ke beranda">
-          <img src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
-          <span>rekap<span className="brand-light">baris</span><small>.com</small></span>
+          <span className="!grid h-9 w-9 place-items-center rounded-lg bg-blue-700 font-brand-nav text-sm font-bold text-amber-400">RB</span>
+          <span className="!inline font-brand-nav text-sm font-bold tracking-tight text-slate-900 dark:text-white">RekapBaris</span>
         </Link>
         <nav className="desktop-nav" aria-label="Navigasi utama">
-          {navigation.map(({ id, label, icon: Icon, href }) => <Link className={`nav-link capitalize${id === 'home' ? ' is-active' : ''}`} key={id} href={href}>
+          {navigation.map(({ id, label, icon: Icon }) => <a className={`nav-link${activeSection === id ? ' is-active' : ''}`} key={id} href={`#${id}`} aria-current={activeSection === id ? 'location' : undefined}>
             <Icon size={18} strokeWidth={1.8} />{label}
-          </Link>)}
+          </a>)}
         </nav>
         <div className="top-actions">
+          <ThemeSwitcher compact className="hud-theme-switcher--nav" />
           {accountError && <span className="auth-page-alert" role="status">{accountError}</span>}
-          {user ? <>
+          {user ? <div className="user-menu md:!flex">
             <button className="user-avatar" type="button" aria-label="Edit profil" onClick={() => setProfileOpen(true)}>
               {user.avatarUrl || user.image
                 ? <img src={user.avatarUrl || user.image} alt="" decoding="async" loading="lazy" />
@@ -240,10 +278,14 @@ export default function HomePageClient() {
             <span className="user-name">{user.name?.split(' ')[0] || 'Akun'}</span>
             <Link className="button button-quiet button-small" href={dashboardPath(user.role)}>Dashboard</Link>
             <button className="button button-outline button-small" type="button" onClick={logout} disabled={loggingOut}>{loggingOut ? 'Keluar...' : 'Keluar'}</button>
-          </> : <>
-            <Link className="button button-quiet login-button" href="/login"><LogIn size={15} />Masuk</Link>
-            <Link className="button button-primary header-signup" href="/register"><UserRound size={15} />Daftar</Link>
+          </div> : <>
+            <Link className="button button-quiet login-button md:!inline-flex" href="/login"><LogIn size={15} />Masuk</Link>
+            <Link className="button button-primary header-signup md:!inline-flex" href="/register"><UserRound size={15} />Daftar</Link>
           </>}
+          <Link className="mobile-account-button !inline-flex md:!hidden min-h-9 items-center gap-1.5 rounded-lg border border-brand-border px-3 text-xs font-semibold text-brand-text" href={user ? dashboardPath(user.role) : '/login'}>
+            {user ? <UserRound size={15} aria-hidden="true" /> : <LogIn size={15} aria-hidden="true" />}
+            {user ? 'Akun' : 'Masuk'}
+          </Link>
         </div>
       </div>
     </header>
@@ -280,10 +322,10 @@ export default function HomePageClient() {
       onClose={() => setProfileOpen(false)}
       onSaved={(updatedUser) => setUser((current) => ({ ...current, ...updatedUser }))}
     />}
-    <nav className="public-bottom-nav" aria-label="Navigasi utama">
-      {navigation.map(({ id, mobileLabel, icon: Icon, href }) => <Link className={`public-bottom-nav-link${id === 'home' ? ' is-active' : ''}`} href={href} key={id}>
+    <nav className="public-bottom-nav glass-nav pb-[env(safe-area-inset-bottom)]" aria-label="Navigasi utama">
+      {navigation.map(({ id, mobileLabel, icon: Icon }) => <a className={`public-bottom-nav-link${activeSection === id ? ' is-active' : ''}`} href={`#${id}`} aria-current={activeSection === id ? 'location' : undefined} key={id}>
         <Icon size={19} strokeWidth={1.8} aria-hidden="true" /><span>{mobileLabel}</span>
-      </Link>)}
+      </a>)}
     </nav>
   </div>;
 }

@@ -5,6 +5,7 @@ import {
   Users, X
 } from "lucide-react";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
+import ActionButton from "./ActionButton.jsx";
 
 const dateLabel = (value) => value
   ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value))
@@ -262,41 +263,41 @@ export default function RegistrationManagement({
     </>}
 
     {step === 3 && <>
-      <header className="registration-list-heading">
-        <div className="registration-breadcrumb"><span>PENDAFTARAN PESERTA</span><ChevronRight size={14} /><span>{selectedEvent?.name}</span><ChevronRight size={14} /><strong>{selectedTier?.name}</strong></div>
-        <div className="registration-list-title"><button type="button" className="registration-back-button" onClick={() => setStep(2)}><ArrowLeft size={16} />Kembali</button><div><h2>Daftar Peserta (E-Voting Layout)</h2><p>Tingkat: {selectedTier?.name} <span>•</span> Event: {selectedEvent?.name}</p></div></div>
-        <div className="registration-list-controls">
-          <label className="registration-search"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari Nama Sekolah / Tim..." /></label>
-          <select aria-label="Filter status verifikasi" value={verificationFilter} onChange={(event) => setVerificationFilter(event.target.value)}>
+      <header className="registration-list-heading !flex !flex-wrap items-center justify-between gap-3 mb-5">
+        <div className="registration-breadcrumb hidden md:flex"><span>PENDAFTARAN PESERTA</span><ChevronRight size={14} /><span>{selectedEvent?.name}</span><ChevronRight size={14} /><strong>{selectedTier?.name}</strong></div>
+        <div className="registration-list-title !flex !min-w-0 flex-wrap items-center gap-3"><button type="button" className="registration-back-button !min-h-12 md:!min-h-11" onClick={() => setStep(2)}><ArrowLeft size={16} />Kembali</button><div><h2>Daftar Peserta (E-Voting Layout)</h2><p>Tingkat: {selectedTier?.name} <span>•</span> Event: {selectedEvent?.name}</p></div></div>
+        <div className="registration-list-controls !grid-cols-1 !gap-2 sm:!grid-cols-[minmax(160px,1fr)_minmax(160px,1fr)_minmax(160px,1fr)_44px_44px]">
+          <label className="registration-search !min-h-12 md:!min-h-11"><Search size={17} /><input className="!min-h-12 md:!min-h-11" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari Nama Sekolah / Tim..." /></label>
+          <select className="!min-h-12 md:!min-h-11" aria-label="Filter status verifikasi" value={verificationFilter} onChange={(event) => setVerificationFilter(event.target.value)}>
             <option value="ALL">Status Verifikasi: Semua</option><option value="VERIFIED">Sudah Terverifikasi</option><option value="PENDING">Menunggu Verifikasi</option><option value="REJECTED">Ditolak</option>
           </select>
-          <select aria-label="Filter status daftar ulang" value={reregistrationFilter} onChange={(event) => setReregistrationFilter(event.target.value)}>
+          <select className="!min-h-12 md:!min-h-11" aria-label="Filter status daftar ulang" value={reregistrationFilter} onChange={(event) => setReregistrationFilter(event.target.value)}>
             <option value="ALL">Status Daftar Ulang: Semua</option><option value="DONE">Sudah Daftar Ulang</option><option value="PENDING">Menunggu Persetujuan</option><option value="NOT_DONE">Belum Daftar Ulang</option>
           </select>
-          <button type="button" className="registration-icon-button" aria-label="Unduh daftar peserta" title="Unduh daftar peserta" onClick={exportCsv}><Download size={18} /></button>
-          <button type="button" className="registration-icon-button" aria-label="Muat ulang daftar" title="Muat ulang" disabled={busy} onClick={refreshRegistrations}><RefreshCw size={17} className={busy ? "is-spinning" : ""} /></button>
+          <ActionButton variant="accent" size="md" className="!h-12 !w-12 !rounded-full !p-0 md:!h-11 md:!w-11" aria-label="Unduh daftar peserta" title="Unduh daftar peserta" onClick={exportCsv}><Download size={18} /></ActionButton>
+          <ActionButton variant="ghost" size="md" className="!h-12 !w-12 !rounded-xl !border !border-slate-300 !p-0 dark:!border-white/15 md:!h-11 md:!w-11" aria-label="Muat ulang daftar" title="Muat ulang" disabled={busy} onClick={refreshRegistrations}><RefreshCw size={17} className={busy ? "is-spinning" : ""} /></ActionButton>
         </div>
       </header>
       {busy && <div className="registration-loading"><span className="loader-orbit" />Memuat data pendaftar...</div>}
       {!busy && visibleRegistrations.length
-        ? <div className="registration-participant-list">{visibleRegistrations.map((registration) => {
+        ? <div className="registration-participant-list !gap-0 !overflow-hidden !rounded-2xl !border !border-slate-200/80 dark:!border-white/10 [&_.registration-participant-card]:!rounded-none [&_.registration-participant-card]:!border-0 [&_.registration-participant-card]:!border-b [&_.registration-participant-card]:!border-slate-100 [&_.registration-participant-card]:!shadow-none dark:[&_.registration-participant-card]:!border-white/10 [&_.registration-participant-card:last-child]:!border-b-0">{visibleRegistrations.map((registration) => {
           const number = registration.scoringNumber || tierRegistrations.indexOf(registration) + 1;
           const school = registration.user?.institution || "Asal sekolah belum diisi";
           const reregApproved = registration.reRegistrationStatus === "APPROVED";
           return <article className="registration-participant-card" key={registration.id}>
             <div className="registration-display-number"><strong>{String(number).padStart(2, "0")}</strong><small>Nomor Tampil</small></div>
             <div className="registration-team-logo">{registration.teamLogoUrl ? <img src={registration.teamLogoUrl} alt={`Logo ${registration.teamName || school}`} loading="lazy" decoding="async" /> : <Users size={26} />}</div>
-            <div className="registration-team-identity"><strong>{school}</strong><span>{registration.teamName || registration.participantName}</span><span className="registration-tier-badge"><ShieldCheck size={12} />{selectedTier?.name || registration.tierName}</span><span className="registration-tier-date-badge"><CalendarDays size={12} />{selectedTier?.competitionDate || "Tanggal belum ditentukan"}</span></div>
-            <div className="registration-status-column registration-verification-column"><span>Status Verifikasi</span><strong className={`registration-status-badge ${registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{registration.status === "APPROVED" ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{registrationStatusText(registration.status)}</strong>
-              {registration.status !== "APPROVED" && <button type="button" className="registration-verify-button" disabled={busy} onClick={() => updateRegistration(registration.id, "APPROVED")}><ShieldCheck size={15} />Verifikasi Tim</button>}
+            <div className="registration-team-identity"><div className="flex min-w-0 items-start justify-between gap-2"><strong className="line-clamp-2">{school}</strong><span className={`registration-status-badge inline-flex shrink-0 md:hidden ${registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{registrationStatusText(registration.status)}</span></div><span className="line-clamp-2">{registration.teamName || registration.participantName}</span><span className="registration-tier-badge"><ShieldCheck size={12} />{selectedTier?.name || registration.tierName}</span><span className="registration-tier-date-badge"><CalendarDays size={12} />{selectedTier?.competitionDate || "Tanggal belum ditentukan"}</span></div>
+            <div className="registration-status-column registration-verification-column"><span className="hidden md:inline">Status Verifikasi</span><strong className={`registration-status-badge hidden md:inline-flex ${registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{registration.status === "APPROVED" ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{registrationStatusText(registration.status)}</strong>
+              {registration.status !== "APPROVED" && <ActionButton variant="primary" size="md" className="!h-12 !min-h-12 !w-full !rounded-xl !px-3 !text-xs md:!h-11 md:!min-h-11" type="button" disabled={busy} onClick={() => updateRegistration(registration.id, "APPROVED")}><ShieldCheck size={15} />Verifikasi Tim</ActionButton>}
               {registration.status === "APPROVED" && registration.updatedAt && <small>Terdaftar {dateLabel(registration.createdAt)}</small>}
             </div>
             <div className="registration-status-column registration-reregistration-column"><span>Daftar Ulang</span><strong className={`registration-status-badge ${reregApproved ? "is-approved" : registration.reRegistrationStatus === "REJECTED" ? "is-rejected" : "is-pending"}`}>{reregApproved ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{reregistrationStatusText(registration.reRegistrationStatus)}</strong></div>
             <div className="registration-card-actions">
-              <button type="button" className={`registration-approve-button${reregApproved ? " is-done" : ""}`} disabled={busy || reregApproved} onClick={() => approveReregistration(registration.id)}>
+              <ActionButton variant={reregApproved ? "secondary" : "primary"} size="md" className="!h-12 !min-h-12 !w-full !rounded-xl !px-3 !text-xs md:!h-11 md:!min-h-11" type="button" disabled={busy || reregApproved} onClick={() => approveReregistration(registration.id)}>
                 <CheckCircle2 size={16} />{reregApproved ? "Terkonfirmasi Daftar Ulang" : "Approve Daftar Ulang"}
-              </button>
-              <button type="button" className="registration-detail-button" disabled={previewBusy} onClick={() => openPreview(registration)}><Eye size={16} />Lihat Detail</button>
+              </ActionButton>
+              <ActionButton variant="secondary" size="md" className="!h-12 !min-h-12 !w-full !rounded-xl !px-3 !text-xs md:!h-11 md:!min-h-11" type="button" disabled={previewBusy} onClick={() => openPreview(registration)}><Eye size={16} />Lihat Detail</ActionButton>
             </div>
           </article>;
         })}</div>
@@ -356,10 +357,10 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
         <section className="registration-detail-block">
           <h3>Data Peserta &amp; Anggota ({rosterMembers.length} Anggota)</h3>
           {rosterMembers.length
-            ? <div className="registration-roster-table-wrap"><table className="registration-roster-table"><thead><tr><th>No</th><th>Nama Lengkap</th><th>NISN</th><th>Peran</th><th>Foto</th><th>Berkas</th></tr></thead>
-              <tbody>{rosterMembers.map((member, index) => <tr key={member.id || index}><td>{index + 1}</td><td>{member.name}</td><td>{member.nisn || "—"}</td><td>{member.position || "PASUKAN"}</td>
-                <td>{member.photoUrl ? <button className="registration-photo-thumb" type="button" onClick={() => setPreviewFile({ label: `Foto ${member.name}`, url: member.photoUrl, filename: `foto-${member.name}.jpg` })}><img src={member.photoUrl} alt={`Foto ${member.name}`} loading="lazy" decoding="async" /></button> : "—"}</td>
-                <td>{member.photoUrl && <button type="button" className="registration-inline-link" onClick={() => setPreviewFile({ label: `Foto ${member.name}`, url: member.photoUrl, filename: `foto-${member.name}.jpg` })}><FileText size={14} />Preview / Unduh</button>}</td></tr>)}</tbody>
+            ? <div className="registration-roster-table-wrap rounded-2xl border border-slate-200/80 dark:border-white/10"><table className="registration-roster-table min-w-[580px]"><thead><tr><th className="score-sticky-number">No</th><th className="score-sticky-name">Nama Lengkap</th><th>NISN</th><th>Peran</th><th>Foto</th><th>Berkas</th></tr></thead>
+              <tbody>{rosterMembers.map((member, index) => <tr key={member.id || index}><td className="score-sticky-number">{index + 1}</td><td className="score-sticky-name">{member.name}</td><td>{member.nisn || "—"}</td><td>{member.position || "PASUKAN"}</td>
+                <td>{member.photoUrl ? <button className="registration-photo-thumb !h-12 !w-12 md:!h-11 md:!w-11" type="button" onClick={() => setPreviewFile({ label: `Foto ${member.name}`, url: member.photoUrl, filename: `foto-${member.name}.jpg` })}><img src={member.photoUrl} alt={`Foto ${member.name}`} loading="lazy" decoding="async" /></button> : "—"}</td>
+                <td>{member.photoUrl && <button type="button" className="registration-inline-link min-h-12 md:min-h-11" onClick={() => setPreviewFile({ label: `Foto ${member.name}`, url: member.photoUrl, filename: `foto-${member.name}.jpg` })}><FileText size={14} />Preview / Unduh</button>}</td></tr>)}</tbody>
               </table></div>
             : <p className="registration-no-data">Belum ada data anggota yang diunggah.</p>}
         </section>

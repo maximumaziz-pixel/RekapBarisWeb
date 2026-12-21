@@ -363,46 +363,48 @@ export default function AdminDashboardClient() {
   return <>
     {error && <div className="toast toast-error" role="alert">{error}<button type="button" onClick={retryDashboard}>Coba lagi</button><button type="button" onClick={() => setError('')}>Tutup</button></div>}
     {notice && <div className="toast toast-success" role="status">{notice}<button type="button" onClick={() => setNotice('')}>Tutup</button></div>}
-    {section === 'overview' || section === 'event-summary' ? (
-      <AdminDashboardShell
+    <div className="contents [&_.dashboard-heading-banner_.dashboard-welcome-banner]:!min-h-0 [&_.dashboard-heading-banner_.dashboard-welcome-banner]:!p-4 [&_.dashboard-heading-banner_.dashboard-welcome-banner_h1]:!text-xl [&_.dashboard-heading-banner_.dashboard-welcome-banner_p]:line-clamp-2 [&_.dashboard-content]:!border-0 [&_.dashboard-content]:!bg-transparent [&_.dashboard-content]:!p-0 [&_.dashboard-content]:!shadow-none [&_.dashboard-welcome]:mb-5 [&_.dashboard-welcome]:flex-wrap [&_.dashboard-welcome]:gap-3 [&_.dashboard-metric-grid]:grid-cols-2 [&_.dashboard-metric-grid]:gap-3 [&_.dashboard-metric-grid]:md:grid-cols-2 [&_.dashboard-metric-grid]:md:gap-4 [&_.dashboard-metric-grid]:lg:grid-cols-4 [&_.dashboard-metric-grid]:lg:gap-6 [&_.dashboard-metric-grid_.metric-card]:rounded-2xl [&_.dashboard-metric-grid_.metric-card]:border [&_.dashboard-metric-grid_.metric-card]:border-slate-200/80 [&_.dashboard-metric-grid_.metric-card]:p-4 [&_.dashboard-metric-grid_.metric-card]:dark:border-white/10 [&_.dashboard-metric-grid_.metric-card]:md:p-5 [&_.dashboard-metric-grid_.metric-card]:lg:p-6">
+      {section === 'overview' || section === 'event-summary' ? (
+        <AdminDashboardShell
+          user={user}
+          summary={summary}
+          activeSection={section}
+          onSelect={setSection}
+          onLogout={logout}
+          onEditProfile={() => setProfileOpen(true)}
+        >
+          {section === 'event-summary' ? <AdminEventSummaryPanel events={data.events} onLoadSummary={loadEventSummary} /> : null}
+        </AdminDashboardShell>
+      ) : <DashboardPage
         user={user}
         summary={summary}
-        activeSection={section}
-        onSelect={setSection}
+        data={data}
+        section={section}
+        setSection={setSection}
+        busyId={busyId}
+        productForm={productForm}
+        setProductForm={setProductForm}
+        setProductImageFile={setProductImageFile}
+        eventForm={eventForm}
+        setEventForm={setEventForm}
+        products={data.products}
+        onEventCreate={createEvent}
+        onEventUpdate={updateEvent}
+        onProductCreate={createProduct}
+        onProductUpdate={updateProduct}
+        onVariantUpdate={updateVariant}
+        onUserStatus={updateUserStatus}
+        onUserDelete={deleteUser}
+        onEventStatus={updateEventStatus}
+        onRequest={onRequest}
+        onOrderStatus={updateOrder}
+        onRefreshMerchOrders={refreshMerchOrders}
+        onRefresh={refreshDashboard}
+        onRefreshCatalog={refreshCatalog}
         onLogout={logout}
         onEditProfile={() => setProfileOpen(true)}
-      >
-        {section === 'event-summary' ? <AdminEventSummaryPanel events={data.events} onLoadSummary={loadEventSummary} /> : null}
-      </AdminDashboardShell>
-    ) : <DashboardPage
-      user={user}
-      summary={summary}
-      data={data}
-      section={section}
-      setSection={setSection}
-      busyId={busyId}
-      productForm={productForm}
-      setProductForm={setProductForm}
-      setProductImageFile={setProductImageFile}
-      eventForm={eventForm}
-      setEventForm={setEventForm}
-      products={data.products}
-      onEventCreate={createEvent}
-      onEventUpdate={updateEvent}
-      onProductCreate={createProduct}
-      onProductUpdate={updateProduct}
-      onVariantUpdate={updateVariant}
-      onUserStatus={updateUserStatus}
-      onUserDelete={deleteUser}
-      onEventStatus={updateEventStatus}
-      onRequest={onRequest}
-      onOrderStatus={updateOrder}
-      onRefreshMerchOrders={refreshMerchOrders}
-      onRefresh={refreshDashboard}
-      onRefreshCatalog={refreshCatalog}
-      onLogout={logout}
-      onEditProfile={() => setProfileOpen(true)}
-    />}
+      />}
+    </div>
     {profileOpen && <ProfileSettingsModal
       user={user}
       onRequest={onRequest}

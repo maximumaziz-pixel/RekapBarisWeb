@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Search, ShoppingBag, ShoppingCart, Sparkles } from 'lucide-react';
 import { adminWhatsAppUrl, catalogInquiryMessage } from '../utils/admin-whatsapp.js';
+import ActionButton from '../components/ActionButton.jsx';
 
 async function readApiResponse(response, fallbackMessage) {
   const data = await response.json().catch(() => null);
@@ -123,30 +124,30 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
     }
   }
   return (
-    <main className="min-h-screen bg-brand-bg public-merch-page">
-      <section className="relative overflow-hidden bg-brand-blue py-12 text-white public-hud-hero sm:py-16">
+    <main className="min-h-screen bg-brand-bg pb-24 md:pb-0 public-merch-page">
+      <section className="relative overflow-hidden bg-brand-blue !py-8 text-white public-hud-hero md:!py-12 lg:!py-16">
         <div className="bg-batik-pattern absolute inset-0 opacity-20" />
-        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="relative mx-auto max-w-7xl px-4 md:px-6 lg:px-8">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-gold">Katalog Rekap Baris</p>
-          <h1 className="mt-3 text-3xl font-bold font-display sm:text-5xl">Layanan & Produk</h1>
-          <p className="mt-4 max-w-xl text-white/75">Layanan, paket, dan produk resmi yang dikelola melalui dashboard.</p>
+          <h1 className="mt-3 max-w-2xl text-2xl font-bold tracking-[-0.02em] font-display sm:text-3xl md:text-4xl lg:text-5xl">Layanan &amp; Produk</h1>
+          <p className="mt-4 max-w-xl line-clamp-2 text-white/75">Layanan, paket, dan produk resmi yang dikelola melalui dashboard.</p>
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-7xl px-4 !py-8 md:px-6 md:!py-12 lg:px-8 lg:!py-16">
         {loadError && <p className="rounded-md bg-red-500/10 p-3 text-sm text-red-500" role="alert">{loadError}</p>}
         {error && <p className="mb-4 rounded-md bg-red-500/10 p-3 text-sm text-red-500" role="alert">{error}</p>}
         {notice && <p className="mb-4 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-700" role="status">{notice}</p>}
-        {catalogEntries.length > 0 && <div className="mb-10">
-          <h2 className="mb-5 text-2xl font-bold text-brand-text">Layanan & Paket</h2>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <section className="mb-8 md:mb-10" aria-labelledby="catalog-services-title">
+          <h2 id="catalog-services-title" className="mb-4 text-xl font-bold text-brand-text md:mb-5 md:text-2xl lg:text-3xl">Layanan &amp; Paket</h2>
+          {catalogEntries.length > 0 ? <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 md:gap-4 lg:grid-cols-3 lg:gap-6">
             {catalogEntries.map((entry) => <article key={entry.id} className="border border-brand-border bg-brand-card p-5 hud-card">
               <div className="flex items-center gap-3">
                 {entry.imageUrl ? <img className="h-11 w-11 rounded-lg object-cover" src={entry.imageUrl} alt="" loading="lazy" decoding="async" /> : <Sparkles className="h-6 w-6 text-brand-gold" />}
                 <div><small className="text-brand-gold">{entry.category}</small><h3 className="font-bold text-brand-text">{entry.title}</h3></div>
               </div>
               {entry.badge && <span className="mt-3 inline-block rounded-full bg-brand-gold/15 px-3 py-1 text-xs font-bold text-brand-gold">{entry.badge}</span>}
-              <p className="mt-3 text-sm text-brand-muted">{entry.description}</p>
+              <p className="mt-3 line-clamp-2 text-sm text-brand-muted">{entry.description}</p>
               {Array.isArray(entry.features) && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-brand-text">{entry.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>}
               <strong className="mt-4 block text-lg text-brand-gold">{entry.priceText}</strong>
               {entry.priceNote && <small className="mt-1 block text-brand-muted">{entry.priceNote}</small>}
@@ -158,15 +159,17 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
                     <Sparkles className="h-4 w-4" />Pelajari Layanan
                   </button>}
             </article>)}
-          </div>
-        </div>}
-        <h2 className="mb-5 text-2xl font-bold text-brand-text">Produk Fisik</h2>
+          </div> : loading
+            ? <p className="rounded-2xl border border-brand-border bg-brand-card p-4 text-sm text-brand-muted hud-card md:p-5">Memuat layanan katalog...</p>
+            : <p className="rounded-2xl border border-brand-border bg-brand-card p-4 text-sm text-brand-muted hud-card md:p-5">{loadError ? 'Layanan katalog belum dapat dimuat. Silakan coba kembali nanti.' : 'Belum ada layanan dan paket yang tersedia.'}</p>}
+        </section>
+        <h2 className="mb-4 text-xl font-bold text-brand-text md:mb-5 md:text-2xl lg:text-3xl">Produk Fisik</h2>
         <label className="relative block max-w-xl">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-gold" />
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari produk katalog..." className="hud-input min-h-11 w-full border-brand-border bg-brand-card pl-10 pr-3 text-sm text-brand-text outline-none focus:border-brand-gold" />
         </label>
 
-        {loading ? <p className="mt-6 text-sm text-brand-muted">Memuat katalog...</p> : <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {loading ? <p className="mt-6 rounded-2xl border border-brand-border bg-brand-card p-4 text-sm text-brand-muted hud-card md:p-5">Memuat katalog...</p> : <div className="mt-6 grid grid-cols-1 gap-3.5 md:grid-cols-2 md:gap-4 lg:grid-cols-3 lg:gap-6 xl:grid-cols-4">
           {filteredProducts.map((product) => (
             <article key={product.id} className="group overflow-hidden border border-brand-border bg-brand-card hud-card transition duration-200 hover:-translate-y-1 hover:border-brand-gold/70 hover:shadow-gold">
               <div className="relative aspect-square bg-gradient-to-br from-[#071b3d] to-[#174a82]">
@@ -178,16 +181,16 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
                 <p className="mt-2 text-lg font-bold text-brand-gold">Rp{product.price.toLocaleString('id-ID')}</p>
                 <p className="mt-1 text-xs text-brand-muted">Sisa stok: <span className="font-bold text-brand-text">{product.stock}</span></p>
                 {user
-                  ? <button type="button" disabled={!(product.variants?.length ? product.variants.some((variant) => variant.stock > 0) : product.stock > 0)} onClick={() => { setSelected(product); setVariantId(product.variants?.find((variant) => variant.stock > 0)?.id || ''); setQuantity(1); setError(''); }} className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand-blue px-4 text-sm font-bold text-white public-hud-button disabled:opacity-50 hover:brightness-110">
+                  ? <ActionButton variant="accent" size="md" type="button" disabled={!(product.variants?.length ? product.variants.some((variant) => variant.stock > 0) : product.stock > 0)} onClick={() => { setSelected(product); setVariantId(product.variants?.find((variant) => variant.stock > 0)?.id || ''); setQuantity(1); setError(''); }} className="mt-4 min-h-11 w-full">
                     <ShoppingCart className="h-4 w-4" />{product.stock || product.variants?.some((variant) => variant.stock > 0) ? 'Ajukan Pre-order' : 'Stok Habis'}
-                  </button>
+                  </ActionButton>
                   : <Link href="/login" className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand-blue px-4 text-sm font-bold text-white public-hud-button hover:brightness-110">
                     <ShoppingCart className="h-4 w-4" />Masuk untuk memesan
                   </Link>}
               </div>
             </article>
           ))}
-          {!filteredProducts.length && <p className="text-sm text-brand-muted">Belum ada produk fisik yang cocok.</p>}
+          {!filteredProducts.length && <p className="rounded-2xl border border-brand-border bg-brand-card p-4 text-sm text-brand-muted hud-card md:col-span-2 md:p-5 lg:col-span-3 xl:col-span-4">{loadError ? 'Produk fisik belum dapat dimuat. Silakan coba kembali nanti.' : search ? 'Tidak ada produk yang cocok dengan pencarian.' : 'Belum ada produk fisik yang tersedia.'}</p>}
         </div>}
 
         {user && <section className="mt-10 border border-brand-border bg-brand-card p-5 hud-card sm:p-7">
@@ -232,7 +235,7 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
             </div>
             <p className="mt-4 text-sm text-brand-muted">Permintaan akan ditinjau Admin. Pembayaran baru tersedia setelah pre-order disetujui.</p>
             {error && <p className="mt-3 rounded-md bg-red-500/10 p-3 text-sm text-red-500">{error}</p>}
-            <button type="button" disabled={processing || Boolean(selected.variants?.length && !variantId)} onClick={submitPreOrder} className="mt-5 min-h-12 w-full rounded-md bg-brand-blue px-4 font-bold text-white public-hud-button disabled:opacity-60">{processing ? 'Mengirim permintaan...' : 'Ajukan Pre-order'}</button>
+            <ActionButton variant="accent" size="lg" type="button" disabled={processing || Boolean(selected.variants?.length && !variantId)} onClick={submitPreOrder} className="mt-5 min-h-12 w-full">{processing ? 'Mengirim permintaan...' : 'Ajukan Pre-order'}</ActionButton>
           </section>
         </div>
       )}

@@ -27,7 +27,7 @@
   --brand-blue-rgb: 29 78 216;
   --brand-gold: 212 175 55;
   --brand-gold-rgb: 212 175 55;
-  --brand-bg: 244 248 252;
+  --brand-bg: 248 250 252;
   --brand-surface: 255 255 255;
   --brand-card: 255 255 255;
   --brand-text: 18 42 68;
@@ -41,7 +41,7 @@
   --brand-blue-rgb: 96 165 250;
   --brand-gold: 224 189 89;
   --brand-gold-rgb: 224 189 89;
-  --brand-bg: 10 22 40;
+  --brand-bg: 9 9 11;
   --brand-surface: 15 31 52;
   --brand-card: 20 41 66;
   --brand-text: 238 245 252;
@@ -1058,7 +1058,7 @@ a.bg-brand-blue:hover,
 .participant-app {
   --brand-blue: 29 78 216;
   --brand-gold: 212 175 55;
-  --brand-bg: 244 247 251;
+  --brand-bg: 248 250 252;
   --brand-surface: 255 255 255;
   --brand-card: 255 255 255;
   --brand-text: 15 23 42;
@@ -1067,7 +1067,7 @@ a.bg-brand-blue:hover,
   min-height: 100vh;
   color-scheme: light;
   color: #0f172a;
-  background: #f4f7fb;
+  background: #f8fafc;
 }
 .participant-sidebar {
   width: 208px;
