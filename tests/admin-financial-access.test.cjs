@@ -6,7 +6,7 @@ const path = require("node:path");
 const jwt = require("jsonwebtoken");
 const { merchOrdersForRole } = require("../backend/merch-order-response.cjs");
 
-const serverSource = fs.readFileSync(path.join(__dirname, "../backend/server.cjs"), "utf8");
+const serverSource = fs.readFileSync(path.join(__dirname, "../backend/server.cjs"), "utf8").replace(/\r\n/g, "\n");
 const merchSectionSource = fs.readFileSync(path.join(__dirname, "../src/components/MerchandiseAdminSection.jsx"), "utf8");
 
 function loadServerMiddleware(name, dependencies = {}) {

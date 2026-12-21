@@ -14,6 +14,25 @@ const componentSource = fs.readFileSync(componentPath, "utf8");
 async function loadView() {
   const rankingUtilities = await import(pathToFileURL(path.join(projectRoot, "src/utils/ranking-awards.js")).href);
   const dateUtilities = await import(pathToFileURL(path.join(projectRoot, "src/utils/eventDates.js")).href);
+  const actionButtonSource = fs.readFileSync(path.join(projectRoot, "src/components/ActionButton.jsx"), "utf8");
+  const actionButtonCompiled = transformSync(actionButtonSource, {
+    jsc: {
+      parser: { syntax: "ecmascript", jsx: true },
+      target: "es2020",
+      transform: { react: { runtime: "automatic" } },
+    },
+    module: { type: "commonjs" },
+  }).code;
+  const actionButtonModule = { exports: {} };
+  const requireActionButtonDependency = (name) => {
+    if (name === "react/jsx-runtime" || name === "lucide-react") return require(name);
+    throw new Error(`Unexpected ActionButton dependency: ${name}`);
+  };
+  new Function("require", "module", "exports", actionButtonCompiled)(
+    requireActionButtonDependency,
+    actionButtonModule,
+    actionButtonModule.exports,
+  );
   const compiled = transformSync(componentSource, {
     jsc: {
       parser: { syntax: "ecmascript", jsx: true },
@@ -27,6 +46,7 @@ async function loadView() {
     if (name === "react") return React;
     if (name === "react/jsx-runtime") return require(name);
     if (name === "lucide-react") return require(name);
+    if (name.endsWith("ActionButton.jsx")) return actionButtonModule.exports.default;
     if (name.endsWith("ranking-awards.js")) return rankingUtilities;
     if (name.endsWith("eventDates.js")) return dateUtilities;
     throw new Error(`Unexpected component dependency: ${name}`);
@@ -115,15 +135,14 @@ test("native event summary renders API metrics and keeps transaction data aggreg
 
 test("event summary uses one existing Express API callback and ignores stale requests", () => {
   const clientSource = fs.readFileSync(path.join(projectRoot, "app/dashboard/AdminDashboardClient.jsx"), "utf8");
-  const legacySource = fs.readFileSync(path.join(projectRoot, "src/App.jsx"), "utf8");
   const serverSource = fs.readFileSync(path.join(projectRoot, "backend/server.cjs"), "utf8");
   const shellSource = fs.readFileSync(path.join(projectRoot, "app/dashboard/AdminDashboardShell.jsx"), "utf8");
 
+  assert.match(clientSource, /const loadEventSummary = useCallback\(\(eventId\) => \(\s*request\(`\/admin\/events\/\$\{encodeURIComponent\(eventId\)\}\/summary`/);
+  assert.match(clientSource, /<AdminEventSummaryPanel events=\{data\.events\} onLoadSummary=\{loadEventSummary\} \/>/);
   assert.match(clientSource, /request\(`\/admin\/events\/\$\{encodeURIComponent\(eventId\)\}\/summary`/);
   assert.match(clientSource, /section === 'overview' \|\| section === 'event-summary'/);
-  assert.match(clientSource, /<AdminEventSummaryPanel events=\{data\.events\} onLoadSummary=\{loadEventSummary\}/);
   assert.match(clientSource, /section === 'event-summary' \? <AdminEventSummaryPanel/);
-  assert.match(legacySource, /section === "event-summary" \? <EventSummaryDashboard/);
   assert.match(shellSource, /activeSection/);
   assert.match(componentSource, /let active = true/);
   assert.match(componentSource, /return \(\) => \{ active = false; \}/);

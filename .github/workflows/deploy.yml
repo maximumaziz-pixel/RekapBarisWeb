@@ -18,6 +18,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Checkout kode
+        uses: actions/checkout@v4
+
+      - name: Siapkan Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instal dependensi
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npm run prisma:generate
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Jalankan seluruh tes
+        run: npm run test
+
+      - name: Build Next.js
+        run: npm run build
+
       - name: Deploy ke VPS via SSH
         uses: appleboy/ssh-action@v1.2.0
         with:
