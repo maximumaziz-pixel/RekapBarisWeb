@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, ImagePlus, Package, RefreshCw, ShoppingBag, X } from "lucide-react";
+import { startVisiblePolling } from "../utils/visible-polling.js";
 
 export default function MerchandiseAdminSection({
   products = [],
@@ -24,12 +25,17 @@ export default function MerchandiseAdminSection({
       try {
         await onRefreshOrders();
         setLastUpdated(new Date());
+        setOrderError("");
       } catch (error) {
         setOrderError(error.message);
       }
     };
-    const timer = window.setInterval(refresh, 15000);
-    return () => window.clearInterval(timer);
+    return startVisiblePolling({
+      documentRef: document,
+      windowRef: window,
+      intervalMs: 15000,
+      task: refresh,
+    });
   }, [onRefreshOrders]);
 
   const pendingOrders = orders.filter((order) => order.status === "PENDING");

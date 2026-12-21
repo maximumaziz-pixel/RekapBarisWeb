@@ -35,7 +35,6 @@ const emptyProductForm = { name: '', description: '', imageUrl: '', price: '', s
 const emptyStaffData = { users: [], userMetrics: {}, events: [], payments: [], products: [], merchOrders: [], catalogEntries: [] };
 const staffRequests = [
   ['summary', '/admin/summary', 'summary'],
-  ['users', '/admin/users', 'users'],
   ['userMetrics', '/admin/users/metrics', 'metrics'],
   ['events', '/admin/events', 'events'],
   ['payments', '/admin/payments', 'payments'],
@@ -119,6 +118,9 @@ export default function AdminDashboardClient() {
   const userRoleRef = useRef(null);
   const [summary, setSummary] = useState(null);
   const [data, setData] = useState(emptyStaffData);
+  const [userPagination, setUserPagination] = useState({ page: 1, limit: 100, total: 0, totalPages: 0 });
+  const userQueryRef = useRef({ page: 1, limit: 100 });
+  const userRequestId = useRef(0);
   const [section, setSection] = useState('overview');
   const [selectionReady, setSelectionReady] = useState(false);
   const [busyId, setBusyId] = useState('');
@@ -128,6 +130,26 @@ export default function AdminDashboardClient() {
   const [productForm, setProductForm] = useState(emptyProductForm);
   const [productImageFile, setProductImageFile] = useState(null);
   const [eventForm, setEventForm] = useState(emptyEventForm);
+
+  const loadUsers = useCallback(async (filters = userQueryRef.current) => {
+    const query = { page: 1, limit: 100, ...filters };
+    userQueryRef.current = query;
+    const requestId = ++userRequestId.current;
+    const params = new URLSearchParams();
+    Object.entries(query).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+    });
+    const result = await request(`/admin/users?${params}`);
+    const response = {
+      users: Array.isArray(result?.users) ? result.users : [],
+      pagination: result?.pagination || { page: query.page, limit: query.limit, total: result?.users?.length || 0, totalPages: 1 },
+    };
+    if (requestId === userRequestId.current) {
+      setData((current) => ({ ...current, users: response.users }));
+      setUserPagination(response.pagination);
+    }
+    return response;
+  }, []);
 
   const refreshDashboard = useCallback(async () => {
     const requests = staffRequests.filter(([name]) => name !== 'payments' || userRoleRef.current === 'ADMIN');
@@ -149,6 +171,11 @@ export default function AdminDashboardClient() {
         failed.push(name);
       }
     });
+    try {
+      await loadUsers();
+    } catch {
+      failed.push('users');
+    }
     if (Object.keys(nextData).length) setData((current) => ({ ...current, ...nextData }));
     if (failed.length) {
       const message = `Sebagian data dashboard belum dapat dimuat: ${failed.join(', ')}.`;
@@ -156,7 +183,7 @@ export default function AdminDashboardClient() {
       throw new Error(message);
     }
     setError('');
-  }, []);
+  }, [loadUsers]);
 
   useEffect(() => {
     let active = true;
@@ -422,6 +449,8 @@ export default function AdminDashboardClient() {
         user={user}
         summary={summary}
         data={data}
+        userPagination={userPagination}
+        onLoadUsers={loadUsers}
         section={section}
         setSection={selectAdminSection}
         busyId={busyId}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Building2, Check, Clock3, Eye, FileText, MessageCircle, ShieldCheck, Trash2, UserCheck, UserPlus, UserRound, Users, X } from "lucide-react";
 
 const categories = [
@@ -30,9 +30,18 @@ function DetailField({ label, value }) {
   return <div className="account-detail-field"><span>{label}</span><strong>{value || "Belum diisi"}</strong></div>;
 }
 
-export default function UserManagementDashboard({ users = [], metrics = {}, busyId = "", canDeleteUsers = false, currentUserId = "", onApprove, onReject, onDelete, onCreate, onRefresh }) {
+export default function UserManagementDashboard({ users = [], metrics = {}, pagination = {}, busyId = "", canDeleteUsers = false, currentUserId = "", onApprove, onReject, onDelete, onCreate, onRefresh, onLoadUsers }) {
   const [view, setView] = useState("all");
   const [category, setCategory] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageUsers, setPageUsers] = useState(users);
+  const [pageInfo, setPageInfo] = useState({ page: 1, limit: 100, total: pagination.total ?? users.length, totalPages: pagination.totalPages ?? 1 });
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState("");
+  const requestId = useRef(0);
   const [selectedUser, setSelectedUser] = useState(null);
   const [rejectingUser, setRejectingUser] = useState(null);
   const [deletingUser, setDeletingUser] = useState(null);
@@ -43,13 +52,61 @@ export default function UserManagementDashboard({ users = [], metrics = {}, busy
   const [accountForm, setAccountForm] = useState({ name: "", email: "", phone: "", role: "PARTICIPANT", institution: "", eventName: "", password: "" });
   const [creating, setCreating] = useState(false);
 
-  const visibleUsers = useMemo(() => {
-    const selectedCategory = categories.find((item) => item.id === category);
-    return users.filter((user) => {
-      if (view === "verify" && user.status !== "PENDING") return false;
-      return !selectedCategory || selectedCategory.roles.includes(user.role);
-    });
-  }, [category, users, view]);
+  const effectiveStatus = view === "verify" ? "PENDING" : statusFilter;
+  const totalAccountCount = useMemo(() => Object.values(metrics)
+    .reduce((total, item) => total + (Number(item?.total) || 0), 0), [metrics]);
+  const pendingAccountCount = useMemo(() => Object.values(metrics)
+    .reduce((total, item) => total + (Number(item?.pending) || 0), 0), [metrics]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const loadCurrentPage = useCallback(async () => {
+    if (!onLoadUsers) {
+      return;
+    }
+    const currentRequestId = ++requestId.current;
+    setListLoading(true);
+    setListError("");
+    try {
+      const result = await onLoadUsers({
+        page,
+        limit: pageInfo.limit || 100,
+        ...(category ? { role: category } : {}),
+        ...(effectiveStatus !== "ALL" ? { status: effectiveStatus } : {}),
+        ...(search ? { search } : {}),
+      });
+      if (currentRequestId !== requestId.current) return;
+      const nextPagination = result.pagination || { page, limit: 100, total: result.users?.length || 0, totalPages: 1 };
+      if (page > Math.max(1, nextPagination.totalPages) && page > 1) {
+        setPage(Math.max(1, nextPagination.totalPages));
+        return;
+      }
+      setPageUsers(Array.isArray(result.users) ? result.users : []);
+      setPageInfo(nextPagination);
+    } catch (error) {
+      if (currentRequestId === requestId.current) {
+        setListError(error instanceof Error ? error.message : "Daftar akun tidak dapat dimuat.");
+      }
+    } finally {
+      if (currentRequestId === requestId.current) setListLoading(false);
+    }
+  }, [category, effectiveStatus, onLoadUsers, page, pageInfo.limit, search]);
+
+  useEffect(() => {
+    void loadCurrentPage();
+    return () => { requestId.current += 1; };
+  }, [loadCurrentPage]);
+
+  const refreshCurrentPage = async () => {
+    await onRefresh?.();
+    await loadCurrentPage();
+  };
 
   const createAccount = async (event) => {
     event.preventDefault();
@@ -61,8 +118,10 @@ export default function UserManagementDashboard({ users = [], metrics = {}, busy
       setAccountForm({ name: "", email: "", phone: "", role: "PARTICIPANT", institution: "", eventName: "", password: "" });
       setCategory("");
       setView("all");
+      setStatusFilter("ALL");
+      setPage(1);
       setCreationNotice("Akun berhasil dibuat. Statusnya mengikuti jenis akun yang dipilih.");
-      await onRefresh?.();
+      await refreshCurrentPage();
     } catch (error) {
       setActionError(error.message);
     } finally {
@@ -77,6 +136,7 @@ export default function UserManagementDashboard({ users = [], metrics = {}, busy
     try {
       await onApprove(selectedUser.id);
       setSelectedUser(null);
+      await refreshCurrentPage();
     } catch (error) {
       setActionError(error.message);
     }
@@ -95,6 +155,7 @@ export default function UserManagementDashboard({ users = [], metrics = {}, busy
       setRejectingUser(null);
       setSelectedUser(null);
       setRejectionReason("");
+      await refreshCurrentPage();
     } catch (error) {
       setActionError(error.message);
     }
@@ -110,7 +171,11 @@ export default function UserManagementDashboard({ users = [], metrics = {}, busy
     if (!deletingUser) return;
     setActionError("");
     try {
-      if (await onDelete(deletingUser)) setDeletingUser(null);
+      if (await onDelete(deletingUser)) {
+        setDeletingUser(null);
+        if (page > 1 && pageUsers.length === 1) setPage((current) => current - 1);
+        else await refreshCurrentPage();
+      }
     } catch (error) {
       setActionError(error.message);
     }
@@ -130,18 +195,53 @@ export default function UserManagementDashboard({ users = [], metrics = {}, busy
       {creationNotice && <div className="form-alert form-alert-success" role="status"><Check size={16} />{creationNotice}</div>}
 
       <div className="user-management-toolbar">
-        <button type="button" className={`user-management-all-card ${view === "all" ? "is-active" : ""}`} onClick={() => { setView("all"); setCategory(""); setActionError(""); }}>
-          <span><Users size={19} /></span><strong>Seluruh akun</strong><small>{users.length} akun terdaftar</small>
+        <button type="button" className={`user-management-all-card ${view === "all" ? "is-active" : ""}`} onClick={() => { setView("all"); setCategory(""); setStatusFilter("ALL"); setPage(1); setActionError(""); }}>
+        <span><Users size={19} /></span><strong>Seluruh akun</strong><small>{totalAccountCount || pageInfo.total} akun terdaftar</small>
         </button>
         <div className="user-management-actions">
           <button type="button" className={`button ${view === "create" ? "button-primary" : "button-outline"}`} onClick={() => { setView("create"); setActionError(""); setCreationNotice(""); }}>
             <UserPlus size={16} /> Buat akun baru
           </button>
-          <button type="button" className={`button ${view === "verify" ? "button-primary" : "button-outline"}`} onClick={() => { setView("verify"); setCategory(""); setActionError(""); }}>
-            <UserCheck size={16} /> Verifikasi akun <span>{users.filter((user) => user.status === "PENDING").length}</span>
+          <button type="button" className={`button ${view === "verify" ? "button-primary" : "button-outline"}`} onClick={() => { setView("verify"); setCategory(""); setStatusFilter("PENDING"); setPage(1); setActionError(""); }}>
+            <UserCheck size={16} /> Verifikasi akun <span>{pendingAccountCount}</span>
           </button>
         </div>
       </div>
+
+      {view !== "create" && <>
+        <div className="user-management-list-controls grid gap-3 md:grid-cols-[minmax(0,1fr)_200px_auto]">
+          <label>
+            <span className="sr-only">Cari akun</span>
+            <input
+              type="search"
+              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900 dark:border-white/15 dark:bg-slate-950 dark:text-white"
+              value={searchInput}
+              onChange={(event) => { setSearchInput(event.target.value); setPage(1); }}
+              placeholder="Cari nama, email, username, instansi..."
+              maxLength={120}
+            />
+          </label>
+          <label>
+            <span className="sr-only">Filter status akun</span>
+            <select
+              value={view === "verify" ? "PENDING" : statusFilter}
+              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900 dark:border-white/15 dark:bg-slate-950 dark:text-white"
+              disabled={view === "verify"}
+              onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}
+            >
+              <option value="ALL">Semua status</option>
+              <option value="PENDING">Menunggu verifikasi</option>
+              <option value="ACTIVE">Aktif</option>
+              <option value="REJECTED">Ditolak</option>
+            </select>
+          </label>
+          <button type="button" className="button button-outline" disabled={listLoading} onClick={refreshCurrentPage}>
+            {listLoading ? "Memuat..." : "Muat ulang"}
+          </button>
+        </div>
+        {listError && <div className="form-alert form-alert-error" role="alert">{listError}<button type="button" onClick={() => void loadCurrentPage()}>Coba lagi</button></div>}
+        {listLoading && <div className="dashboard-wait" role="status"><span className="loader-orbit" /><span>Memuat daftar akun...</span></div>}
+      </>}
 
       {view === "create" ?       <form className="user-create-form hud-card" onSubmit={createAccount}>
         <div className="user-create-form-heading"><UserPlus size={20} /><div><h3>Buat akun baru</h3><p>Akun Admin dan Tim Rekap tidak dapat dibuat dari formulir ini.</p></div></div>
@@ -170,7 +270,7 @@ export default function UserManagementDashboard({ users = [], metrics = {}, busy
               className={`user-category-card hud-card ${category === id ? "is-selected" : ""}`}
               key={id}
               type="button"
-              onClick={() => setCategory((current) => current === id ? "" : id)}
+              onClick={() => { setCategory((current) => current === id ? "" : id); setPage(1); }}
               aria-pressed={category === id}
             >
               <span className="user-category-icon"><Icon size={20} /></span>
@@ -186,13 +286,13 @@ export default function UserManagementDashboard({ users = [], metrics = {}, busy
       <div className="user-management-table-heading">
         <div>
           <span className="eyebrow">{view === "verify" ? "TINJAUAN PENGAJUAN" : "DAFTAR AKUN"}</span>
-          <h3>{view === "verify" ? `${categories.find((item) => item.id === category)?.title || "Akun menunggu verifikasi"}` : categories.find((item) => item.id === category)?.title || "Seluruh akun"} <small>({visibleUsers.length})</small></h3>
+          <h3>{view === "verify" ? `${categories.find((item) => item.id === category)?.title || "Akun menunggu verifikasi"}` : categories.find((item) => item.id === category)?.title || "Seluruh akun"} <small>({pageInfo.total})</small></h3>
         </div>
         {category && <button className="text-link" type="button" onClick={() => setCategory("")}>{view === "verify" ? "Semua kategori pending" : "Tampilkan semua"}</button>}
       </div>
 
       <div className="user-management-card-grid">
-        {visibleUsers.map((user) => (
+        {pageUsers.map((user) => (
           <article className="user-account-card hud-card" key={user.id}>
             <header className="user-account-card-heading">
               <span className="user-account-avatar"><UserRound size={22} /></span>
@@ -211,8 +311,15 @@ export default function UserManagementDashboard({ users = [], metrics = {}, busy
             </div>
           </article>
         ))}
-        {!visibleUsers.length && <p className="empty-inline user-account-empty">Belum ada akun dalam kategori ini.</p>}
+        {!listLoading && !listError && !pageUsers.length && <p className="empty-inline user-account-empty">Belum ada akun dalam kategori ini.</p>}
       </div>
+      <nav className="user-management-pagination mt-4 flex flex-wrap items-center justify-between gap-3" aria-label="Pagination daftar akun">
+        <span>Halaman {pageInfo.page || page} dari {pageInfo.totalPages || 1} · {pageInfo.total} akun</span>
+        <div className="flex gap-2">
+          <button type="button" className="button button-outline" disabled={listLoading || page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Sebelumnya</button>
+          <button type="button" className="button button-outline" disabled={listLoading || page >= pageInfo.totalPages} onClick={() => setPage((current) => current + 1)}>Berikutnya</button>
+        </div>
+      </nav>
       </>}
 
       {selectedUser && <div className="account-review-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busyId) setSelectedUser(null); }}>

@@ -168,6 +168,7 @@ function App() {
   const [busyId, setBusyId] = useState("");
   const [dashboard, setDashboard] = useState(null);
   const [staffData, setStaffData] = useState({ users: [], userMetrics: {}, events: [], payments: [], products: [], merchOrders: [], catalogEntries: [] });
+  const [staffUserPagination, setStaffUserPagination] = useState({ page: 1, limit: 100, total: 0, totalPages: 0 });
   const [staffSection, setStaffSection] = useState("overview");
   const [memberDashboard, setMemberDashboard] = useState(null);
   const [productForm, setProductForm] = useState({ name: "", description: "", imageUrl: "", price: "", stock: "", variants: "" });
@@ -344,10 +345,32 @@ function App() {
     }
   }, [refreshCatalog]);
 
+  const staffUserQuery = useRef({ page: 1, limit: 100 });
+  const staffUserRequestId = useRef(0);
+  const loadStaffUsers = useCallback(async (filters = staffUserQuery.current) => {
+    const query = { page: 1, limit: 100, ...filters };
+    staffUserQuery.current = query;
+    const requestId = ++staffUserRequestId.current;
+    const params = new URLSearchParams();
+    Object.entries(query).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+    });
+    const result = await api(`/admin/users?${params}`);
+    const response = {
+      users: Array.isArray(result?.users) ? result.users : [],
+      pagination: result?.pagination || { page: query.page, limit: query.limit, total: result?.users?.length || 0, totalPages: 1 },
+    };
+    if (requestId === staffUserRequestId.current) {
+      setStaffData((current) => ({ ...current, users: response.users }));
+      setStaffUserPagination(response.pagination);
+    }
+    return response;
+  }, []);
+
   const refreshDashboard = useCallback(async () => {
     const requests = [
       ["summary", () => api("/admin/summary")],
-      ["users", () => api("/admin/users")],
+      ["users", () => loadStaffUsers()],
       ["userMetrics", () => api("/admin/users/metrics")],
       ["events", () => api("/admin/events")],
       ["payments", () => user?.role === "ADMIN" ? api("/admin/payments") : Promise.resolve({ payments: [] })],
@@ -358,7 +381,6 @@ function App() {
     const results = await Promise.allSettled(requests.map(([, request]) => request()));
     const valueOf = (index) => results[index].status === "fulfilled" ? results[index].value : null;
     const summaryResult = valueOf(0);
-    const usersResult = valueOf(1);
     const metricsResult = valueOf(2);
     const eventsResult = valueOf(3);
     const paymentsResult = valueOf(4);
@@ -368,7 +390,6 @@ function App() {
 
     if (summaryResult?.summary) setDashboard(summaryResult.summary);
     setStaffData((current) => ({
-      users: Array.isArray(usersResult?.users) ? usersResult.users : current.users,
       userMetrics: metricsResult?.metrics || current.userMetrics,
       events: Array.isArray(eventsResult?.events) ? eventsResult.events : current.events,
       payments: Array.isArray(paymentsResult?.payments) ? paymentsResult.payments : current.payments,
@@ -383,7 +404,7 @@ function App() {
     if (failed.length) {
       setError(`Sebagian data dashboard belum dapat dimuat: ${failed.map((item) => item.label).join(", ")}.`);
     }
-  }, [user?.role]);
+  }, [loadStaffUsers, user?.role]);
 
   const refreshCatalogData = useCallback(async () => {
     await Promise.all([refreshCatalog(), refreshDashboard()]);
@@ -988,6 +1009,8 @@ function App() {
               user={user}
               summary={dashboard}
               data={staffData}
+              userPagination={staffUserPagination}
+              onLoadUsers={loadStaffUsers}
               section={staffSection}
               setSection={setStaffSection}
               busyId={busyId}
@@ -2511,7 +2534,7 @@ function DashboardMobileNavigation({ user, roleLabel, activeId, primaryMenus, se
   </>, document.body);
 }
 
-export function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile, syncAdminQuery = false }) {
+export function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile, syncAdminQuery = false, userPagination = {}, onLoadUsers }) {
   const canDeleteUsers = Boolean(user?.isSuperAdmin);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readDashboardSidebarCollapsed(user?.role || "ADMIN"));
   useEffect(() => {
@@ -2606,6 +2629,8 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
         </> : section === "scanner" ? <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={onRequest} /></Suspense> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" canUnlockSubmissions={user?.role === "ADMIN"} syncQuery={syncAdminQuery} /> : section === "users" ? <UserManagementDashboard
           users={data.users}
           metrics={data.userMetrics}
+          pagination={userPagination}
+          onLoadUsers={onLoadUsers}
           busyId={busyId}
           canDeleteUsers={canDeleteUsers}
           currentUserId={user?.id}

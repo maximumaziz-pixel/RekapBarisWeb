@@ -6387,25 +6387,68 @@ app.get("/api/admin/scoring/:eventId/ranking", requireAuth, requireStaffOrOwnedE
 }));
 
 app.get("/api/admin/users", requireAuth, requireStaff, asyncRoute(async (req, res) => {
+  const parsePositiveInteger = (value, fallback) => {
+    if (typeof value !== "string" || !/^\d+$/.test(value)) return fallback;
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : fallback;
+  };
+  const parseInteger = (value, fallback) => {
+    if (typeof value !== "string" || !/^-?\d+$/.test(value)) return fallback;
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) ? parsed : fallback;
+  };
+  const limit = Math.min(Math.max(parseInteger(req.query.limit, 100), 1), 100);
+  const page = Math.min(parsePositiveInteger(req.query.page, 1), Math.floor(2147483647 / limit) + 1);
   const status = ["PENDING", "ACTIVE", "REJECTED"].includes(req.query.status) ? req.query.status : undefined;
-  const users = await prisma.user.findMany({
-    where: status ? { status } : {},
-    orderBy: { createdAt: "desc" },
-    take: 500,
-    select: {
-      id: true, name: true, username: true, email: true, googleId: true, phone: true,
-      institution: true, eventName: true, role: true, status: true, isVerified: true,
-      isApproved: true, approvalStatus: true, rejectionReason: true, identityDocumentKey: true, createdAt: true
-    }
+  const roleGroups = {
+    ADMIN: ["ADMIN"],
+    TEAM: ["TEAM", "TIM_REKAP"],
+    TIM_REKAP: ["TEAM", "TIM_REKAP"],
+    PARTICIPANT: ["PARTICIPANT", "PESERTA"],
+    PESERTA: ["PARTICIPANT", "PESERTA"],
+    DEWAN_JURI: ["DEWAN_JURI"],
+    JURI: ["DEWAN_JURI"],
+    ORGANIZER: ["ORGANIZER", "PENYELENGGARA"],
+    PENYELENGGARA: ["ORGANIZER", "PENYELENGGARA"]
+  };
+  const roles = Object.prototype.hasOwnProperty.call(roleGroups, req.query.role)
+    ? roleGroups[req.query.role]
+    : undefined;
+  const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 120) : "";
+  const where = {
+    ...(status ? { status } : {}),
+    ...(roles ? { role: { in: roles } } : {}),
+    ...(search ? {
+      OR: ["name", "email", "username", "institution", "eventName"].map((field) => ({
+        [field]: { contains: search, mode: "insensitive" }
+      }))
+    } : {})
+  };
+  const [users, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * limit,
+      take: limit,
+      select: {
+        id: true, name: true, username: true, email: true, googleId: true, phone: true,
+        institution: true, eventName: true, role: true, status: true, isVerified: true,
+        isApproved: true, approvalStatus: true, rejectionReason: true, identityDocumentKey: true, createdAt: true
+      }
+    }),
+    prisma.user.count({ where })
+  ]);
+  res.json({
+    users: users.map(({ identityDocumentKey, ...user }) => ({
+      ...user,
+      documents: identityDocumentKey ? [{
+        type: "IDENTITY",
+        label: "Berkas Identitas / Kartu Pelajar",
+        url: `/api/admin/users/${encodeURIComponent(user.id)}/identity-document`
+      }] : []
+    })),
+    pagination: { page, limit, total, totalPages: Math.ceil(total / limit) }
   });
-  res.json({ users: users.map(({ identityDocumentKey, ...user }) => ({
-    ...user,
-    documents: identityDocumentKey ? [{
-      type: "IDENTITY",
-      label: "Berkas Identitas / Kartu Pelajar",
-      url: `/api/admin/users/${encodeURIComponent(user.id)}/identity-document`
-    }] : []
-  })) });
 }));
 
 app.post("/api/admin/users", requireAuth, requireStaff, asyncRoute(async (req, res) => {
