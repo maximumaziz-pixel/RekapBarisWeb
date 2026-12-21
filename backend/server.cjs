@@ -36,6 +36,7 @@ const {
   sendVoteConfirmationWhatsApp
 } = require("./whatsapp.cjs");
 const { scoringHistoryForParticipant, scoringSummary } = require("./scoring.cjs");
+const { isCriterionAssignedToCategories } = require("./scoring-assignment.cjs");
 const {
   voiceMimeExtensions,
   normalizeVoiceMimeType,
@@ -1810,6 +1811,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
     const events = assignments.map(({ assignedCategories, event }) => {
       const categories = scoringCategoriesForEvent(event);
       const normalizedAssignedCategories = normalizeAssignedCategories(categories, assignedCategories) || [];
+      const assignedCategoryIds = new Set(normalizedAssignedCategories.map(normalizeScoringTierKey));
       const assigned = new Set(normalizedAssignedCategories.map((value) =>
         String(value).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("id-ID")));
       const categoryLabels = new Set();
@@ -1851,9 +1853,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
               regularTiers[0]?.id || "default"
             ));
           const allowedCriteria = criteria.filter((criterion) =>
-            normalizedAssignedCategories.some((categoryId) => (
-              normalizeScoringTierKey(categoryId) === normalizeScoringTierKey(criterion.categoryId)
-            )));
+            isCriterionAssignedToCategories(criterion, assignedCategoryIds, categories));
           const allowedIds = new Set(allowedCriteria.map((criterion) => criterion.id));
           const criterionWeights = new Map(allowedCriteria.map((criterion) => [criterion.id, criterion.weight]));
           const scoredIds = new Set(registration.scores.map((score) => score.criterionId).filter((criterionId) => allowedIds.has(criterionId)));
@@ -5740,14 +5740,6 @@ function normalizeAssignedCategories(categories, requestedCategories) {
     matchingCategories.forEach((category) => assignedIds.add(category.id));
   }
   return [...assignedIds];
-}
-
-function isCriterionAssignedToCategories(criterion, assignedCategoryIds, categories) {
-  if (assignedCategoryIds.has(normalizeScoringTierKey(criterion.categoryId))) return true;
-  return categories.some((category) => category.selectionType === "group"
-    && assignedCategoryIds.has(normalizeScoringTierKey(category.id))
-    && normalizeScoringTierKey(category.parentCategoryId) === normalizeScoringTierKey(criterion.categoryId)
-    && category.items.some((name) => normalizeScoringTierKey(name) === normalizeScoringTierKey(criterion.name)));
 }
 
 const judgeAssignmentsRequestSchema = z.object({

@@ -6,6 +6,7 @@ import AssignJudgeModal from "./AssignJudgeModal.jsx";
 import JuriScoreTable from "./JuriScoreTable.jsx";
 import { formatTimeInput } from "./TimeInput.jsx";
 import { normalizeTieBreakerEntries } from "../utils/scoring-configuration.js";
+import { buildScoringPreviewAssignments } from "../utils/scoring-preview.js";
 
 const DEFAULT_SCORE_LEVELS = [
   { name: "KS", color: "#e36b6b", columnCount: 1 },
@@ -142,15 +143,6 @@ function guessRankingGroup(name = "") {
   return "pbb";
 }
 
-function assignmentCategoryGroup(value = "") {
-  const normalized = String(value).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("id-ID");
-  if (normalized.includes("DANTON")) return "DANTON";
-  if (normalized.includes("KOSTUM")) return "KOSTUM";
-  if (normalized.includes("VARFOR") || normalized.includes("VARIASI") || normalized.includes("FORMASI")) return "VARFOR";
-  if (normalized.includes("PBB")) return "PBB";
-  return normalized;
-}
-
 function defaultScale() {
   return { minScore: 12, columnCount: 8, increment: 3 };
 }
@@ -163,14 +155,6 @@ function expandScoreLevels(levels = []) {
     if (expanded.length >= 101) break;
   }
   return expanded.length ? expanded : DEFAULT_SCORE_LEVELS;
-}
-
-function normalizedCategory(value) {
-  return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("id-ID");
-}
-
-function isLegacyCategoryGroup(value) {
-  return ["PBB", "VARFOR", "DANTON", "KOSTUM"].includes(normalizedCategory(value));
 }
 
 function normalizeConfiguration(configuration) {
@@ -396,34 +380,8 @@ export default function ScoringFormatConfiguration({
   const stage = stages[stepIndex] || stages[0];
   const activeStageCategory = stage?.categoryId ? categories.find((category) => category.id === stage.categoryId) : null;
   const activeStageGroup = activeStageCategory?.itemGroups.find((group) => group.id === stage.groupId);
-  const previewAssignmentViews = useMemo(() => previewAssignments.map((assignment, index) => {
-    const assignedValues = new Set(assignment.assignedCategories || []);
-    const assignedCategories = categories.map((category) => {
-      const selectedGroups = category.itemGroups.filter((group) => (
-        assignedValues.has(`scoring-assignment-group:${category.id}:${group.id}`)
-        || assignedValues.has(category.id)
-        || assignedValues.has(category.name)
-        || [...assignedValues].some((value) => isLegacyCategoryGroup(value)
-          && [category.id, category.name, category.rankingGroup]
-            .some((candidate) => candidate && assignmentCategoryGroup(candidate) === normalizedCategory(value)))
-      ));
-      if (!selectedGroups.length) return null;
-      const selectedItems = new Set(selectedGroups.flatMap((group) => group.items));
-      return {
-        ...category,
-        items: category.items.filter((item) => selectedItems.has(item)),
-        itemGroups: selectedGroups
-      };
-    }).filter(Boolean);
-    if (!assignedCategories.length) return null;
-    return {
-      id: assignment.id || assignment.judgeId || `judge-${index + 1}`,
-      judgeName: assignment.judge?.name || assignment.judge?.username || `Juri ${index + 1}`,
-      categories: assignedCategories,
-      columnCount: Math.max(1, ...assignedCategories.flatMap((category) =>
-        category.items.map((item) => category.scoreScales[item]?.columnCount || defaultScale().columnCount)))
-    };
-  }).filter(Boolean), [categories, previewAssignments]);
+  const previewAssignmentViews = useMemo(() =>
+    buildScoringPreviewAssignments(categories, previewAssignments), [categories, previewAssignments]);
   const configuredTiers = useMemo(() => sourceTiers.filter((tier) => {
     const categories = tier.configuration?.categories;
     return Array.isArray(categories) && categories.length > 0
@@ -1285,7 +1243,7 @@ export default function ScoringFormatConfiguration({
           readOnly
         />
       </div>;
-      }) : <p className="scoring-preview-empty">Belum ada unsur yang ditugaskan kepada juri. Atur penugasan juri untuk menampilkan preview.</p>}
+      }) : <p className="scoring-preview-empty">Tambahkan unsur dan item penilaian untuk melihat preview format.</p>}
     </section>
     <section className="scoring-config-score-levels" aria-labelledby="score-level-heading">
       <div className="scoring-config-score-levels-heading">
