@@ -286,8 +286,8 @@ export default function HomePageClient() {
             </Link>
             <button className="button button-outline button-small" type="button" onClick={logout} disabled={loggingOut}>{loggingOut ? 'Keluar...' : 'Keluar'}</button>
           </div> : <>
-            <Link className="button button-quiet login-button md:!inline-flex" href="/login"><LogIn size={15} />Masuk</Link>
-            <Link className="button button-primary header-signup md:!inline-flex" href="/register"><UserRound size={15} />Daftar</Link>
+            <Link className="button button-quiet login-button" href="/login"><LogIn size={15} />Masuk</Link>
+            <Link className="button button-primary header-signup" href="/register"><UserRound size={15} />Daftar</Link>
           </>}
           <Link
             className="mobile-account-button min-h-9 items-center gap-1.5 rounded-full border border-brand-border px-3 text-xs font-semibold text-brand-text"

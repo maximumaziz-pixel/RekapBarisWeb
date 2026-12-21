@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, ChevronDown, Clock3, ClipboardList, Download, Medal, Megaphone, Mic, ShieldAlert, Shirt, Sparkles, Trophy } from 'lucide-react';
 import HudRadialGauge from '../../../../../src/components/HudRadialGauge.jsx';
+import { startVisiblePolling } from '../../../../../src/utils/visible-polling.js';
 
 function number(value) {
   return value === null || value === undefined ? '—' : Number(value).toLocaleString('id-ID', { maximumFractionDigits: 1 });
@@ -63,13 +64,17 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
     };
     loadAssessment();
     loadVoiceNotes();
-    const refresh = window.setInterval(() => {
-      loadAssessment();
-      loadVoiceNotes();
-    }, 15000);
+    const stopPolling = startVisiblePolling({
+      documentRef: document,
+      windowRef: window,
+      intervalMs: 15000,
+      task: async () => {
+        await Promise.all([loadAssessment(), loadVoiceNotes()]);
+      },
+    });
     return () => {
       active = false;
-      window.clearInterval(refresh);
+      stopPolling();
     };
   }, [registrationId]);
 

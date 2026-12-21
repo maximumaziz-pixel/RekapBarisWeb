@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { io } from 'socket.io-client';
 import { ArrowRight, CalendarDays, MapPin, Plus, Trophy } from 'lucide-react';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
+import { startVisiblePolling } from '../../../src/utils/visible-polling.js';
 
 const statusLabel = { PENDING: 'Menunggu verifikasi', APPROVED: 'Terdaftar', REJECTED: 'Ditolak' };
 
@@ -56,10 +57,15 @@ export default function ParticipantDashboardPage() {
     };
     loadRef.current = loadDashboard;
     loadDashboard();
-    const refresh = window.setInterval(loadDashboard, 15000);
+    const stopPolling = startVisiblePolling({
+      documentRef: document,
+      windowRef: window,
+      intervalMs: 15000,
+      task: loadDashboard,
+    });
     return () => {
       active = false;
-      window.clearInterval(refresh);
+      stopPolling();
     };
   }, []);
 

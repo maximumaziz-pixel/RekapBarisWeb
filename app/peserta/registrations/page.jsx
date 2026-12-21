@@ -5,6 +5,7 @@ import { CalendarDays, CheckCircle2, ChevronDown, Download, FileText, MapPin, Us
 import ActionButton from '../../../src/components/ActionButton.jsx';
 import ParticipantRosterEditor from '../../../src/components/ParticipantRosterEditor.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
+import { startVisiblePolling } from '../../../src/utils/visible-polling.js';
 
 const statusLabel = { PENDING: 'Menunggu Persetujuan', APPROVED: 'Disetujui', REJECTED: 'Ditolak' };
 const paymentLabel = { PENDING: 'Menunggu Pembayaran', PAID: 'Dibayar', SETTLED: 'Lunas', EXPIRED: 'Kedaluwarsa', FAILED: 'Gagal', CANCELLED: 'Dibatalkan' };
@@ -42,10 +43,15 @@ export default function ParticipantRegistrationsPage() {
       }
     };
     loadRegistrations();
-    const refresh = window.setInterval(loadRegistrations, 15000);
+    const stopPolling = startVisiblePolling({
+      documentRef: document,
+      windowRef: window,
+      intervalMs: 15000,
+      task: loadRegistrations,
+    });
     return () => {
       active = false;
-      window.clearInterval(refresh);
+      stopPolling();
     };
   }, [rosterReload]);
 

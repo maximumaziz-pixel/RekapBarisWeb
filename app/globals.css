@@ -2828,7 +2828,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .participant-registration-actions > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
     justify-self: center;
-    width: min(100%, 260px);
+    width: 100%;
   }
 }
 

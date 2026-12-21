@@ -6989,6 +6989,7 @@ table th {
   background: linear-gradient(125deg, #123b88, #1d4ed8);
   border-color: #1d4ed8;
 }
+.revenue-panel > strong { color: #fff; }
 .revenue-panel .eyebrow { color: #f7e9b5; }
 .revenue-panel p { color: rgb(255 255 255 / .82); }
 .revenue-decoration { color: rgb(212 175 55 / .26); }

@@ -37,6 +37,7 @@ import {
   ADMIN_MOBILE_PRIMARY_IDS,
   ADMIN_MOBILE_SECONDARY_IDS,
 } from "./config/adminMenu.js";
+import { startVisiblePolling } from "./utils/visible-polling.js";
 
 const QRScanner = lazy(() => import("./components/QRScanner.jsx"));
 const GoogleAuthModal = lazy(() => import("./components/AuthModal.jsx"));
@@ -2105,10 +2106,15 @@ function ParticipantAssessment({ registration, onOpenJudge }) {
       }
     };
     loadVoiceNotes();
-    const refresh = window.setInterval(loadVoiceNotes, 15000);
+    const stopPolling = startVisiblePolling({
+      documentRef: document,
+      windowRef: window,
+      intervalMs: 15000,
+      task: loadVoiceNotes,
+    });
     return () => {
       active = false;
-      window.clearInterval(refresh);
+      stopPolling();
     };
   }, [registration.id, registration.status]);
 

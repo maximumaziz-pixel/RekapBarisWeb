@@ -3,6 +3,7 @@ import { Award, ArrowLeft, CalendarDays, Download, MapPin, Trophy, Users } from 
 import { formatSchoolTeamName, rankingIdForAwardScoreType } from "../utils/ranking-awards.js";
 import LeaderboardCards from "./LeaderboardCards.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
+import { startVisiblePolling } from "../utils/visible-polling.js";
 
 async function request(path) {
   const response = await fetch(`/api${path}`);
@@ -85,32 +86,38 @@ export default function ResultsPage({ onHome, id }) {
     }
 
     let active = true;
-    const loadResult = () => {
+    let inFlight = false;
+    const loadResult = async () => {
+      if (inFlight) return;
+      inFlight = true;
       const query = new URLSearchParams({
         eventId: route.eventId,
         tierId: route.tierId,
         mode: route.mode
       });
       setLoadingResults(true);
-      request(`/results?${query}`)
-        .then((data) => {
-          if (!active) return;
-          setResult(data);
-          setUpdatedAt(new Date());
-          setError("");
-        })
-        .catch((loadError) => {
-          if (!active) return;
-          setResult(null);
-          setError(loadError.message);
-        })
-        .finally(() => { if (active) setLoadingResults(false); });
+      try {
+        const data = await request(`/results?${query}`);
+        if (!active) return;
+        setResult(data);
+        setUpdatedAt(new Date());
+        setError("");
+      } catch (loadError) {
+        if (!active) return;
+        setResult(null);
+        setError(loadError.message);
+      } finally {
+        inFlight = false;
+        if (active) setLoadingResults(false);
+      }
     };
     loadResult();
-    const refresh = route.mode === "leaderboard" ? window.setInterval(loadResult, 15000) : null;
+    const stopPolling = route.mode === "leaderboard"
+      ? startVisiblePolling({ documentRef: document, windowRef: window, intervalMs: 15000, task: loadResult })
+      : null;
     return () => {
       active = false;
-      if (refresh) window.clearInterval(refresh);
+      stopPolling?.();
     };
   }, [route.eventId, route.tierId, route.mode]);
 
