@@ -23,6 +23,7 @@ export default function JuriDashboard({ events }) {
   const [sendingDraft, setSendingDraft] = useState('');
   const [notice, setNotice] = useState('');
   const [isOnline, setIsOnline] = useState(true);
+  const [participantFilter, setParticipantFilter] = useState('all');
 
   function readDrafts() {
     setDrafts(readJuriScoreDrafts(window.localStorage, events));
@@ -56,6 +57,27 @@ export default function JuriDashboard({ events }) {
   const scoredCount = events.reduce((total, event) => total + event.participants.filter((participant) => (
     participant.scored || recentlyScored.has(`${event.id}:${participant.id}:${participant.phaseTierId || participant.tierId || 'default'}`)
   )).length, 0);
+  const participantsWithStatus = (selectedEvent?.participants || []).map((participant) => {
+    const tierId = participant.phaseTierId || participant.tierId || 'default';
+    const draftKey = `${selectedEvent.id}:${participant.id}:${tierId}`;
+    return {
+      participant,
+      scored: participant.scored || recentlyScored.has(draftKey),
+      hasDraft: Boolean(drafts[draftKey]),
+    };
+  });
+  const participantFilterCounts = {
+    all: participantsWithStatus.length,
+    unscored: participantsWithStatus.filter(({ scored }) => !scored).length,
+    draft: participantsWithStatus.filter(({ hasDraft }) => hasDraft).length,
+    submitted: participantsWithStatus.filter(({ scored }) => scored).length,
+  };
+  const visibleParticipants = participantsWithStatus
+    .filter(({ scored, hasDraft }) => participantFilter === 'all'
+      || (participantFilter === 'unscored' && !scored)
+      || (participantFilter === 'draft' && hasDraft)
+      || (participantFilter === 'submitted' && scored))
+    .map(({ participant }) => participant);
 
   async function openScoring(event, participant) {
     const tierId = participant.phaseTierId || participant.tierId || 'default';
@@ -127,7 +149,7 @@ export default function JuriDashboard({ events }) {
             </div>
             <div className="juri-event-card-footer">
               <span>{scored}/{event.participants.length} peserta dinilai</span>
-              <ActionButton variant="secondary" size="md" className="!h-11 !min-h-11" type="button" onClick={() => setSelectedEventId(isSelected ? '' : event.id)}>
+              <ActionButton variant="secondary" size="md" className="!h-11 !min-h-11" type="button" onClick={() => { setSelectedEventId(isSelected ? '' : event.id); setParticipantFilter('all'); }}>
                 {isSelected ? 'Tutup Peserta' : 'Lihat Peserta'}
               </ActionButton>
             </div>
@@ -139,10 +161,20 @@ export default function JuriDashboard({ events }) {
     {selectedEvent && <section className="juri-participant-section" aria-labelledby="juri-participants-title">
       <div className="juri-dashboard-section-heading flex flex-wrap items-center justify-between gap-3 mb-5">
         <div><span className="participant-eyebrow">DAFTAR PESERTA</span><h2 id="juri-participants-title">{selectedEvent.name}</h2></div>
-        <span>{selectedEvent.participants.length} peserta</span>
+        <span>{visibleParticipants.length} dari {selectedEvent.participants.length} peserta</span>
+      </div>
+      <div className="member-dashboard-tabs admin-menu-tabs" role="tablist" aria-label="Filter status peserta">
+        {[
+          ['all', 'Semua'],
+          ['unscored', 'Belum Dinilai'],
+          ['draft', 'Draft'],
+          ['submitted', 'Terkirim'],
+        ].map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={participantFilter === id} className={participantFilter === id ? 'is-active' : ''} onClick={() => setParticipantFilter(id)}>
+          {label}<span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] dark:bg-white/10">{participantFilterCounts[id]}</span>
+        </button>)}
       </div>
       <div className="juri-participant-list">
-        {selectedEvent.participants.map((participant) => {
+        {visibleParticipants.map((participant) => {
           const tierId = participant.phaseTierId || participant.tierId || 'default';
           const draftKey = `${selectedEvent.id}:${participant.id}:${tierId}`;
           const draft = drafts[draftKey];
@@ -182,7 +214,9 @@ export default function JuriDashboard({ events }) {
             </div>
           </article>;
         })}
-        {!selectedEvent.participants.length && <div className="participant-empty"><p>Belum ada peserta atau pleton pada event ini.</p></div>}
+        {!selectedEvent.participants.length
+          ? <div className="participant-empty"><p>Belum ada peserta atau pleton pada event ini.</p></div>
+          : !visibleParticipants.length && <div className="participant-empty"><p>Tidak ada peserta pada filter status ini.</p></div>}
       </div>
       {notice && <div className={notice.includes('gagal') || notice.includes('tidak dapat') ? 'participant-alert' : 'participant-success'} role="status">{notice}</div>}
     </section>}

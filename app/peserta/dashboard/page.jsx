@@ -15,7 +15,8 @@ function assessmentHref(event, registration) {
     tierId: registration.scoringTierId || '',
     registrationId: registration.id,
   });
-  return `/peserta/history?${params.toString()}`;
+  params.set('tab', 'history');
+  return `/peserta/registrations?${params.toString()}`;
 }
 
 function groupByEvent(registrations) {

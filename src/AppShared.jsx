@@ -37,6 +37,13 @@ import {
   ADMIN_MOBILE_PRIMARY_IDS,
   ADMIN_MOBILE_SECONDARY_IDS,
 } from "./config/adminMenu.js";
+import {
+  getOrganizerDefaultSelection,
+  getOrganizerMenuSelection,
+  ORGANIZER_MENU_ITEMS,
+  ORGANIZER_MOBILE_PRIMARY_IDS,
+  ORGANIZER_MOBILE_SECONDARY_IDS,
+} from "./config/organizerMenu.js";
 import { startVisiblePolling } from "./utils/visible-polling.js";
 
 const QRScanner = lazy(() => import("./components/QRScanner.jsx"));
@@ -1352,10 +1359,21 @@ function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh, i
   </section>;
 }
 
-export function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onEventCreate, onEventUpdate, onEventStatus, busyId, onExploreEvents, onSelectEvent, onEditProfile, onRefresh, onLogout, transitionView, isNextApp = false }) {
+export function MemberDashboard({ user, data, events = [], eventForm, setEventForm, onEventCreate, onEventUpdate, onEventStatus, busyId, onExploreEvents, onSelectEvent, onEditProfile, onRefresh, onLogout, transitionView, isNextApp = false, organizerSelection: requestedOrganizerSelection, onOrganizerSelectionChange }) {
   const [participantTab, setParticipantTab] = useState("dashboard");
-  const [organizerSection, setOrganizerSection] = useState("dashboard");
+  const [localOrganizerSelection, setLocalOrganizerSelection] = useState(() => getOrganizerDefaultSelection());
+  const [organizerProfileOpen, setOrganizerProfileOpen] = useState(false);
   const [organizerSidebarCollapsed, setOrganizerSidebarCollapsed] = useState(() => isOrganizer(user) ? readDashboardSidebarCollapsed(user.role) : false);
+  const organizerSelection = requestedOrganizerSelection || localOrganizerSelection;
+  const organizerSection = organizerProfileOpen ? "profile" : organizerSelection?.section || "summary";
+  const organizerMenu = ORGANIZER_MENU_ITEMS.find((menu) => menu.id === organizerSelection?.menuId) || ORGANIZER_MENU_ITEMS[0];
+  const selectOrganizerMenu = (menuId, tabId) => {
+    const selection = getOrganizerMenuSelection(menuId, tabId);
+    setOrganizerProfileOpen(false);
+    setLocalOrganizerSelection(selection);
+    onOrganizerSelectionChange?.(selection);
+  };
+  const openOrganizerProfile = () => setOrganizerProfileOpen(true);
   useEffect(() => {
     if (!isOrganizer(user)) return;
     try {
@@ -1378,26 +1396,18 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
   />;
   if (user.role === "DEWAN_JURI") return <JuriDashboard user={user} data={data} transitionView={transitionView} onRefresh={onRefresh} onLogout={onLogout} onEditProfile={onEditProfile} />;
   if (isOrganizer(user)) {
-    const organizerSections = [
-      { id: "registrations", label: "Pendaftaran", icon: ClipboardList },
-      { id: "participant-config", label: "Konfigurasi Peserta Lomba", icon: Users },
-      { id: "leaderboard", label: "Leaderboard", icon: Trophy },
-      { id: "events", label: "Manajemen Event", icon: CalendarDays },
-      { id: "staff", label: "Manajemen Staf Panitia", icon: ShieldCheck },
-      { id: "voting-config", label: "Konfigurasi E-Voting", icon: Vote },
-      { id: "ticketing-config", label: "Konfigurasi E-Tiketing", icon: Ticket },
-      { id: "scanner", label: "QR Scanner", icon: ScanLine }
-    ];
-    const organizerMenus = [
-      { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-      ...organizerSections.map((item) => item.id === "events" ? { ...item, count: data.events.length } : item),
-      { id: "create", label: "Ajukan Event", icon: Plus }
-    ];
-    const organizerPrimaryMenuIds = ["dashboard", "events", "registrations", "participant-config"];
-    const organizerPrimaryMenus = organizerMenus
-      .filter(({ id }) => organizerPrimaryMenuIds.includes(id))
-      .map((item) => ({ ...item, shortLabel: ({ dashboard: "Home", events: "Event", registrations: "Daftar", "participant-config": "Peserta" })[item.id] }));
-    const organizerSecondaryMenus = organizerMenus.filter(({ id }) => !organizerPrimaryMenuIds.includes(id));
+    const organizerMenus = ORGANIZER_MENU_ITEMS.map((menu) => ({
+      ...menu,
+      ...(menu.id === "event" ? { count: data.events.length } : {}),
+    }));
+    const organizerPrimaryMenus = ORGANIZER_MOBILE_PRIMARY_IDS
+      .map((id) => organizerMenus.find((menu) => menu.id === id))
+      .filter(Boolean)
+      .map((menu) => ({ ...menu, shortLabel: menu.mobileLabel }));
+    const organizerSecondaryMenus = ORGANIZER_MOBILE_SECONDARY_IDS
+      .map((id) => organizerMenus.find((menu) => menu.id === id))
+      .filter(Boolean)
+      .map((menu) => ({ ...menu, shortLabel: menu.mobileLabel }));
     const loadParticipants = async (eventId) => {
       const result = await api(`/admin/events/${encodeURIComponent(eventId)}/participants`);
       return result;
@@ -1428,25 +1438,28 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
     <DashboardAppSidebar
       user={user}
       roleLabel="Penyelenggara"
-      activeId={organizerSection}
+      activeId={organizerProfileOpen ? "profile" : organizerSelection.menuId}
       menus={organizerMenus}
       collapsed={organizerSidebarCollapsed}
       onToggleCollapsed={() => setOrganizerSidebarCollapsed((value) => !value)}
-      onSelect={(id) => transitionView(() => setOrganizerSection(id))}
-      onProfile={() => transitionView(() => setOrganizerSection("profile"))}
+      onSelect={(id) => transitionView(() => selectOrganizerMenu(id))}
+      onProfile={() => transitionView(openOrganizerProfile)}
       onLogout={onLogout}
     />
     <div className="dashboard-app-main">
-      <DashboardAccountHeader user={user} onProfile={() => transitionView(() => setOrganizerSection("profile"))} />
+      <DashboardAccountHeader user={user} onProfile={() => transitionView(openOrganizerProfile)} />
       <main className="organizer-dashboard-content">
-        {organizerSection === "dashboard" && <>
+        {!organizerProfileOpen && organizerMenu.tabs.length > 1 && <nav className="member-dashboard-tabs admin-menu-tabs" aria-label={`Tab ${organizerMenu.label}`}>
+          {organizerMenu.tabs.map((tab) => <button key={tab.id} type="button" className={organizerSelection.tabId === tab.id ? "is-active" : ""} aria-current={organizerSelection.tabId === tab.id ? "page" : undefined} onClick={() => selectOrganizerMenu(organizerMenu.id, tab.id)}>{tab.label}</button>)}
+        </nav>}
+        {organizerSection === "summary" && <>
           <div className="organizer-dashboard-metrics">
             <article><span>Total event</span><strong>{data.events.length}</strong><CalendarDays size={19} /></article>
             <article><span>Event aktif</span><strong>{data.events.filter((event) => event.status === "APPROVED").length}</strong><BadgeCheck size={19} /></article>
             <article><span>Total pendaftar</span><strong>{data.events.reduce((sum, event) => sum + (event._count?.registrations || 0), 0)}</strong><Users size={19} /></article>
           </div>
           <article className="dashboard-panel organizer-dashboard-panel">
-            <div className="panel-heading"><div><span className="eyebrow">RINGKASAN</span><h3>Event terbaru</h3></div><button className="text-link" type="button" onClick={() => setOrganizerSection("events")}>Lihat semua</button></div>
+            <div className="panel-heading"><div><span className="eyebrow">RINGKASAN</span><h3>Event terbaru</h3></div><div className="flex items-center gap-3"><button className="text-link" type="button" onClick={() => selectOrganizerMenu("event", "create")}>Ajukan event</button><button className="text-link" type="button" onClick={() => selectOrganizerMenu("event", "events")}>Lihat semua</button></div></div>
             {data.events.slice(0, 3).map((event) => <OrganizerEventRow key={event.id} event={event} onSaved={onRefresh} />)}
             {!data.events.length && <div className="empty-inline">Belum ada event di akun ini. Ajukan event untuk mulai mengelolanya.</div>}
           </article>
@@ -1507,6 +1520,7 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
             <div><h2>{user.name}</h2><p>Akun Penyelenggara</p></div>
           </div>
           <button className="button button-outline button-small" type="button" onClick={onEditProfile}>Edit Profil</button>
+          <button className="button button-outline button-small mt-3" type="button" onClick={onLogout}>Logout</button>
           <dl><div><dt>Email</dt><dd>{user.email || "—"}</dd></div><div><dt>Nomor telepon</dt><dd>{user.phone || "—"}</dd></div><div><dt>Instansi</dt><dd>{user.institution || "—"}</dd></div></dl>
         </article>}
       </main>
@@ -1514,11 +1528,11 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
     <DashboardMobileNavigation
       user={user}
       roleLabel="Penyelenggara"
-      activeId={organizerSection}
+      activeId={organizerProfileOpen ? "profile" : organizerSelection.menuId}
       primaryMenus={organizerPrimaryMenus}
       secondaryMenus={organizerSecondaryMenus}
-      onSelect={(id) => transitionView(() => setOrganizerSection(id))}
-      onProfile={() => transitionView(() => setOrganizerSection("profile"))}
+      onSelect={(id) => transitionView(() => selectOrganizerMenu(id))}
+      onProfile={() => transitionView(openOrganizerProfile)}
       onLogout={onLogout}
     />
   </section>;
@@ -2512,11 +2526,11 @@ function DashboardMobileNavigation({ user, roleLabel, activeId, primaryMenus, se
       {primaryMenus.map(({ id, shortLabel, label, icon: Icon }) => <button key={id} type="button" className={activeId === id ? "is-active" : ""} aria-current={activeId === id ? "page" : undefined} onClick={() => selectMenu(id)}>
         <Icon size={19} aria-hidden="true" /><span>{shortLabel || label}</span>
       </button>)}
-      <button type="button" className={secondaryMenus.some(({ id }) => id === activeId) ? "is-active" : ""} aria-expanded={drawerOpen} aria-controls="dashboard-mobile-drawer" onClick={() => setDrawerOpen(true)}>
+      {secondaryMenus.length > 0 && <button type="button" className={secondaryMenus.some(({ id }) => id === activeId) ? "is-active" : ""} aria-expanded={drawerOpen} aria-controls="dashboard-mobile-drawer" onClick={() => setDrawerOpen(true)}>
         <SlidersHorizontal size={19} aria-hidden="true" /><span>Lainnya</span>
-      </button>
+      </button>}
     </nav>
-    {drawerOpen && <div className="dashboard-mobile-drawer-layer">
+    {drawerOpen && secondaryMenus.length > 0 && <div className="dashboard-mobile-drawer-layer">
       <button type="button" className="dashboard-mobile-drawer-backdrop" aria-label="Tutup menu" onClick={() => setDrawerOpen(false)} />
       <aside id="dashboard-mobile-drawer" className="dashboard-mobile-drawer" role="dialog" aria-modal="true" aria-label={`Menu lainnya ${roleLabel}`}>
         <div className="dashboard-mobile-drawer-header">

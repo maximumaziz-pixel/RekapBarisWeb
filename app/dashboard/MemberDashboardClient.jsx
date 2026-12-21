@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import ProfileSettingsModal from '../../src/components/ProfileSettingsModal.jsx';
 import { compressImageFile } from '../../src/utils/compress-image.js';
 import { isValidDateDdMmYyyy } from '../../src/utils/eventDates.js';
+import { getOrganizerDefaultSelection, resolveOrganizerMenuSelection } from '../../src/config/organizerMenu.js';
 
 const MemberDashboard = dynamic(
   () => import('../../src/AppShared.jsx').then((module) => module.MemberDashboard),
@@ -75,6 +76,37 @@ export default function MemberDashboardClient() {
   const [busyId, setBusyId] = useState('');
   const [profileOpen, setProfileOpen] = useState(false);
   const [eventForm, setEventForm] = useState(emptyEventForm);
+  const [organizerSelection, setOrganizerSelection] = useState(null);
+
+  const isOrganizer = ['ORGANIZER', 'PENYELENGGARA'].includes(user?.role);
+
+  useEffect(() => {
+    if (!isOrganizer) {
+      setOrganizerSelection(null);
+      return undefined;
+    }
+    const syncSelection = () => {
+      const params = new URLSearchParams(window.location.search);
+      const selection = resolveOrganizerMenuSelection(params.get('menu'), params.get('tab'));
+      params.set('menu', selection.menuId);
+      params.set('tab', selection.tabId);
+      const query = params.toString();
+      window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+      setOrganizerSelection(selection);
+    };
+    syncSelection();
+    window.addEventListener('popstate', syncSelection);
+    return () => window.removeEventListener('popstate', syncSelection);
+  }, [isOrganizer]);
+
+  const selectOrganizerSelection = useCallback((selection) => {
+    const params = new URLSearchParams(window.location.search);
+    params.set('menu', selection.menuId);
+    params.set('tab', selection.tabId);
+    const query = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+    setOrganizerSelection(selection);
+  }, []);
 
   const refreshDashboard = useCallback(async (account = user) => {
     if (!account) return null;
@@ -243,6 +275,8 @@ export default function MemberDashboardClient() {
         onRefresh={refreshDashboard}
         onLogout={logout}
         transitionView={(updateView) => updateView()}
+        organizerSelection={isOrganizer ? organizerSelection || getOrganizerDefaultSelection() : null}
+        onOrganizerSelectionChange={selectOrganizerSelection}
       />
     </div>
     {profileOpen && <ProfileSettingsModal

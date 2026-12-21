@@ -1,0 +1,105 @@
+import {
+  CalendarDays,
+  LayoutDashboard,
+  ScanLine,
+  Ticket,
+  Trophy,
+  Users,
+  Vote,
+} from "lucide-react";
+
+export const ORGANIZER_MENU_ITEMS = [
+  {
+    id: "event",
+    label: "Event",
+    mobileLabel: "Event",
+    icon: CalendarDays,
+    tabs: [
+      { id: "summary", label: "Ringkasan", section: "summary" },
+      { id: "events", label: "Kelola Event", section: "events" },
+      { id: "create", label: "Ajukan Event", section: "create" },
+      { id: "staff", label: "Staf Panitia", section: "staff" },
+    ],
+  },
+  {
+    id: "peserta",
+    label: "Peserta",
+    mobileLabel: "Peserta",
+    icon: Users,
+    tabs: [
+      { id: "registrations", label: "Pendaftaran", section: "registrations" },
+      { id: "participant-config", label: "Konfigurasi Peserta", section: "participant-config" },
+    ],
+  },
+  {
+    id: "hasil",
+    label: "Hasil",
+    mobileLabel: "Hasil",
+    icon: Trophy,
+    tabs: [{ id: "leaderboard", label: "Leaderboard", section: "leaderboard" }],
+  },
+  {
+    id: "voting-tiket",
+    label: "Voting & Tiket",
+    mobileLabel: "Layanan",
+    icon: Vote,
+    tabs: [
+      { id: "voting-config", label: "E-Voting", section: "voting-config", icon: Vote },
+      { id: "ticketing-config", label: "E-Tiketing", section: "ticketing-config", icon: Ticket },
+    ],
+  },
+  {
+    id: "qr-scanner",
+    label: "QR Scanner",
+    mobileLabel: "Scan",
+    icon: ScanLine,
+    tabs: [{ id: "scan", label: "Pemindai QR", section: "scanner" }],
+  },
+];
+
+export const ORGANIZER_MENU_ALIASES = {
+  dashboard: { menu: "event", tab: "summary" },
+  events: { menu: "event", tab: "events" },
+  create: { menu: "event", tab: "create" },
+  staff: { menu: "event", tab: "staff" },
+  registrations: { menu: "peserta", tab: "registrations" },
+  "participant-config": { menu: "peserta", tab: "participant-config" },
+  leaderboard: { menu: "hasil", tab: "leaderboard" },
+  "voting-config": { menu: "voting-tiket", tab: "voting-config" },
+  "ticketing-config": { menu: "voting-tiket", tab: "ticketing-config" },
+  scanner: { menu: "qr-scanner", tab: "scan" },
+};
+
+export const ORGANIZER_MOBILE_PRIMARY_IDS = ["event", "peserta", "hasil", "voting-tiket", "qr-scanner"];
+export const ORGANIZER_MOBILE_SECONDARY_IDS = [];
+
+export function getOrganizerDefaultSelection(menuId = "event") {
+  const menu = ORGANIZER_MENU_ITEMS.find((item) => item.id === menuId);
+  const tab = menu?.tabs[0];
+  return menu && tab ? { menuId: menu.id, tabId: tab.id, section: tab.section } : null;
+}
+
+export function resolveOrganizerMenuSelection(menuValue, tabValue) {
+  const menu = ORGANIZER_MENU_ITEMS.find((item) => item.id === menuValue);
+  if (menu) {
+    const aliasTab = ORGANIZER_MENU_ALIASES[tabValue];
+    const tab = menu.tabs.find((item) => item.id === tabValue)
+      || (aliasTab?.menu === menu.id ? menu.tabs.find((item) => item.id === aliasTab.tab) : null)
+      || menu.tabs[0];
+    return tab ? { menuId: menu.id, tabId: tab.id, section: tab.section } : getOrganizerDefaultSelection();
+  }
+
+  const legacy = ORGANIZER_MENU_ALIASES[menuValue] || ORGANIZER_MENU_ALIASES[tabValue];
+  if (legacy) {
+    const aliasMenu = ORGANIZER_MENU_ITEMS.find((item) => item.id === legacy.menu);
+    const aliasTab = aliasMenu?.tabs.find((item) => item.id === legacy.tab) || aliasMenu?.tabs[0];
+    if (aliasTab) return { menuId: aliasMenu.id, tabId: aliasTab.id, section: aliasTab.section };
+  }
+  return getOrganizerDefaultSelection();
+}
+
+export function getOrganizerMenuSelection(menuId, tabId) {
+  const menu = ORGANIZER_MENU_ITEMS.find((item) => item.id === menuId);
+  const tab = menu?.tabs.find((item) => item.id === tabId);
+  return menu && tab ? { menuId: menu.id, tabId: tab.id, section: tab.section } : getOrganizerDefaultSelection(menuId);
+}

@@ -1,12 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { usePathname } from 'next/navigation';
-import { CalendarDays, ClipboardCheck, LayoutDashboard, UserRound } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { LayoutDashboard, LogOut } from 'lucide-react';
 import { compressImageFile } from '../../src/utils/compress-image.js';
 import ResponsivePortalShell from '../../src/components/ResponsivePortalShell.jsx';
+import { logoutWithExpress } from '../../utils/express-auth-client.js';
 
 export default function JuriShell({ user, children }) {
+  const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || user.image || '');
   const [name, setName] = useState(user.name || '');
@@ -15,6 +17,7 @@ export default function JuriShell({ user, children }) {
   const [photo, setPhoto] = useState(null);
   const [profileError, setProfileError] = useState('');
   const [profileBusy, setProfileBusy] = useState(false);
+  const [profileLogoutBusy, setProfileLogoutBusy] = useState(false);
   const pathname = usePathname() || '/juri/dashboard';
   const isScoring = pathname.startsWith('/juri/scoring/');
   const dashboardItem = {
@@ -22,31 +25,22 @@ export default function JuriShell({ user, children }) {
     label: 'Dashboard',
     shortLabel: 'Dashboard',
     icon: LayoutDashboard,
-    active: (currentPath, hash) => currentPath === '/juri/dashboard' && !hash,
+    active: (currentPath) => currentPath === '/juri/dashboard',
   };
-  const assignmentsItem = {
-    href: '/juri/dashboard#penugasan',
-    label: 'Event & Peserta',
-    shortLabel: 'Event',
-    icon: CalendarDays,
-    active: (currentPath, hash) => currentPath === '/juri/dashboard' && hash === '#penugasan',
+  const navigationItems = [dashboardItem];
+
+  const logoutFromProfile = async () => {
+    setProfileError('');
+    setProfileLogoutBusy(true);
+    try {
+      await logoutWithExpress();
+      router.replace('/login');
+      router.refresh();
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : 'Logout tidak dapat diproses.');
+      setProfileLogoutBusy(false);
+    }
   };
-  const scoringItem = {
-    href: isScoring ? pathname : '/juri/dashboard#penugasan',
-    label: 'Form Penilaian',
-    shortLabel: 'Nilai',
-    icon: ClipboardCheck,
-    active: () => isScoring,
-    key: 'judge-scoring',
-  };
-  const profileItem = {
-    label: 'Profil',
-    shortLabel: 'Profil',
-    icon: UserRound,
-    key: 'judge-profile',
-    onClick: () => setProfileOpen(true),
-  };
-  const navigationItems = [dashboardItem, assignmentsItem, scoringItem];
 
   const savePhoto = async (event) => {
     event.preventDefault();
@@ -95,7 +89,7 @@ export default function JuriShell({ user, children }) {
     user={{ ...user, name, avatarUrl }}
     roleLabel="Dewan Juri"
     storageKey="rb-dashboard-sidebar-collapsed:DEWAN_JURI"
-    primaryItems={[dashboardItem, assignmentsItem, scoringItem, profileItem]}
+    primaryItems={[dashboardItem]}
     secondaryItems={[]}
     sidebarItems={navigationItems}
     onProfile={() => setProfileOpen(true)}
@@ -122,6 +116,9 @@ export default function JuriShell({ user, children }) {
           <label>Institusi<input maxLength={120} value={institution} onChange={(event) => setInstitution(event.target.value)} /></label>
           <button className="button button-primary" type="submit" disabled={profileBusy}>{profileBusy ? 'Menyimpan...' : 'Simpan profil'}</button>
         </form>
+        <button className="button button-outline mt-4 w-full" type="button" onClick={logoutFromProfile} disabled={profileLogoutBusy}>
+          <LogOut size={16} />{profileLogoutBusy ? 'Keluar...' : 'Logout'}
+        </button>
       </section>
     </div>}
   </ResponsivePortalShell>;

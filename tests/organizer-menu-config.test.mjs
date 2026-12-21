@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  ORGANIZER_MENU_ALIASES,
+  ORGANIZER_MENU_ITEMS,
+  ORGANIZER_MOBILE_PRIMARY_IDS,
+  ORGANIZER_MOBILE_SECONDARY_IDS,
+  resolveOrganizerMenuSelection,
+} from "../src/config/organizerMenu.js";
+
+test("Organizer navigation has five canonical menu entries", () => {
+  assert.deepEqual(ORGANIZER_MENU_ITEMS.map((menu) => menu.id), [
+    "event",
+    "peserta",
+    "hasil",
+    "voting-tiket",
+    "qr-scanner",
+  ]);
+});
+
+test("all legacy organizer links resolve to a configured menu tab", () => {
+  assert.deepEqual(Object.keys(ORGANIZER_MENU_ALIASES).sort(), [
+    "create",
+    "dashboard",
+    "events",
+    "leaderboard",
+    "participant-config",
+    "registrations",
+    "scanner",
+    "staff",
+    "ticketing-config",
+    "voting-config",
+  ]);
+  for (const [legacyId, target] of Object.entries(ORGANIZER_MENU_ALIASES)) {
+    assert.ok(ORGANIZER_MENU_ITEMS.some((menu) => (
+      menu.id === target.menu && menu.tabs.some((tab) => tab.id === target.tab)
+    )), `legacy alias "${legacyId}" points to a configured menu tab`);
+    assert.deepEqual(resolveOrganizerMenuSelection(legacyId, ""), {
+      menuId: target.menu,
+      tabId: target.tab,
+      section: ORGANIZER_MENU_ITEMS.find((menu) => menu.id === target.menu).tabs.find((tab) => tab.id === target.tab).section,
+    });
+  }
+});
+
+test("Organizer mobile navigation includes all five menus exactly once", () => {
+  assert.deepEqual(ORGANIZER_MOBILE_PRIMARY_IDS, ["event", "peserta", "hasil", "voting-tiket", "qr-scanner"]);
+  assert.deepEqual(ORGANIZER_MOBILE_SECONDARY_IDS, []);
+  const allIds = [...ORGANIZER_MOBILE_PRIMARY_IDS, ...ORGANIZER_MOBILE_SECONDARY_IDS];
+  assert.equal(new Set(allIds).size, 5);
+  assert.deepEqual([...allIds].sort(), ORGANIZER_MENU_ITEMS.map((menu) => menu.id).sort());
+});

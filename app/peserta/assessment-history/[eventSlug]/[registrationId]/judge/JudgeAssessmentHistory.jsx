@@ -28,7 +28,7 @@ export default function JudgeAssessmentHistory({ registrationId, categoryId, jud
   }, [registrationId]);
 
   if (error) return <section className="participant-page participant-assessment-page">
-    <Link className="participant-back-link" href="/peserta/history"><ArrowLeft size={15} />Kembali ke rekap nilai</Link>
+    <Link className="participant-back-link" href="/peserta/registrations?tab=history"><ArrowLeft size={15} />Kembali ke rekap nilai</Link>
     <div className="participant-alert" role="alert">{error}</div>
   </section>;
   if (!data) return <section className="participant-page participant-assessment-page">
@@ -41,14 +41,17 @@ export default function JudgeAssessmentHistory({ registrationId, categoryId, jud
     && (item.categoryIds || []).includes(categoryId)
   ));
   if (!category || !judge) return <section className="participant-page participant-assessment-page">
-    <Link className="participant-back-link" href="/peserta/history"><ArrowLeft size={15} />Kembali ke rekap nilai</Link>
+    <Link className="participant-back-link" href="/peserta/registrations?tab=history"><ArrowLeft size={15} />Kembali ke rekap nilai</Link>
     <div className="participant-alert" role="alert">Unsur penilaian atau juri yang diminta tidak ditemukan.</div>
   </section>;
 
   const backParams = new URLSearchParams({
+    tab: 'history',
     eventId: data.event.id,
     tierId: data.assessment.tier?.id || '',
     registrationId: data.registration.id,
+    categoryId,
+    judgeId,
   });
   return <section className="participant-page participant-assessment-page">
     <ReadOnlyJudgeAssessment
@@ -57,7 +60,7 @@ export default function JudgeAssessmentHistory({ registrationId, categoryId, jud
       event={data.event}
       category={category}
       judge={judge}
-      backHref={`/peserta/history?${backParams}`}
+      backHref={`/peserta/registrations?${backParams}`}
     />
   </section>;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, ClipboardList, LayoutDashboard, Receipt, UserRound } from 'lucide-react';
+import { CalendarDays, ClipboardList, LayoutDashboard } from 'lucide-react';
 import ResponsivePortalShell from './ResponsivePortalShell.jsx';
 
 const dashboardItem = {
@@ -17,25 +17,14 @@ const eventsItem = {
 };
 const registrationsItem = {
   href: '/peserta/registrations',
-  label: 'Pendaftaran Saya',
-  shortLabel: 'Pendaftaran',
+  label: 'Tim & Riwayat',
+  shortLabel: 'Tim & Riwayat',
   icon: ClipboardList,
+  active: (pathname) => pathname.startsWith('/peserta/registrations')
+    || pathname.startsWith('/peserta/history')
+    || pathname.startsWith('/peserta/assessment-history'),
 };
-const historyItem = {
-  href: '/peserta/history',
-  label: 'Riwayat Penilaian',
-  shortLabel: 'Riwayat',
-  icon: Receipt,
-  active: (pathname) => pathname.startsWith('/peserta/history') || pathname.startsWith('/peserta/assessment-history'),
-  key: 'participant-history',
-};
-const profileItem = {
-  href: '/peserta/profile',
-  label: 'Profil',
-  shortLabel: 'Profil',
-  icon: UserRound,
-};
-const primaryItems = [dashboardItem, eventsItem, registrationsItem, historyItem];
+const primaryItems = [dashboardItem, eventsItem, registrationsItem];
 const sidebarItems = primaryItems;
 
 export default function ParticipantShell({ user, children }) {
@@ -46,7 +35,7 @@ export default function ParticipantShell({ user, children }) {
     primaryItems={primaryItems}
     secondaryItems={[]}
     sidebarItems={sidebarItems}
-    profileHref={profileItem.href}
+    profileHref="/peserta/profile"
   >
     {children}
   </ResponsivePortalShell>;

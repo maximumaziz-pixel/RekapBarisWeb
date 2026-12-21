@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { CalendarDays, CheckCircle2, ChevronDown, Download, FileText, MapPin, Users, X } from 'lucide-react';
 import ActionButton from '../../../src/components/ActionButton.jsx';
 import ParticipantRosterEditor from '../../../src/components/ParticipantRosterEditor.jsx';
+import ParticipantHistoryContent from '../../../src/components/ParticipantHistoryContent.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import { startVisiblePolling } from '../../../src/utils/visible-polling.js';
 
@@ -18,6 +19,25 @@ export default function ParticipantRegistrationsPage() {
   const [receipt, setReceipt] = useState(null);
   const [expanded, setExpanded] = useState({});
   const [rosterReload, setRosterReload] = useState(0);
+  const [activeTab, setActiveTab] = useState('active');
+
+  useEffect(() => {
+    const syncTab = () => {
+      const requestedTab = new URLSearchParams(window.location.search).get('tab');
+      setActiveTab(requestedTab === 'history' ? 'history' : 'active');
+    };
+    syncTab();
+    window.addEventListener('popstate', syncTab);
+    return () => window.removeEventListener('popstate', syncTab);
+  }, []);
+
+  const selectTab = (nextTab) => {
+    setActiveTab(nextTab);
+    const params = new URLSearchParams(window.location.search);
+    params.set('tab', nextTab);
+    window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}${window.location.hash}`);
+  };
+
   useEffect(() => {
     let active = true;
     let inFlight = false;
@@ -64,6 +84,11 @@ export default function ParticipantRegistrationsPage() {
 
   return <section className="participant-page">
     <div className="participant-page-heading"><div><span className="participant-eyebrow">PENDAFTARAN PESERTA</span><h1>Pendaftaran Saya</h1><p>Informasi event dan status pendaftaran pasukan Anda.</p></div></div>
+    <nav className="member-dashboard-tabs admin-menu-tabs" aria-label="Tim dan riwayat peserta">
+      <button type="button" className={activeTab === 'active' ? 'is-active' : ''} aria-current={activeTab === 'active' ? 'page' : undefined} onClick={() => selectTab('active')}>Aktif &amp; Roster</button>
+      <button type="button" className={activeTab === 'history' ? 'is-active' : ''} aria-current={activeTab === 'history' ? 'page' : undefined} onClick={() => selectTab('history')}>Riwayat Nilai &amp; Transaksi</button>
+    </nav>
+    {activeTab === 'history' ? <ParticipantHistoryContent /> : <>
     {error && <div className="participant-alert" role="alert">{error}</div>}
     {loading ? <div className="participant-loading"><span className="loader-orbit" />Memuat riwayat pendaftaran...</div>
       : registrations.length ? <section className="participant-registration-list !gap-0 hud-card divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 shadow-sm dark:divide-white/10 dark:border-white/10">
@@ -166,5 +191,6 @@ export default function ParticipantRegistrationsPage() {
         <button className="participant-button receipt-screen-only" type="button" onClick={() => window.print()}><Download size={16} /> Cetak / Simpan PDF</button>
       </section>
     </div>}
+    </>}
   </section>;
 }

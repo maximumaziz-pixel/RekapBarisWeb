@@ -2533,6 +2533,8 @@ table th {
   .portal-shell-main,
   .responsive-portal-shell.is-collapsed .portal-shell-main { min-height: calc(100dvh - 56px); margin-left: 0; }
   .portal-shell-page-content { width: 100%; padding: 16px 16px 96px; }
+  .responsive-portal-shell.has-no-bottom-nav .portal-shell-page-content { padding-bottom: 16px; }
+  .portal-shell-bottom-nav.has-three-primary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .portal-shell-bottom-nav {
     position: fixed;
     z-index: 40;
@@ -2600,6 +2602,9 @@ table th {
     min-height: 0;
     padding: 10px;
   }
+  .responsive-portal-shell.has-no-bottom-nav.is-scoring-route .juri-score-page {
+    inset-block-end: 0;
+  }
 }
 
 body:has(.responsive-portal-shell) > .hud-theme-switcher--global { display: none; }
@@ -2613,10 +2618,6 @@ body:has(.responsive-portal-shell) > .hud-theme-switcher--global { display: none
     inset-inline-start: 80px;
     width: calc(100% - 80px);
   }
-}
-
-@media (max-width: 767px) {
-  .portal-shell-bottom-nav.has-three-primary > button { grid-column: 5; }
 }
 
 @media (min-width: 768px) and (max-width: 1100px) {

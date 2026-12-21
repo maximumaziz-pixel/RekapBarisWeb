@@ -71,6 +71,7 @@ export default function ResponsivePortalShell({
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || user.image || '');
   const [logoutError, setLogoutError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
+  const hideBottomNavigation = primaryItems.length <= 1 && secondaryItems.length === 0;
 
   useEffect(() => {
     setCollapsed(readCollapsedPreference(storageKey));
@@ -136,7 +137,7 @@ export default function ResponsivePortalShell({
     ? <Link href={profileHref} className="portal-shell-header-avatar" title="Pengaturan profil" aria-label="Pengaturan profil" onClick={closeDrawer}>{profileAvatar}</Link>
     : <button type="button" className="portal-shell-header-avatar" title="Pengaturan profil" aria-label="Pengaturan profil" onClick={openProfile}>{profileAvatar}</button>;
 
-  return <div className={`participant-app responsive-portal-shell pb-24 md:pb-8${collapsed ? ' is-collapsed' : ''}${isScoringRoute ? ' is-scoring-route' : ''}`}>
+  return <div className={`participant-app responsive-portal-shell${hideBottomNavigation ? ' has-no-bottom-nav' : ' pb-24 md:pb-8'}${collapsed ? ' is-collapsed' : ''}${isScoringRoute ? ' is-scoring-route' : ''}`}>
     <aside className="portal-shell-sidebar" aria-label={`Menu ${roleLabel}`}>
       <div className="portal-shell-sidebar-heading">
         <Link href="/" className="portal-shell-brand" title="RekapBaris">
@@ -166,7 +167,7 @@ export default function ResponsivePortalShell({
       {topProfileControl}
     </header>
 
-    <main className="portal-shell-main pb-24 md:pb-8">
+    <main className={`portal-shell-main${hideBottomNavigation ? '' : ' pb-24 md:pb-8'}`}>
       <div className="portal-shell-topbar glass-nav">
         <ThemeSwitcher compact className="portal-shell-theme-switcher hud-theme-switcher--nav" />
         {topProfileControl}
@@ -174,7 +175,7 @@ export default function ResponsivePortalShell({
       <div className={`portal-shell-page-content${pageContentClassName ? ` ${pageContentClassName}` : ''}`}>{children}</div>
     </main>
 
-    <nav className="portal-shell-bottom-nav glass-nav" aria-label={`Navigasi ${roleLabel}`}>
+    {!hideBottomNavigation && <nav className={`portal-shell-bottom-nav glass-nav${primaryItems.length === 3 && secondaryItems.length === 0 ? ' has-three-primary' : ''}`} aria-label={`Navigasi ${roleLabel}`}>
       {primaryItems.map((item) => {
         const Icon = item.icon;
         if (item.onSelect || item.onClick) return <button key={item.key || item.href || item.label} type="button" title={item.label} aria-label={item.label} aria-current={item.active?.(pathname, hash) ? 'page' : undefined} className={item.active?.(pathname, hash) ? 'is-active' : ''} onClick={() => { closeDrawer(); (item.onSelect || item.onClick)(); }}>
@@ -185,10 +186,10 @@ export default function ResponsivePortalShell({
           <Icon size={19} aria-hidden="true" /><span>{item.shortLabel || item.label}</span>
         </Link>;
       })}
-      <button type="button" className={drawerOpen ? 'is-active' : ''} aria-expanded={drawerOpen} aria-controls="portal-shell-mobile-drawer" onClick={() => setDrawerOpen(true)}>
+      {secondaryItems.length > 0 && <button type="button" className={drawerOpen ? 'is-active' : ''} aria-expanded={drawerOpen} aria-controls="portal-shell-mobile-drawer" onClick={() => setDrawerOpen(true)}>
         <MoreHorizontal size={19} aria-hidden="true" /><span>Lainnya</span>
-      </button>
-    </nav>
+      </button>}
+    </nav>}
 
     {drawerOpen && <div className="portal-shell-drawer-layer">
       <button type="button" className="portal-shell-drawer-backdrop backdrop-blur-sm" aria-label="Tutup menu lainnya" onClick={closeDrawer} />
