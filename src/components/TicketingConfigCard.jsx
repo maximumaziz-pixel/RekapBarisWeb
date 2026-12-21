@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, ChevronRight, MapPin, Plus, Settings2, Ticket, Trash2, Users } from "lucide-react";
+import { ArrowLeft, CalendarDays, Check, ChevronRight, MapPin, Plus, Settings2, Ticket, Trash2, Users } from "lucide-react";
 import CompetitionParticipantCard from "./CompetitionParticipantCard.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
+import EventRowCard from "./EventRowCard.jsx";
 
 const initialCategory = () => ({ id: "regular", name: "Reguler", price: 25000, quota: 100, active: true });
 
@@ -132,15 +133,22 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
     <div className="event-flow-picker">
       <span className="eyebrow">1 · PILIH EVENT</span>
       {!eventId ? <>
-        <div className="event-flow-grid">{events.map((event) => <button key={event.id} type="button" className="event-flow-choice" onClick={() => { setEventId(event.id); setTierId(""); setShowPriceSettings(false); }}>
-          <span className="event-flow-choice-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <Ticket size={24} />}</span>
-          <strong>{event.name}</strong>
-          <small>{event.institution || "Event Rekap Baris"} · {formatEventCompetitionDates(event)}</small>
-          <span className="event-flow-choice-action">Pilih Event <ChevronRight size={13} /></span>
-        </button>)}</div>
+        <div className="event-row-list">{events.map((event) => <EventRowCard
+          key={event.id}
+          status={event.isCompleted || event.status === "COMPLETED" ? "Selesai" : event.status === "APPROVED" ? "Aktif" : event.status === "REJECTED" ? "Ditolak" : "Menunggu verifikasi"}
+          statusTone={event.isCompleted || event.status === "COMPLETED" ? "completed" : event.status === "APPROVED" ? "active" : "upcoming"}
+          category={event.category || "E-Tiketing"}
+          title={event.name}
+          metadata={[
+            <><MapPin size={14} />{event.location || event.institution || "Event Rekap Baris"}</>,
+            <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+          ]}
+          metrics={[{ label: "regu terdaftar", value: event._count?.registrations ?? 0 }]}
+          actions={<button type="button" className="button button-outline event-row-cta" onClick={() => { setEventId(event.id); setTierId(""); setShowPriceSettings(false); }}>Pilih event <ChevronRight size={14} /></button>}
+        />)}</div>
         {!events.length && <p className="empty-inline">Belum ada event yang dapat dikonfigurasi.</p>}
       </> : <div className="event-flow-selected">
-        <span className="event-flow-selected-poster">{selectedEvent?.posterUrl ? <img src={selectedEvent.posterUrl} alt="" decoding="async" loading="lazy" /> : <Ticket size={23} />}</span>
+        <span className="event-flow-selected-icon"><Ticket size={23} /></span>
         <div><strong>{selectedEvent?.name || "Event terpilih"}</strong><small><MapPin size={13} />{selectedEvent?.location || selectedEvent?.institution || "Event Rekap Baris"}</small></div>
         <button className="button button-outline button-small" type="button" onClick={() => { setEventId(""); setTierId(""); setShowPriceSettings(false); }}><ArrowLeft size={14} /> Ganti Event</button>
       </div>}

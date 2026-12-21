@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 import ActionButton from "./ActionButton.jsx";
+import EventRowCard from "./EventRowCard.jsx";
 
 const dateLabel = (value) => value
   ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value))
@@ -233,18 +234,21 @@ export default function RegistrationManagement({
       <header className="registration-heading"><span>PENDAFTARAN PESERTA</span><h2>Langkah 1: Pilih Event</h2><p>Pilih event yang ingin dikelola pendaftaran pesertanya.</p></header>
       {busy && <div className="registration-loading"><span className="loader-orbit" />Memuat data event...</div>}
       {!busy && events.length
-        ? <div className="registration-event-grid">{events.map((event) => {
+        ? <div className="event-row-list">{events.map((event) => {
           const status = event.status === "APPROVED" ? "Aktif" : event.status === "COMPLETED" ? "Event Telah Terlaksana" : event.status === "REJECTED" ? "Ditolak" : "Menunggu Verifikasi";
-          return <article className="registration-event-card" key={event.id}>
-            <div className="registration-event-poster">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <CalendarDays size={28} />}</div>
-            <div className="registration-event-content"><div className="registration-event-title"><h3>{event.name}</h3><span className={`registration-status-pill ${event.status === "APPROVED" ? "is-active" : ""}`}>{status}</span></div>
-              <p>{event.category || event.description || "Pendaftaran peserta event"}</p>
-              <span><CalendarDays size={15} />{formatEventCompetitionDates(event)}</span>
-              <span><MapPin size={15} />{event.location || event.institution || "Lokasi belum ditentukan"}</span>
-              <span><Users size={15} />{event._count?.registrations ?? 0} Tim Terdaftar</span>
-            </div>
-            <button type="button" className="registration-primary-button" disabled={busy} onClick={() => selectEvent(event.id)}>Pilih &amp; Lanjutkan <ArrowRight size={16} /></button>
-          </article>;
+          return <EventRowCard
+            key={event.id}
+            status={status}
+            statusTone={event.status === "APPROVED" ? "active" : event.status === "COMPLETED" ? "completed" : "upcoming"}
+            category={event.category || "Pendaftaran peserta"}
+            title={event.name}
+            metadata={[
+              <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+              <><MapPin size={14} />{event.location || event.institution || "Lokasi belum ditentukan"}</>,
+            ]}
+            metrics={[{ label: "tim terdaftar", value: event._count?.registrations ?? 0 }]}
+            actions={<button type="button" className="registration-primary-button event-row-cta" disabled={busy} onClick={() => selectEvent(event.id)}>Pilih &amp; Lanjutkan <ArrowRight size={16} /></button>}
+          />;
         })}</div>
         : !busy && <div className="registration-empty"><CalendarDays size={24} /><p>Belum ada event yang dapat dikelola.</p></div>}
     </>}

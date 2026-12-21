@@ -2487,19 +2487,33 @@ table th {
 .portal-shell-drawer-layer { display: none; }
 
 @media (min-width: 768px) and (max-width: 1023px) {
-  .portal-shell-sidebar,
-  .responsive-portal-shell.is-collapsed .portal-shell-sidebar { width: 80px; padding-inline: 10px; }
-  .portal-shell-sidebar-heading { justify-content: center; padding-inline: 0; }
+  .portal-shell-sidebar { width: 220px; padding-inline: 10px; }
+  .responsive-portal-shell.is-collapsed .portal-shell-sidebar { width: 80px; }
+  .portal-shell-sidebar-heading { justify-content: space-between; gap: 4px; padding-inline: 0; }
   .portal-shell-brand-copy,
   .portal-shell-collapse,
   .portal-shell-account > span:last-child,
-  .portal-shell-link > span { display: none; }
-  .portal-shell-account { justify-content: center; }
-  .portal-shell-link { justify-content: center; padding-inline: 0; }
-  .portal-shell-main,
+  .portal-shell-link > span { display: revert; }
+  .portal-shell-brand-copy,
+  .portal-shell-account > span:last-child { display: grid; }
+  .portal-shell-collapse { display: grid; }
+  .portal-shell-account { justify-content: flex-start; }
+  .portal-shell-link { justify-content: flex-start; padding-inline: 11px; }
+  .responsive-portal-shell.is-collapsed .portal-shell-brand-copy,
+  .responsive-portal-shell.is-collapsed .portal-shell-account > span:last-child,
+  .responsive-portal-shell.is-collapsed .portal-shell-link > span { display: none; }
+  .responsive-portal-shell.is-collapsed .portal-shell-account,
+  .responsive-portal-shell.is-collapsed .portal-shell-link { justify-content: center; }
+  .responsive-portal-shell.is-collapsed .portal-shell-link { padding-inline: 0; }
+  .responsive-portal-shell.is-collapsed .portal-shell-brand-mark { width: 28px; height: 28px; flex-basis: 28px; }
+  .portal-shell-main { margin-left: 220px; }
   .responsive-portal-shell.is-collapsed .portal-shell-main { margin-left: 80px; }
   .portal-shell-page-content { padding: 24px; }
   .responsive-portal-shell.is-scoring-route .juri-score-page {
+    inset-inline-start: 220px;
+    width: calc(100% - 220px);
+  }
+  .responsive-portal-shell.is-scoring-route.is-collapsed .juri-score-page {
     inset-inline-start: 80px;
     width: calc(100% - 80px);
   }

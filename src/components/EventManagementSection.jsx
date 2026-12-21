@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Check, ChevronRight, CalendarDays, Eye, FileText, ImagePlus, MapPin, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, CalendarDays, Eye, FileText, MapPin, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "../utils/eventDates.js";
 import DateInput from "./DateInput.jsx";
+import EventRowCard from "./EventRowCard.jsx";
 
 const MAX_EVENT_TIERS = 10;
 
@@ -517,28 +518,22 @@ export default function EventManagementSection({
         <header className="event-draft-header event-list-header">
           <div><span className="eyebrow">MANAJEMEN PESERTA</span><h2>Pendaftaran</h2><p>{hideRegistrationReview ? "Pendaftaran peserta dikelola dari menu Peserta." : "Pilih event untuk melihat data tim dan meninjau pendaftaran peserta."}</p></div>
         </header>
-        {events.length ? <div className="admin-registration-event-list">
-          {events.map((event) => (
-            <article className="admin-registration-event-card event-card-consistent hud-card" key={event.id}>
-              <div className="admin-registration-event-overview">
-                <div className="admin-registration-event-art">
-                  {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <ImagePlus size={27} aria-hidden="true" />}
-                </div>
-                <div className="admin-registration-event-copy">
-                  <span className="eyebrow">EVENT TERDAFTAR</span>
-                  <h3>{event.name}</h3>
-                  <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
-                  <span><MapPin size={14} />{event.location || event.institution || "Lokasi belum ditentukan"}</span>
-                </div>
-                <span className="admin-registration-count"><Users size={15} />{event._count?.registrations ?? 0} tim</span>
-              </div>
-              {!hideRegistrationReview && <div className="admin-registration-event-actions">
-                <button type="button" className="button button-outline" onClick={() => openVerify(event.id)}>
-                  <Users size={15} /> Data pendaftar <ChevronRight size={15} />
-                </button>
-              </div>}
-            </article>
-          ))}
+        {events.length ? <div className="event-row-list">
+          {events.map((event) => <EventRowCard
+            key={event.id}
+            status="Event terdaftar"
+            statusTone="active"
+            category={event.category || event.institution || "Event"}
+            title={event.name}
+            metadata={[
+              <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+              <><MapPin size={14} />{event.location || event.institution || "Lokasi belum ditentukan"}</>,
+            ]}
+            metrics={[{ label: "tim", value: event._count?.registrations ?? 0 }]}
+            actions={!hideRegistrationReview && <button type="button" className="button button-outline event-row-cta" onClick={() => openVerify(event.id)}>
+              <Users size={15} /> Data pendaftar <ChevronRight size={15} />
+            </button>}
+          />)}
         </div> : <div className="event-empty-state"><CalendarDays size={22} /><p>Belum ada event dengan pendaftaran.</p></div>}
       </section>
     );
@@ -551,20 +546,19 @@ export default function EventManagementSection({
           <div><span className="eyebrow">MANAJEMEN EVENT</span><h2>{organizerMode ? "Event Saya" : "Verifikasi Event"}</h2><p>{organizerMode ? "Kelola event yang terhubung dengan akun Anda." : hideRegistrationReview ? "Pilih event untuk meninjau status verifikasinya." : "Pilih event untuk meninjau pendaftar dan status verifikasinya."}</p></div>
           <button type="button" className="button button-outline" onClick={() => setView("list")}><ArrowLeft size={15} /> Kembali ke daftar event</button>
         </header>
-        {events.length ? <div className="event-list-grid">
-          {events.map((event) =>           <button className="event-list-card event-card-consistent event-verify-select-card hud-card" type="button" key={event.id} onClick={() => openVerify(event.id)}>
-            <span className="event-list-card-art">{event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <ImagePlus size={28} aria-hidden="true" />}</span>
-            <span className="event-list-card-title">
-              <span className="scoring-config-status">{eventStatusLabel(event)}</span>
-              <strong>{event.name}</strong>
-              <span className="event-list-card-institution">{event.institution || event.category || "Penyelenggara belum tersedia"}</span>
-              <span className="event-list-card-meta">
-                <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
-                {event.location && <span><MapPin size={14} />{event.location}</span>}
-              </span>
-            </span>
-            <span className="event-list-card-actions"><span>Periksa event <ChevronRight size={15} /></span></span>
-          </button>)}
+        {events.length ? <div className="event-row-list">
+          {events.map((event) => <EventRowCard
+            key={event.id}
+            status={eventStatusLabel(event)}
+            statusTone={event.status === "APPROVED" ? "active" : event.status === "COMPLETED" ? "completed" : "upcoming"}
+            category={event.category || event.institution || "Penyelenggara belum tersedia"}
+            title={event.name}
+            metadata={[
+              <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+              <><MapPin size={14} />{event.location || "Lokasi belum ditentukan"}</>,
+            ]}
+            actions={<button type="button" className="button button-outline event-row-cta" onClick={() => openVerify(event.id)}>Periksa event <ChevronRight size={15} /></button>}
+          />)}
         </div> : <div className="event-empty-state"><CalendarDays size={22} /><p>Belum ada event untuk diverifikasi.</p></div>}
       </section>
     );
@@ -586,40 +580,37 @@ export default function EventManagementSection({
       </article>}
       {events.length > 0 && eventGroups.map((group) => <section className="event-management-event-group" key={group.title}>
       <h3>{group.title}</h3>
-      <div className="event-list-grid">
+      <div className="event-row-list">
         {group.items.map((event) => (
-          <article className="event-list-card event-card-consistent hud-card" key={event.id}>
-            <div className="event-list-card-art">
-              {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <ImagePlus size={24} aria-hidden="true" />}
-            </div>
-            <div className="event-list-card-title">
-              <span className="scoring-config-status">{event.isCompleted || event.status === "COMPLETED" ? "Event Telah Terlaksana" : event.status === "APPROVED" ? "Terverifikasi" : event.status === "REJECTED" ? "Ditolak" : "Menunggu verifikasi"}</span>
-              <strong>{event.name}</strong>
-              <span className="event-list-card-institution">{[event.category, event.institution].filter(Boolean).join(" · ") || "Penyelenggara belum tersedia"}</span>
-              <span className="event-list-card-meta">
-                <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
-                {event.location && <span><MapPin size={14} />{event.location}</span>}
-                <span><Users size={14} />{event._count?.registrations ?? 0} regu terdaftar</span>
-              </span>
-            </div>
-            <div className="event-list-card-actions">
-              <button type="button" onClick={() => openVerify(event.id)}>
+          <EventRowCard
+            key={event.id}
+            status={eventStatusLabel(event)}
+            statusTone={event.isCompleted || event.status === "COMPLETED" ? "completed" : event.status === "APPROVED" ? "active" : "upcoming"}
+            category={[event.category, event.institution].filter(Boolean).join(" · ") || "Penyelenggara belum tersedia"}
+            title={event.name}
+            metadata={[
+              <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+              <><MapPin size={14} />{event.location || "Lokasi belum ditentukan"}</>,
+            ]}
+            metrics={[{ label: "regu terdaftar", value: event._count?.registrations ?? 0 }]}
+            actions={<div className="event-row-action-stack">
+              <button className="button button-outline event-row-cta" type="button" onClick={() => openVerify(event.id)}>
                 Tinjau event
               </button>
-              <button type="button" onClick={() => openEdit(event)}>Edit</button>
-            </div>
-            <button
+              <button className="button button-outline event-row-cta" type="button" onClick={() => openEdit(event)}>Edit</button>
+              <button
               type="button"
               role="switch"
               aria-checked={Boolean(event.isCompleted) || event.status === "COMPLETED"}
-              className={`event-completion-toggle${event.isCompleted || event.status === "COMPLETED" ? " is-complete" : ""}`}
+              className={`event-completion-toggle event-row-cta${event.isCompleted || event.status === "COMPLETED" ? " is-complete" : ""}`}
               disabled={!["APPROVED", "COMPLETED"].includes(event.status) || completionBusyId === event.id}
               onClick={() => markEventCompleted(event)}
             >
               <span aria-hidden="true" />
               {completionBusyId === event.id ? "Menyimpan..." : event.isCompleted || event.status === "COMPLETED" ? "Buka Kembali Event" : "Tandai Event Telah Terlaksana"}
-            </button>
-          </article>
+              </button>
+            </div>}
+          />
         ))}
       </div>
       </section>)}

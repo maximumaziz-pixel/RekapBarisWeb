@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, CalendarDays, ImagePlus, LoaderCircle, MapPin, Save, Trash2, Trophy, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, LoaderCircle, MapPin, Save, Trash2, Trophy, Users, X } from "lucide-react";
 import ScoringPhaseSelector from "./ScoringPhaseSelector.jsx";
+import EventRowCard from "./EventRowCard.jsx";
 import { resolveScoringPhaseTier } from "../utils/scoring-phases.js";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
@@ -191,27 +192,20 @@ export default function ParticipantConfigurationSection({ events = [] }) {
       <h1>Konfigurasi Peserta Lomba</h1>
       <p>Pilih event, lalu tingkatan lomba untuk mengatur penempatan regu dan nomor tampil 1–100. Nomor hanya unik di dalam tingkatan yang sama.</p>
     </header>
-    {!eventId ? activeEvents.length ? <div className="participant-config-event-grid">
-      {activeEvents.map((event) => <button
-        className="participant-config-event-card event-card-consistent hud-card"
+    {!eventId ? activeEvents.length ? <div className="event-row-list">
+      {activeEvents.map((event) => <EventRowCard
         key={event.id}
-        type="button"
-        onClick={() => { setEventId(event.id); setSelectedTierId(""); setSelectedPhaseTierId(""); }}
-      >
-        <span className="participant-config-event-art">
-          {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <ImagePlus size={28} aria-hidden="true" />}
-        </span>
-        <span className="participant-config-event-copy">
-          <span className="participant-config-event-status">EVENT AKTIF</span>
-          <strong>{event.name}</strong>
-          <span>{[event.category, event.institution].filter(Boolean).join(" · ") || "Detail penyelenggara belum tersedia"}</span>
-          <span className="participant-config-event-meta">
-            <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
-            {event.location && <span><MapPin size={14} />{event.location}</span>}
-            <span><Users size={14} />{event._count?.registrations ?? event.participants ?? 0} regu terdaftar</span>
-          </span>
-        </span>
-      </button>)}
+        status="Event aktif"
+        statusTone="active"
+        category={event.category || event.institution || "Event"}
+        title={event.name}
+        metadata={[
+          <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+          <><MapPin size={14} />{event.location || "Lokasi belum ditentukan"}</>,
+        ]}
+        metrics={[{ label: "regu terdaftar", value: event._count?.registrations ?? event.participants ?? 0 }]}
+        actions={<button className="button button-outline event-row-cta" type="button" onClick={() => { setEventId(event.id); setSelectedTierId(""); setSelectedPhaseTierId(""); }}>Atur peserta <ArrowRight size={15} /></button>}
+      />)}
     </div> : <div className="participant-config-empty">Belum ada event aktif yang dapat dikonfigurasi.</div> : <>
       <div className="participant-config-list-heading">
         <div><h2>{data?.event.name || activeEvents.find((event) => event.id === eventId)?.name}</h2><p>{data ? `${data.participantAssignments.length} regu terverifikasi` : "Pilih tingkatan lomba untuk setiap regu."}</p></div>

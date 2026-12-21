@@ -12,6 +12,7 @@ import {
   Vote,
 } from 'lucide-react';
 import ActionButton from '../../src/components/ActionButton.jsx';
+import EventRowCard from '../../src/components/EventRowCard.jsx';
 import { formatSchoolTeamName } from '../../src/utils/ranking-awards.js';
 import { formatEventCompetitionDates } from '../../src/utils/eventDates.js';
 
@@ -47,14 +48,23 @@ export function EventSummaryView({
   if (!selectedId) return (
     <section className="event-summary-section">
       <header className="event-management-heading flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div><span className="eyebrow">RINGKASAN TERINTEGRASI</span><h2>Ringkasan Per Event</h2><p>Pilih poster untuk melihat data peserta, hasil penilaian, tiket, dan e-voting dalam satu dashboard.</p></div>
+        <div><span className="eyebrow">RINGKASAN TERINTEGRASI</span><h2>Ringkasan Per Event</h2><p>Pilih event untuk melihat data peserta, hasil penilaian, tiket, dan e-voting dalam satu dashboard.</p></div>
       </header>
-      {events.length ? <div className="event-summary-poster-grid">{events.map((event) => {
+      {events.length ? <div className="event-row-list">{events.map((event) => {
         const availability = eventSummaryAvailability(event);
-        return <button className="event-summary-poster event-card-consistent" type="button" key={event.id} onClick={() => onSelectEvent(event.id)}>
-          {event.posterUrl ? <img src={event.posterUrl} alt={`Poster ${event.name}`} loading="lazy" decoding="async" /> : <span className="event-summary-poster-fallback"><CalendarDays size={28} />Poster event</span>}
-          <span className="event-summary-poster-info"><span className={`event-availability event-availability-${availability.toLowerCase()}`}>{availability}</span><strong>{event.name}</strong><small>{event.category || 'Kategori event'} · {event.institution}</small><small>{formatEventCompetitionDates(event)}</small></span>
-        </button>;
+        return <EventRowCard
+          key={event.id}
+          status={availability}
+          statusTone={availability === 'Selesai' ? 'completed' : availability === 'Berlangsung' ? 'active' : 'upcoming'}
+          category={event.category || 'Event'}
+          title={event.name}
+          metadata={[
+            <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+            <><MapPin size={14} />{event.location || event.institution || 'Lokasi belum ditentukan'}</>,
+          ]}
+          metrics={[{ label: 'tim terdaftar', value: event._count?.registrations ?? 0 }]}
+          actions={<ActionButton variant="primary" size="sm" className="event-row-cta" type="button" onClick={() => onSelectEvent(event.id)}>Lihat ringkasan</ActionButton>}
+        />;
       })}</div> : <div className="event-empty-state"><CalendarDays size={22} /><p>Belum ada event untuk diringkas.</p></div>}
     </section>
   );

@@ -15,6 +15,7 @@ async function loadView() {
   const rankingUtilities = await import(pathToFileURL(path.join(projectRoot, "src/utils/ranking-awards.js")).href);
   const dateUtilities = await import(pathToFileURL(path.join(projectRoot, "src/utils/eventDates.js")).href);
   const actionButtonSource = fs.readFileSync(path.join(projectRoot, "src/components/ActionButton.jsx"), "utf8");
+  const eventRowCardSource = fs.readFileSync(path.join(projectRoot, "src/components/EventRowCard.jsx"), "utf8");
   const actionButtonCompiled = transformSync(actionButtonSource, {
     jsc: {
       parser: { syntax: "ecmascript", jsx: true },
@@ -33,6 +34,23 @@ async function loadView() {
     actionButtonModule,
     actionButtonModule.exports,
   );
+  const eventRowCardCompiled = transformSync(eventRowCardSource, {
+    jsc: {
+      parser: { syntax: "ecmascript", jsx: true },
+      target: "es2020",
+      transform: { react: { runtime: "automatic" } },
+    },
+    module: { type: "commonjs" },
+  }).code;
+  const eventRowCardModule = { exports: {} };
+  new Function("require", "module", "exports", eventRowCardCompiled)(
+    (name) => {
+      if (name === "react/jsx-runtime") return require(name);
+      throw new Error(`Unexpected EventRowCard dependency: ${name}`);
+    },
+    eventRowCardModule,
+    eventRowCardModule.exports,
+  );
   const compiled = transformSync(componentSource, {
     jsc: {
       parser: { syntax: "ecmascript", jsx: true },
@@ -47,6 +65,7 @@ async function loadView() {
     if (name === "react/jsx-runtime") return require(name);
     if (name === "lucide-react") return require(name);
     if (name.endsWith("ActionButton.jsx")) return actionButtonModule.exports.default;
+    if (name.endsWith("EventRowCard.jsx")) return eventRowCardModule.exports.default;
     if (name.endsWith("ranking-awards.js")) return rankingUtilities;
     if (name.endsWith("eventDates.js")) return dateUtilities;
     throw new Error(`Unexpected component dependency: ${name}`);
@@ -67,7 +86,9 @@ test("native event summary panel renders the event picker and its empty state", 
   const markup = renderToStaticMarkup(React.createElement(EventSummaryView, { events }));
   assert.match(markup, /Ringkasan Per Event/);
   assert.match(markup, /Kejuaraan Baris/);
-  assert.match(markup, /Pilih poster/);
+  assert.match(markup, /event-row-card/);
+  assert.match(markup, /Lihat ringkasan/);
+  assert.doesNotMatch(markup, /<img/);
 
   const emptyMarkup = renderToStaticMarkup(React.createElement(EventSummaryView, { events: [] }));
   assert.match(emptyMarkup, /Belum ada event untuk diringkas/);

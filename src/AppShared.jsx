@@ -26,6 +26,7 @@ import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, m
 import { compressImageFile } from "./utils/compress-image.js";
 import ProfileSettingsModal from "./components/ProfileSettingsModal.jsx";
 import EventDirectoryCard from "./components/EventDirectoryCard.jsx";
+import EventRowCard from "./components/EventRowCard.jsx";
 import DateInput from "./components/DateInput.jsx";
 import { formatTimeInput } from "./components/TimeInput.jsx";
 import PWAInstallBanner from "../components/PWAInstallBanner";
@@ -2390,9 +2391,24 @@ function OrganizerEventRow({ event, onSaved }) {
     finally { setBusy(false); }
   };
   return <div className="organizer-event-row">
-    <div className="member-dashboard-row"><strong>{event.name}</strong><span>{event.status}</span><small>{event.institution} · {event._count.registrations} pendaftar{event.schedules?.length ? ` · ${event.schedules.length} tanggal` : ""}</small></div>
-    <button type="button" className="text-link" onClick={() => setEditing((value) => !value)}>{editing ? "Tutup editor" : "Edit detail"}</button>
-    <button type="button" className="text-link" disabled={reviewBusy} onClick={() => registrations === null ? loadRegistrations() : setRegistrations(null)}>{reviewBusy ? "Memuat pendaftar..." : registrations === null ? "Verifikasi pendaftar" : "Tutup pendaftar"}</button>
+    <EventRowCard
+      status={event.isCompleted || event.status === "COMPLETED" ? "Selesai" : event.status === "APPROVED" ? "Terverifikasi" : event.status === "REJECTED" ? "Ditolak" : "Menunggu verifikasi"}
+      statusTone={event.isCompleted || event.status === "COMPLETED" ? "completed" : event.status === "APPROVED" ? "active" : "upcoming"}
+      category={event.category || event.institution || "Event"}
+      title={event.name}
+      metadata={[
+        <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+        <><MapPin size={14} />{event.location || event.institution || "Lokasi belum ditentukan"}</>,
+      ]}
+      metrics={[
+        { label: "pendaftar", value: event._count?.registrations ?? 0 },
+        { label: "tanggal", value: event.schedules?.length ?? 0 },
+      ]}
+      actions={<div className="event-row-action-stack">
+        <button type="button" className="button button-outline event-row-cta" onClick={() => setEditing((value) => !value)}>{editing ? "Tutup editor" : "Edit detail"}</button>
+        <button type="button" className="button button-outline event-row-cta" disabled={reviewBusy} onClick={() => registrations === null ? loadRegistrations() : setRegistrations(null)}>{reviewBusy ? "Memuat pendaftar..." : registrations === null ? "Verifikasi pendaftar" : "Tutup pendaftar"}</button>
+      </div>}
+    />
     {registrationError && <div className="form-alert form-alert-error" role="alert">{registrationError}</div>}
     {registrations && <div className="organizer-registration-list">
       {!registrations.length && <p className="empty-inline">Belum ada pendaftaran untuk event ini.</p>}

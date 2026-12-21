@@ -7,6 +7,7 @@ import {
   Send, Trophy, Users,
 } from 'lucide-react';
 import ActionButton from '../../../src/components/ActionButton.jsx';
+import EventRowCard from '../../../src/components/EventRowCard.jsx';
 import { formatSchoolTeamName } from '../../../src/utils/ranking-awards.js';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import {
@@ -133,27 +134,28 @@ export default function JuriDashboard({ events }) {
         <div><span className="participant-eyebrow">PENUGASAN</span><h2 id="juri-events-title">Pilih Event untuk Dinilai</h2></div>
         <span>{events.length} event</span>
       </div>
-      {events.length ? <div className="juri-event-cards">
+      {events.length ? <div className="event-row-list">
         {events.map((event) => {
           const scored = event.participants.filter((participant) => (
             participant.scored || recentlyScored.has(`${event.id}:${participant.id}:${participant.phaseTierId || participant.tierId || 'default'}`)
           )).length;
           const isSelected = selectedEventId === event.id;
-          return <article className={`juri-event-card hud-card${isSelected ? ' is-selected' : ''}`} key={event.id}>
-            <span className="juri-event-card-icon"><Trophy size={20} /></span>
-            <div className="juri-event-card-copy">
-              <strong>{event.name}</strong>
-              <span><MapPin size={14} />{event.institution || 'Penyelenggara'}</span>
-              <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
-              {event.assignedCategories?.length > 0 && <span className="juri-assigned-categories">Materi: {event.assignedCategories.join(', ')}</span>}
-            </div>
-            <div className="juri-event-card-footer">
-              <span>{scored}/{event.participants.length} peserta dinilai</span>
-              <ActionButton variant="secondary" size="md" className="!h-11 !min-h-11" type="button" onClick={() => { setSelectedEventId(isSelected ? '' : event.id); setParticipantFilter('all'); }}>
-                {isSelected ? 'Tutup Peserta' : 'Lihat Peserta'}
-              </ActionButton>
-            </div>
-          </article>;
+          return <EventRowCard
+            key={event.id}
+            className={`juri-event-card${isSelected ? ' is-selected' : ''}`}
+            status="Event ditugaskan"
+            statusTone="active"
+            category={event.assignedCategories?.join(', ') || 'Materi belum tersedia'}
+            title={event.name}
+            metadata={[
+              <><MapPin size={14} />{event.institution || 'Penyelenggara'}</>,
+              <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+            ]}
+            metrics={[{ label: 'peserta dinilai', value: `${scored}/${event.participants.length}` }]}
+            actions={<ActionButton variant="secondary" size="md" className="event-row-cta" type="button" onClick={() => { setSelectedEventId(isSelected ? '' : event.id); setParticipantFilter('all'); }}>
+              {isSelected ? 'Tutup Peserta' : 'Lihat Peserta'}
+            </ActionButton>}
+          />;
         })}
       </div> : <div className="participant-empty"><p>Belum ada event aktif yang ditugaskan kepada Anda.</p></div>}
     </section>

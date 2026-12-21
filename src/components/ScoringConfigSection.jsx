@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, CheckCircle2, MapPin, SlidersHorizontal, Users, ChevronLeft, ChevronRight, Save } from "lucide-react";
+import { CalendarDays, MapPin, SlidersHorizontal, ChevronLeft, ChevronRight, Save } from "lucide-react";
 import ScoringModule from "./ScoringModule.jsx";
 import DashboardConfigModal from "./DashboardConfigModal.jsx";
+import EventRowCard from "./EventRowCard.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
 export default function ScoringConfigSection({ events = [], saveActionRef, onSaveActionReady, initialCard = "", onReturnDashboard, variant = "scoring" }) {
@@ -74,34 +75,28 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
     <header className="event-management-heading">
       <div><span className="eyebrow">PENGATURAN PER EVENT</span><h2>{title}</h2><p>{isRanking ? "Pilih event untuk mengatur penyusunan peringkat dan kejuaraan." : "Pilih event untuk membuka pengaturan penilaian."}</p></div>
     </header>
-    {activeEvents.length ? <div className="scoring-config-event-grid">
+    {activeEvents.length ? <div className="event-row-list">
       {activeEvents.map((event) => {
         const configured = savedEventIds.has(event.id) || (isRanking
           ? Boolean(event.scoringConfiguration?.settings?.rankingAwards?.categories?.length
             || (Array.isArray(event.scoringConfiguration?.tiers) && event.scoringConfiguration.tiers.some((tier) => tier.configuration?.settings?.rankingAwards?.categories?.length))
             || event.scoringFormatData?.settings?.rankingAwards?.categories?.length)
           : Boolean(event.scoringFormatId || event.scoringConfiguration?.categories?.length || event.scoringFormatData));
-        return <article className="scoring-config-event-card event-card-consistent" key={event.id}>
-          <div className="scoring-config-event-art">
-            {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <CalendarDays size={25} aria-hidden="true" />}
-          </div>
-          <div className="scoring-config-event-copy">
-            <span className={`scoring-config-status ${configured ? "is-configured" : ""}`}>
-              {configured ? <CheckCircle2 size={13} /> : <SlidersHorizontal size={13} />}
-              {configured ? "Sudah diatur" : "Belum diatur"}
-            </span>
-            <h3>{event.name}</h3>
-            <p>{event.category || "Kategori event"} · {event.institution}</p>
-            <div className="scoring-config-event-meta">
-              <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
-              {event.location && <span><MapPin size={14} />{event.location}</span>}
-              <span><Users size={14} />{event._count?.registrations ?? 0} regu terdaftar</span>
-            </div>
-            <button className="button button-outline button-small" type="button" onClick={() => setEventId(event.id)}>
-              {isRanking ? configured ? "Edit konfigurasi peringkat" : "Atur konfigurasi peringkatnya" : configured ? "Edit konfigurasi" : "Atur penilaian"}
-            </button>
-          </div>
-        </article>;
+        return <EventRowCard
+          key={event.id}
+          status={configured ? "Sudah diatur" : "Belum diatur"}
+          statusTone={configured ? "active" : "upcoming"}
+          category={event.category || event.institution || "Event"}
+          title={event.name}
+          metadata={[
+            <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+            <><MapPin size={14} />{event.location || event.institution || "Lokasi belum ditentukan"}</>,
+          ]}
+          metrics={[{ label: "regu terdaftar", value: event._count?.registrations ?? 0 }]}
+          actions={<button className="button button-outline event-row-cta" type="button" onClick={() => setEventId(event.id)}>
+            {isRanking ? configured ? "Edit konfigurasi peringkat" : "Atur konfigurasi peringkatnya" : configured ? "Edit konfigurasi" : "Atur penilaian"}
+          </button>}
+        />;
       })}
     </div> : <div className="event-empty-state"><CalendarDays size={22} /><p>Belum ada event aktif yang dapat dikonfigurasi.</p></div>}
   </section>;
