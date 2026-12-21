@@ -21,7 +21,6 @@ const watchers = [
   'email.js',
   'whatsapp.js',
   'scoring.js',
-  'midtrans-notification.js',
 ];
 
 const expressArgs = [];

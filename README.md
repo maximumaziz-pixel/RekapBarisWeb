@@ -32,8 +32,8 @@ Navigasi utama berisi **Home**, **Event**, **Result**, **E-Voting**, **E-Ticketi
 - **Tujuan:** menampilkan informasi event agar pengunjung dapat menemukan kompetisi.
 - **Tampilan:** daftar kartu event memuat informasi ringkas seperti poster/gambar, nama, lokasi atau jadwal, kategori/tingkatan dan status ketersediaan yang tersedia pada datanya.
 - **Alur halaman Event:** menggunakan data event dari API. Pengunjung menelusuri daftar dan informasi ringkas yang ditampilkan; pendaftaran serta verifikasi dilanjutkan melalui akun dan alur role Peserta/Penyelenggara.
-- **Route Next.js:** `/events` merupakan halaman mandiri dengan data contoh statis; tombol detail pada halaman itu tidak menjalankan alur detail/pengajuan pendaftaran yang terhubung ke API. Jangan menganggap halaman tersebut sebagai dashboard pendaftaran.
-- **Kartu/tombol:** kartu menyajikan ringkasan event; kontrol detail yang tampak pada route mandiri tidak menjamin navigasi atau transaksi lanjutan.
+- **Route Next.js:** `/events` memuat daftar event melalui API; tombol **Lihat Detail** membuka halaman detail event. Pendaftaran dan verifikasi mengikuti akun serta alur role Peserta/Penyelenggara, bukan dashboard publik.
+- **Kartu/tombol:** kartu menyajikan ringkasan data event yang tersedia dan tautan ke detail event.
 
 #### Result — tab `results`; route hasil publik
 
@@ -62,9 +62,9 @@ Navigasi utama berisi **Home**, **Event**, **Result**, **E-Voting**, **E-Ticketi
 #### Merch — tab `merch`; route Next.js `/merch`
 
 - **Tujuan:** memperlihatkan produk merchandise dan opsi pembelian yang tersedia.
-- **Tampilan:** route Next.js menyediakan kartu-kartu produk contoh dengan informasi produk, gambar, dan harga.
+- **Tampilan:** route Next.js menyediakan kartu produk dengan informasi, gambar, dan harga dari katalog yang dimuat melalui API.
 - **Kontrol:** tombol pada kartu memulai interaksi produk/pemesanan yang tersedia pada halaman. Untuk pesanan merchandise, model data menyediakan pesanan, item, dan pembayaran; alur pembayaran yang tersedia menggunakan Midtrans.
-- **Batasan data:** katalog route `/merch` memuat produk contoh statis, bukan katalog dinamis yang dapat dianggap sinkron dengan konfigurasi dashboard. Kolom pencarian pada halaman tersebut memiliki pemanggilan `toLower()` yang tidak valid di JavaScript; karena itu jangan mengandalkan pencarian tersebut sebagai fitur yang berfungsi.
+- **Data dan pencarian:** produk serta opsi katalog dimuat melalui API (`/api/merch` dan `/api/catalog`); pencarian memfilter nama produk pada data yang berhasil dimuat.
 
 #### Tentang — tab `about`; route Next.js `/tentang`
 
@@ -859,7 +859,7 @@ Ticket memiliki `ticketCode` unik secara global. Setelah migrasi guest checkout 
 
 Halaman publik E-Voting dan E-Ticketing dapat dibuka tanpa login, mengirim detail pembeli ke endpoint pembayaran Express, dan menampilkan pembayaran Midtrans Snap. Terapkan migrasi Prisma yang sudah tersedia sebelum checkout guest digunakan. Saat development, halaman Next.js tersedia di port `3001` (`/e-voting` dan `/ticketing`); Nginx meneruskan kedua route kanonikal tersebut ke Next.js. Checkout publik dibatasi 10 percobaan per IP dalam 15 menit; pembelian merchandise tetap memerlukan login.
 
-Webhook Midtrans menerbitkan satu record per tiket setelah pembayaran lunas, menyimpan tautan QR PNG di setiap tiket, dan mengirim kode serta tautan QR lewat WhatsApp Fonnte. Vote yang lunas juga mengirim konfirmasi WA. Pastikan `FONNTE_TOKEN` tersedia dan `PUBLIC_APP_URL` (atau `APP_URL`) menunjuk ke host publik yang dapat mengakses `/api/tickets/{kode}/qr`. Pengiriman dicatat agar webhook duplikat tidak mengirim pesan berulang; bila pengiriman gagal, endpoint mengembalikan error supaya notifikasi dapat dicoba lagi.
+Webhook Midtrans kanonikal ditangani Express melalui `POST /api/payments/midtrans/notification`. Setelah pembayaran tiket lunas, alur ini menerbitkan satu record per tiket, menyimpan tautan QR PNG, dan mengirim kode serta tautan QR lewat WhatsApp Fonnte. Vote yang lunas juga mengirim konfirmasi WA. Pastikan `FONNTE_TOKEN` tersedia dan `PUBLIC_APP_URL` (atau `APP_URL`) menunjuk ke host publik yang dapat mengakses `/api/tickets/{kode}/qr`. Pengiriman dicatat agar webhook duplikat tidak mengirim pesan berulang; bila pengiriman gagal, endpoint mengembalikan error supaya notifikasi dapat dicoba lagi.
 
 ## Tahap Awal — Push dari VS Code ke GitHub
 

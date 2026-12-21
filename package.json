@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node scripts/dev-single.cjs",
     "dev:single": "node scripts/dev-single.cjs",
-    "dev:server": "node scripts/dev-preflight.cjs express && node scripts/dev-run.cjs 512 node node_modules/nodemon/bin/nodemon.js --watch dev-server.js --watch server.js --watch backend --watch auth-password.js --watch phone.js --watch email.js --watch whatsapp.js --watch scoring.js --watch midtrans-notification.js dev-server.js",
+    "dev:server": "node scripts/dev-preflight.cjs express && node scripts/dev-run.cjs 512 node node_modules/nodemon/bin/nodemon.js --watch dev-server.js --watch server.js --watch backend --watch auth-password.js --watch phone.js --watch email.js --watch whatsapp.js --watch scoring.js dev-server.js",
     "dev:backend": "npm run dev:server",
     "dev:next": "node scripts/dev-preflight.cjs next && node scripts/dev-run.cjs 512 node scripts/next-dev-launcher.cjs",
     "dev:web": "npm run dev:next",

@@ -41,8 +41,6 @@ jobs:
 
       - name: Build Next.js
         run: npm run build
-        env:
-          DATABASE_URL: postgresql://ci_build:ci_build@127.0.0.1:5432/ci_build_placeholder?schema=public
 
       - name: Deploy ke VPS via SSH
         uses: appleboy/ssh-action@v1.2.0
