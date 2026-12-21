@@ -108,6 +108,7 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
       roleLabel={roleLabel}
       storageKey={collapseKey}
       homeHref="/dashboard"
+      homeAction={() => onSelect('overview')}
       sidebarItems={dashboardMenus}
       primaryItems={primaryItems}
       secondaryItems={secondaryItems}

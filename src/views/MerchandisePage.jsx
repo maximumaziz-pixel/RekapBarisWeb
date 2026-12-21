@@ -152,10 +152,10 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
               <strong className="mt-4 block text-lg text-brand-gold">{entry.priceText}</strong>
               {entry.priceNote && <small className="mt-1 block text-brand-muted">{entry.priceNote}</small>}
               {adminWhatsAppUrl(adminWhatsAppNumber, catalogInquiryMessage(entry))
-                ? <a href={adminWhatsAppUrl(adminWhatsAppNumber, catalogInquiryMessage(entry))} target="_blank" rel="noopener noreferrer" className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-brand-blue px-4 text-sm font-bold text-brand-blue hover:bg-brand-blue/5">
+                ? <a href={adminWhatsAppUrl(adminWhatsAppNumber, catalogInquiryMessage(entry))} target="_blank" rel="noopener noreferrer" className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-brand-blue px-4 text-sm font-bold text-brand-blue hover:bg-brand-blue/5">
                     <Sparkles className="h-4 w-4" />Pelajari Layanan
                   </a>
-                : <button type="button" disabled title="WhatsApp admin belum dikonfigurasi" className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-brand-border px-4 text-sm font-bold text-brand-muted disabled:opacity-60">
+                : <button type="button" disabled title="WhatsApp admin belum dikonfigurasi" className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-brand-border px-4 text-sm font-bold text-brand-muted disabled:opacity-60">
                     <Sparkles className="h-4 w-4" />Pelajari Layanan
                   </button>}
             </article>)}
@@ -184,7 +184,7 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
                   ? <ActionButton variant="accent" size="md" type="button" disabled={!(product.variants?.length ? product.variants.some((variant) => variant.stock > 0) : product.stock > 0)} onClick={() => { setSelected(product); setVariantId(product.variants?.find((variant) => variant.stock > 0)?.id || ''); setQuantity(1); setError(''); }} className="mt-4 min-h-11 w-full">
                     <ShoppingCart className="h-4 w-4" />{product.stock || product.variants?.some((variant) => variant.stock > 0) ? 'Ajukan Pre-order' : 'Stok Habis'}
                   </ActionButton>
-                  : <Link href="/login" className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand-blue px-4 text-sm font-bold text-white public-hud-button hover:brightness-110">
+                  : <Link href="/login" className="mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-brand-blue px-4 text-sm font-bold text-white public-hud-button hover:brightness-110">
                     <ShoppingCart className="h-4 w-4" />Masuk untuk memesan
                   </Link>}
               </div>
@@ -205,7 +205,7 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="rounded-full border border-brand-border px-3 py-1 text-xs font-bold text-brand-muted">{order.status.replaceAll('_', ' ')}</span>
-                {order.status === 'APPROVED' && <button type="button" disabled={busyOrderId === order.id} onClick={() => void payApprovedOrder(order)} className="min-h-10 rounded-md bg-brand-blue px-4 text-sm font-bold text-white disabled:opacity-60">
+                {order.status === 'APPROVED' && <button type="button" disabled={busyOrderId === order.id} onClick={() => void payApprovedOrder(order)} className="min-h-10 rounded-full bg-brand-blue px-4 text-sm font-bold text-white disabled:opacity-60">
                   {busyOrderId === order.id ? 'Menyiapkan pembayaran...' : 'Lanjut Bayar'}
                 </button>}
               </div>
@@ -228,9 +228,9 @@ export default function MerchandisePage({ adminWhatsAppNumber = '' }) {
             <div className="mt-5 flex items-center justify-between rounded-lg border border-brand-border p-3">
               <span className="text-sm font-semibold text-brand-muted">Jumlah</span>
               <div className="flex items-center gap-3">
-                <button type="button" aria-label="Kurangi jumlah" onClick={() => setQuantity((value) => Math.max(1, value - 1))} className="grid h-9 w-9 place-items-center rounded-md border border-brand-border"><Minus className="h-4 w-4" /></button>
+                <button type="button" aria-label="Kurangi jumlah" onClick={() => setQuantity((value) => Math.max(1, value - 1))} className="grid h-9 w-9 place-items-center rounded-full border border-brand-border"><Minus className="h-4 w-4" /></button>
                 <strong className="min-w-5 text-center text-brand-text">{quantity}</strong>
-                <button type="button" aria-label="Tambah jumlah" onClick={() => setQuantity((value) => Math.min(10, variantId ? selected.variants.find((variant) => variant.id === variantId)?.stock || 0 : selected.stock, value + 1))} className="grid h-9 w-9 place-items-center rounded-md border border-brand-border"><Plus className="h-4 w-4" /></button>
+                <button type="button" aria-label="Tambah jumlah" onClick={() => setQuantity((value) => Math.min(10, variantId ? selected.variants.find((variant) => variant.id === variantId)?.stock || 0 : selected.stock, value + 1))} className="grid h-9 w-9 place-items-center rounded-full border border-brand-border"><Plus className="h-4 w-4" /></button>
               </div>
             </div>
             <p className="mt-4 text-sm text-brand-muted">Permintaan akan ditinjau Admin. Pembayaran baru tersedia setelah pre-order disetujui.</p>

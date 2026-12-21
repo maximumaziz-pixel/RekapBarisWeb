@@ -95,6 +95,7 @@ export default function JuriShell({ user, children }) {
     user={{ ...user, name, avatarUrl }}
     roleLabel="Dewan Juri"
     storageKey="rb-dashboard-sidebar-collapsed:DEWAN_JURI"
+    homeHref="/juri/dashboard"
     primaryItems={[dashboardItem, assignmentsItem, scoringItem, profileItem]}
     secondaryItems={[]}
     sidebarItems={navigationItems}

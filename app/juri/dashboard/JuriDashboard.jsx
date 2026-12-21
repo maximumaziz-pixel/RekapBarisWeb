@@ -182,11 +182,11 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
             <div className="juri-participant-actions">
               {draft && <span className="juri-draft-status"><RefreshCw size={13} />Draft belum terkirim</span>}
               {draft
-                ? <ActionButton variant="accent" size="md" className="juri-input-score !h-12 !min-h-12 !rounded-xl !px-4" type="button" disabled={busy || !isOnline} loading={busy} onClick={() => sendDraft(selectedEvent, participant, draft)}>
+                ? <ActionButton variant="accent" size="md" className="juri-input-score !h-12 !min-h-12 !rounded-full !px-4" type="button" disabled={busy || !isOnline} loading={busy} onClick={() => sendDraft(selectedEvent, participant, draft)}>
                   <Send size={15} />
                   {busy ? 'Mengirim...' : 'Kirim Ulang'}
                 </ActionButton>
-                : <ActionButton variant="primary" size="md" className="juri-input-score !h-12 !min-h-12 !rounded-xl !px-4" type="button" disabled={!participant.scoringReady} onClick={() => openScoring(selectedEvent, participant)}>
+                : <ActionButton variant="primary" size="md" className="juri-input-score !h-12 !min-h-12 !rounded-full !px-4" type="button" disabled={!participant.scoringReady} onClick={() => openScoring(selectedEvent, participant)}>
                   <GraduationCap size={15} />{scored ? 'Ubah Nilai' : 'Input Nilai'}
                 </ActionButton>}
             </div>

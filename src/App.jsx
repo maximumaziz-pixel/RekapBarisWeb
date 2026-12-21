@@ -1269,7 +1269,7 @@ function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh, i
 
   return <section className="section-wrap dashboard-page organizer-dashboard event-staff-dashboard">
     <div className="dashboard-heading dashboard-heading-banner">
-      <DashboardWelcomeBanner variant="blue" className="hud-card juri-welcome-banner" name={user.name} role="Staf Panitia" image={user.avatarUrl || user.image} message="Akses dibatasi pada event dan tugas yang diberikan penyelenggara." />
+      <DashboardWelcomeBanner variant="blue" className="hud-card juri-welcome-banner" name={user.name} role="Staf Panitia" image={user.avatarUrl || user.image} onDashboard={() => setSection("overview")} />
     </div>
     <div className="organizer-dashboard-workspace">
       <aside className="organizer-sidebar" aria-label="Menu staf panitia">
@@ -1421,7 +1421,7 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
         name={user.name}
         role="Penyelenggara"
         image={user.avatarUrl || user.image}
-        message="Pantau event dan kelola pendaftaran peserta dalam satu tempat."
+        onDashboard={() => setOrganizerSection("dashboard")}
       />
     </div>
       <main className="organizer-dashboard-content">
@@ -1517,7 +1517,7 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
         name={user.name}
         role={user.role === "ORGANIZER" || user.role === "PENYELENGGARA" ? "Penyelenggara" : roleNames[user.role]}
         image={user.image}
-        message="Pantau event dan kelola pendaftaran peserta dalam satu tempat."
+        onDashboard={() => setParticipantTab("dashboard")}
       />
     </div>
     {user.role === "PARTICIPANT" && <nav className="member-dashboard-tabs" aria-label="Menu dashboard peserta">
@@ -1682,7 +1682,13 @@ function JuriDashboard({ user, data, onRefresh, onLogout, onEditProfile }) {
         name={user.name}
         role="Dewan Juri"
         image={user.avatarUrl || user.image}
-        message={selectedTier ? `Pilih peserta tingkat ${selectedTier.name} untuk dinilai.` : selectedEvent ? "Pilih tingkatan peserta yang akan dinilai." : "Pilih event yang ditugaskan untuk mulai menilai peserta."}
+        onDashboard={() => {
+          setSidebarSection("dashboard");
+          setSelectedEventId("");
+          setSelectedTierId("");
+          setSelectedPhaseTierId("");
+          setSelectedParticipant(null);
+        }}
       />
       <div className="juri-dashboard-heading-actions">
         {selectedParticipant && <button className="button button-outline" type="button" onClick={() => setSelectedParticipant(null)}><ArrowRight className="juri-back-arrow" size={15} />Kembali ke peserta</button>}
@@ -1913,7 +1919,7 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
     </aside>
     <div className="participant-portal-main">
       {activeSection === "dashboard" && <>
-        <DashboardWelcomeBanner variant="blue" name={user.name} role="Peserta" image={user.avatarUrl || user.image} message="Latihan hari ini adalah pencapaian berikutnya. Nikmati setiap prosesnya!" />
+        <DashboardWelcomeBanner variant="blue" name={user.name} role="Peserta" image={user.avatarUrl || user.image} onDashboard={() => selectSection("dashboard")} />
         <section className="participant-dashboard-content">
           <div className="participant-dashboard-section-heading"><div><h2>Event yang Diikuti</h2><p>Event dan pasukan yang terdaftar pada akun Anda.</p></div></div>
           {eventGroups.length
@@ -1931,7 +1937,7 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
           : <EmptyState icon={CalendarDays} title="Belum ada event tersedia" text="Event yang lolos verifikasi akan ditampilkan di sini." />}
       </section>}
       {activeSection === "history" && <>
-        <DashboardWelcomeBanner variant="blue" name={user.name} role="Peserta" image={user.avatarUrl || user.image} message="Latihan hari ini adalah pencapaian berikutnya. Nikmati setiap prosesnya!" />
+        <DashboardWelcomeBanner variant="blue" name={user.name} role="Peserta" image={user.avatarUrl || user.image} onDashboard={() => selectSection("dashboard")} />
         <section className="participant-content-card participant-history-workspace">
         {historyJudgeSelection && activeRegistration?.assessment ? <ReadOnlyJudgeAssessment
           assessment={activeRegistration.assessment}
@@ -2589,7 +2595,7 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
         name={user?.name || (user?.role === "ADMIN" ? "Admin" : "Tim Rekap")}
         role={user?.role === "ADMIN" ? "Admin" : "Tim Rekap"}
         image={user?.avatarUrl || user?.image}
-        message="Kelola event, penilaian, akun, dan transaksi dari satu tempat."
+        onDashboard={() => setSection("overview")}
       />
     </div>
       <div className="dashboard-content">

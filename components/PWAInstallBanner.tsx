@@ -69,7 +69,7 @@ export default function PWAInstallBanner() {
           type="button"
           onClick={install}
           disabled={installing}
-          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md bg-gradient-to-r from-[#D97706] to-[#F59E0B] px-3 text-xs font-bold text-slate-950 shadow-md transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-gold disabled:cursor-wait disabled:opacity-70 sm:px-4"
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#D97706] to-[#F59E0B] px-3 text-xs font-bold text-slate-950 shadow-md transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-gold disabled:cursor-wait disabled:opacity-70 sm:px-4"
         >
           <Download size={15} aria-hidden="true" />
           {installing ? 'Memproses...' : 'Install / Download App'}

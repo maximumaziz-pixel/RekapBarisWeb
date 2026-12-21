@@ -156,7 +156,7 @@ export default function EventsPage() {
                     <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-gold" aria-hidden="true" />{event.location || 'Lokasi belum ditentukan'}</p>
                     <p className="flex items-center gap-2"><Users className="h-4 w-4 text-brand-gold" aria-hidden="true" />{event.participants} peserta</p>
                   </div>
-                  <Link href={`/events/${encodeURIComponent(event.id)}`} className="mt-5 flex min-h-11 w-full items-center justify-center rounded-md border border-brand-gold bg-brand-blue px-4 text-sm font-bold text-white shadow-gold public-hud-button transition duration-150 hover:brightness-110">
+                  <Link href={`/events/${encodeURIComponent(event.id)}`} className="mt-5 flex min-h-11 w-full items-center justify-center rounded-full border border-brand-gold bg-brand-blue px-4 text-sm font-bold text-white shadow-gold public-hud-button transition duration-150 hover:brightness-110">
                     Lihat Detail
                   </Link>
                 </div>

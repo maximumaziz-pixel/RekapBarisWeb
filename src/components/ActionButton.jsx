@@ -1,13 +1,13 @@
 import { LoaderCircle } from 'lucide-react';
 
 const variants = {
-  primary: 'rounded-xl bg-blue-700 text-white hover:bg-blue-800 focus-visible:outline-blue-700',
+  primary: 'rounded-full bg-blue-700 text-white hover:bg-blue-800 focus-visible:outline-blue-700',
   accent: 'rounded-full bg-amber-500 font-semibold text-slate-950 hover:bg-amber-400 focus-visible:outline-amber-500',
-  secondary: 'rounded-xl border border-slate-300 bg-transparent text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-100 dark:hover:bg-white/10 focus-visible:outline-blue-700',
-  ghost: 'rounded-xl text-slate-700 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-white/10 focus-visible:outline-blue-700',
-  danger: 'rounded-xl border border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/15 focus-visible:outline-red-500',
+  secondary: 'rounded-full border border-slate-300 bg-transparent text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-100 dark:hover:bg-white/10 focus-visible:outline-blue-700',
+  ghost: 'rounded-full text-slate-700 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-white/10 focus-visible:outline-blue-700',
+  danger: 'rounded-full border border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/15 focus-visible:outline-red-500',
   gold: 'rounded-full bg-amber-500 font-semibold text-slate-950 hover:bg-amber-400 focus-visible:outline-amber-500',
-  quiet: 'rounded-xl text-slate-700 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-white/10 focus-visible:outline-blue-700',
+  quiet: 'rounded-full text-slate-700 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-white/10 focus-visible:outline-blue-700',
 };
 
 const sizes = {

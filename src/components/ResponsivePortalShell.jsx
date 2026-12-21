@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, LogOut, MoreHorizontal, UserRound, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LayoutDashboard, LogOut, MoreHorizontal, UserRound, X } from 'lucide-react';
 import ThemeSwitcher from '../../components/ThemeSwitcher';
 import { logoutWithExpress } from '../../utils/express-auth-client.js';
 import ActionButton from './ActionButton.jsx';
@@ -60,6 +60,7 @@ export default function ResponsivePortalShell({
   onProfile,
   onLogout: onLogoutAction,
   homeHref,
+  homeAction,
   pageContentClassName = '',
   isScoringRoute = false,
   children,
@@ -128,6 +129,9 @@ export default function ResponsivePortalShell({
   const profileControl = profileHref
     ? <Link href={profileHref} title="Profil" aria-label="Profil" className={`portal-shell-link${pathname === profileHref ? ' is-active' : ''}`} onClick={closeDrawer}><UserRound size={19} aria-hidden="true" /><span>Profil</span></Link>
     : <button type="button" className="portal-shell-link" title="Profil" aria-label="Profil" onClick={openProfile}><UserRound size={19} aria-hidden="true" /><span>Profil</span></button>;
+  const dashboardControl = (compact = false) => homeAction
+    ? <button type="button" className={`portal-shell-dashboard-control${compact ? ' is-compact' : ''}`} aria-label="Dashboard" title="Dashboard" onClick={() => { closeDrawer(); homeAction(); }}><LayoutDashboard size={17} aria-hidden="true" /><span>Dashboard</span></button>
+    : <Link href={homeHref || sidebarItems[0]?.href || '/'} className={`portal-shell-dashboard-control${compact ? ' is-compact' : ''}`} aria-label="Dashboard" title="Dashboard"><LayoutDashboard size={17} aria-hidden="true" /><span>Dashboard</span></Link>;
 
   return <div className={`participant-app responsive-portal-shell pb-24 md:pb-8${collapsed ? ' is-collapsed' : ''}${isScoringRoute ? ' is-scoring-route' : ''}`}>
     <aside className="portal-shell-sidebar" aria-label={`Menu ${roleLabel}`}>
@@ -160,9 +164,14 @@ export default function ResponsivePortalShell({
       </Link>
       <span className="portal-shell-role-badge">{roleLabel.toLocaleUpperCase('id-ID')}</span>
       <ThemeSwitcher compact className="portal-shell-theme-switcher hud-theme-switcher--nav" />
+      {dashboardControl(true)}
     </header>
 
     <main className="portal-shell-main pb-24 md:pb-8">
+      <div className="portal-shell-topbar glass-nav">
+        <ThemeSwitcher compact className="portal-shell-theme-switcher hud-theme-switcher--nav" />
+        {dashboardControl()}
+      </div>
       <div className={`portal-shell-page-content${pageContentClassName ? ` ${pageContentClassName}` : ''}`}>{children}</div>
     </main>
 

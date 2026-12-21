@@ -275,7 +275,7 @@ export default function RegistrationManagement({
             <option value="ALL">Status Daftar Ulang: Semua</option><option value="DONE">Sudah Daftar Ulang</option><option value="PENDING">Menunggu Persetujuan</option><option value="NOT_DONE">Belum Daftar Ulang</option>
           </select>
           <ActionButton variant="accent" size="md" className="!h-12 !w-12 !rounded-full !p-0 md:!h-11 md:!w-11" aria-label="Unduh daftar peserta" title="Unduh daftar peserta" onClick={exportCsv}><Download size={18} /></ActionButton>
-          <ActionButton variant="ghost" size="md" className="!h-12 !w-12 !rounded-xl !border !border-slate-300 !p-0 dark:!border-white/15 md:!h-11 md:!w-11" aria-label="Muat ulang daftar" title="Muat ulang" disabled={busy} onClick={refreshRegistrations}><RefreshCw size={17} className={busy ? "is-spinning" : ""} /></ActionButton>
+          <ActionButton variant="ghost" size="md" className="!h-12 !w-12 !rounded-full !border !border-slate-300 !p-0 dark:!border-white/15 md:!h-11 md:!w-11" aria-label="Muat ulang daftar" title="Muat ulang" disabled={busy} onClick={refreshRegistrations}><RefreshCw size={17} className={busy ? "is-spinning" : ""} /></ActionButton>
         </div>
       </header>
       {busy && <div className="registration-loading"><span className="loader-orbit" />Memuat data pendaftar...</div>}
@@ -289,15 +289,15 @@ export default function RegistrationManagement({
             <div className="registration-team-logo">{registration.teamLogoUrl ? <img src={registration.teamLogoUrl} alt={`Logo ${registration.teamName || school}`} loading="lazy" decoding="async" /> : <Users size={26} />}</div>
             <div className="registration-team-identity"><div className="flex min-w-0 items-start justify-between gap-2"><strong className="line-clamp-2">{school}</strong><span className={`registration-status-badge inline-flex shrink-0 md:hidden ${registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{registrationStatusText(registration.status)}</span></div><span className="line-clamp-2">{registration.teamName || registration.participantName}</span><span className="registration-tier-badge"><ShieldCheck size={12} />{selectedTier?.name || registration.tierName}</span><span className="registration-tier-date-badge"><CalendarDays size={12} />{selectedTier?.competitionDate || "Tanggal belum ditentukan"}</span></div>
             <div className="registration-status-column registration-verification-column"><span className="hidden md:inline">Status Verifikasi</span><strong className={`registration-status-badge hidden md:inline-flex ${registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{registration.status === "APPROVED" ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{registrationStatusText(registration.status)}</strong>
-              {registration.status !== "APPROVED" && <ActionButton variant="primary" size="md" className="!h-12 !min-h-12 !w-full !rounded-xl !px-3 !text-xs md:!h-11 md:!min-h-11" type="button" disabled={busy} onClick={() => updateRegistration(registration.id, "APPROVED")}><ShieldCheck size={15} />Verifikasi Tim</ActionButton>}
+              {registration.status !== "APPROVED" && <ActionButton variant="primary" size="md" className="!h-12 !min-h-12 !w-full !rounded-full !px-3 !text-xs md:!h-11 md:!min-h-11" type="button" disabled={busy} onClick={() => updateRegistration(registration.id, "APPROVED")}><ShieldCheck size={15} />Verifikasi Tim</ActionButton>}
               {registration.status === "APPROVED" && registration.updatedAt && <small>Terdaftar {dateLabel(registration.createdAt)}</small>}
             </div>
             <div className="registration-status-column registration-reregistration-column"><span>Daftar Ulang</span><strong className={`registration-status-badge ${reregApproved ? "is-approved" : registration.reRegistrationStatus === "REJECTED" ? "is-rejected" : "is-pending"}`}>{reregApproved ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{reregistrationStatusText(registration.reRegistrationStatus)}</strong></div>
             <div className="registration-card-actions">
-              <ActionButton variant={reregApproved ? "secondary" : "primary"} size="md" className="!h-12 !min-h-12 !w-full !rounded-xl !px-3 !text-xs md:!h-11 md:!min-h-11" type="button" disabled={busy || reregApproved} onClick={() => approveReregistration(registration.id)}>
+              <ActionButton variant={reregApproved ? "secondary" : "primary"} size="md" className="!h-12 !min-h-12 !w-full !rounded-full !px-3 !text-xs md:!h-11 md:!min-h-11" type="button" disabled={busy || reregApproved} onClick={() => approveReregistration(registration.id)}>
                 <CheckCircle2 size={16} />{reregApproved ? "Terkonfirmasi Daftar Ulang" : "Approve Daftar Ulang"}
               </ActionButton>
-              <ActionButton variant="secondary" size="md" className="!h-12 !min-h-12 !w-full !rounded-xl !px-3 !text-xs md:!h-11 md:!min-h-11" type="button" disabled={previewBusy} onClick={() => openPreview(registration)}><Eye size={16} />Lihat Detail</ActionButton>
+              <ActionButton variant="secondary" size="md" className="!h-12 !min-h-12 !w-full !rounded-full !px-3 !text-xs md:!h-11 md:!min-h-11" type="button" disabled={previewBusy} onClick={() => openPreview(registration)}><Eye size={16} />Lihat Detail</ActionButton>
             </div>
           </article>;
         })}</div>
