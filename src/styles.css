@@ -5291,7 +5291,7 @@ optgroup {
 }
 
 .event-card-consistent .event-card-body {
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto auto auto 1fr auto;
 }
 
 .event-card-consistent .event-card-body h3 {
@@ -6758,6 +6758,17 @@ table th {
 .home-active-voting.tone-open { color: #0b3b2e; background: var(--green-pale); }
 .home-active-voting.tone-closed { color: #7c2d12; background: #ffedd5; }
 .home-active-voting.tone-muted { color: var(--muted); background: var(--bg); }
+.event-card-dynamic { display: grid; gap: 8px; margin-top: 10px; }
+.event-card-dynamic .home-active-tiers { gap: 4px; margin-top: 5px; }
+.event-card-dynamic .home-active-tiers li { min-width: 0; padding: 5px 8px; }
+.event-card-dynamic .home-active-tiers .tier-name { max-width: 46%; font-size: 11px; }
+.event-card-dynamic .home-active-tiers .tier-date { gap: 4px; font-size: 10px; }
+.event-card-tier-more { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+.event-card-voting { width: fit-content; max-width: 100%; gap: 6px; padding: 6px 8px; font-size: 10px; line-height: 1.35; }
+.event-card-voting svg { flex: 0 0 auto; }
+.event-card-voting span { min-width: 0; }
+.dark .event-card-voting.tone-closed,
+:root[data-theme="dark"] .event-card-voting.tone-closed { color: #fed7aa; background: rgb(194 65 12 / .2); }
 
 .home-active-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .home-active-actions .button { flex: 1 1 auto; min-height: 40px; padding-inline: 12px; font-size: 11.8px; }

@@ -3,7 +3,6 @@ const net = require('node:net');
 const services = [
   { key: 'express', name: 'Express API', port: 3000, url: 'http://127.0.0.1:3000/' },
   { key: 'next', name: 'Next.js', port: 3001, url: 'http://127.0.0.1:3001/_next/static/development/_buildManifest.js' },
-  { key: 'vite', name: 'Vite', port: 5173, url: 'http://localhost:5173/' },
 ];
 
 function isPortInUse(port) {

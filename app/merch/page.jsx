@@ -1,5 +1,6 @@
 import MerchandisePage from '../../src/views/MerchandisePage.jsx';
+import { getAdminWhatsAppNumber } from '../../src/utils/admin-whatsapp.js';
 
 export default function MerchPage() {
-  return <MerchandisePage adminWhatsAppNumber={process.env.VITE_ADMIN_WHATSAPP || ''} />;
+  return <MerchandisePage adminWhatsAppNumber={getAdminWhatsAppNumber()} />;
 }

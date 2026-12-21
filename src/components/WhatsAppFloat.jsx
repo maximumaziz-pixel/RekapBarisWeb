@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { X } from "lucide-react";
-import { adminWhatsAppUrl } from "../utils/admin-whatsapp.js";
+import { adminWhatsAppUrl, getAdminWhatsAppNumber } from "../utils/admin-whatsapp.js";
 
 const chatUrl = adminWhatsAppUrl(
-  import.meta.env.VITE_ADMIN_WHATSAPP,
+  getAdminWhatsAppNumber(),
   "Halo Admin Rekap Baris, saya ingin bertanya."
 );
 

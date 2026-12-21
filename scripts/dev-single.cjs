@@ -4,18 +4,11 @@ const path = require('node:path');
 const { applyMemoryCap } = require('./dev-env.cjs');
 
 const projectRoot = path.resolve(__dirname, '..');
-const nextBinary = path.join(projectRoot, 'node_modules', 'next', 'dist', 'bin', 'next');
-const viteBinary = path.join(projectRoot, 'node_modules', 'vite', 'bin', 'vite.js');
 const nodemonBinary = path.join(projectRoot, 'node_modules', 'nodemon', 'bin', 'nodemon.js');
-
-const SINGLE_PORT = Number(process.env.DEV_PORT || 5173);
-const VITE_INTERNAL_PORT = Number(process.env.VITE_INTERNAL_PORT || 5174);
 const NEXT_PORT = Number(process.env.NEXT_DEV_PORT || 3001);
 
 const childEnv = {
   ...process.env,
-  DEV_PORT: String(SINGLE_PORT),
-  VITE_INTERNAL_PORT: String(VITE_INTERNAL_PORT),
   NEXT_DEV_PORT: String(NEXT_PORT),
 };
 
@@ -38,29 +31,11 @@ expressArgs.push('dev-server.js');
 const plan = [
   { name: 'express', label: 'Express API (3000)', command: process.execPath, args: [nodemonBinary, ...expressArgs] },
   {
-    name: 'vite',
-    label: `Vite (internal ${VITE_INTERNAL_PORT})`,
-    command: process.execPath,
-    args: [
-      viteBinary,
-      '--host', '127.0.0.1',
-      '--port', String(VITE_INTERNAL_PORT),
-      '--strictPort',
-      '--clearScreen', 'false',
-    ],
-  },
-  {
     name: 'next',
     label: `Next.js (${NEXT_PORT})`,
     // Lewat launcher agar NODE_PATH dan cache dev lokal Next.js tetap disiapkan.
     command: process.execPath,
     args: [path.join(__dirname, 'next-dev-launcher.cjs')],
-  },
-  {
-    name: 'proxy',
-    label: `Proxy satu-port (${SINGLE_PORT})`,
-    command: process.execPath,
-    args: [path.join(__dirname, 'dev-proxy.cjs')],
   },
 ];
 
@@ -101,8 +76,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 
 console.log(`[dev-single] NODE_OPTIONS=${applyMemoryCap()}`);
-console.log('[dev-single] Menyalakan Express, Vite, Next.js, dan proxy satu-port...');
+console.log('[dev-single] Menyalakan Express API (port 3000) dan Next.js (port 3001)...');
 
 for (const service of plan) start(service);
 
-console.log(`\n[dev-single] Buka SATU alamat ini setelah semua siap sekitar 1 menit: http://localhost:${SINGLE_PORT}\n`);
+console.log('\n[dev-single] Buka http://localhost:3001 untuk web; API Express tersedia di http://localhost:3000.\n');

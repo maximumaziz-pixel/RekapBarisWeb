@@ -1,9 +1,9 @@
 'use client';
 
 import { BarChart3, BadgeCheck, Mail, MapPin, MessageCircle, Target, Ticket, Vote } from 'lucide-react';
-import { adminWhatsAppUrl } from '../utils/admin-whatsapp.js';
+import { adminWhatsAppUrl, getAdminWhatsAppNumber } from '../utils/admin-whatsapp.js';
 
-const adminWhatsApp = adminWhatsAppUrl(process.env.VITE_ADMIN_WHATSAPP);
+const adminWhatsApp = adminWhatsAppUrl(getAdminWhatsAppNumber());
 const strengths = [
   { icon: BarChart3, title: 'Scoring Real-Time', description: 'Klasemen, penilaian juri, dan performa peserta diperbarui secara cepat dan transparan.' },
   { icon: Ticket, title: 'E-Ticketing Terintegrasi', description: 'Pembelian tiket kategori VVIP, VIP, dan Reguler dengan transaksi digital yang aman.' },

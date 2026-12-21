@@ -10,7 +10,7 @@ import AdminDashboardShell from './AdminDashboardShell.jsx';
 import AdminEventSummaryPanel from './AdminEventSummaryPanel.jsx';
 
 const DashboardPage = dynamic(
-  () => import('../../src/App.jsx').then((module) => module.DashboardPage),
+  () => import('../../src/AppShared.jsx').then((module) => module.DashboardPage),
   { ssr: false, loading: () => <main className="min-h-screen bg-brand-bg p-8 text-brand-muted">Memuat dashboard...</main> },
 );
 

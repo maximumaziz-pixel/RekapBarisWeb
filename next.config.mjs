@@ -5,6 +5,7 @@ const backendUrl = (process.env.API_TARGET || 'http://127.0.0.1:3000').replace(/
 /** Konfigurasi bersama; juga dipakai production tanpa perubahan. */
 const sharedConfig = {
   env: {
+    NEXT_PUBLIC_ADMIN_WHATSAPP: process.env.NEXT_PUBLIC_ADMIN_WHATSAPP || process.env.VITE_ADMIN_WHATSAPP || '',
     VITE_ADMIN_WHATSAPP: process.env.VITE_ADMIN_WHATSAPP || '',
   },
   async rewrites() {

@@ -8,14 +8,11 @@
     "dev:single": "node scripts/dev-single.cjs",
     "dev:server": "node scripts/dev-preflight.cjs express && node scripts/dev-run.cjs 512 node node_modules/nodemon/bin/nodemon.js --watch dev-server.js --watch server.js --watch backend --watch auth-password.js --watch phone.js --watch email.js --watch whatsapp.js --watch scoring.js --watch midtrans-notification.js dev-server.js",
     "dev:backend": "npm run dev:server",
-    "dev:client": "node scripts/dev-preflight.cjs vite && node scripts/dev-run.cjs 512 node node_modules/vite/bin/vite.js",
-    "dev:admin": "npm run dev:client",
     "dev:next": "node scripts/dev-preflight.cjs next && node scripts/dev-run.cjs 512 node scripts/next-dev-launcher.cjs",
     "dev:web": "npm run dev:next",
-    "dev:all": "node scripts/dev-preflight.cjs all && concurrently -k -m 3 \"npm:dev:client\" \"npm:dev:server\" \"npm:dev:next\"",
+    "dev:all": "node scripts/dev-preflight.cjs express,next && concurrently -k -m 2 \"npm:dev:server\" \"npm:dev:next\"",
     "typecheck": "node scripts/dev-run.cjs 768 node node_modules/typescript/bin/tsc --noEmit",
-    "build": "npm run build:client && npm run build:next",
-    "build:client": "vite build",
+    "build": "next build",
     "build:next": "next build",
     "start": "node server.js",
     "start:next": "next start -p 3001",
@@ -64,15 +61,13 @@
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
-    "@vitejs/plugin-react": "^5.2.0",
     "autoprefixer": "^10.4.22",
     "concurrently": "^9.2.1",
     "nodemon": "^3.1.10",
     "postcss": "^8.5.6",
     "prisma": "6.19.3",
     "tailwindcss": "^3.4.17",
-    "typescript": "^7.0.2",
-    "vite": "^6.4.6"
+    "typescript": "^7.0.2"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

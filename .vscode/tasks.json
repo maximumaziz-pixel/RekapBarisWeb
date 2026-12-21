@@ -2,8 +2,8 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"label": "Dev: Satu port, semua service (hemat RAM)",
-			"detail": "Satu perintah untuk semua. Buka http://localhost:5173 setelah stack siap.",
+			"label": "Dev: Next.js + Express (hemat RAM)",
+			"detail": "Next.js web di port 3001 dan Express API di port 3000.",
 			"type": "shell",
 			"command": "npm",
 			"args": [
@@ -14,25 +14,13 @@
 			"problemMatcher": []
 		},
 		{
-			"label": "Dev: Backend Express saja (hemat RAM)",
+			"label": "Dev: Express API saja (hemat RAM)",
 			"detail": "Satu service per sesi. Jalankan hanya satu task dev pada satu waktu.",
 			"type": "shell",
 			"command": "npm",
 			"args": [
 				"run",
 				"dev:server"
-			],
-			"isBackground": true,
-			"problemMatcher": []
-		},
-		{
-			"label": "Dev: Frontend Vite saja (hemat RAM)",
-			"detail": "Satu service per sesi. Jalankan hanya satu task dev pada satu waktu.",
-			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"dev:client"
 			],
 			"isBackground": true,
 			"problemMatcher": []

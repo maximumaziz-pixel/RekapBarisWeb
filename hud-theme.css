@@ -3089,7 +3089,7 @@ body .font-mono-label,
   }
 }
 
-/* Public pages reuse Vite components whose base styles use fixed light colors. */
+/* Public pages reuse shared components whose base styles use fixed light colors. */
 .public-page-title-row h1,
 .public-page-heading h1,
 .public-results-heading h1 {

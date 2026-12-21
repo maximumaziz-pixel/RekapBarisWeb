@@ -12,13 +12,13 @@ Ekosistemnya terdiri dari lima kelompok pengguna:
 4. **Dewan Juri** melihat event/peserta yang ditugaskan kepadanya dan mengirimkan nilai berdasarkan format penilaian event.
 5. **Peserta** mendaftar ke event, melengkapi data tim dan personel, memantau status pendaftaran, serta melihat riwayat hasil dan penilaian yang tersedia.
 
-Data utama berada di PostgreSQL dan dimodelkan dengan Prisma. Model `Event` menghubungkan jadwal dan konfigurasi event dengan pendaftaran, peserta, penugasan juri, dan skor. Data yang dikelola di dashboard menjadi sumber bagi tampilan hasil dan portal terkait. Express menyediakan API operasional yang digunakan antarmuka React/Vite; Next.js menyediakan route publik serta portal Peserta dan Juri. Implementasi mempunyai beberapa permukaan UI yang berdampingan: navigasi publik dan dashboard Vite, serta route Next.js. Halaman yang namanya serupa tidak selalu memakai komponen atau sumber data yang sama; rincian perbedaan yang diketahui disebutkan pada bagian terkait.
+Data utama berada di PostgreSQL dan dimodelkan dengan Prisma. Model `Event` menghubungkan jadwal dan konfigurasi event dengan pendaftaran, peserta, penugasan juri, dan skor. Next.js App Router adalah satu-satunya frontend; Express tetap menyediakan API operasional dan berjalan terpisah pada port 3000.
 
 ## Halaman Publik dan Pengunjung
 
-### Navigasi publik pada aplikasi Vite
+### Navigasi publik
 
-Navigasi utama yang didefinisikan di aplikasi publik berisi **Home**, **Event**, **Result**, **E-Voting**, **E-Ticketing**, **Merch**, dan **Tentang**. Kontrol akun berubah mengikuti sesi: pengunjung dapat masuk atau mendaftar; akun yang sudah masuk memperoleh akses ke dashboard sesuai role dan kontrol keluar. Halaman-halaman ini tidak semuanya memakai mekanisme data atau interaksi yang identik dengan route Next.js bernama serupa.
+Navigasi utama berisi **Home**, **Event**, **Result**, **E-Voting**, **E-Ticketing**, **Merch**, dan **Tentang**. Kontrol akun berubah mengikuti sesi: pengunjung dapat masuk atau mendaftar; akun yang sudah masuk memperoleh akses ke dashboard sesuai role dan kontrol keluar.
 
 #### Home — `/`
 
@@ -31,7 +31,7 @@ Navigasi utama yang didefinisikan di aplikasi publik berisi **Home**, **Event**,
 
 - **Tujuan:** menampilkan informasi event agar pengunjung dapat menemukan kompetisi.
 - **Tampilan:** daftar kartu event memuat informasi ringkas seperti poster/gambar, nama, lokasi atau jadwal, kategori/tingkatan dan status ketersediaan yang tersedia pada datanya.
-- **Alur di aplikasi Vite:** tab Event menggunakan data event dari API. Pengunjung menelusuri daftar dan informasi ringkas yang ditampilkan; pendaftaran serta verifikasi dilanjutkan melalui akun dan alur role Peserta/Penyelenggara.
+- **Alur halaman Event:** menggunakan data event dari API. Pengunjung menelusuri daftar dan informasi ringkas yang ditampilkan; pendaftaran serta verifikasi dilanjutkan melalui akun dan alur role Peserta/Penyelenggara.
 - **Route Next.js:** `/events` merupakan halaman mandiri dengan data contoh statis; tombol detail pada halaman itu tidak menjalankan alur detail/pengajuan pendaftaran yang terhubung ke API. Jangan menganggap halaman tersebut sebagai dashboard pendaftaran.
 - **Kartu/tombol:** kartu menyajikan ringkasan event; kontrol detail yang tampak pada route mandiri tidak menjamin navigasi atau transaksi lanjutan.
 
@@ -51,14 +51,13 @@ Navigasi utama yang didefinisikan di aplikasi publik berisi **Home**, **Event**,
 - **Batas voting:** jadwal penutupan dapat ditetapkan berbeda untuk setiap tingkatan. Halaman menampilkan hasil setelah batas tingkatannya tercapai; Express memeriksa ulang jadwal dan status terlaksana sebelum membuat transaksi vote.
 - **Pemisahan route:** pemilihan event dan tingkatan merupakan alur E-Voting tersendiri, bukan tautan ke detail `/events`; tidak ada pemeriksaan login untuk memulai pembelian.
 
-#### E-Ticketing — tab `tickets`; route Next.js `/e-tiketing`
+#### E-Ticketing — tab `tickets`; route Next.js `/ticketing`
 
 - **Alur tamu:** pilih event, pilih tingkatan, lalu pilih peserta/tim pada bagian **Pilih Untuk Tonton Siapa**. Isi kategori/jadwal tiket yang ditawarkan, jumlah tiket, nama pembeli, dan nomor WhatsApp untuk proses e-ticket; akun tidak diwajibkan.
 - **Kartu peserta dan tiket:** kartu peserta menampilkan identitas tampil dan tingkatan yang tersedia. Rincian pembelian menampilkan pilihan tiket, jumlah, harga, dan ringkasan nominal.
 - **Checkout:** harga per tiket dan total dihitung/divalidasi oleh API menggunakan konfigurasi server. Pembayaran publik menggunakan alur Midtrans Snap. Setelah konfirmasi pembayaran, informasi e-ticket/QR atau barcode disiapkan/dikirim melalui alur notifikasi yang dikonfigurasi.
 - **Kategori dan pemindaian:** event dapat memiliki beberapa kategori dengan harga/kuota masing-masing. QR tiket berisi token unik, berlaku pada tanggal jadwal tiket di WIB, dan endpoint `POST /api/scan/ticket` menandai pemindaian pertama sebagai terpakai.
 - **Pemisahan route:** halaman ini mempunyai pemilihan event/tingkatan dan checkout tiket tersendiri; kartu event tidak diarahkan ke proses pendaftaran `/events`.
-- **Route bernama mirip:** `/e-ticketing` dan `/ticketing` juga terdapat pada aplikasi Next.js. Keduanya tidak boleh diasumsikan identik dengan `/e-tiketing`; route `/e-tiketing` adalah ejaan yang dipakai tautan/fitur E-Tiketing yang dibahas di atas.
 
 #### Merch — tab `merch`; route Next.js `/merch`
 
@@ -76,7 +75,7 @@ Navigasi utama yang didefinisikan di aplikasi publik berisi **Home**, **Event**,
 
 - **Masuk:** form meminta kredensial akun dan mengirimkannya ke mekanisme autentikasi aplikasi. Role yang berhasil dikenali menentukan halaman/dashboard tujuan.
 - **Daftar:** form registrasi mengumpulkan identitas dan informasi akun yang diperlukan. Akun dengan status yang menunggu verifikasi tidak otomatis memperoleh akses role terproteksi.
-- **Modal SPA:** `AuthModal` menyediakan tampilan autentikasi yang dapat dipakai dari aplikasi Vite; mode login/registrasi dan tombol penutup mengatur perpindahan/penutupan modal.
+- **Modal SPA:** `AuthModal` menyediakan tampilan autentikasi; mode login/registrasi dan tombol penutup mengatur perpindahan/penutupan modal.
 - **Proteksi:** route portal Peserta dan Juri memeriksa sesi serta role. Guest checkout E-Voting dan E-Ticketing merupakan pengecualian dan dapat dimulai tanpa akun.
 
 ## Akun Admin
@@ -240,7 +239,7 @@ Sidebar Penyelenggara menyediakan **Dashboard**, **Pendaftaran**, **Konfigurasi 
 
 ### Route, autentikasi, dan menu kerja
 
-Portal Next.js menyediakan `/juri/dashboard` dan `/juri/scoring/[eventId]/[participantId]`. Halaman kerja memerlukan sesi dengan role `DEWAN_JURI`; data event/peserta yang dapat dibuka mengikuti penugasan juri. Aplikasi Vite juga mempunyai cabang dashboard Juri, sehingga permukaan yang terlihat dapat berbeda, tetapi keduanya ditujukan untuk input/rekap penilaian.
+Next.js menyediakan `/juri/dashboard` dan `/juri/scoring/[eventId]/[participantId]`. Halaman kerja memerlukan sesi dengan role `DEWAN_JURI`; data event/peserta yang dapat dibuka mengikuti penugasan juri.
 
 ### Dashboard Juri
 
@@ -309,27 +308,27 @@ Skema Prisma memuat model akun dan sesi (`User`, `Account`, `Session`, `Verifica
 
 ## Gaya Visual dan Ukuran Komponen
 
-Antarmuka tidak memakai satu ukuran tetap untuk semua tombol atau kartu. Aplikasi Vite memakai stylesheet khusus `src/styles.css` (dengan direktif Tailwind) dan beberapa komponen React; portal Next.js memakai Tailwind utility class serta token dan aturan komponen di `app/globals.css`. Ikon antarmuka berasal dari `lucide-react`. Ukuran kartu selain yang disebut eksplisit di bawah ditentukan oleh isi dan breakpoint layar, bukan ukuran universal.
+Antarmuka tidak memakai satu ukuran tetap untuk semua tombol atau kartu. Next.js memakai Tailwind utility class, stylesheet bersama `src/styles.css`, serta token dan aturan komponen di `app/globals.css`. Ikon antarmuka berasal dari `lucide-react`. Ukuran kartu selain yang disebut eksplisit di bawah ditentukan oleh isi dan breakpoint layar, bukan ukuran universal.
 
 ### Warna dan latar
 
-- **Tema terang:** latar halaman menggunakan warna biru-putih pucat (`#f5faff` pada Vite; token `brand-bg` biru-abu muda pada Next.js), permukaan/kartu umumnya putih, teks biru tua, garis tepi abu-biru, dan warna aksen biru.
+- **Tema terang:** latar halaman menggunakan token `brand-bg` biru-abu muda, permukaan/kartu umumnya putih, teks biru tua, garis tepi abu-biru, dan warna aksen biru.
 - **Tema gelap:** token latar dan permukaan berubah ke biru navy/abu gelap, teks menjadi terang, dan garis tepi ikut menyesuaikan. Mode gelap tersedia melalui token tema pada stylesheet; pemakaian aktual bergantung pada halaman/komponen.
 - **Aksen:** nama token `brand-gold` masih digunakan di beberapa tempat, tetapi nilainya saat ini cyan/toska (`#00a6c6` di tema terang dan `#2dbfd6` di tema gelap), bukan emas literal. Bagian tertentu seperti aksen ikon Juri dapat memakai warna emas tersendiri.
-- **Latar dekoratif:** hero Home Vite menggunakan gradien radial cyan dan gradien vertikal di atas warna tema, ditambah pola titik/garis diagonal dengan opasitas rendah. Portal Next.js menyediakan kelas `.bg-batik-pattern` dengan pola radial dan diagonal berulang pada grid 30 px dan 24 px. Ini adalah dekorasi latar, bukan gambar latar tunggal yang digunakan semua halaman.
+- **Latar dekoratif:** hero Home menggunakan gradien radial cyan dan gradien vertikal di atas warna tema, ditambah pola titik/garis diagonal dengan opasitas rendah. Kelas `.bg-batik-pattern` menggunakan pola radial dan diagonal berulang pada grid 30 px dan 24 px. Ini adalah dekorasi latar, bukan gambar latar tunggal yang digunakan semua halaman.
 
 ### Tombol
 
-- **Tombol Vite umum (`.button`):** `inline-flex`, tinggi minimum **42 px**, padding horizontal **17 px**, jarak ikon-teks **9 px**, radius **9 px**, font **12,8 px**, tebal 700. Tombol utama berwarna biru dengan bayangan; tombol outline memakai permukaan putih dan garis tepi; tombol quiet transparan.
-- **Varian ukuran Vite:** `.button-small` tinggi minimum **33 px**, padding horizontal **11 px**, font **11,8 px**; `.button-large` tinggi minimum **52 px**, padding horizontal **20 px**, font **13,9 px**, radius **11 px**.
+- **Tombol umum (`.button`):** `inline-flex`, tinggi minimum **42 px**, padding horizontal **17 px**, jarak ikon-teks **9 px**, font **12,8 px**, tebal 700. Tombol utama berwarna biru dengan bayangan; tombol outline memakai permukaan putih dan garis tepi; tombol quiet transparan.
+- **Varian ukuran:** `.button-small` tinggi minimum **33 px**, padding horizontal **11 px**, font **11,8 px**; `.button-large` tinggi minimum **52 px**, padding horizontal **20 px**, font **13,9 px**.
 - **Aksi kartu peserta:** tombol vote/tiket memiliki tinggi minimum **40 px**, padding horizontal **15 px**, radius **8 px**, font **11 px**, dan gradien biru; aksi publik vote/tiket memakai gradien hijau.
 - **Komponen Next.js `ActionButton`:** menggunakan kelas Tailwind; tinggi minimum **44 px** (`min-h-11`), padding horizontal **16 px** (`px-4`), radius **6 px** (`rounded-md`), font **14 px** (`text-sm`). Variannya `primary`, `gold`, `secondary`, dan `quiet`; saat loading tombol nonaktif dan menampilkan ikon putar dari Lucide.
 - **Tombol Juri:** tombol mulai Juri memiliki tinggi minimum **46 px** dan padding horizontal **20 px**. Tombol lain dapat memiliki ukuran yang diatur oleh komponen/halaman masing-masing.
-- **Interaksi dan aksesibilitas:** tombol yang dapat dipakai menunjukkan pointer; tombol nonaktif memakai kursor larangan dan opasitas lebih rendah. Fokus keyboard ditandai outline yang kontras. Hover tombol umum Vite dapat sedikit terangkat dan berubah bayangan/warna.
+- **Interaksi dan aksesibilitas:** tombol yang dapat dipakai menunjukkan pointer; tombol nonaktif memakai kursor larangan dan opasitas lebih rendah. Fokus keyboard ditandai outline yang kontras. Hover tombol umum dapat sedikit terangkat dan berubah bayangan/warna.
 
 ### Kartu dan grid
 
-- **Kartu event Vite:** `.event-card` memiliki permukaan tema, garis tepi 1 px, radius **13 px**, dan animasi masuk; tidak memiliki lebar/tinggi tetap. Grid berisi **1 kolom** pada layar sempit, **2 kolom mulai 768 px**, **3 mulai 1024 px**, dan **4 mulai 1280 px**. Poster memakai rasio **1,72:1** (di breakpoint ponsel berubah menjadi **1,95:1**); isi kartu memakai padding sekitar **15 px**.
+- **Kartu event:** `.event-card` memiliki permukaan tema, garis tepi 1 px, radius **13 px**, dan animasi masuk; tidak memiliki lebar/tinggi tetap. Grid berisi **1 kolom** pada layar sempit, **2 kolom mulai 768 px**, **3 mulai 1024 px**, dan **4 mulai 1280 px**. Poster memakai rasio **1,72:1** (di breakpoint ponsel berubah menjadi **1,95:1**); isi kartu memakai padding sekitar **15 px**.
 - **Kartu pilihan event E-Voting:** `.voting-event-choice` membentang responsif pada grid `auto-fit` dengan lebar minimum kolom **230 px**, tinggi minimum **214 px**, padding **12 px**, dan radius **11 px**. Area gambar/kartu poster internal tingginya **96 px**. Jumlah kolom akhirnya mengikuti lebar viewport.
 - **Kartu peserta/leaderboard:** `.competition-participant-card` dan `.leaderboard-score-card` memakai layout grid, tinggi minimum **90 px**, padding **13 px 16 px**, jarak antarkolom **14 px**, garis tepi 1 px, radius **12 px**, bayangan ringan, dan animasi masuk. Kotak nomor tampil/peringkat berukuran **52 × 52 px**; logo peserta juga **52 × 52 px** berbentuk lingkaran. Aksi dan kolom dapat berpindah baris pada layar kecil; karena itu kartu tidak punya lebar tetap.
 - **Kartu peserta dan dashboard Next.js:** panel, modal, kartu autentikasi dan kartu peserta memakai utilitas Tailwind serta aturan CSS khusus, termasuk radius **14 px** untuk beberapa panel/modal. Ukuran dashboard disusun ulang melalui breakpoint; bukan semua kartu memiliki tinggi yang sama. Contoh, metrik Juri memiliki tinggi minimum **148 px** dan tombol mulai Juri **46 px**.
@@ -350,16 +349,16 @@ Antarmuka tidak memakai satu ukuran tetap untuk semua tombol atau kartu. Aplikas
 
 ## Arsitektur role dan alur data
 
-PostgreSQL melalui Prisma adalah sumber data utama. Next.js melayani portal Peserta dan Juri; React/Vite bersama Express melayani halaman publik serta dashboard Penyelenggara, Admin, dan Tim Rekap. Kedua UI membaca dan menulis database yang sama melalui API masing-masing—jangan menyimpan salinan skor atau status pendaftaran sebagai state permanen di browser.
+PostgreSQL melalui Prisma adalah sumber data utama. Next.js App Router melayani seluruh halaman frontend; Express menyediakan API dan Socket.IO. Frontend membaca/menulis data melalui API Express—jangan menyimpan salinan skor atau status pendaftaran sebagai state permanen di browser.
 
 ```mermaid
 flowchart LR
   P[Peserta - Next.js] -->|pendaftaran, profil, riwayat| API[Next.js API]
   JN[Juri - Next.js] -->|skor sesuai penugasan| API
-  JV[Juri - Vite] -->|skor sesuai penugasan| X
-  O[Penyelenggara - Vite] -->|event, verifikasi, konfigurasi| X[Express API]
-  A[Admin - Vite] -->|akun, event, konfigurasi global| X
-  R[Tim Rekap - Vite] -->|rekap dan hasil| X
+  JV[Juri - Next.js] -->|skor sesuai penugasan| X
+  O[Penyelenggara - Next.js] -->|event, verifikasi, konfigurasi| X[Express API]
+  A[Admin - Next.js] -->|akun, event, konfigurasi global| X
+  R[Tim Rekap - Next.js] -->|rekap dan hasil| X
   API --> DB[(PostgreSQL / Prisma)]
   X --> DB
   DB -->|status pendaftaran dan nilai terbaru| API
@@ -393,62 +392,24 @@ Untuk VPS/domain, siapkan tambahan:
 - IP publik VPS.
 - Koneksi SSH ke VPS.
 
-## Uji Coba Lokal Mode Hemat RAM (4GB)
+## Pengembangan lokal
 
-Bagian ini khusus untuk laptop dengan **RAM total 4GB**, di mana sisa RAM efektif untuk server pengembangan hanya sekitar 512MB–1GB. Semua perintah di bagian ini **tidak mengubah fitur, tampilan, data, maupun hasil build production**; yang berubah hanya cara menjalankan mode development agar laptop tidak hang atau kehabisan memori.
-
-### Cara tercepat: satu perintah, satu port
-
-Jalankan **hanya satu perintah ini** dari root proyek:
+Next.js App Router menjalankan frontend pada port **3001**; Express API dan Socket.IO berjalan terpisah pada port **3000**. Pastikan PostgreSQL dan `.env` sudah siap, lalu jalankan dari root proyek:
 
 ```powershell
 npm run dev
 ```
 
-Perintah ini menyalakan Express, Vite, dan Next.js sekaligus lalu menggabungkannya di balik **satu pintu** di <http://localhost:5173>—meniru pembagian rute Nginx di production. Buka satu alamat itu saja untuk dashboard, halaman publik, portal peserta/juri, dan API. Port internal (3000, 3001, 5174) tidak perlu dibuka di browser.
+Perintah ini hanya menyalakan Express dan Next.js. Buka <http://localhost:3001> untuk web dan <http://localhost:3000/api/health> untuk memeriksa API. Hentikan keduanya dengan `Ctrl+C`.
 
-Catatan:
+Untuk menjalankan satu service saja:
 
-- Semua empat proses dibatasi 512MB (lihat `[dev-single] NODE_OPTIONS=...` di output), jadi tetap ringan di RAM kecil. Pantau sisa RAM dengan Task Manager; di RAM 4GB sisa efisien biasanya berkisar 300–600MB.
-- Kesiapan pertama butuh sekitar 1–2 menit karena Vite, Next.js, dan Turbopack menyiapkan cache. Setelah itu hot reload bekerja normal.
-- Hentikan seluruh stack dengan **`Ctrl+C`** sekali di terminal yang sama.
-- Bila port 5173, 3000, 3001, atau 5174 sudah dipakai proses lain, hentikan proses tersebut lebih dulu.
+| Modul | Perintah | Port |
+| --- | --- | --- |
+| Express API / Socket.IO | `npm run dev:server` | 3000 |
+| Next.js App Router | `npm run dev:next` | 3001 |
 
-### Alternatif: satu modul per sesi (paling hemat RAM)
-
-Bila sisa RAM benar-benar sempit, jalankan **hanya satu** perintah berikut pada satu waktu:
-
-| Modul yang diuji | Perintah | Port | URL |
-| --- | --- | --- | --- |
-| API / backend saja | `npm run dev:server` | 3000 | <http://localhost:3000/api/health> |
-| Dashboard & halaman publik (React/Vite) | `npm run dev:client` | 5173 | <http://localhost:5173> |
-| Portal peserta/juri (Next.js) | `npm run dev:next` | 3001 | <http://localhost:3001/login> |
-
-Catatan:
-
-- Halaman Vite memanggil API melalui proxy ke port 3000. Saat menguji halaman Vite yang mengambil data, jalankan `npm run dev:server` di **terminal kedua**—dua proses ini masih aman untuk RAM 4GB karena keduanya dibatasi 512MB.
-- **Jangan** menjalankan `npm run dev:client` dan `npm run dev:next` bersamaan di laptop 4GB bila RAM sudah mepet; keduanya proses bundler besar.
-- Pemeriksaan port kini **per modul**: menjalankan `npm run dev:client` tidak akan gagal hanya karena port Next.js sedang dipakai.
-- Menghentikan server selalu dengan `Ctrl+C` di terminal yang menjalankannya.
-
-### Setup minimal (sekali saja)
-
-1. Pastikan PostgreSQL berjalan dan database sudah dimigrasi (lihat Langkah 2–4). Cek cepat: `Test-NetConnection localhost -Port 5432` mengembalikan `TcpTestSucceeded : True`.
-2. Pastikan `.env` sudah ada dan `JWT_SECRET` minimal 32 karakter.
-3. Pilih task VS Code pada **Terminal > Run Task**, atau jalankan perintahnya langsung dari terminal. Task yang tersedia:
-   - `Dev: Satu port, semua service (hemat RAM)` (setara `npm run dev`)
-   - `Dev: Backend Express saja (hemat RAM)`
-   - `Dev: Frontend Vite saja (hemat RAM)`
-   - `Dev: Next.js saja (hemat RAM)`
-   - `Type check manual (bukan build deploy)`
-
-### Yang diubah agar hemat RAM
-
-- Setiap proses dev dijalankan dengan batas keras heap Node.js `--max-old-space-size=512` melalui `scripts/dev-run.cjs`/`scripts/dev-single.cjs`. Tidak ada proses dev yang boleh tumbuh tanpa batas melewati batas ini.
-- `npm run dev` menyalakan semua layanan di balik **satu proxy** (`scripts/dev-proxy.cjs`) yang meniru pembagian rute Nginx, sehingga hanya ada satu port yang perlu dibuka.
-- `next.config.mjs` memakai opsi hemat RAM **hanya di phase development**: `experimental.cpus: 1` untuk membatasi jumlah worker build Next.js, `preloadEntriesOnStart` mati (tidak memuat semua modul di awal), source map server & Turbopack mati, dev validation worker mati (satu proses lebih sedikit), garbage collection Turbopack aktif, dan lazy dynamic import aktif (modul yang tidak dipakai tidak dikompilasi). Phase production tidak tersentuh.
-- `vite.config.js` mematikan source map dev dan pre-transform otomatis, serta mengecualikan folder berat dari watcher (hanya saat `vite` dijalankan sebagai dev server, bukan `vite build`).
-- `.vscode/settings.json` membatasi TSServer 512MB, mengecualikan folder berat dari watcher/search/index, dan mematikan background task VS Code yang boros (auto-fetch git, auto-detect npm/task). Pengaturan yang bersifat aplikasi (telemetry, auto-update ekstensi) tidak dapat diterapkan lewat workspace ini; matikan manual di level user bila perlu.
+Proxy opsional tidak dinyalakan oleh `npm run dev`; `scripts/dev-proxy.cjs` tetap tersedia bila perlu satu pintu lokal. `.vscode/settings.json` membatasi pemakaian memori TypeScript dan mengecualikan folder berat dari watcher/search/index.
 
 ### Yang harus dihindari agar laptop tidak hang
 
@@ -469,12 +430,12 @@ Type checking tidak berjalan saat dev server. Jalankan hanya saat dibutuhkan:
 npm run typecheck
 ```
 
-Perintah tersebut menjalankan `tsc --noEmit` dengan batas 768MB dan tidak pernah dipanggil otomatis oleh `next dev`. Build production tetap menjalankan type check seperti aturan bawaan Next.js (`npm run build:next`).
+Perintah tersebut menjalankan `tsc --noEmit` dengan batas 768MB dan tidak pernah dipanggil otomatis oleh `next dev`. Build production juga menjalankan type check melalui `npm run build`.
 
 ### Optimasi bundle tanpa mengubah alur aplikasi
 
 - Bagian pengelolaan event pada dashboard dimuat saat dibuka melalui `React.lazy`; fallback dashboard yang sama tetap digunakan.
-- Vite melakukan tree-shaking pada import bernama yang dipakai UI. Next.js juga mengoptimalkan import `lucide-react` secara bawaan, jadi konfigurasi production bersama tidak perlu diubah.
+- Next.js mengoptimalkan import `lucide-react` secara bawaan, jadi konfigurasi production bersama tidak perlu diubah.
 - Audit referensi menemukan `pdfkit`, `react-icons`, `react-router-dom`, dan `@types/jsonwebtoken` tidak dipakai oleh source atau script proyek; dependency tersebut telah dilepas.
 
 ## Struktur folder penting
@@ -486,14 +447,13 @@ deploy/nginx/           Contoh konfigurasi Nginx
 prisma/                 Struktur database, migrasi, dan seed akun staf
 public/                 Logo dan aset publik
 scripts/                Skrip bantu dev (satu-port, preflight port, batas RAM, launcher Next)
-src/                    Aplikasi React/Vite, komponen, dan CSS
+src/                    Komponen dan utilitas yang dipakai frontend Next.js
 tests/                  Tes otomatis backend
 server.js               Entry point server utama
-vite.config.js          Konfigurasi frontend dan proxy API saat lokal
 package.json            Perintah proyek dan daftar dependency
 ```
 
-Server Express menyediakan aplikasi utama dan API di port **3000**. Saat pengembangan, Vite berjalan di **5173** dan Next.js di **3001**. Mode `npm run dev` menggabungkan ketiganya di balik satu pintu pada port **5173** (Vite internal memakai 5174) sehingga cukup satu alamat dibuka. Untuk menguji satu modul saja tersedia `npm run dev:server`, `npm run dev:client`, dan `npm run dev:next`. Pemeriksaan awal mencegah proses kedua mengambil port yang sama: jika semua port yang diperiksa sudah digunakan, perintah tidak membuat stack duplikat; jika hanya sebagian port terpakai, perintah menampilkan port yang bentrok agar proses lama dapat dihentikan dengan `Ctrl+C` sebelum mencoba lagi. Vite menggunakan port tetap agar tidak diam-diam berpindah ke port lain. Portal login/registrasi dan akun peserta dilayani Next.js. Di VPS, Nginx meneruskan rute tersebut ke Next.js dan aplikasi lainnya ke Express. PostgreSQL memakai port database **5432** secara default.
+Next.js App Router menyediakan seluruh frontend di port **3001**; Express API/Socket.IO berjalan terpisah di port **3000**. `npm run dev` menyalakan kedua service, sedangkan `npm run dev:server` dan `npm run dev:next` dapat dijalankan secara terpisah. PostgreSQL memakai port database **5432** secara default.
 
 NextAuth dan Express berbagi cookie sesi `rb_session` yang ditandatangani dengan `JWT_SECRET` yang sama. Atur `JWT_SECRET` ke nilai acak minimal 32 karakter; sesi berlaku 7 hari. Atur `AUTH_TRUST_HOST=true` saat Next.js berada di balik proxy tepercaya. Jika Google OAuth diaktifkan, tambahkan callback `http://localhost:3001/api/auth/callback/google` di Google Cloud Console untuk lokal dan `https://rekapbaris.com/api/auth/callback/google` untuk production. Callback OAuth lama Express (`/api/auth/google/callback`) tetap digunakan oleh aplikasi utama.
 
@@ -564,7 +524,7 @@ Jika `.env` sudah ada, menyalin atau memperbarui `.env.example` **tidak** mengub
 
 Pengaturan integrasi Google, Midtrans, Fonnte, dan SMTP boleh dikosongkan jika belum digunakan. Gunakan kunci **Sandbox** Midtrans saat mencoba pembayaran.
 
-Untuk mengaktifkan tombol WhatsApp admin, isi `VITE_ADMIN_WHATSAPP` dengan nomor WhatsApp resmi dalam format internasional Indonesia (awalan `62`, tanpa `+`, spasi, atau tanda hubung; contoh format: `6281234567890`). Nilai ini dipakai oleh tombol chat aplikasi Vite, kontak merchandise di API, dan halaman Tentang Next.js. Nomor tersebut memang dikirim ke bundle browser sebagai kontak publik—jangan pernah memakai variabel `VITE_*` untuk token atau secret. Setelah mengubah `.env`, restart server pengembangan; untuk production, rebuild aplikasi agar nomor baru masuk ke bundle.
+Untuk mengaktifkan tombol WhatsApp admin, isi `NEXT_PUBLIC_ADMIN_WHATSAPP` dengan nomor WhatsApp resmi dalam format internasional Indonesia (awalan `62`, tanpa `+`, spasi, atau tanda hubung; contoh format: `6281234567890`). `VITE_ADMIN_WHATSAPP` tetap didukung sebagai fallback untuk `.env` lama. Nomor tersebut memang dikirim ke browser sebagai kontak publik—jangan pernah memakai variabel `NEXT_PUBLIC_*` atau `VITE_*` untuk token atau secret. Setelah mengubah `.env`, restart server pengembangan; untuk production, rebuild aplikasi agar nomor baru masuk ke bundle.
 
 ## Langkah 4: Siapkan struktur database dan akun staf
 
@@ -596,7 +556,7 @@ Atur username, nama, dan password akun seed melalui variabel `SEED_*_USER_NAME`,
 
 ### Tutorial: daftar akun dan membuka Dashboard Dewan Juri
 
-1. **Pastikan pilihan peran terlihat.** Jalankan aplikasi utama dengan `npm run dev:server` dan `npm run dev:client` (dua terminal), lalu buka <http://localhost:5173>. Tekan **Daftar** dan pilih **Dewan Juri**. Lengkapi nama, nomor WhatsApp, asosiasi/instansi, email, dan password. Jika opsi tidak terlihat, pastikan Anda membuka aplikasi utama pada port `5173`, bukan halaman lama atau aplikasi Next.js pada port `3001`.
+1. **Pastikan pilihan peran terlihat.** Jalankan `npm run dev`, lalu buka <http://localhost:3001>. Tekan **Daftar** dan pilih **Dewan Juri**. Lengkapi nama, nomor WhatsApp, asosiasi/instansi, email, dan password.
 2. **Tunggu persetujuan untuk akun yang didaftarkan sendiri.** Pendaftaran Dewan Juri publik dibuat menunggu persetujuan Admin/Tim Rekap; akun tersebut belum dapat masuk sampai statusnya disetujui dan aktif. Jika ingin akun juri seed yang langsung aktif, isi `SEED_JURI1_PASSWORD` dan/atau `SEED_JURI2_PASSWORD` pada `.env`, lalu jalankan `npm run prisma:seed`. Username dan nama default sudah dicantumkan di `.env.example` dan dapat Anda ubah.
 3. **Masuk dan buka dashboard.** Login menggunakan username seed yang dipilih (default `juri1` atau `juri2`), email juri seed, atau kredensial akun yang telah disetujui. Pilih **Dashboard** pada navigasi, lalu ikuti alur **pilih event → pilih tingkatan → pilih peserta**. Daftar peserta menunjukkan status penilaian dan apakah nilai sudah terkirim ke server.
 4. **Jika tugas belum muncul, periksa penugasan.** Admin harus menyetujui event, mengatur konfigurasi kriteria penilaian, lalu menetapkan akun juri dan kategori yang dinilai pada event itu. Perubahan tugas disimpan per event; memegang role Dewan Juri saja tidak otomatis memberi akses ke event atau kategori.
@@ -660,19 +620,16 @@ Pastikan PostgreSQL sedang berjalan dan migrasi database berhasil. Cara paling s
 npm run dev
 ```
 
-Setelah semua layanan siap (sekitar 1 menit), buka **<http://localhost:5173>** saja. Semua rute dilayani dari port itu, meniru Nginx di production: portal peserta/juri Next.js, dashboard dan halaman publik React/Vite, serta API dan Socket.IO Express. Anda tidak perlu berpindah port.
+Setelah layanan siap, buka <http://localhost:3001> untuk frontend. Express API dan Socket.IO tetap berjalan di port 3000.
 
 Bila ingin menguji **satu modul saja** (paling hemat RAM bila sisa memori sangat sedikit), jalankan salah satu perintah ini, satu per sesi:
 
 ```bash
 npm run dev:server   # backend/API Express + Socket.IO (port 3000)
-npm run dev:client   # aplikasi React/Vite (port 5173) untuk dashboard & halaman publik
-npm run dev:next     # portal peserta/juri Next.js (port 3001)
+npm run dev:next     # seluruh frontend Next.js App Router (port 3001)
 ```
 
-Port tetap dipakai (5173, 3000, 3001, dan port internal Vite 5174 saat mode satu-port). Pemeriksaan awal berjalan per modul, sehingga `npm run dev:client` tidak terganggu oleh port Next.js. Jangan menyalakan dua proses untuk port yang sama.
-
-Portal peserta/juri Next.js dan halaman Vite sama-sama memakai backend Express di port 3000.
+Pemeriksaan awal berjalan per service. Jangan menyalakan dua proses untuk port yang sama.
 
 Pada Windows, sebelum Next.js dijalankan, skrip otomatis mengarahkan cache development `.next/dev` ke `%LOCALAPPDATA%\RekapBarisWeb\next-dev-cache` melalui junction. Source code dan hasil production build tetap berada di folder proyek. Peringatan `Slow filesystem detected` adalah hasil pengukuran waktu akses filesystem Next.js, bukan error aplikasi; Next.js masih dapat berjalan normal. Bila peringatan tetap muncul, hentikan server Next.js dengan `Ctrl+C` dan jalankan ulang. Jika perlu menghilangkannya, pindahkan proyek ke disk lokal/Dev Drive yang lebih cepat dan periksa dampak antivirus—jangan mengecualikan seluruh drive.
 
@@ -680,8 +637,8 @@ Jika peringatan tetap muncul setelah restart, kemungkinan I/O folder lokal diper
 
 Buka alamat berikut di browser:
 
-- **Semua lewat satu port (mode `npm run dev`):** <http://localhost:5173> — dashboard, halaman publik, portal peserta/juri, dan API.
-- **Login dan portal peserta (mode `npm run dev:next`):** <http://localhost:3001/login> dan <http://localhost:3001/peserta/dashboard>
+- **Frontend (mode `npm run dev` atau `npm run dev:next`):** <http://localhost:3001>
+- **API (mode `npm run dev` atau `npm run dev:server`):** <http://localhost:3000/api/health>
 
 ## Langkah pembaruan setelah revisi lokal dan VPS
 
@@ -695,11 +652,10 @@ git status --short
 npx prisma validate
 npx prisma generate
 npm run typecheck
-npm run build:client
-npm run build:next
+npm run build
 ```
 
-Bangun satu target pada satu waktu pada laptop dengan RAM terbatas. Untuk perubahan backend, cek juga sintaks dengan `node --check backend\server.cjs`; backend Express berjalan lewat `npm run dev:server`, aplikasi Vite lewat `npm run dev:client`, dan portal Next.js lewat `npm run dev:next`. Jangan menerapkan migrasi ke database VPS dari komputer lokal.
+Untuk perubahan backend, cek juga sintaks dengan `node --check backend\server.cjs`; Express berjalan lewat `npm run dev:server` dan frontend Next.js lewat `npm run dev:next`. Jangan menerapkan migrasi ke database VPS dari komputer lokal.
 
 Jika skema Prisma berubah, tinjau file `prisma\migrations\<timestamp>_<nama>\migration.sql`, pastikan migrasi tidak menghapus/mereset data, lalu arahkan `DATABASE_URL` ke database development lokal sebelum menjalankan:
 
@@ -722,31 +678,28 @@ npx prisma generate
 npx prisma migrate status
 npx prisma migrate deploy
 npm run typecheck
-npm run build:client
-npm run build:next
+npm run build
 ```
 
-`npm ci` hanya diperlukan bila dependency/lockfile berubah (atau instalasi VPS perlu dipulihkan). Jalankan `migrate deploy` hanya setelah memastikan `.env` menunjuk ke database production yang benar dan backup tersedia. Setelah build berhasil, restart proses aplikasi menggunakan pengelola proses yang memang dikonfigurasi di VPS (misalnya PM2 atau systemd), lalu periksa health check dan log backend, Vite, serta Next.js. Jangan menyalin `.env` dari komputer lokal dan jangan menaruh secret di Git.
+`npm ci` hanya diperlukan bila dependency/lockfile berubah (atau instalasi VPS perlu dipulihkan). Jalankan `migrate deploy` hanya setelah memastikan `.env` menunjuk ke database production yang benar dan backup tersedia. Setelah build berhasil, restart proses aplikasi menggunakan pengelola proses yang memang dikonfigurasi di VPS (misalnya PM2 atau systemd), lalu periksa health check dan log Express serta Next.js. Jangan menyalin `.env` dari komputer lokal dan jangan menaruh secret di Git.
 
-**Ringkasan langkah revisi untuk terminal:** cek status Git → tinjau diff/migrasi → validasi & generate Prisma bila diperlukan → type-check → build backend/Vite/Next secara terpisah → uji lokal → backup database VPS → fast-forward pull → migrasi aditif → build ulang → restart layanan → verifikasi health check/log.
-- **Pemeriksaan server/database:** <http://localhost:5173/api/health> (satu-port) atau <http://localhost:3000/api/health> (mode terpisah)
+**Ringkasan langkah revisi untuk terminal:** cek status Git → tinjau diff/migrasi → validasi & generate Prisma bila diperlukan → type-check → build Next.js → uji lokal → backup database VPS → fast-forward pull → migrasi aditif → build ulang → restart layanan → verifikasi health check/log.
+- **Pemeriksaan server/database:** <http://localhost:3000/api/health>
 
-Untuk melihat revisi dashboard dan form juri saat mode pengembangan aktif, buka **<http://localhost:5173>** (`npm run dev` atau `npm run dev:client`), lalu masuk menggunakan akun ber-role Dewan Juri. Status verifikasi peserta membuatnya tampil di daftar, tetapi penilaian juga membutuhkan item aktif pada tingkat peserta yang termasuk kategori tugas juri. Tombol **Pilih Event** tetap dapat dibuka; jika penugasan atau konfigurasi nilai tidak cocok, dashboard menampilkan petunjuknya. Alur juri: pilih event → pilih tingkatan → pilih peserta. Form menggunakan tabel, jumlah kolom, dan warna dari Langkah 13 Konfigurasi Nilai. Nilai 0 memerlukan alasan. **Simpan Penilaian** menyimpan draft di browser dan langsung kembali ke daftar dengan status sudah dinilai/belum terkirim; **Kirim Penilaian** mengirim ke server lalu kembali ke daftar. Jika koneksi/server gagal, penilaian tersimpan lokal dan dapat dikirim ulang dari daftar peserta.
+Untuk melihat revisi dashboard dan form juri saat mode pengembangan aktif, buka <http://localhost:3001> setelah menjalankan `npm run dev`, lalu masuk menggunakan akun ber-role Dewan Juri. Status verifikasi peserta membuatnya tampil di daftar, tetapi penilaian juga membutuhkan item aktif pada tingkat peserta yang termasuk kategori tugas juri. Tombol **Pilih Event** tetap dapat dibuka; jika penugasan atau konfigurasi nilai tidak cocok, dashboard menampilkan petunjuknya. Alur juri: pilih event → pilih tingkatan → pilih peserta. Form menggunakan tabel, jumlah kolom, dan warna dari Langkah 13 Konfigurasi Nilai. Nilai 0 memerlukan alasan. **Simpan Penilaian** menyimpan draft di browser dan langsung kembali ke daftar dengan status sudah dinilai/belum terkirim; **Kirim Penilaian** mengirim ke server lalu kembali ke daftar. Jika koneksi/server gagal, penilaian tersimpan lokal dan dapat dikirim ulang dari daftar peserta.
 
-Jika ingin membuka **website dan API bersama-sama di port 3000** pada komputer lokal, buat build frontend lalu jalankan server utama:
+Dalam production lokal, jalankan Next.js dan Express sebagai dua service terpisah. `npm start` hanya menjalankan API Express; jalankan frontend production dengan `npm run build` lalu `npm run start:next`:
 
 ```bash
-npm run build:client
-npm start
+npm run build
+npm start:next
 ```
 
-Sebelum menjalankan cara ini, hentikan proses lama dengan `Ctrl+C`, jalankan `npm run build:client`, lalu `npm start` agar halaman port 3000 memakai frontend terbaru dan menjalankan backend terbaru. Setiap kali mengubah kode frontend, ulangi build; setiap kali mengubah backend, restart `npm start`. Untuk revisi form/dashboard Juri ini, tidak perlu migrasi atau reset database. Ubah `APP_URL` di `.env` menjadi `http://localhost:3000`. Jika Google OAuth diaktifkan, ubah juga `GOOGLE_CALLBACK_URL` menjadi `http://localhost:3000/api/auth/google/callback` dan samakan alamat callback di Google Cloud Console. Setelah itu buka <http://localhost:3000> dan lakukan hard refresh dengan `Ctrl+F5`. Untuk kembali ke pengembangan dengan Vite dan hot reload, hentikan `npm start`, kembalikan `APP_URL=http://localhost:5173` serta callback Google ke port `5173`, lalu jalankan `npm run dev`.
-
-Mode `npm start` hanya menjalankan aplikasi utama Express; halaman Next.js tetap perlu dijalankan terpisah dengan `npm run start:next` dan diakses pada port 3001.
+Hentikan proses production lokal dengan `Ctrl+C` sebelum menjalankan ulang service. Web tersedia di port 3001 dan Express API di port 3000.
 
 Jika halaman web dapat dibuka tetapi data event tidak muncul, periksa **API dan PostgreSQL** secara terpisah. Buka <http://localhost:3000/api/health>: status `200` dengan `{"ok":true,...}` berarti API berhasil terhubung ke database. Pengajuan event oleh akun penyelenggara berstatus `PENDING` dan belum tampil di halaman publik sampai Admin/Tim Rekap menyetujuinya pada Dashboard Admin > Manajemen Event.
 
-Jika peserta terverifikasi terlihat di Dashboard Dewan Juri tetapi form penilaian memberi pesan bahwa item belum tersedia, verifikasi bukan masalahnya. Admin perlu membuka **Konfigurasi Nilai** untuk memastikan peserta memiliki tingkat yang benar dan item penilaian aktif, lalu membuka **Penugasan Juri** pada event dan mencocokkan kategori tugas dengan kategori item aktif tersebut. Setelah menyimpan konfigurasi/penugasan, Juri muat ulang dashboard. Perubahan data tersebut tidak memerlukan reset database atau migrasi; untuk perubahan kode saat mode `npm start`, jalankan ulang `npm run build:client`, hentikan server lama dengan `Ctrl+C`, lalu jalankan `npm start` dan tekan `Ctrl+F5` di browser.
+Jika peserta terverifikasi terlihat di Dashboard Dewan Juri tetapi form penilaian memberi pesan bahwa item belum tersedia, verifikasi bukan masalahnya. Admin perlu membuka **Konfigurasi Nilai** untuk memastikan peserta memiliki tingkat yang benar dan item penilaian aktif, lalu membuka **Penugasan Juri** pada event dan mencocokkan kategori tugas dengan kategori item aktif tersebut. Setelah menyimpan konfigurasi/penugasan, Juri muat ulang dashboard. Perubahan data tersebut tidak memerlukan reset database atau migrasi; untuk perubahan kode frontend production, jalankan `npm run build` lalu restart Next.js. Dalam development, jalankan ulang `npm run dev`.
 
 Jika log backend menunjukkan **`PrismaClientInitializationError`**, **`Can't reach database server`**, atau menyebut `prisma.event.findMany` / `prisma.product.findMany`, query gagal karena backend tidak tersambung ke PostgreSQL; lokasi query pada stack trace bukan berarti baris query itu sendiri pasti salah. Pastikan service PostgreSQL sedang berjalan (di Windows, periksa **Services** atau jalankan `Get-Service *postgres*` di PowerShell), lalu periksa `Test-NetConnection localhost -Port 5432`. Jika port tidak terbuka, mulai service PostgreSQL yang dipasang—jangan menyalakan SQL Server/MSSQL, karena proyek ini memakai PostgreSQL. Jika port sudah terbuka tetapi koneksi tetap gagal, periksa host, port, nama database, dan kredensial pada `DATABASE_URL` tanpa menyalin nilainya ke chat. Setelah itu jalankan `npx prisma migrate status`. Jika status migrasi menyebut schema sudah up to date, restart `npm run dev:server` dan uji `/api/health` lagi. Jika hanya `/api/health` yang gagal, semua request database—termasuk daftar event dan merchandise—akan ikut gagal sampai koneksi pulih.
 
@@ -758,10 +711,10 @@ Hentikan server dengan menekan `Ctrl+C` di terminal yang menjalankannya.
 
 ```bash
 npm run test:auth
-npm run build:client
+npm run build
 ```
 
-Untuk menguji perubahan Next.js, buka halaman lokal di port 3001 dan gunakan `npm run build:next`. Perintah `npm run build` membuat build untuk Vite serta Next.js.
+Untuk uji interaktif lokal, jalankan `npm run dev`, buka <http://localhost:3001>, lalu tekan `Ctrl+C` setelah selesai. `npm run build` hanya membangun Next.js.
 
 ## Jika nanti ada revisi pada proyek lokal
 
@@ -775,7 +728,7 @@ Jawaban revisi setidaknya mencantumkan:
 
 1. Ringkasan file/area yang berubah.
 2. Perintah PowerShell untuk memeriksa dan menjalankan tes/build yang relevan di komputer lokal. Jangan menjalankan semua build berat secara otomatis untuk perubahan kecil; sebutkan tes yang dilewati dan alasannya.
-3. Cara menjalankan ulang modul lokal yang berubah (`npm run dev` untuk semua layanan, atau salah satu `npm run dev:server`, `npm run dev:client`, `npm run dev:next`). Ingatkan untuk menghentikan proses dengan `Ctrl+C` sebelum build atau memulai server lain.
+3. Cara menjalankan ulang modul lokal yang berubah (`npm run dev` untuk semua layanan, atau `npm run dev:server` / `npm run dev:next`). Ingatkan untuk menghentikan proses dengan `Ctrl+C` sebelum build atau memulai server lain.
 4. Status langkah GitHub/VPS: jelaskan apakah perubahan masih lokal, perlu di-commit/push/merge, atau sudah terpasang. Deploy otomatis hanya terjadi setelah commit masuk ke `main` dan workflow GitHub Actions berhasil. Jangan menyatakan VPS sudah diperbarui tanpa memeriksa hasil deploy.
 5. Jika pengguna memang perlu deploy manual, sertakan perintah SSH/VPS tahap demi tahap atau tunjukkan bagian **Revisi dan pemeriksaan langsung di VPS** di bawah. Jangan mendorong perubahan kode langsung di VPS sebagai cara rutin.
 
@@ -789,7 +742,7 @@ npm run typecheck
 npm run build
 ```
 
-Jalankan hanya tes yang relevan bila tersedia, misalnya `npm run test:auth` untuk perubahan autentikasi. `npm run build` membangun Vite dan Next.js; hentikan server development lebih dahulu agar tidak membebani RAM 4GB. Untuk uji interaktif lokal, jalankan `npm run dev`, buka <http://localhost:5173>, lalu tekan `Ctrl+C` setelah selesai.
+Jalankan hanya tes yang relevan bila tersedia, misalnya `npm run test:auth` untuk perubahan autentikasi. `npm run build` membangun Next.js; hentikan server development lebih dahulu agar tidak membebani RAM 4GB. Untuk uji interaktif lokal, jalankan `npm run dev`, buka <http://localhost:3001>, lalu tekan `Ctrl+C` setelah selesai.
 
 Alur produksi yang dianjurkan adalah: selesaikan revisi lokal → jalankan pemeriksaan yang relevan → buat branch dan commit → push branch → buat/merge Pull Request ke `main` → periksa hasil workflow **Deploy Rekap Baris to VPS** pada GitHub Actions. Jika workflow belum tersedia atau gagal karena koneksi server, ikuti perintah deploy manual pada bagian **4** (revisi manual) dan **Revisi dan pemeriksaan langsung di VPS**. Jangan menjalankan deploy manual bersamaan dengan workflow otomatis.
 
@@ -825,17 +778,17 @@ Sebelum revisi database, buat backup database dengan tool PostgreSQL yang teperc
 
    ```bash
    npm run test:auth
-   npm run build:client
+   npm run build
    ```
 
-   Bila Anda mengubah aplikasi Next.js tambahan, periksa juga dengan `npm run build:next`. Jika sebuah pemeriksaan gagal, perbaiki error sebelum melanjutkan.
+   `npm run build` membangun seluruh frontend Next.js. Jika pemeriksaan gagal, perbaiki error sebelum melanjutkan.
 6. Jalankan satu server pengembangan (semua layanan di satu port):
 
    ```bash
    npm run dev
    ```
 
-   Buka <http://localhost:5173>, uji layar dan alur yang berubah, lalu periksa API di <http://localhost:5173/api/health>. Semua rute (dashboard, halaman publik, portal peserta/juri, API) dilayani dari satu port itu. Bila hanya ingin menguji satu bagian, gunakan `npm run dev:server`, `npm run dev:client`, atau `npm run dev:next` satu per sesi. Sebelum berpindah ke mode lain, hentikan server dengan `Ctrl+C`; jangan menjalankan `npm start` bersamaan.
+   Buka <http://localhost:3001>, uji layar dan alur yang berubah, lalu periksa API di <http://localhost:3000/api/health>. Semua halaman frontend dilayani Next.js; API dan Socket.IO dilayani Express. Bila hanya ingin menguji satu bagian, gunakan `npm run dev:server` atau `npm run dev:next`. Sebelum berpindah ke mode lain, hentikan server dengan `Ctrl+C`.
 
 Jangan gunakan `prisma db push` untuk mengganti riwayat migrasi proyek. `migrate dev` membuat dan menerapkan migrasi di pengembangan lokal; untuk VPS, terapkan migrasi yang sudah tersimpan di Git dengan `npx prisma migrate deploy` setelah backup.
 
@@ -895,7 +848,7 @@ Jika Prisma menawarkan reset database atau migrasi meminta menghapus/mengubah da
 
 Ticket memiliki `ticketCode` unik secara global. Setelah migrasi guest checkout diterapkan, kode tiket baru dibuat melalui `src/utils/ticketCode.js`; indeks unik database tetap menjadi perlindungan terakhir terhadap benturan kode bersamaan.
 
-Halaman publik E-Voting dan E-Ticketing dapat dibuka tanpa login, mengirim detail pembeli ke endpoint pembayaran Express, dan menampilkan pembayaran Midtrans Snap. Terapkan migrasi Prisma yang sudah tersedia sebelum checkout guest digunakan. Saat development, halaman Next.js tersedia di port `3001` (`/e-voting` dan `/e-ticketing`); pada Nginx, kedua path tersebut serta path lama `/ticketing` diarahkan ke Next.js. Checkout publik dibatasi 10 percobaan per IP dalam 15 menit; pembelian merchandise tetap memerlukan login.
+Halaman publik E-Voting dan E-Ticketing dapat dibuka tanpa login, mengirim detail pembeli ke endpoint pembayaran Express, dan menampilkan pembayaran Midtrans Snap. Terapkan migrasi Prisma yang sudah tersedia sebelum checkout guest digunakan. Saat development, halaman Next.js tersedia di port `3001` (`/e-voting` dan `/ticketing`); Nginx meneruskan kedua route kanonikal tersebut ke Next.js. Checkout publik dibatasi 10 percobaan per IP dalam 15 menit; pembelian merchandise tetap memerlukan login.
 
 Webhook Midtrans menerbitkan satu record per tiket setelah pembayaran lunas, menyimpan tautan QR PNG di setiap tiket, dan mengirim kode serta tautan QR lewat WhatsApp Fonnte. Vote yang lunas juga mengirim konfirmasi WA. Pastikan `FONNTE_TOKEN` tersedia dan `PUBLIC_APP_URL` (atau `APP_URL`) menunjuk ke host publik yang dapat mengakses `/api/tickets/{kode}/qr`. Pengiriman dicatat agar webhook duplikat tidak mengirim pesan berulang; bila pengiriman gagal, endpoint mengembalikan error supaya notifikasi dapat dicoba lagi.
 
@@ -1341,8 +1294,7 @@ server {
     location ^~ /register { proxy_pass http://127.0.0.1:3001; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme; }
     location ^~ /peserta/ { proxy_pass http://127.0.0.1:3001; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme; }
     location ^~ /e-voting { proxy_pass http://127.0.0.1:3001; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme; }
-    location ^~ /e-ticketing { proxy_pass http://127.0.0.1:3001; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme; }
-    location ^~ /e-tiketing { proxy_pass http://127.0.0.1:3001; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme; }
+    location = /ticketing { proxy_pass http://127.0.0.1:3001; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme; }
 
     location / {
         proxy_pass http://127.0.0.1:3000;

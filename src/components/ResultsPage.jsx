@@ -48,7 +48,7 @@ export default function ResultsPage({ onHome, id }) {
     if (nextRoute.tierId) params.set("tierId", nextRoute.tierId);
     if (nextRoute.mode) params.set("mode", nextRoute.mode);
     const query = params.toString();
-    window.history[replace ? "replaceState" : "pushState"]({}, "", `/result${query ? `?${query}` : ""}`);
+    window.history[replace ? "replaceState" : "pushState"]({}, "", `/results${query ? `?${query}` : ""}`);
     setRoute(nextRoute);
     setResult(null);
     setActiveRankingId("overall");

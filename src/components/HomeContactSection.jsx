@@ -1,9 +1,9 @@
 import { Mail, MessageCircle, MapPin, ShieldCheck, ArrowRight } from "lucide-react";
-import { normalizeAdminWhatsAppNumber } from "../utils/admin-whatsapp.js";
+import { getAdminWhatsAppNumber, normalizeAdminWhatsAppNumber } from "../utils/admin-whatsapp.js";
 import ActionButton from "./ActionButton.jsx";
 
 export default function HomeContactSection({ onTerms, onPrivacy, onRefund, onContact }) {
-  const whatsapp = normalizeAdminWhatsAppNumber(import.meta.env.VITE_ADMIN_WHATSAPP);
+  const whatsapp = normalizeAdminWhatsAppNumber(getAdminWhatsAppNumber());
   const contactEmail = "halo@rekapbaris.com";
 
   return (

@@ -1,3 +1,7 @@
+export function getAdminWhatsAppNumber() {
+  return process.env.NEXT_PUBLIC_ADMIN_WHATSAPP || process.env.VITE_ADMIN_WHATSAPP || '';
+}
+
 export function normalizeAdminWhatsAppNumber(value) {
   const digits = String(value ?? '').replace(/\D/g, '');
   if (!digits) return '';

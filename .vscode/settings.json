@@ -13,7 +13,6 @@
         "**/vendor/**": true,
         "**/.git/**": true,
         "**/coverage/**": true,
-        "**/.vite/**": true,
         "**/uploads/**": true,
         "**/private-uploads/**": true,
         "**/tsconfig.tsbuildinfo": true

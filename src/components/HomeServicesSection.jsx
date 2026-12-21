@@ -1,8 +1,8 @@
 import { BadgeCheck, Check, ClipboardList, CreditCard, Sparkles, TicketCheck, Vote } from "lucide-react";
-import { adminWhatsAppUrl, catalogInquiryMessage } from "../utils/admin-whatsapp.js";
+import { adminWhatsAppUrl, catalogInquiryMessage, getAdminWhatsAppNumber } from "../utils/admin-whatsapp.js";
 import ActionButton from "./ActionButton.jsx";
 
-const adminWhatsAppNumber = import.meta.env.VITE_ADMIN_WHATSAPP || import.meta.env.VITE_WHATSAPP_NUMBER;
+const adminWhatsAppNumber = getAdminWhatsAppNumber();
 
 const catalogIcons = {
   "clipboard-list": ClipboardList,

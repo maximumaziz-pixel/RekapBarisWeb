@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Viewport } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { JetBrains_Mono, Plus_Jakarta_Sans, Rajdhani } from 'next/font/google';
 import PWAInstallBanner from '../components/PWAInstallBanner';
 import ServiceWorkerRegistration from '../components/ServiceWorkerRegistration';
@@ -28,6 +28,15 @@ const jetBrainsMono = JetBrains_Mono({
   variable: '--next-font-mono',
   display: 'swap',
 });
+
+export const metadata: Metadata = {
+  title: 'Rekap Baris',
+  description: 'REKAPBARIS — Solusi Data dan Pelaporan Digital untuk kompetisi.',
+  icons: {
+    icon: '/favicon.png',
+    apple: '/favicon.png',
+  },
+};
 
 export const viewport: Viewport = {
   width: 'device-width',

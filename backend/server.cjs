@@ -7743,27 +7743,9 @@ app.patch("/api/admin/product-variants/:id", requireAuth, requireStaff, asyncRou
 
 app.use("/api", (req, res) => res.status(404).json({ error: "API tidak ditemukan." }));
 
-const distPath = path.join(projectRoot, "dist");
 app.use("/uploads", express.static(uploadPath, { dotfiles: "deny", index: false, maxAge: production ? "1h" : 0 }));
 app.use(express.static(path.join(projectRoot, "public"), { index: false, maxAge: production ? "1h" : 0 }));
-app.use(express.static(distPath, { index: false, maxAge: production ? "1h" : 0 }));
-app.use("/assets", (req, res) => res.status(404).type("text/plain").send("Asset tidak ditemukan."));
-app.get("*", (req, res, next) => {
-  if (req.path.startsWith("/api/")) return next();
-  res.set("Cache-Control", "no-store, no-cache, must-revalidate");
-  res.sendFile(path.join(distPath, "index.html"), (error) => {
-    if (error) next(error);
-  });
-  settings: z.object({
-    maxPerformanceTime: z.string().regex(/^\d{2}:[0-5]\d$/).optional().or(z.literal("")),
-    tieBreakers: z.object({
-      overall: z.object({ type: z.enum(["time", "category", "group"]), categoryId: z.string().optional(), groupId: z.string().optional() }).nullable().optional(),
-      categories: z.record(z.object({ type: z.enum(["time", "category", "group"]), categoryId: z.string().optional(), groupId: z.string().optional() }).nullable()).optional()
-    }).optional(),
-    announcement: z.object({ enabled: z.boolean(), title: z.string().max(120), message: z.string().max(2000) }).optional(),
-    kejuaraanApproved: z.boolean().optional()
-  }).passthrough().optional()
-});
+app.use((req, res) => res.status(404).json({ error: "Endpoint tidak ditemukan." }));
 
 app.use((error, req, res, next) => {
   if (error.code === "ECONNABORTED" || req.aborted || res.destroyed) return;

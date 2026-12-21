@@ -8,7 +8,7 @@ import { compressImageFile } from '../../src/utils/compress-image.js';
 import { isValidDateDdMmYyyy } from '../../src/utils/eventDates.js';
 
 const MemberDashboard = dynamic(
-  () => import('../../src/App.jsx').then((module) => module.MemberDashboard),
+  () => import('../../src/AppShared.jsx').then((module) => module.MemberDashboard),
   { ssr: false, loading: () => <main className="min-h-screen bg-brand-bg p-8 text-brand-muted">Memuat dashboard...</main> },
 );
 

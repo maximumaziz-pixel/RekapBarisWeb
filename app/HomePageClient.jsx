@@ -10,11 +10,11 @@ import ProfileSettingsModal from '../src/components/ProfileSettingsModal.jsx';
 import { logoutWithExpress } from '../utils/express-auth-client.js';
 
 const SourceHomePage = dynamic(
-  () => import('../src/App.jsx').then((module) => module.HomePage),
+  () => import('../src/AppShared.jsx').then((module) => module.HomePage),
   { ssr: false, loading: () => <main className="min-h-screen bg-brand-bg p-8 text-brand-muted">Memuat beranda...</main> },
 );
 const SourceFooter = dynamic(
-  () => import('../src/App.jsx').then((module) => module.Footer),
+  () => import('../src/AppShared.jsx').then((module) => module.Footer),
   { ssr: false },
 );
 const WhatsAppFloat = dynamic(
@@ -233,13 +233,13 @@ export default function HomePageClient() {
       home: '/',
       event: '/events',
       events: '/events',
-      result: '/result',
-      results: '/result',
+      result: '/results',
+      results: '/results',
       'e-voting': '/e-voting',
       'e-ticketing': '/ticketing',
       voting: '/e-voting',
       tickets: '/ticketing',
-      merch: '/katalog',
+      merch: '/merch',
       terms: '/terms',
       privacy: '/privacy',
       refund: '/refund-policy',
@@ -309,7 +309,7 @@ export default function HomePageClient() {
       onExplore={() => document.getElementById('event')?.scrollIntoView({ behavior: 'smooth' })}
       onOpenVoting={() => router.push('/e-voting')}
       onOpenTicketing={() => router.push('/ticketing')}
-      onOpenCatalog={() => router.push('/katalog')}
+      onOpenCatalog={() => router.push('/merch')}
       onTerms={() => router.push('/terms')}
       onPrivacy={() => router.push('/privacy')}
       onRefund={() => router.push('/refund-policy')}

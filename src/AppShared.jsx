@@ -65,7 +65,7 @@ const sectionFromHash = () => navigation.some(({ id }) => `#${id}` === window.lo
 const STAFF_ROLES = ["ADMIN", "TEAM", "TIM_REKAP"];
 const isStaff = (user) => STAFF_ROLES.includes(user?.role);
 const isOrganizer = (user) => ["ORGANIZER", "PENYELENGGARA"].includes(user?.role);
-const isResultsPath = (pathname) => /^\/results?(?:\/|$)/.test(pathname);
+const isResultsPath = (pathname) => /^\/results(?:\/|$)/.test(pathname);
 const tabFromLocation = () => {
   if (["/dashboard", "/admin"].includes(window.location.pathname)) return "dashboard";
   if (isResultsPath(window.location.pathname) || new URLSearchParams(window.location.search).get("view") === "results") return "results";
@@ -73,10 +73,10 @@ const tabFromLocation = () => {
   if (window.location.pathname === "/privacy") return "privacy";
   if (window.location.pathname === "/refund-policy") return "refund";
   if (window.location.pathname === "/pendaftaran") return "payments";
-  if (["/katalog", "/merch"].includes(window.location.pathname)) return "merch";
+  if (window.location.pathname === "/merch") return "merch";
   return "home";
 };
-const PATH_BY_TAB = { merch: "/katalog", terms: "/terms", privacy: "/privacy", refund: "/refund-policy", payments: "/pendaftaran" };
+const PATH_BY_TAB = { merch: "/merch", terms: "/terms", privacy: "/privacy", refund: "/refund-policy", payments: "/pendaftaran" };
 
 async function api(path, options = {}) {
   let response;
@@ -88,7 +88,7 @@ async function api(path, options = {}) {
       ...options
     });
   } catch (cause) {
-    const error = new Error("API tidak dapat dijangkau. Pastikan server RekapBaris berjalan dan alamat proxy Vite mengarah ke backend.");
+    const error = new Error("API tidak dapat dijangkau. Pastikan server RekapBaris berjalan dan alamat proxy Next.js mengarah ke backend.");
     error.cause = cause;
     throw error;
   }
@@ -251,7 +251,7 @@ function App() {
     } else if (activeTab === "dashboard" && window.location.pathname !== "/dashboard") {
       window.history.pushState({}, "", "/dashboard");
     } else if (activeTab === "results" && !isCurrentResultsPath) {
-      window.history.pushState({}, "", "/result");
+      window.history.pushState({}, "", "/results");
     } else if (PATH_BY_TAB[activeTab]) {
       if (window.location.pathname !== PATH_BY_TAB[activeTab]) window.history.pushState({}, "", PATH_BY_TAB[activeTab]);
     } else if (activeTab !== "dashboard" && activeTab !== "results" && (isDashboardPath || isCurrentResultsPath || PATH_BY_TAB[tabFromLocation()])) {
