@@ -64,7 +64,7 @@ export default function RegisterPage() {
   return <main className="auth-page-shell auth-register-shell">
     <section className="auth-page-card auth-register-card hud-card">
       <aside className="auth-page-aside">
-        <Link href="/" className="auth-page-logo"><img src="/assets/logo.png" alt="Rekap Baris" decoding="async" /></Link>
+        <Link href="/" className="auth-page-logo"><img src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" /><span>REKAP BARIS</span></Link>
         <div><span className="auth-page-eyebrow">GABUNG BERSAMA KAMI</span><h1>Setiap Baris<br /><em>Punya Cerita.</em></h1><p>Buat akun Rekap Baris dan ikut bergerak membangun kompetisi yang tertata, transparan, dan seru.</p></div>
         <div className="auth-page-trust"><ShieldCheck size={17} /> Identitas diverifikasi untuk menjaga kepercayaan</div>
       </aside>

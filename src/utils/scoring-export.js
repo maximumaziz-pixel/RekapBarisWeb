@@ -246,7 +246,7 @@ export async function buildParticipantScorePdf({
   status = "Belum dinilai"
 }) {
   const [panitiaLogo, eventLogo] = await Promise.all([
-    loadJpeg("/assets/logo.png"),
+    loadJpeg("/branding/rekap-baris-symbol.png"),
     loadJpeg(eventLogoUrl)
   ]);
   const logos = { panitia: panitiaLogo, event: eventLogo };

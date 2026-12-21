@@ -135,7 +135,7 @@ export default function LoginPage() {
   return <main className="auth-page-shell">
     <section className="auth-page-card hud-card">
       <aside className="auth-page-aside">
-        <Link href="/" className="auth-page-logo"><img src="/assets/logo.png" alt="Rekap Baris" decoding="async" /></Link>
+        <Link href="/" className="auth-page-logo"><img src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" /><span>REKAP BARIS</span></Link>
         <div><span className="auth-page-eyebrow">RUANG UNTUK SEMUA BARIS</span><h1>Selamat Datang<br /><em>Kembali.</em></h1><p>Satu pintu untuk mengelola event, penilaian, tiket, dan komunitas Rekap Baris.</p></div>
         <div className="auth-page-trust"><ShieldCheck size={17} /> Akun dilindungi dan diverifikasi Admin</div>
       </aside>

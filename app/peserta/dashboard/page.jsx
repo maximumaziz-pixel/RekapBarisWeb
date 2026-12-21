@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { io } from 'socket.io-client';
 import { ArrowRight, CalendarDays, MapPin, Plus, Trophy } from 'lucide-react';
-import DashboardWelcomeBanner from '../../../src/components/DashboardWelcomeBanner.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 
 const statusLabel = { PENDING: 'Menunggu verifikasi', APPROVED: 'Terdaftar', REJECTED: 'Ditolak' };
@@ -83,15 +82,7 @@ export default function ParticipantDashboardPage() {
   if (error && !data) return <div className="participant-page participant-dashboard-page"><div className="participant-alert" role="alert">{error}</div></div>;
   if (!data) return <div className="participant-page participant-dashboard-page"><div className="participant-loading"><span className="loader-orbit" />Memuat dashboard peserta...</div></div>;
 
-  const { profile } = data;
   return <section className="participant-dashboard-page">
-    <DashboardWelcomeBanner
-      variant="blue"
-      name={profile?.name || 'Peserta'}
-      role="Peserta"
-      image={profile?.image}
-      message="Latihan hari ini adalah pencapaian berikutnya. Nikmati setiap prosesnya!"
-    />
     {error && <div className="participant-alert participant-dashboard-refresh" role="status">Pembaruan terbaru belum dapat dimuat. Menampilkan data terakhir yang tersedia.</div>}
     <div className="participant-dashboard-content">
       <header className="participant-dashboard-title !flex !flex-wrap !items-center !justify-between !gap-3 !mb-5 !text-left">

@@ -330,7 +330,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
   return <section className="juri-score-screen">
     <div className="juri-score-toolbar"><button className="button button-outline" type="button" onClick={onBack}><ArrowLeft size={16} /> Kembali ke Peserta</button></div>
     <header className="juri-score-cover scoring-preview-juri-header hud-card">
-      <img className="juri-score-cover-logo" src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
+      <img className="juri-score-cover-logo" src="/branding/rekap-baris-symbol.png" alt="Rekap Baris" decoding="async" />
       <div className="juri-score-cover-identity scoring-preview-juri-identity"><strong>{form.event.name}</strong><span>{form.event.tierName}</span><span>{form.participant.teamName || form.participant.name}</span></div>
       <div className="juri-score-cover-meta scoring-preview-juri-meta">
       <span className="juri-score-cover-number scoring-preview-number"><small>NOMOR TAMPIL</small><strong>{form.participant.number}</strong></span>

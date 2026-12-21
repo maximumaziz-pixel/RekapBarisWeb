@@ -33,8 +33,8 @@ export const metadata: Metadata = {
   title: 'Rekap Baris',
   description: 'REKAPBARIS — Solusi Data dan Pelaporan Digital untuk kompetisi.',
   icons: {
-    icon: '/favicon.png',
-    apple: '/favicon.png',
+    icon: '/branding/rekap-baris-symbol.png',
+    apple: '/branding/rekap-baris-symbol.png',
   },
 };
 

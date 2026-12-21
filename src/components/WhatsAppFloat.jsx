@@ -1,6 +1,12 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { adminWhatsAppUrl, getAdminWhatsAppNumber } from "../utils/admin-whatsapp.js";
+
+const POSITION_STORAGE_KEY = "rb-whatsapp-float-position";
+const DRAG_THRESHOLD = 6;
+const VIEWPORT_GAP = 8;
+const MOBILE_BREAKPOINT = 768;
+const MOBILE_BOTTOM_CLEARANCE = 88;
 
 const chatUrl = adminWhatsAppUrl(
   getAdminWhatsAppNumber(),
@@ -9,21 +15,164 @@ const chatUrl = adminWhatsAppUrl(
 
 export default function WhatsAppFloat() {
   const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState(null);
+  const [dragging, setDragging] = useState(false);
+  const containerRef = useRef(null);
+  const dragRef = useRef(null);
+  const suppressClickRef = useRef(false);
 
-  return <aside className="whatsapp-float" aria-label="Hubungi Admin Rekap Baris">
-    {open && <section className="whatsapp-popover" aria-live="polite">
+  const clampPosition = useCallback((left, top, width, height) => {
+    const mobile = window.innerWidth < MOBILE_BREAKPOINT;
+    const safeArea = containerRef.current?.querySelector(".whatsapp-safe-area-probe")?.getBoundingClientRect().height || 0;
+    const bottomClearance = mobile ? MOBILE_BOTTOM_CLEARANCE + safeArea : VIEWPORT_GAP;
+
+    return {
+      left: Math.max(VIEWPORT_GAP, Math.min(left, window.innerWidth - width - VIEWPORT_GAP)),
+      top: Math.max(VIEWPORT_GAP, Math.min(top, window.innerHeight - height - bottomClearance)),
+    };
+  }, []);
+
+  useEffect(() => {
+    const button = containerRef.current?.querySelector(".whatsapp-float-button");
+    if (!button) return;
+
+    const rect = button.getBoundingClientRect();
+    let initialPosition = { left: rect.left, top: rect.top };
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(POSITION_STORAGE_KEY) || "null");
+      if (Number.isFinite(saved?.left) && Number.isFinite(saved?.top)) initialPosition = saved;
+    } catch {
+      // Storage may be disabled by the browser.
+    }
+
+    setPosition(clampPosition(initialPosition.left, initialPosition.top, rect.width, rect.height));
+
+    const handleResize = () => {
+      const currentRect = button.getBoundingClientRect();
+      setPosition((current) => {
+        if (!current) return current;
+        const next = clampPosition(current.left, current.top, currentRect.width, currentRect.height);
+        return next.left === current.left && next.top === current.top ? current : next;
+      });
+    };
+
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [clampPosition]);
+
+  const savePosition = useCallback((nextPosition) => {
+    setPosition(nextPosition);
+    try {
+      window.localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(nextPosition));
+    } catch {
+      // Keep the current position in memory when storage is unavailable.
+    }
+  }, []);
+
+  const handlePointerDown = (event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      left: rect.left,
+      top: rect.top,
+      moved: false,
+    };
+    suppressClickRef.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handlePointerMove = (event) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    const deltaX = event.clientX - drag.startX;
+    const deltaY = event.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(deltaX, deltaY) <= DRAG_THRESHOLD) return;
+
+    drag.moved = true;
+    setDragging(true);
+    const rect = event.currentTarget.getBoundingClientRect();
+    setPosition(clampPosition(drag.left + deltaX, drag.top + deltaY, rect.width, rect.height));
+  };
+
+  const handlePointerUp = (event) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    if (drag.moved) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const finalPosition = clampPosition(drag.left + event.clientX - drag.startX, drag.top + event.clientY - drag.startY, rect.width, rect.height);
+      savePosition(finalPosition);
+      suppressClickRef.current = true;
+    }
+    dragRef.current = null;
+    setDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handlePointerCancel = (event) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (drag.moved) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      savePosition(clampPosition(drag.left + event.clientX - drag.startX, drag.top + event.clientY - drag.startY, rect.width, rect.height));
+      suppressClickRef.current = true;
+    }
+    dragRef.current = null;
+    setDragging(false);
+  };
+
+  const handleClick = (event) => {
+    if (suppressClickRef.current) {
+      event.preventDefault();
+      suppressClickRef.current = false;
+      return;
+    }
+    if (!chatUrl) setOpen((value) => !value);
+  };
+
+  const containerStyle = position
+    ? { left: `${position.left}px`, top: `${position.top}px`, right: "auto", bottom: "auto" }
+    : undefined;
+  const pointerHandlers = {
+    onPointerDown: handlePointerDown,
+    onPointerMove: handlePointerMove,
+    onPointerUp: handlePointerUp,
+    onPointerCancel: handlePointerCancel,
+    onClick: handleClick,
+  };
+
+  return <aside ref={containerRef} className={`whatsapp-float${dragging ? " is-dragging" : ""}`} style={containerStyle} aria-label="Hubungi Admin Rekap Baris">
+    {open && !chatUrl && <section className="whatsapp-popover" aria-live="polite">
       <div className="whatsapp-popover-heading">
         <span className="whatsapp-icon"><WhatsAppIcon /></span>
         <div><strong>Butuh bantuan?</strong><small>Admin Rekap Baris siap membantu.</small></div>
         <button type="button" onClick={() => setOpen(false)} aria-label="Tutup chat"><X size={16} /></button>
       </div>
-      {chatUrl
-        ? <a className="whatsapp-chat-link" href={chatUrl} target="_blank" rel="noreferrer">Mulai chat WhatsApp</a>
-        : <p className="whatsapp-config-hint">Atur VITE_ADMIN_WHATSAPP untuk mengaktifkan chat Admin.</p>}
+      <p className="whatsapp-config-hint">Atur NEXT_PUBLIC_ADMIN_WHATSAPP untuk mengaktifkan chat Admin.</p>
     </section>}
-    <button className={`whatsapp-float-button ${open ? "is-open" : ""}`} type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-label={open ? "Tutup chat WhatsApp" : "Buka chat WhatsApp"}>
-      {open ? <X size={23} /> : <WhatsAppIcon />}
-    </button>
+    {chatUrl
+      ? <a
+        {...pointerHandlers}
+        className="whatsapp-float-button"
+        href={chatUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Buka chat WhatsApp"
+      ><WhatsAppIcon /></a>
+      : <button
+        {...pointerHandlers}
+        className={`whatsapp-float-button${open ? " is-open" : ""}`}
+        type="button"
+        aria-expanded={open}
+        aria-label={open ? "Tutup chat WhatsApp" : "Buka chat WhatsApp"}
+      >{open ? <X size={23} /> : <WhatsAppIcon />}</button>}
+    <span className="whatsapp-safe-area-probe" aria-hidden="true" />
   </aside>;
 }
 

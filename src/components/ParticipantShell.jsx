@@ -43,7 +43,6 @@ export default function ParticipantShell({ user, children }) {
     user={user}
     roleLabel="Peserta"
     storageKey="rb-dashboard-sidebar-collapsed:PARTICIPANT"
-    homeHref="/peserta/dashboard"
     primaryItems={primaryItems}
     secondaryItems={[]}
     sidebarItems={sidebarItems}

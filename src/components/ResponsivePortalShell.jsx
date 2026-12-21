@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, LayoutDashboard, LogOut, MoreHorizontal, UserRound, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LogOut, MoreHorizontal, UserRound, X } from 'lucide-react';
 import ThemeSwitcher from '../../components/ThemeSwitcher';
 import { logoutWithExpress } from '../../utils/express-auth-client.js';
 import ActionButton from './ActionButton.jsx';
@@ -59,8 +59,6 @@ export default function ResponsivePortalShell({
   profileHref,
   onProfile,
   onLogout: onLogoutAction,
-  homeHref,
-  homeAction,
   pageContentClassName = '',
   isScoringRoute = false,
   children,
@@ -129,15 +127,20 @@ export default function ResponsivePortalShell({
   const profileControl = profileHref
     ? <Link href={profileHref} title="Profil" aria-label="Profil" className={`portal-shell-link${pathname === profileHref ? ' is-active' : ''}`} onClick={closeDrawer}><UserRound size={19} aria-hidden="true" /><span>Profil</span></Link>
     : <button type="button" className="portal-shell-link" title="Profil" aria-label="Profil" onClick={openProfile}><UserRound size={19} aria-hidden="true" /><span>Profil</span></button>;
-  const dashboardControl = (compact = false) => homeAction
-    ? <button type="button" className={`portal-shell-dashboard-control${compact ? ' is-compact' : ''}`} aria-label="Dashboard" title="Dashboard" onClick={() => { closeDrawer(); homeAction(); }}><LayoutDashboard size={17} aria-hidden="true" /><span>Dashboard</span></button>
-    : <Link href={homeHref || sidebarItems[0]?.href || '/'} className={`portal-shell-dashboard-control${compact ? ' is-compact' : ''}`} aria-label="Dashboard" title="Dashboard"><LayoutDashboard size={17} aria-hidden="true" /><span>Dashboard</span></Link>;
+  const profileAvatar = avatarUrl
+    ? <img src={avatarUrl} alt="" decoding="async" loading="lazy" />
+    : user.name?.trim()
+      ? user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toLocaleUpperCase('id-ID')
+      : <UserRound size={18} aria-hidden="true" />;
+  const topProfileControl = profileHref
+    ? <Link href={profileHref} className="portal-shell-header-avatar" title="Pengaturan profil" aria-label="Pengaturan profil" onClick={closeDrawer}>{profileAvatar}</Link>
+    : <button type="button" className="portal-shell-header-avatar" title="Pengaturan profil" aria-label="Pengaturan profil" onClick={openProfile}>{profileAvatar}</button>;
 
   return <div className={`participant-app responsive-portal-shell pb-24 md:pb-8${collapsed ? ' is-collapsed' : ''}${isScoringRoute ? ' is-scoring-route' : ''}`}>
     <aside className="portal-shell-sidebar" aria-label={`Menu ${roleLabel}`}>
       <div className="portal-shell-sidebar-heading">
-        <Link href={homeHref || sidebarItems[0]?.href || '/'} className="portal-shell-brand" title="RekapBaris">
-          <span className="portal-shell-brand-mark !bg-blue-700 !text-amber-400">RB</span>
+        <Link href="/" className="portal-shell-brand" title="RekapBaris">
+          <img className="portal-shell-brand-mark" src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" />
           <span className="portal-shell-brand-copy font-brand-nav"><strong>RekapBaris</strong><small>{roleLabel}</small></span>
         </Link>
         <button type="button" className="portal-shell-collapse" aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'} onClick={() => setCollapsed((value) => !value)}>
@@ -159,18 +162,18 @@ export default function ResponsivePortalShell({
     </aside>
 
     <header className="portal-shell-mobile-header glass-nav">
-      <Link href={homeHref || sidebarItems[0]?.href || '/'} className="portal-shell-mobile-brand" aria-label="REKAPBARIS">
-        <span className="portal-shell-brand-mark !bg-blue-700 !text-amber-400">RB</span><strong className="font-brand-nav">RekapBaris</strong>
+      <Link href="/" className="portal-shell-mobile-brand" aria-label="REKAPBARIS">
+        <img className="portal-shell-brand-mark" src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" /><strong className="font-brand-nav">RekapBaris</strong>
       </Link>
       <span className="portal-shell-role-badge">{roleLabel.toLocaleUpperCase('id-ID')}</span>
       <ThemeSwitcher compact className="portal-shell-theme-switcher hud-theme-switcher--nav" />
-      {dashboardControl(true)}
+      {topProfileControl}
     </header>
 
     <main className="portal-shell-main pb-24 md:pb-8">
       <div className="portal-shell-topbar glass-nav">
         <ThemeSwitcher compact className="portal-shell-theme-switcher hud-theme-switcher--nav" />
-        {dashboardControl()}
+        {topProfileControl}
       </div>
       <div className={`portal-shell-page-content${pageContentClassName ? ` ${pageContentClassName}` : ''}`}>{children}</div>
     </main>

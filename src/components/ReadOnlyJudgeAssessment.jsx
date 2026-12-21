@@ -96,7 +96,7 @@ export default function ReadOnlyJudgeAssessment({
         : <a className="button button-outline" href={backHref}><ArrowLeft size={16} /> Kembali ke rekap nilai</a>}
     </div>
     <header className="juri-score-cover hud-card">
-      <img className="juri-score-cover-logo" src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
+      <img className="juri-score-cover-logo" src="/branding/rekap-baris-symbol.png" alt="Rekap Baris" decoding="async" />
       <div className="juri-score-cover-identity">
         <small>{assessment?.configuration?.settings?.columnNames?.headerTitle || "FORM PENILAIAN JURI"} · MODE LIHAT</small>
         <strong>{event?.name || "Event"}</strong>

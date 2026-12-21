@@ -258,7 +258,7 @@ export default function HomePageClient() {
     <header className="topbar glass-nav sticky top-0 z-40 !h-14 md:!h-16 border-b border-brand-border bg-brand-bg text-brand-text">
       <div className="topbar-inner mx-auto max-w-7xl px-4 md:px-6 lg:px-8">
         <Link className="brand" href="/" aria-label="Rekap Baris, ke beranda">
-          <span className="!grid h-9 w-9 place-items-center rounded-lg bg-blue-700 font-brand-nav text-sm font-bold text-amber-400">RB</span>
+          <img className="h-9 w-9 object-contain" src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" />
           <span className="!inline font-brand-nav text-sm font-bold tracking-tight text-slate-900 dark:text-white">RekapBaris</span>
         </Link>
         <nav className="desktop-nav" aria-label="Navigasi utama">

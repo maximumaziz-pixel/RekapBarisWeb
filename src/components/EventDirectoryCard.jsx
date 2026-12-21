@@ -48,7 +48,7 @@ export default function EventDirectoryCard({
   return (
     <article className={`event-card event-card-consistent min-w-0 border border-brand-border bg-brand-card text-brand-text shadow-sm transition-transform duration-150 hover:-translate-y-1${disabled ? " is-disabled" : ""}`} style={{ animationDelay: `${index * 50}ms` }}>
       <button type="button" className={`event-poster ${palettes[index % palettes.length]}`} onClick={onClick} disabled={disabled} aria-label={`Buka ${event.name}`}>
-        {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <><span className="poster-spark">✳</span><span className="poster-monogram">RB</span><span className="poster-caption">KOMPETISI<br />BARIS-BERBARIS</span></>}
+        {event.posterUrl ? <img src={event.posterUrl} alt="" loading="lazy" decoding="async" /> : <><span className="poster-spark">✳</span><img className="poster-monogram" src="/branding/rekap-baris-symbol.png" alt="" decoding="async" /><span className="poster-caption">KOMPETISI<br />BARIS-BERBARIS</span></>}
         <span className={`event-status${state === "Berlangsung" ? " status-live" : ""}`}><i />{state}</span>
       </button>
       <div className="event-card-body">

@@ -17,7 +17,6 @@ import {
   Users,
   Vote,
 } from 'lucide-react';
-import DashboardWelcomeBanner from '../../src/components/DashboardWelcomeBanner.jsx';
 import ResponsivePortalShell from '../../src/components/ResponsivePortalShell.jsx';
 
 const sections = [
@@ -107,8 +106,6 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
       user={user}
       roleLabel={roleLabel}
       storageKey={collapseKey}
-      homeHref="/dashboard"
-      homeAction={() => onSelect('overview')}
       sidebarItems={dashboardMenus}
       primaryItems={primaryItems}
       secondaryItems={secondaryItems}
@@ -116,15 +113,6 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
       onLogout={onLogout}
       pageContentClassName="!max-w-none"
     >
-        <div className="dashboard-heading dashboard-heading-banner">
-          <DashboardWelcomeBanner
-            variant="blue"
-            name={user?.name || roleLabel}
-            role={roleLabel}
-            image={user?.avatarUrl || user?.image}
-            message="Kelola event, penilaian, akun, dan transaksi dari satu tempat."
-          />
-        </div>
         <div className="dashboard-content">
           {children ? children : <>
           <div className="dashboard-welcome">

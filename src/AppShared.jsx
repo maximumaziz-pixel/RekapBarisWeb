@@ -15,7 +15,6 @@ import LoadingScreen from "./components/LoadingScreen.jsx";
 import WhatsAppFloat from "./components/WhatsAppFloat.jsx";
 import SectionErrorBoundary from "./components/SectionErrorBoundary.jsx";
 import JuriScoringForm from "./components/JuriScoringForm.jsx";
-import DashboardWelcomeBanner from "./components/DashboardWelcomeBanner.jsx";
 import HudRadialGauge from "./components/HudRadialGauge.jsx";
 import ThemeSwitcher from "../components/ThemeSwitcher";
 import ReadOnlyJudgeAssessment from "./components/ReadOnlyJudgeAssessment.jsx";
@@ -865,16 +864,17 @@ function App() {
     <div className={`app-shell min-h-screen ${activeTab !== "dashboard" ? "public-site-shell" : ""}${dashboardShellUser ? " dashboard-app-shell-active" : ""}`}>
       <header className={`topbar border-b border-brand-border bg-brand-bg text-brand-text transition-colors duration-150${dashboardShellUser ? " dashboard-mobile-header" : ""}`}>
         {dashboardShellUser ? <div className="topbar-inner dashboard-mobile-topbar-inner">
-          <button className="brand" type="button" onClick={() => openTab("home")} aria-label="Rekap Baris, ke beranda">
-            <img src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
-            <span>rekap<span className="brand-light">baris</span><small>.com</small></span>
-          </button>
+          <a className="brand" href="/" aria-label="Rekap Baris, ke beranda">
+            <img src="/branding/rekap-baris-symbol.png" alt="Rekap Baris" decoding="async" />
+            <span className="brand-wordmark">rekap<span className="brand-light">baris</span><small>.com</small></span>
+          </a>
           <span className="dashboard-mobile-role-badge">{dashboardRoleLabel}</span>
           <ThemeSwitcher compact className="hud-theme-switcher--nav" />
+          <DashboardHeaderAvatar user={user} onClick={() => setProfileOpen(true)} />
         </div> : <div className="topbar-inner">
           <button className="brand" type="button" onClick={() => openTab("home")} aria-label="Rekap Baris, ke beranda">
-            <img src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
-            <span>rekap<span className="brand-light">baris</span><small>.com</small></span>
+            <img src="/branding/rekap-baris-symbol.png" alt="Rekap Baris" decoding="async" />
+            <span className="brand-wordmark">rekap<span className="brand-light">baris</span><small>.com</small></span>
           </button>
           <nav className="desktop-nav" aria-label="Navigasi utama">
             {navigation.map(({ id, label, icon: Icon }) => (
@@ -1223,7 +1223,7 @@ function MerchPage({ products, loading, user, busyId, onCreateOrder, onPayOrder,
       <div className="page-kicker"><span className="eyebrow">REKAP BARIS / KATALOG</span><span className="live-pill"><i /> PRODUK RESMI</span></div>
       <div className="directory-heading"><div><h1>Produk katalog<br /><em>Rekap Baris.</em></h1><p>Produk fisik yang tersedia untuk dipesan melalui katalog.</p></div><div className="directory-total"><ShoppingBag size={29} /><span>Koleksi katalog</span></div></div>
       {loading ? <CardSkeletons /> : products.length ? (
-        <div className="product-grid">{products.map((product) => { const available = product.variants?.length ? product.variants.some((variant) => variant.stock > 0) : product.stock > 0; return <article className="product-card" key={product.id}><div className="product-image">{product.imageUrl ? <img src={product.imageUrl} alt={product.name} loading="lazy" decoding="async" /> : <div className="product-placeholder"><span>RB</span><small>OFFICIAL<br />MERCHANDISE</small></div>}<span className="stock-label">{available ? "Tersedia" : "Habis"}</span></div><div className="product-details"><span className="eyebrow">REKAP BARIS GOODS</span><h3>{product.name}</h3><p>{product.description || "Koleksi resmi Rekap Baris."}</p><div className="product-purchase"><strong>{rupiah(product.price)}</strong><button className="button button-primary" type="button" disabled={!available || busyId === product.id} onClick={() => { setSelectedProduct(product); setVariantId(product.variants?.find((variant) => variant.stock > 0)?.id || ""); setQuantity(1); }}>{user ? "Beli sekarang" : "Masuk untuk beli"}</button></div></div></article>; })}</div>
+        <div className="product-grid">{products.map((product) => { const available = product.variants?.length ? product.variants.some((variant) => variant.stock > 0) : product.stock > 0; return <article className="product-card" key={product.id}><div className="product-image">{product.imageUrl ? <img src={product.imageUrl} alt={product.name} loading="lazy" decoding="async" /> : <div className="product-placeholder"><img src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" /><small>OFFICIAL<br />MERCHANDISE</small></div>}<span className="stock-label">{available ? "Tersedia" : "Habis"}</span></div><div className="product-details"><span className="eyebrow">REKAP BARIS GOODS</span><h3>{product.name}</h3><p>{product.description || "Koleksi resmi Rekap Baris."}</p><div className="product-purchase"><strong>{rupiah(product.price)}</strong><button className="button button-primary" type="button" disabled={!available || busyId === product.id} onClick={() => { setSelectedProduct(product); setVariantId(product.variants?.find((variant) => variant.stock > 0)?.id || ""); setQuantity(1); }}>{user ? "Beli sekarang" : "Masuk untuk beli"}</button></div></div></article>; })}</div>
       ) : <EmptyState icon={ShoppingBag} title="Koleksi sedang disiapkan" text="Produk resmi Rekap Baris akan hadir di sini." />}
       {user && <section className="dashboard-panel merch-customer-orders"><div className="panel-heading"><div><span className="eyebrow">PRE-ORDER SAYA</span><h3>Permintaan katalog</h3></div><ShoppingBag size={18} /></div>
         {orderError && <div className="form-alert form-alert-error" role="alert">{orderError}</div>}
@@ -1235,7 +1235,7 @@ function MerchPage({ products, loading, user, busyId, onCreateOrder, onPayOrder,
 }
 
 function AboutPage({ onJoin, id }) {
-  return <section id={id} className={`section-wrap about-page home-anchor-section${id ? " home-scroll-reveal" : ""}`}><div className="about-cover"><span className="eyebrow">RUANG UNTUK SEMUA BARIS</span><h1>Tentang Rekap Baris</h1><p>Rekap Baris adalah platform digital untuk membuat pengelolaan event, kompetisi, dukungan komunitas, dan ticketing lebih sederhana.</p><button className="button button-primary button-large" onClick={onJoin} type="button">Bertumbuh bersama <ArrowRight size={16} /></button><div className="about-orbit">RB</div></div><div className="about-values"><div><span>01 / KONEKSI</span><h3>Satu ruang untuk seluruh ekosistem event.</h3><p>Penyelenggara, peserta, juri, dan penonton dapat terhubung lewat pengalaman yang konsisten.</p></div><div><span>02 / TRANSPARANSI</span><h3>Proses yang jelas, data yang tertata.</h3><p>Moderasi event dan akun menjaga ruang publik tetap terpercaya dan nyaman digunakan.</p></div><div><span>03 / KEBERSAMAAN</span><h3>Semangat komunitas tetap menjadi pusatnya.</h3><p>Teknologi hadir untuk mendukung momen kebersamaan, bukan menggantikannya.</p></div></div></section>;
+  return <section id={id} className={`section-wrap about-page home-anchor-section${id ? " home-scroll-reveal" : ""}`}><div className="about-cover"><span className="eyebrow">RUANG UNTUK SEMUA BARIS</span><h1>Tentang Rekap Baris</h1><p>Rekap Baris adalah platform digital untuk membuat pengelolaan event, kompetisi, dukungan komunitas, dan ticketing lebih sederhana.</p><button className="button button-primary button-large" onClick={onJoin} type="button">Bertumbuh bersama <ArrowRight size={16} /></button><div className="about-orbit"><img src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" /></div></div><div className="about-values"><div><span>01 / KONEKSI</span><h3>Satu ruang untuk seluruh ekosistem event.</h3><p>Penyelenggara, peserta, juri, dan penonton dapat terhubung lewat pengalaman yang konsisten.</p></div><div><span>02 / TRANSPARANSI</span><h3>Proses yang jelas, data yang tertata.</h3><p>Moderasi event dan akun menjaga ruang publik tetap terpercaya dan nyaman digunakan.</p></div><div><span>03 / KEBERSAMAAN</span><h3>Semangat komunitas tetap menjadi pusatnya.</h3><p>Teknologi hadir untuk mendukung momen kebersamaan, bukan menggantikannya.</p></div></div></section>;
 }
 
 function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh, isNextApp = false }) {
@@ -1268,12 +1268,9 @@ function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh, i
   const loadPreview = (id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`);
 
   return <section className="section-wrap dashboard-page organizer-dashboard event-staff-dashboard">
-    <div className="dashboard-heading dashboard-heading-banner">
-      <DashboardWelcomeBanner variant="blue" className="hud-card juri-welcome-banner" name={user.name} role="Staf Panitia" image={user.avatarUrl || user.image} onDashboard={() => setSection("overview")} />
-    </div>
     <div className="organizer-dashboard-workspace">
       <aside className="organizer-sidebar" aria-label="Menu staf panitia">
-        <div className="organizer-sidebar-brand"><span><ShieldCheck size={18} /></span><strong>Rekap Baris</strong><small>STAF PANITIA</small></div>
+        <a className="organizer-sidebar-brand" href="/" aria-label="Rekap Baris, ke beranda"><img src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" /><strong>Rekap Baris</strong><small>STAF PANITIA</small></a>
         <nav>
           <button type="button" className={section === "overview" ? "is-active" : ""} onClick={() => setSection("overview")}><LayoutDashboard size={17} />Ringkasan</button>
           {items.map(({ id, label, icon: Icon }) => <button key={id} type="button" className={section === id ? "is-active" : ""} onClick={() => setSection(id)}><Icon size={17} />{label}</button>)}
@@ -1284,6 +1281,7 @@ function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh, i
         </div>
       </aside>
       <main className="organizer-dashboard-content">
+        <DashboardAccountHeader user={user} onProfile={onEditProfile} />
         {section === "overview" && <>
           <div className="organizer-dashboard-metrics">
             <article><span>Event yang ditugaskan</span><strong>{access.length}</strong><CalendarDays size={19} /></article>
@@ -1334,13 +1332,6 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
       console.warn("Preferensi sidebar dashboard tidak dapat disimpan.", error);
     }
   }, [organizerSidebarCollapsed, user?.role]);
-  const roleNames = {
-    PARTICIPANT: "Dashboard Peserta",
-    ORGANIZER: "Dashboard Penyelenggara",
-    PENYELENGGARA: "Dashboard Penyelenggara",
-    DEWAN_JURI: "Dashboard Dewan Juri",
-    EVENT_STAFF: "Dashboard Staf Panitia"
-  };
   if (!data) return <section className="section-wrap dashboard-page"><div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat dashboard...</span></div></section>;
   if (user.role === "EVENT_STAFF") return <EventStaffDashboard user={user} data={data} onEditProfile={onEditProfile} onLogout={onLogout} onRefresh={onRefresh} isNextApp={isNextApp} />;
   if (user.role === "PARTICIPANT") return <ParticipantDashboard
@@ -1414,16 +1405,7 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
       onLogout={onLogout}
     />
     <div className="dashboard-app-main">
-    <div className="dashboard-heading dashboard-heading-banner">
-      <DashboardWelcomeBanner
-        variant="blue"
-        className="hud-card juri-welcome-banner"
-        name={user.name}
-        role="Penyelenggara"
-        image={user.avatarUrl || user.image}
-        onDashboard={() => setOrganizerSection("dashboard")}
-      />
-    </div>
+      <DashboardAccountHeader user={user} onProfile={() => transitionView(() => setOrganizerSection("profile"))} />
       <main className="organizer-dashboard-content">
         {organizerSection === "dashboard" && <>
           <div className="organizer-dashboard-metrics">
@@ -1511,15 +1493,7 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
   }
 
   return <section className="section-wrap dashboard-page admin-recap-hud">
-    <div className="dashboard-heading dashboard-heading-banner">
-      <DashboardWelcomeBanner
-        variant="blue"
-        name={user.name}
-        role={user.role === "ORGANIZER" || user.role === "PENYELENGGARA" ? "Penyelenggara" : roleNames[user.role]}
-        image={user.image}
-        onDashboard={() => setParticipantTab("dashboard")}
-      />
-    </div>
+    <DashboardAccountHeader user={user} onProfile={onEditProfile} />
     {user.role === "PARTICIPANT" && <nav className="member-dashboard-tabs" aria-label="Menu dashboard peserta">
       <button className={participantTab === "events" ? "is-active" : ""} type="button" onClick={() => transitionView(() => setParticipantTab("events"))}>List Event</button>
       <button className={participantTab === "payments" ? "is-active" : ""} type="button" onClick={() => transitionView(() => setParticipantTab("payments"))}>Transaksi</button>
@@ -1677,19 +1651,6 @@ function JuriDashboard({ user, data, onRefresh, onLogout, onEditProfile }) {
 
   return <section className="section-wrap dashboard-page juri-dashboard">
     <div className="dashboard-heading juri-dashboard-heading">
-      <DashboardWelcomeBanner
-        variant="blue"
-        name={user.name}
-        role="Dewan Juri"
-        image={user.avatarUrl || user.image}
-        onDashboard={() => {
-          setSidebarSection("dashboard");
-          setSelectedEventId("");
-          setSelectedTierId("");
-          setSelectedPhaseTierId("");
-          setSelectedParticipant(null);
-        }}
-      />
       <div className="juri-dashboard-heading-actions">
         {selectedParticipant && <button className="button button-outline" type="button" onClick={() => setSelectedParticipant(null)}><ArrowRight className="juri-back-arrow" size={15} />Kembali ke peserta</button>}
         {!selectedParticipant && selectedTier && <button className="button button-outline" type="button" onClick={() => setSelectedTierId("")}><ArrowRight className="juri-back-arrow" size={15} />Kembali ke tingkatan</button>}
@@ -1698,7 +1659,7 @@ function JuriDashboard({ user, data, onRefresh, onLogout, onEditProfile }) {
     </div>
     <div className="juri-workspace">
       <aside className="juri-sidebar" aria-label="Menu akun juri">
-        <div className="juri-sidebar-brand"><span><Trophy size={18} /></span><strong>Rekap Baris</strong><small>RUANG JURI</small></div>
+        <a className="juri-sidebar-brand" href="/" aria-label="Rekap Baris, ke beranda"><img src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" /><strong>Rekap Baris</strong><small>RUANG JURI</small></a>
         <nav>
           <button type="button" className={sidebarSection === "dashboard" ? "is-active" : ""} onClick={() => {
             setSidebarSection("dashboard");
@@ -1726,6 +1687,7 @@ function JuriDashboard({ user, data, onRefresh, onLogout, onEditProfile }) {
         </div>
       </aside>
       <div className="juri-workspace-main">
+        <DashboardAccountHeader user={user} onProfile={onEditProfile} />
     {sidebarSection === "drafts" ? <section className="juri-event-list">
       <div className="juri-section-heading"><div><span className="eyebrow">TERSIMPAN DI PERANGKAT</span><h2>Draft penilaian</h2></div><span className="juri-event-count">{draftEntries.length} draft</span></div>
       {draftError && <div className="form-alert form-alert-error" role="alert">{draftError}</div>}
@@ -1910,7 +1872,7 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
   ];
   return <section className="section-wrap dashboard-page participant-portal">
     <aside className="participant-sidebar" aria-label="Menu akun peserta">
-      <div className="participant-brand"><span>RB</span><strong>Rekap Baris</strong></div>
+      <a className="participant-brand" href="/" aria-label="Rekap Baris, ke beranda"><img src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" /><strong>Rekap Baris</strong></a>
       <nav>{tabItems.map(({ id, label, icon: Icon }) => <button key={id} type="button" className={activeSection === id ? "is-active" : ""} onClick={() => selectSection(id)}><Icon size={17} />{label}</button>)}</nav>
       <div className="participant-sidebar-footer">
         <button type="button" className={activeSection === "profile" ? "is-active" : ""} onClick={() => selectSection("profile")}><UserRound size={16} />Profil</button>
@@ -1918,8 +1880,8 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
       </div>
     </aside>
     <div className="participant-portal-main">
+      <DashboardAccountHeader user={user} onProfile={() => selectSection("profile")} />
       {activeSection === "dashboard" && <>
-        <DashboardWelcomeBanner variant="blue" name={user.name} role="Peserta" image={user.avatarUrl || user.image} onDashboard={() => selectSection("dashboard")} />
         <section className="participant-dashboard-content">
           <div className="participant-dashboard-section-heading"><div><h2>Event yang Diikuti</h2><p>Event dan pasukan yang terdaftar pada akun Anda.</p></div></div>
           {eventGroups.length
@@ -1937,7 +1899,6 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
           : <EmptyState icon={CalendarDays} title="Belum ada event tersedia" text="Event yang lolos verifikasi akan ditampilkan di sini." />}
       </section>}
       {activeSection === "history" && <>
-        <DashboardWelcomeBanner variant="blue" name={user.name} role="Peserta" image={user.avatarUrl || user.image} onDashboard={() => selectSection("dashboard")} />
         <section className="participant-content-card participant-history-workspace">
         {historyJudgeSelection && activeRegistration?.assessment ? <ReadOnlyJudgeAssessment
           assessment={activeRegistration.assessment}
@@ -2460,14 +2421,33 @@ function readDashboardSidebarCollapsed(role) {
   }
 }
 
+function DashboardHeaderAvatar({ user, onClick }) {
+  const name = user?.name?.trim();
+  const initials = name
+    ? name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase("id-ID")
+    : null;
+  const image = user?.avatarUrl || user?.image;
+
+  return <button type="button" className="dashboard-header-avatar" title="Pengaturan profil" aria-label="Pengaturan profil" onClick={onClick}>
+    {image ? <img src={image} alt="" decoding="async" loading="lazy" /> : initials || <UserRound size={18} aria-hidden="true" />}
+  </button>;
+}
+
+function DashboardAccountHeader({ user, onProfile }) {
+  return <header className="dashboard-account-header">
+    <ThemeSwitcher compact className="hud-theme-switcher--nav" />
+    <DashboardHeaderAvatar user={user} onClick={onProfile} />
+  </header>;
+}
+
 function DashboardAppSidebar({ user, roleLabel, activeId, menus, collapsed, onToggleCollapsed, onSelect, onProfile, onLogout }) {
   const selectMenu = (id) => onSelect(id);
   return <aside className={`dashboard-app-sidebar${collapsed ? " is-collapsed" : ""}`} aria-label={`Menu ${roleLabel}`}>
     <div className="dashboard-app-sidebar-header">
-      <div className="dashboard-app-brand" title="RekapBaris">
-        <span className="dashboard-app-brand-mark">RB</span>
+      <a className="dashboard-app-brand" href="/" title="RekapBaris" aria-label="Rekap Baris, ke beranda">
+        <img className="dashboard-app-brand-mark" src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" />
         <span className="dashboard-app-brand-copy"><strong>REKAPBARIS</strong><small>{roleLabel.toLocaleUpperCase("id-ID")}</small></span>
-      </div>
+      </a>
       <button type="button" className="dashboard-app-collapse" aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"} aria-expanded={!collapsed} title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"} onClick={onToggleCollapsed}>
         {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
       </button>
@@ -2589,15 +2569,7 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
       onLogout={onLogout}
     />
     <div className="dashboard-app-main">
-    <div className="dashboard-heading dashboard-heading-banner">
-      <DashboardWelcomeBanner
-        variant="blue"
-        name={user?.name || (user?.role === "ADMIN" ? "Admin" : "Tim Rekap")}
-        role={user?.role === "ADMIN" ? "Admin" : "Tim Rekap"}
-        image={user?.avatarUrl || user?.image}
-        onDashboard={() => setSection("overview")}
-      />
-    </div>
+      <DashboardAccountHeader user={user} onProfile={onEditProfile} />
       <div className="dashboard-content">
         <Suspense fallback={<div className="dashboard-wait" role="status"><span className="loader-orbit" /><span>Memuat fitur dashboard...</span></div>}>
         {section === "overview" && !summary ? <div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat data dashboard...</span></div> : section === "overview" ? <>
@@ -2740,7 +2712,7 @@ function EventModal({ event, loading, close, onRegister, onCopy }) {
     <section className="event-modal" role="dialog" aria-modal="true" aria-labelledby="event-modal-title">
       <button className="modal-close" onClick={close} type="button" aria-label="Tutup"><X size={19} /></button>
       {loading ? <div className="modal-loading"><span className="loader-orbit" /><p>Memuat detail event...</p></div> : <>
-        <div className="modal-cover">{event.posterUrl && <img src={event.posterUrl} alt={`Poster ${event.name}`} decoding="async" loading="lazy" />}<span className="eyebrow">EVENT TERVERIFIKASI</span><span className="modal-cover-mark">RB</span></div>
+        <div className="modal-cover">{event.posterUrl && <img src={event.posterUrl} alt={`Poster ${event.name}`} decoding="async" loading="lazy" />}<span className="eyebrow">EVENT TERVERIFIKASI</span><img className="modal-cover-mark" src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" /></div>
         <div className="modal-body">
           <span className="live-pill"><i /> {eventState(event)}</span>
           <h2 id="event-modal-title">{event.name}</h2>
@@ -2944,7 +2916,7 @@ function EmptyState({ icon: Icon, title, text }) {
 }
 
 export function Footer({ onNavigate }) {
-  return <footer className="site-footer"><div className="section-wrap footer-main"><div className="footer-brand"><button className="brand" type="button" onClick={() => onNavigate("home")}><img src="/assets/logo.png" alt="Rekap Baris" decoding="async" /></button><p>Solusi digital untuk energi event yang menyatukan.</p><a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={17} /></a></div><div className="footer-column"><span>JELAJAHI</span>{navigation.slice(1, 5).map(({ id, label }) => <button key={id} onClick={() => onNavigate(id)} type="button">{label}</button>)}</div><div className="footer-column"><span>PLATFORM</span><span className="footer-static-item">Manajemen event terintegrasi</span><span className="footer-static-item">Penilaian dan hasil transparan</span><span className="footer-static-item">Pembayaran digital</span></div><div className="footer-note"><span className="eyebrow">MOMEN BESAR DIMULAI DI SINI</span><p>Rancang pengalaman event yang bermakna.</p><button className="text-link" onClick={() => onNavigate("events")} type="button">Mulai menjelajah <ArrowRight size={14} /></button></div></div><div className="section-wrap footer-bottom"><span>© {new Date().getFullYear()} Rekap Baris. Dibuat untuk kebersamaan.</span><nav className="footer-legal"><button type="button" onClick={() => onNavigate("terms")}>Syarat &amp; Ketentuan</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("privacy")}>Kebijakan Privasi</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("refund")}>Kebijakan Pengembalian Dana</button></nav></div></footer>;
+  return <footer className="site-footer"><div className="section-wrap footer-main"><div className="footer-brand"><button className="brand" type="button" onClick={() => onNavigate("home")}><img src="/branding/rekap-baris-symbol.png" alt="Rekap Baris" decoding="async" /><span className="footer-brand-name">Rekap Baris</span></button><p>Solusi digital untuk energi event yang menyatukan.</p><a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram size={17} /></a></div><div className="footer-column"><span>JELAJAHI</span>{navigation.slice(1, 5).map(({ id, label }) => <button key={id} onClick={() => onNavigate(id)} type="button">{label}</button>)}</div><div className="footer-column"><span>PLATFORM</span><span className="footer-static-item">Manajemen event terintegrasi</span><span className="footer-static-item">Penilaian dan hasil transparan</span><span className="footer-static-item">Pembayaran digital</span></div><div className="footer-note"><span className="eyebrow">MOMEN BESAR DIMULAI DI SINI</span><p>Rancang pengalaman event yang bermakna.</p><button className="text-link" onClick={() => onNavigate("events")} type="button">Mulai menjelajah <ArrowRight size={14} /></button></div></div><div className="section-wrap footer-bottom"><span>© {new Date().getFullYear()} Rekap Baris. Dibuat untuk kebersamaan.</span><nav className="footer-legal"><button type="button" onClick={() => onNavigate("terms")}>Syarat &amp; Ketentuan</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("privacy")}>Kebijakan Privasi</button><span aria-hidden="true">·</span><button type="button" onClick={() => onNavigate("refund")}>Kebijakan Pengembalian Dana</button></nav></div></footer>;
 }
 
 export default App;

@@ -7,9 +7,15 @@ export default function HeroSection({ onOrganizeEvent, onLogin, onExplore }) {
       <div className="home-hero-pattern" aria-hidden="true" />
       <div className="home-hero-content">
         <div className="home-hero-kicker"><span className="pulse-dot" /> PLATFORM EVENT GENERASI BARU</div>
-        <h1 id="home-title" className="hero-title mx-auto flex max-w-2xl flex-col items-center !text-2xl font-bold tracking-[-0.02em] sm:!text-3xl md:!text-4xl lg:!text-5xl">
-          <span className="font-logo-rekap uppercase tracking-[-0.04em] text-slate-900 dark:text-white">REKAP</span>
-          <span className="font-logo-baris uppercase tracking-[0.08em] text-amber-500">BARIS</span>
+        <h1 id="home-title" className="home-hero-brand-title">
+          <img
+            src="/branding/rekap-baris-hero.gif"
+            alt="Rekap Baris"
+            aria-label="Rekap Baris"
+            width="640"
+            height="360"
+            decoding="async"
+          />
         </h1>
         <div className="home-hero-hud-line" aria-hidden="true" />
         <p className="font-mono-label mt-3 text-[10px] uppercase tracking-[0.28em] opacity-70">SCORING &amp; EVENT PLATFORM</p>

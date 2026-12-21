@@ -1049,7 +1049,7 @@ export default function ScoringModule({
     const header = printDocument.createElement("header");
     header.className = "print-header";
     const logo = printDocument.createElement("img");
-    logo.src = "/assets/logo.png";
+    logo.src = "/branding/rekap-baris-symbol.png";
     logo.alt = "Logo Rekap Baris";
     const heading = printDocument.createElement("div");
     const brand = printDocument.createElement("strong");
@@ -1276,7 +1276,7 @@ export default function ScoringModule({
             if (isRankedResultView) setLeaderboardStage("tiers");
             if (isAdminScoreEditor) setScoreEditorStage("tiers");
           }}>
-            <span className="scoring-event-logo">{event.posterUrl ? <img src={event.posterUrl} alt="" decoding="async" loading="lazy" /> : <span>RB</span>}</span>
+            <span className="scoring-event-logo">{event.posterUrl ? <img src={event.posterUrl} alt="" decoding="async" loading="lazy" /> : <img src="/branding/rekap-baris-symbol.png" alt="Rekap Baris" decoding="async" />}</span>
             <strong>{event.name}</strong>
             <small>{event.status}</small>
             {isRankedResultView && <span className="leaderboard-event-action">{isAnnouncementView ? "Cek Pengumuman Event ini" : "Cek Leaderboard Event ini"} <ExternalLink size={14} /></span>}
@@ -1460,7 +1460,7 @@ export default function ScoringModule({
           </article>}
           <article className="score-review-official-sheet">
             <header className="score-review-official-header">
-              <img src="/assets/logo.png" alt="Logo Rekap Baris / Panitia" decoding="async" />
+              <img src="/branding/rekap-baris-symbol.png" alt="Logo Rekap Baris / Panitia" decoding="async" />
               <div><span>PANITIA PELAKSANA {scoring.event.name}</span><strong>LEMBAR REKAPITULASI NILAI PESERTA</strong><b>TINGKAT {activeTier?.name || "—"}{activeTier?.system === "GRAND_FINAL" ? " — GRAND FINAL" : ""}</b></div>
               {selectedEvent?.posterUrl ? <img src={selectedEvent.posterUrl} alt={`Logo ${scoring.event.name}`} decoding="async" loading="lazy" /> : <span className="score-review-event-mark">{(scoring.event.name || "EVENT").slice(0, 3).toUpperCase()}</span>}
             </header>
@@ -2151,7 +2151,7 @@ export default function ScoringModule({
                         </colgroup>
                         <thead>
                           <tr className="leaderboard-print-heading"><th colSpan={announcementTableColumnCount(table.includesOverall ? "overall" : table.tabId, table.categories.length)}>
-                            <div className="leaderboard-print-brand"><img src="/assets/logo.png" alt="Logo Rekap Baris" decoding="async" /><div>
+                            <div className="leaderboard-print-brand"><img src="/branding/rekap-baris-symbol.png" alt="Logo Rekap Baris" decoding="async" /><div>
                               <strong>{scoring?.event.name || "Pengumuman Event"}</strong>
                               <span>Tingkatan: {activeTier?.name || "—"}</span>
                             </div></div>
@@ -2231,7 +2231,7 @@ export default function ScoringModule({
                     <tr className="leaderboard-print-heading">
                       <th colSpan={announcementTableColumnCount(tab, resultCategories.length)}>
                         <div className="leaderboard-print-brand">
-                          <img src="/assets/logo.png" alt="Logo Rekap Baris" decoding="async" />
+                          <img src="/branding/rekap-baris-symbol.png" alt="Logo Rekap Baris" decoding="async" />
                           <div>
                             <strong>{scoring?.event.name || selectedEvent?.name || "Pengumuman Event"}</strong>
                             <span>Tingkatan: {activeTier?.name || "—"}</span>
@@ -2316,7 +2316,7 @@ export default function ScoringModule({
                   <tr className="leaderboard-print-heading">
                     <th colSpan={resultCategories.length + 7}>
                       <div className="leaderboard-print-brand">
-                        <img src="/assets/logo.png" alt="Logo Rekap Baris" decoding="async" />
+                        <img src="/branding/rekap-baris-symbol.png" alt="Logo Rekap Baris" decoding="async" />
                         <div><strong>{scoring?.event.name || selectedEvent?.name || "Leaderboard Event"}</strong>
                           <span>Tingkatan: {activeTier?.name || "—"}</span>
                           <span>Jenis penilaian: {selectedLeaderboardType?.name || "—"}</span>
@@ -2352,7 +2352,7 @@ export default function ScoringModule({
                     + shownCategories.reduce((count, category) => count + (category.sourceCategories ? category.judges : categoryJudges(category)).length + 1, 0)
                     + (tab !== "master" ? 1 : 0) + 2}>
                     <div className="leaderboard-print-brand">
-                      <img src="/assets/logo.png" alt="Logo Rekap Baris" decoding="async" />
+                      <img src="/branding/rekap-baris-symbol.png" alt="Logo Rekap Baris" decoding="async" />
                       <div><strong>{scoring?.event.name || selectedEvent?.name || "Leaderboard Event"}</strong>
                         <span>Tingkatan: {activeTier?.name || scoring?.tiers?.find((tier) => tier.id === tierId)?.name || "—"}</span>
                         <span>Jenis penilaian: {selectedLeaderboardType?.name || resultTabLabel || "—"}</span>

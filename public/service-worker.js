@@ -1,13 +1,13 @@
-const CACHE_NAME = 'rekapbaris-static-v1';
+const CACHE_NAME = 'rekapbaris-static-v2';
 const STATIC_ASSET_PATTERN = /\.(?:avif|css|eot|gif|ico|jpe?g|js|mjs|png|svg|ttf|webp|woff2?)$/i;
 const LIVE_DATA_PATH_PATTERN = /^\/api(?:\/|$)|\/(?:e-?voting|voting|score|scoring|juri|leaderboard|results?)(?:\/|$)/i;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll([
-      '/assets/pwa-icon-192.png',
+      '/branding/rekap-baris-symbol-192.png',
+      '/branding/rekap-baris-symbol.png',
       '/favicon.png',
-      '/branding/logo-icon.png',
     ])).then(() => self.skipWaiting()),
   );
 });

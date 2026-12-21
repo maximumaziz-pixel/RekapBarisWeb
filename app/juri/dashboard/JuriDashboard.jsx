@@ -7,7 +7,6 @@ import {
   Send, Trophy, Users,
 } from 'lucide-react';
 import ActionButton from '../../../src/components/ActionButton.jsx';
-import DashboardWelcomeBanner from '../../../src/components/DashboardWelcomeBanner.jsx';
 import { formatSchoolTeamName } from '../../../src/utils/ranking-awards.js';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import {
@@ -16,7 +15,7 @@ import {
   removeJuriScoreDraft,
 } from '../score-drafts.js';
 
-export default function JuriDashboard({ judgeName, judgeImage, events }) {
+export default function JuriDashboard({ events }) {
   const router = useRouter();
   const [selectedEventId, setSelectedEventId] = useState('');
   const [drafts, setDrafts] = useState({});
@@ -100,15 +99,6 @@ export default function JuriDashboard({ judgeName, judgeImage, events }) {
   }
 
   return <section className="participant-page juri-dashboard">
-    <DashboardWelcomeBanner
-      variant="blue"
-      className="hud-card juri-welcome-banner"
-      name={judgeName}
-      role="Dewan Juri"
-      image={judgeImage}
-      message="Pilih event yang ditugaskan untuk melihat peserta dan mulai mengisi penilaian."
-    />
-
     <div className="juri-overview">
       <article className="hud-card"><span><Trophy size={18} /></span><div><small>Event Ditugaskan</small><strong className="font-mono tabular-nums">{events.length}</strong></div></article>
       <article className="hud-card"><span><Users size={18} /></span><div><small>Total Peserta</small><strong className="font-mono tabular-nums">{participantCount}</strong></div></article>

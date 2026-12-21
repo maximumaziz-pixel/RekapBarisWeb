@@ -565,7 +565,7 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
       </span>
     </div>
     <header className="juri-score-identity hud-card">
-      <img className="juri-score-cover-logo" src="/assets/logo.png" alt="Rekap Baris" decoding="async" />
+      <img className="juri-score-cover-logo" src="/branding/rekap-baris-symbol.png" alt="Rekap Baris" decoding="async" />
       <div className="juri-score-cover-identity">
         <strong>{data.event.name}</strong>
         <span>{data.event.tierName} · {data.participant.teamName || data.participant.name}</span>

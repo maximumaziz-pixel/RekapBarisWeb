@@ -49,7 +49,7 @@ export default function PWAInstallBanner() {
       aria-label="Instal aplikasi Rekap Baris"
     >
       <img
-        src="/branding/logo-icon.png"
+        src="/branding/rekap-baris-symbol.png"
         alt=""
         aria-hidden="true"
         className="h-12 w-12 shrink-0 object-contain" decoding="async" />
