@@ -8528,6 +8528,8 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 .event-row-status.is-completed { color: #475569; background: #f1f5f9; }
 .event-row-status.is-upcoming { color: #92400e; background: #fffbeb; }
 .event-row-category { color: rgb(var(--brand-muted)); background: rgb(var(--brand-border) / .35); white-space: normal; overflow-wrap: anywhere; }
+.dark .event-row-category,
+:root[data-theme="dark"] .event-row-category { color: rgb(var(--brand-text)); background: rgb(var(--brand-border) / .16); }
 .event-row-content { display: grid; min-width: 0; align-content: center; gap: 6px; }
 .event-row-content h3 {
   display: -webkit-box;

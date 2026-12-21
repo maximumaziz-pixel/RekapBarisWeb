@@ -207,7 +207,7 @@ export default function ResponsivePortalShell({
         <div className="portal-shell-drawer-footer">
           {logoutError && <p className="participant-alert" role="alert">{logoutError}</p>}
           {profileControl}
-          <ActionButton variant="danger" type="button" onClick={logout} loading={loggingOut} className="w-full !justify-start">
+          <ActionButton variant="danger" size="lg" type="button" onClick={logout} loading={loggingOut} className="w-full !justify-start">
             <LogOut size={19} aria-hidden="true" />{loggingOut ? 'Keluar...' : 'Logout'}
           </ActionButton>
         </div>

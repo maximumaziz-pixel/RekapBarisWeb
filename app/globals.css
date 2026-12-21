@@ -2332,6 +2332,7 @@ table th {
 
 /* Shared minimal app shell for the Next.js judge and participant portals. */
 .responsive-portal-shell {
+  --portal-mobile-header-height: 52px;
   --portal-bg: #f8fafc;
   --portal-surface: #fff;
   --portal-text: #0f172a;
@@ -2406,6 +2407,7 @@ table th {
   border-radius: 9px;
   cursor: pointer;
 }
+.portal-shell-drawer-close { width: 44px; height: 44px; flex-basis: 44px; }
 .portal-shell-collapse:hover,
 .portal-shell-drawer-close:hover { color: #1d4ed8; background: rgb(29 78 216 / .08); }
 .portal-shell-account,
@@ -2479,7 +2481,7 @@ table th {
 .responsive-portal-shell.is-collapsed .portal-shell-collapse { width: 24px; min-height: 24px; height: 24px; padding: 0; }
 .responsive-portal-shell.is-collapsed .portal-shell-account { justify-content: center; }
 .responsive-portal-shell.is-collapsed .portal-shell-link { justify-content: center; padding-inline: 0; }
-.portal-shell-main { min-height: 100dvh; margin-left: 256px; transition: margin-left .18s ease; }
+.portal-shell-main { min-width: 0; min-height: 100dvh; margin-left: 256px; transition: margin-left .18s ease; }
 .responsive-portal-shell.is-collapsed .portal-shell-main { margin-left: 80px; }
 .portal-shell-page-content { width: min(100%, 1560px); min-width: 0; margin-inline: auto; padding: 32px; }
 .portal-shell-mobile-header,
@@ -2520,13 +2522,14 @@ table th {
 }
 
 @media (max-width: 767px) {
+  .responsive-portal-shell { --portal-mobile-bottom-nav-height: calc(48px + env(safe-area-inset-bottom)); }
   .portal-shell-sidebar { display: none; }
   .portal-shell-mobile-header {
     position: sticky;
     z-index: 30;
     top: 0;
     display: flex;
-    height: 56px;
+    height: var(--portal-mobile-header-height);
     align-items: center;
     justify-content: space-between;
     gap: 8px;
@@ -2540,13 +2543,18 @@ table th {
   .dark .portal-shell-mobile-header { background: rgb(9 9 11 / .88); }
   .portal-shell-mobile-brand { flex: 0 1 auto; gap: 7px; }
   .portal-shell-mobile-brand .portal-shell-brand-mark { width: 31px; height: 31px; flex-basis: 31px; }
-  .portal-shell-mobile-brand strong { font-size: 11px; letter-spacing: .04em; white-space: nowrap; }
-  .portal-shell-role-badge { overflow: hidden; max-width: 36vw; padding: 6px 9px; color: #1e40af; background: #eff6ff; border: 1px solid #dbeafe; border-radius: 999px; font-size: 10px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+  .portal-shell-mobile-brand strong { min-width: 0; overflow: hidden; font-size: 11px; letter-spacing: .04em; text-overflow: ellipsis; white-space: nowrap; }
+  .portal-shell-role-badge { min-width: 0; overflow: hidden; max-width: 36vw; padding: 6px 9px; color: #1e40af; background: #eff6ff; border: 1px solid #dbeafe; border-radius: 999px; font-size: 10px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
   .dark .portal-shell-role-badge { color: #bfdbfe; background: rgb(59 130 246 / .14); border-color: rgb(96 165 250 / .24); }
-  .portal-shell-theme-switcher { width: 36px; min-width: 36px; height: 36px; }
+  .portal-shell-mobile-header .portal-shell-theme-switcher { width: 44px; min-width: 44px; height: 44px; min-height: 44px; flex: 0 0 44px; }
+  .portal-shell-mobile-header .portal-shell-header-avatar { width: 44px; height: 44px; flex-basis: 44px; }
   .portal-shell-main,
-  .responsive-portal-shell.is-collapsed .portal-shell-main { min-height: calc(100dvh - 56px); margin-left: 0; }
-  .portal-shell-page-content { width: 100%; padding: 16px 16px 96px; }
+  .responsive-portal-shell.is-collapsed .portal-shell-main { min-height: calc(100dvh - var(--portal-mobile-header-height)); margin-left: 0; }
+  .portal-shell-page-content { width: 100%; padding: 12px 12px calc(var(--portal-mobile-bottom-nav-height) + 40px); }
+  .portal-shell-page-content > .dashboard-content { min-width: 0; padding: 12px; }
+  .participant-page-content { padding: 12px 12px 20px; }
+  .portal-shell-bottom-nav > a > span,
+  .portal-shell-bottom-nav > button > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .responsive-portal-shell.has-no-bottom-nav .portal-shell-page-content { padding-bottom: 16px; }
   .portal-shell-bottom-nav.has-three-primary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .portal-shell-bottom-nav {
@@ -2557,7 +2565,7 @@ table th {
     left: 0;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    min-height: calc(48px + env(safe-area-inset-bottom));
+    min-height: var(--portal-mobile-bottom-nav-height);
     padding: 0 4px env(safe-area-inset-bottom);
     background: rgb(255 255 255 / .92);
     border-top: 1px solid var(--portal-border);
@@ -2610,7 +2618,7 @@ table th {
   .portal-shell-drawer-nav .portal-shell-link { min-height: 46px; border-bottom: 1px solid var(--portal-border); border-radius: 0; }
   .portal-shell-drawer-footer { gap: 2px; margin-top: auto; }
   .responsive-portal-shell.is-scoring-route .juri-score-page {
-    inset: 56px 0 calc(48px + env(safe-area-inset-bottom));
+    inset: var(--portal-mobile-header-height) 0 var(--portal-mobile-bottom-nav-height);
     width: 100%;
     height: auto;
     min-height: 0;
@@ -2768,12 +2776,6 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 }
 
 @media (max-width: 767px) {
-  .portal-shell-mobile-header { height: 52px; }
-  .portal-shell-main,
-  .responsive-portal-shell.is-collapsed .portal-shell-main { min-height: calc(100dvh - 52px); }
-  .portal-shell-page-content { padding: 12px 12px 88px; }
-  .portal-shell-page-content > .dashboard-content { padding: 12px; }
-  .participant-page-content { padding: 12px 12px 20px; }
   .participant-page { gap: 10px; }
   .participant-page-heading { gap: 10px; }
   .participant-page-heading h1 { font-size: 21px; }
