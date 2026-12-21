@@ -8364,23 +8364,29 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 
 .home-hero .home-hero-brand-title {
   display: grid;
-  width: min(560px, 92vw);
+  width: min(960px, 94vw);
   min-height: 0;
   place-items: center;
-  margin: clamp(14px, 3vw, 28px) auto 0;
+  margin: 0 auto;
   color: transparent;
   font-size: 0;
   letter-spacing: 0;
   line-height: 0;
   text-shadow: none;
+  filter: none;
   animation: none;
 }
 .home-hero .home-hero-brand-title img {
   display: block;
   width: 100%;
-  max-height: min(34vh, 360px);
+  max-height: min(56vh, 560px);
   height: auto;
   object-fit: contain;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  filter: none;
 }
 .about-orbit img { width: 60%; height: 60%; object-fit: contain; opacity: .42; }
 .brand img,
@@ -8435,3 +8441,57 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 .dashboard-mobile-topbar-inner .dashboard-header-avatar { flex: 0 0 36px; }
 .organizer-sidebar-brand > strong,
 .juri-sidebar-brand > strong { text-decoration: none; }
+
+.dashboard-account-header { min-height: 42px; margin-bottom: 8px; }
+.dashboard-app-main { padding: 18px 24px 24px; }
+.dashboard-app-main > .dashboard-content { padding: 17px; }
+.dashboard-app-main > .dashboard-content > .dashboard-welcome { margin-bottom: 12px; }
+.dashboard-app-main > .dashboard-content > .dashboard-welcome h2 { margin-top: 4px; font-size: 18px; }
+.dashboard-page.organizer-dashboard,
+.dashboard-page.juri-dashboard,
+.dashboard-page.participant-portal { padding-top: 18px; padding-bottom: 42px; }
+.dashboard-page .dashboard-heading { gap: 12px; margin-bottom: 16px; }
+.dashboard-page .dashboard-heading .eyebrow { margin-bottom: 5px; }
+.dashboard-page .dashboard-heading h1 { font-size: clamp(24px, 3.2vw, 36px); letter-spacing: -1.5px; }
+.dashboard-page .dashboard-heading p { margin-top: 6px; font-size: 11.8px; line-height: 1.5; }
+.dashboard-page .panel-title { margin-bottom: 10px; }
+.dashboard-page .panel-title .eyebrow { font-size: 9px; }
+.dashboard-page .panel-title h2 { margin: 4px 0 3px; font-size: 17px; line-height: 1.3; }
+.dashboard-page .panel-title p { font-size: 10.5px; line-height: 1.45; }
+.organizer-dashboard-content { gap: 10px; }
+.organizer-dashboard-metrics article { min-height: 78px; gap: 7px; padding: 11px; }
+.organizer-dashboard-panel { padding: 14px; }
+.juri-dashboard { gap: 12px; }
+.juri-workspace-main { gap: 10px; }
+.juri-section-heading h2 { margin-top: 3px; font-size: 17px; line-height: 1.35; }
+.juri-section-heading .eyebrow { font-size: 9px; }
+.participant-portal-main { gap: 10px; }
+.participant-section-heading { gap: 10px; margin-bottom: 11px; }
+.participant-section-heading h2 { margin: 3px 0; font-size: 17px; line-height: 1.35; }
+.participant-section-heading p { font-size: 10.8px; line-height: 1.45; }
+.participant-content-card { padding: 17px; }
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .dashboard-app-main { padding: 14px; }
+  .dashboard-app-main > .dashboard-content { padding: 14px; }
+  .dashboard-page.organizer-dashboard,
+  .dashboard-page.juri-dashboard,
+  .dashboard-page.participant-portal { padding-top: 14px; }
+}
+
+@media (max-width: 767px) {
+  .dashboard-app-shell-active .dashboard-mobile-header { height: 50px; }
+  .dashboard-app-main { padding: 10px 12px 88px; }
+  .dashboard-app-main > .dashboard-content { padding: 12px; }
+  .dashboard-account-header { min-height: 38px; margin-bottom: 6px; }
+  .dashboard-page.organizer-dashboard,
+  .dashboard-page.juri-dashboard,
+  .dashboard-page.participant-portal { padding-top: 10px; padding-bottom: 32px; }
+  .dashboard-page .dashboard-heading { margin-bottom: 10px; }
+  .dashboard-page .dashboard-heading h1 { font-size: clamp(22px, 6vw, 30px); }
+  .dashboard-page .panel-title { margin-bottom: 8px; }
+  .dashboard-page .panel-title h2 { font-size: 16px; }
+  .organizer-dashboard-panel,
+  .participant-content-card { padding: 13px; }
+  .participant-section-heading { margin-bottom: 9px; }
+}

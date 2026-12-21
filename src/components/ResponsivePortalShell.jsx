@@ -147,10 +147,6 @@ export default function ResponsivePortalShell({
           {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
         </button>
       </div>
-      <div className="portal-shell-account">
-        <span className="portal-shell-avatar">{avatarUrl ? <img src={avatarUrl} alt="" decoding="async" loading="lazy" /> : <UserRound size={19} />}</span>
-        <span><strong>{user.name || roleLabel}</strong><small>{roleLabel}</small></span>
-      </div>
       <nav className="portal-shell-nav" aria-label={`Menu utama ${roleLabel}`}>
         {sidebarItems.map((item) => <MenuLink key={item.key || item.href || item.label} item={item} pathname={pathname} hash={hash} />)}
       </nav>

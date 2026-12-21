@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { CalendarDays, House, LogIn, Ticket, Trophy, UserRound, Vote } from 'lucide-react';
+import { CalendarDays, House, LayoutDashboard, LogIn, Ticket, Trophy, UserRound, Vote } from 'lucide-react';
 import ThemeSwitcher from '../components/ThemeSwitcher';
 import ProfileSettingsModal from '../src/components/ProfileSettingsModal.jsx';
 import { logoutWithExpress } from '../utils/express-auth-client.js';
@@ -276,15 +276,26 @@ export default function HomePageClient() {
                 : <UserRound size={16} />}
             </button>
             <span className="user-name">{user.name?.split(' ')[0] || 'Akun'}</span>
-            <Link className="button button-quiet button-small" href={dashboardPath(user.role)}>Dashboard</Link>
+            <Link
+              className="user-avatar user-dashboard-button"
+              href={dashboardPath(user.role)}
+              aria-label="Dashboard"
+              title="Dashboard"
+            >
+              <LayoutDashboard size={16} aria-hidden="true" />
+            </Link>
             <button className="button button-outline button-small" type="button" onClick={logout} disabled={loggingOut}>{loggingOut ? 'Keluar...' : 'Keluar'}</button>
           </div> : <>
             <Link className="button button-quiet login-button md:!inline-flex" href="/login"><LogIn size={15} />Masuk</Link>
             <Link className="button button-primary header-signup md:!inline-flex" href="/register"><UserRound size={15} />Daftar</Link>
           </>}
-          <Link className="mobile-account-button !inline-flex md:!hidden min-h-9 items-center gap-1.5 rounded-full border border-brand-border px-3 text-xs font-semibold text-brand-text" href={user ? dashboardPath(user.role) : '/login'}>
-            {user ? <UserRound size={15} aria-hidden="true" /> : <LogIn size={15} aria-hidden="true" />}
-            {user ? 'Akun' : 'Masuk'}
+          <Link
+            className="mobile-account-button !inline-flex md:!hidden min-h-9 items-center gap-1.5 rounded-full border border-brand-border px-3 text-xs font-semibold text-brand-text"
+            href={user ? dashboardPath(user.role) : '/login'}
+            aria-label={user ? 'Dashboard' : undefined}
+            title={user ? 'Dashboard' : undefined}
+          >
+            {user ? <LayoutDashboard size={16} aria-hidden="true" /> : <><LogIn size={15} aria-hidden="true" />Masuk</>}
           </Link>
         </div>
       </div>
