@@ -4964,6 +4964,7 @@ async function getScoringEvent(eventId, requestedTierId, scoreReadOptions = null
         ...(judgeFormRead ? {
           select: {
             id: true,
+            status: true,
             participantName: true,
             teamName: true,
             scoringTierId: true,
@@ -5008,7 +5009,11 @@ async function getScoringEvent(eventId, requestedTierId, scoreReadOptions = null
       : [{ id: "default", name: "Tingkat 1", formatId: event.scoringFormatId || null, configuration: savedConfiguration }],
     savedConfiguration
   );
-  const activeTier = configuredTiers.find((tier) => tier.id === requestedTierId) || configuredTiers[0];
+  const activeTier = (requestedTierId
+    ? configuredTiers.find((tier) => [tier.id, tier.name].some((value) => (
+      normalizeScoringTierKey(value) === normalizeScoringTierKey(requestedTierId)
+    )))
+    : null) || configuredTiers[0];
   if (!activeTier) throw apiError(409, "Event belum memiliki tingkatan penilaian.");
   const savedTierConfiguration = activeTier.configuration || savedConfiguration;
   const tierConfiguration = savedTierConfiguration ? {
@@ -5033,12 +5038,14 @@ async function getScoringEvent(eventId, requestedTierId, scoreReadOptions = null
   const regularTiers = configuredTiers.filter((tier) => tier.system !== "GRAND_FINAL");
   const defaultRegularTierId = regularTiers[0]?.id || "default";
   const tierRegistrationIds = new Set(allRegistrations
-    .filter((registration) => activeTier.system === "GRAND_FINAL"
-      ? registration.grandFinalTierId === activeTier.id
-      : (registration.scoringTierId || defaultRegularTierId) === activeTier.id)
+    .filter((registration) => registrationMatchesScoringTier(
+      registration,
+      activeTier,
+      defaultRegularTierId
+    ))
     .map((registration) => registration.id));
   const tierCriteria = event.criteria.filter((criterion) =>
-    (criterion.tierId || defaultRegularTierId) === activeTier.id && criterion.active);
+    criterion.active && criterionMatchesScoringTier(criterion, activeTier, defaultRegularTierId));
   const activeRegistrations = event.registrations
     .filter((registration) => tierRegistrationIds.has(registration.id))
     .map((registration) => ({
