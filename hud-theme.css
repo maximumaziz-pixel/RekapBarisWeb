@@ -1407,7 +1407,7 @@ body .font-mono-label,
 }
 
 .leaderboard-score-total {
-  color: var(--hud-primary) !important;
+  color: #fff !important;
   font-family: var(--font-numeric) !important;
   font-variant-numeric: tabular-nums lining-nums;
 }
@@ -3557,6 +3557,10 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .public-site-shell .top-actions > .user-menu {
     display: flex;
   }
+
+  .public-site-shell .top-actions > .mobile-account-button {
+    display: none;
+  }
 }
 
 @media (min-width: 1024px) and (max-width: 1200px) {
@@ -3583,4 +3587,33 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 :root[data-theme="dark"] :is(.public-events-page, .public-ticketing-page, .public-merch-page, .public-voting-page) :is(button.bg-brand-blue, a.bg-brand-blue, [role="button"].bg-brand-blue, .public-hud-button):hover:not(:disabled) {
   background-color: #1d4ed8 !important;
   background-image: linear-gradient(110deg, #1e40af, #1d4ed8) !important;
+}
+
+:root.dark .public-voting-page .competition-participant-card,
+:root[data-theme="dark"] .public-voting-page .competition-participant-card,
+:root.dark .public-ticketing-page .competition-participant-card,
+:root[data-theme="dark"] .public-ticketing-page .competition-participant-card {
+  color: var(--hud-text) !important;
+  background: var(--hud-surface-solid) !important;
+  border-color: var(--hud-border) !important;
+}
+
+:root.dark .public-voting-page .competition-participant-card.is-selected,
+:root[data-theme="dark"] .public-voting-page .competition-participant-card.is-selected,
+:root.dark .public-ticketing-page .competition-participant-card.is-selected,
+:root[data-theme="dark"] .public-ticketing-page .competition-participant-card.is-selected {
+  background: rgb(var(--brand-blue) / .16) !important;
+  border-color: rgb(var(--brand-blue) / .6) !important;
+}
+
+:root.dark .public-results-page .results-leaderboard-tabs button.is-active,
+:root[data-theme="dark"] .public-results-page .results-leaderboard-tabs button.is-active,
+:root.dark .public-voting-page .voting-event-action,
+:root[data-theme="dark"] .public-voting-page .voting-event-action,
+:root.dark .public-ticketing-page .voting-event-action,
+:root[data-theme="dark"] .public-ticketing-page .voting-event-action,
+:root.dark .public-registration .public-registration-upload-action,
+:root[data-theme="dark"] .public-registration .public-registration-upload-action {
+  color: #fff !important;
+  background: #2563eb !important;
 }
