@@ -2,6 +2,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { scoringHistoryForParticipant, scoringSummary } = require("../backend/scoring.cjs");
 const { canAdminEditJudgeScores } = require("../backend/scoring-admin-edit.cjs");
+const { normalizeScoringTiers } = require("../backend/scoring-phases.cjs");
+const {
+  canManageParticipantRanking,
+  updateTierRankingPublication
+} = require("../backend/scoring-ranking-publication.cjs");
 
 function eventFixture() {
   return {
@@ -393,7 +398,11 @@ test("participant assessment history contains only the requested registration", 
   assert.equal(history.overall.registrationId, "r1");
   assert.ok(history.rankings.every((ranking) => ranking.participant?.registrationId === "r1" || ranking.participant === null));
   assert.equal(JSON.stringify(history).includes('"registrationId":"r2"'), false);
-  assert.deepEqual(history.tier, { id: "tier-1", name: "Tingkat 1" });
+  assert.deepEqual(history.tier, {
+    id: "tier-1",
+    name: "Tingkat 1",
+    participantRankingPublished: false
+  });
 });
 
 test("scoring summary resolves assigned group scores by judgeId when labels change", () => {
@@ -535,4 +544,90 @@ test("admin scoring form matches group assignments without case sensitivity", as
     categoryId: "cat-pbb",
     name: "langkah tegap"
   }, assignedCategoryIds, categories), true);
+});
+
+test("participant ranking publication defaults to closed for existing tiers", () => {
+  const [tier] = normalizeScoringTiers([{
+    id: "tier-1",
+    name: "SMP",
+    scoresLocked: true,
+    leaderboardPublished: true
+  }]);
+
+  assert.equal(tier.participantRankingPublished, false);
+  assert.equal(tier.scoresLocked, true);
+  assert.equal(tier.leaderboardPublished, true);
+});
+
+test("closed participant history omits every ranking position but retains score totals", () => {
+  const event = eventFixture();
+  const summary = scoringSummary(event);
+  const history = scoringHistoryForParticipant(
+    summary,
+    "r1",
+    event.scoringConfiguration,
+    { id: "tier-1", name: "SMP" }
+  );
+  const serialized = JSON.stringify(history);
+
+  assert.equal(history.participantRankingPublished, false);
+  assert.equal(history.rankingPublished, false);
+  assert.equal(history.tier.participantRankingPublished, false);
+  assert.deepEqual(history.rankings, []);
+  assert.equal(Object.hasOwn(history.overall, "rank"), false);
+  assert.equal(history.overall.total, summary.participants.find((item) => item.registrationId === "r1").total);
+  assert.equal(serialized.includes('"rank":1'), false);
+  assert.equal(serialized.includes('"position":1'), false);
+  assert.equal(serialized.includes('"registrationId":"r2"'), false);
+});
+
+test("published participant rankings deduplicate duplicate category sources and label awards", () => {
+  const event = eventFixture();
+  event.scoringConfiguration.settings.scoreFormula = {
+    subtractPenalties: true,
+    formulas: [
+      { type: "Nilai Akhir", terms: [{ kind: "category", value: "pbb-category" }] },
+      { type: "PBB Terbaik", terms: [{ kind: "category", value: "pbb-category" }] }
+    ]
+  };
+  const summary = scoringSummary(event);
+  const history = scoringHistoryForParticipant(
+    summary,
+    "r1",
+    event.scoringConfiguration,
+    { id: "tier-1", name: "SMP", participantRankingPublished: true }
+  );
+  const pbbRankings = history.rankings.filter((ranking) => ranking.name.toLocaleLowerCase("id-ID") === "pbb");
+
+  assert.equal(history.participantRankingPublished, true);
+  assert.equal(history.overall.rank, 1);
+  assert.equal(pbbRankings.length, 1);
+  assert.ok(history.rankings.some((ranking) => ranking.kind === "category"));
+  assert.ok(history.rankings.some((ranking) => ranking.kind === "award" && ranking.name === "PBB Terbaik"));
+  assert.ok(history.rankings.every((ranking) => ranking.participant.registrationId === "r1"));
+});
+
+test("tier ranking publication updates preserve all other tier and configuration keys", () => {
+  const source = {
+    settings: { kejuaraanApproved: true },
+    tiers: [
+      { id: "tier-1", name: "SMP", scoresLocked: true, leaderboardPublished: true, custom: "preserve" },
+      { id: "tier-2", name: "SMA", participantRankingPublished: true }
+    ]
+  };
+  const result = updateTierRankingPublication(source, "tier-1", true);
+
+  assert.equal(result.tier.participantRankingPublished, true);
+  assert.equal(result.tier.scoresLocked, true);
+  assert.equal(result.tier.leaderboardPublished, true);
+  assert.equal(result.tier.custom, "preserve");
+  assert.equal(result.configuration.settings.kejuaraanApproved, true);
+  assert.equal(result.configuration.tiers[1].participantRankingPublished, true);
+});
+
+test("only ADMIN may toggle participant ranking publication", () => {
+  assert.equal(canManageParticipantRanking("ADMIN"), true);
+  for (const role of ["TEAM", "TIM_REKAP", "PENYELENGGARA", "EVENT_STAFF", "SUPER_ADMIN", "JURI"]) {
+    assert.equal(canManageParticipantRanking(role), false);
+  }
 });

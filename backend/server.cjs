@@ -38,6 +38,10 @@ const {
 const { scoringHistoryForParticipant, scoringSummary } = require("./scoring.cjs");
 const { canAdminEditJudgeScores } = require("./scoring-admin-edit.cjs");
 const {
+  canManageParticipantRanking,
+  updateTierRankingPublication
+} = require("./scoring-ranking-publication.cjs");
+const {
   getAssignedCategoryLabels,
   getJudgeScoringReadiness,
   hasTimeAssignment,
@@ -5210,6 +5214,47 @@ app.patch("/api/admin/scoring/:eventId/tiers/:tierId/lock", requireAuth, require
   });
   emitScoringConfigurationUpdate(event.id, targetTier.id);
   res.json({ tier: { ...targetTier, scoresLocked: input.locked } });
+}));
+
+app.patch("/api/admin/scoring/:eventId/tiers/:tierId/participant-ranking", requireAuth, requireAdmin, asyncRoute(async (req, res) => {
+  if (!canManageParticipantRanking(req.user?.role)) {
+    throw apiError(403, "Hanya Admin yang dapat membuka atau menutup peringkat peserta.");
+  }
+  const input = parse(z.object({ published: z.boolean() }), req.body);
+  const event = await prisma.event.findUnique({
+    where: { id: req.params.eventId },
+    include: { scoringFormat: { select: { configuration: true } } }
+  });
+  if (!event) throw apiError(404, "Event tidak ditemukan.");
+  const configuration = event.scoringConfiguration || event.scoringFormat?.configuration || {};
+  const update = updateTierRankingPublication(configuration, req.params.tierId, input.published);
+  if (!update) throw apiError(404, "Tingkatan event tidak ditemukan.");
+  const updatedAt = new Date().toISOString();
+  await prisma.$transaction([
+    prisma.event.update({
+      where: { id: event.id },
+      data: { scoringConfiguration: update.configuration }
+    }),
+    prisma.scoringAuditLog.create({
+      data: {
+        eventId: event.id,
+        tierId: update.tier.id,
+        actorId: req.user.id,
+        actorName: req.user.name || req.user.username || req.user.id,
+        actorRole: req.user.role,
+        field: "participantRankingPublished",
+        oldValue: { published: configuration.tiers?.find((tier) => tier.id === update.tier.id)?.participantRankingPublished === true },
+        newValue: { published: input.published }
+      }
+    })
+  ]);
+  emitScoringConfigurationUpdate(event.id, update.tier.id);
+  io.to(liveScoreRoom).emit("scoring:master-updated", {
+    eventId: event.id,
+    tierId: update.tier.id,
+    updatedAt
+  });
+  res.json({ tier: update.tier });
 }));
 
 app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {

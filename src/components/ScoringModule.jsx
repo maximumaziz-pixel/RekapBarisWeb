@@ -181,6 +181,7 @@ export default function ScoringModule({
   const [tierDrafts, setTierDrafts] = useState([]);
   const [tierBusy, setTierBusy] = useState(false);
   const [tierLockBusyId, setTierLockBusyId] = useState("");
+  const [rankingPublicationBusyId, setRankingPublicationBusyId] = useState("");
   const [tab, setTab] = useState(() => {
     if (syncQuery && initialTab === "overall" && typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -1149,6 +1150,30 @@ export default function ScoringModule({
       setTierLockBusyId("");
     }
   };
+  const toggleParticipantRanking = async (tier) => {
+    const published = tier.participantRankingPublished !== true;
+    setRankingPublicationBusyId(tier.id);
+    setError("");
+    setNotice("");
+    try {
+      const result = await request(`/admin/scoring/${eventId}/tiers/${encodeURIComponent(tier.id)}/participant-ranking`, {
+        method: "PATCH",
+        body: JSON.stringify({ published })
+      });
+      setScoring((current) => current ? {
+        ...current,
+        tiers: (current.tiers || []).map((item) => item.id === result.tier.id ? result.tier : item),
+        activeTier: current.activeTier?.id === result.tier.id ? result.tier : current.activeTier
+      } : current);
+      setNotice(published
+        ? `Peringkat peserta ${tier.name} berhasil dibuka.`
+        : `Peringkat peserta ${tier.name} berhasil ditutup.`);
+    } catch (publicationError) {
+      setError(`Status peringkat peserta tidak dapat diperbarui: ${publicationError.message}`);
+    } finally {
+      setRankingPublicationBusyId("");
+    }
+  };
   const downloadBlob = (blob, filename) => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -1538,6 +1563,25 @@ export default function ScoringModule({
                 {tier.scoresLocked === true ? <UnlockKeyhole size={15} /> : <LockKeyhole size={15} />}
                 {tierLockBusyId === tier.id ? "Menyimpan..." : tier.scoresLocked === true ? "Buka Kunci Nilai" : "Kunci Nilai Final"}
               </button>}
+            </div>
+            <div className="participant-ranking-toggle">
+              <span className={`participant-ranking-toggle-badge${tier.participantRankingPublished === true ? " is-open" : ""}`}>
+                Peringkat Peserta: {tier.participantRankingPublished === true ? "Terbuka" : "Tertutup"}
+              </span>
+              {isAdmin && <button
+                className="button button-outline button-small"
+                type="button"
+                disabled={rankingPublicationBusyId === tier.id}
+                aria-pressed={tier.participantRankingPublished === true}
+                onClick={() => void toggleParticipantRanking(tier)}
+              >
+                {rankingPublicationBusyId === tier.id
+                  ? "Menyimpan..."
+                  : tier.participantRankingPublished === true
+                    ? "Tutup Peringkat Peserta"
+                    : "Buka Peringkat Peserta"}
+              </button>}
+              <small>Saat ditutup, peserta tetap dapat melihat rincian nilai juri tanpa posisi peringkat sementara.</small>
             </div>
             <div className="admin-score-tier-actions">
               <button className="button button-primary" type="button" onClick={() => { setTierId(tier.id); setSelectedParticipantId(""); setTab("recap"); setScoreEditorStage("roster"); }}>

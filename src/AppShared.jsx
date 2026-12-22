@@ -22,6 +22,7 @@ import ScoringPhaseSelector from "./components/ScoringPhaseSelector.jsx";
 import ParticipantRosterEditor from "./components/ParticipantRosterEditor.jsx";
 import { parseParticipantHistoryRoute, participantHistoryUrl } from "./utils/participant-history-route.js";
 import { isCriterionAssignedToCategories } from "./utils/scoring-assignment.js";
+import { dedupeParticipantRankings } from "./utils/participant-rankings.js";
 import { formatSchoolTeamName } from "./utils/ranking-awards.js";
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "./utils/eventDates.js";
 import { compressImageFile } from "./utils/compress-image.js";
@@ -2207,7 +2208,11 @@ function ParticipantAssessment({ registration, onOpenJudge }) {
   const formatScore = (value) => value === null || value === undefined
     ? "—"
     : new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(Number(value) || 0);
-  const rankingCards = rankings.filter((ranking) => ranking.id === "overall" || ranking.id === "danton");
+  const participantRankingPublished = assessment.participantRankingPublished === true;
+  const publishedRankings = participantRankingPublished ? dedupeParticipantRankings(rankings) : [];
+  const overallRanking = publishedRankings.find((ranking) => ranking.kind === "overall");
+  const categoryRankings = publishedRankings.filter((ranking) => ranking.kind === "category");
+  const awardRankings = publishedRankings.filter((ranking) => ranking.kind === "award");
   const maxScore = scoreEntries.reduce((sum, criterion) => (
     sum + criterion.maxScore * criterion.expected * criterion.weight
   ), 0);
@@ -2271,8 +2276,41 @@ function ParticipantAssessment({ registration, onOpenJudge }) {
         <div><small>Nilai Akhir</small><strong>{formatScore(totalScore)}</strong></div>
       </article>}
     </section>
+    <section className="participant-ranking-card hud-card" aria-label="Peringkat sementara">
+      <header className="participant-ranking-card-header">
+        <span className="participant-ranking-card-icon"><Trophy size={19} /></span>
+        <div><h3>Peringkat Sementara</h3><p>{participantRankingPublished ? "Peringkat tingkatan ini telah dibuka oleh panitia." : "Posisi peringkat belum ditampilkan."}</p></div>
+        <span className={`participant-ranking-status${participantRankingPublished ? " is-open" : ""}`}>{participantRankingPublished ? "Terbuka" : "Tertutup"}</span>
+      </header>
+      {participantRankingPublished
+        ? <>
+          <div className={`participant-ranking-hero${overallRanking?.participant?.rank === 1 ? " is-first" : ""}`}>
+            <div><small>NILAI AKHIR KESELURUHAN</small><strong>{formatScore(totalScore)}</strong></div>
+            <span className={`participant-ranking-badge${overallRanking?.participant?.rank === 1 ? " is-first" : ""}`}>
+              {overallRanking?.participant?.rank != null ? `#${overallRanking.participant.rank}` : "Belum berperingkat"}
+            </span>
+          </div>
+          {categoryRankings.length > 0 && <section className="participant-ranking-section">
+            <h4>Peringkat Kategori</h4>
+            <div className="participant-ranking-grid">
+              {categoryRankings.map((ranking) => <article className="participant-ranking-item" key={ranking.id}>
+                <span>{ranking.name}</span><strong className={`participant-ranking-badge${ranking.participant.rank === 1 ? " is-first" : ""}`}>#{ranking.participant.rank}</strong>
+              </article>)}
+            </div>
+          </section>}
+          {awardRankings.length > 0 && <section className="participant-ranking-section">
+            <h4>Kategori Terbaik / Penghargaan</h4>
+            <div className="participant-ranking-grid">
+              {awardRankings.map((ranking) => <article className="participant-ranking-item" key={ranking.id}>
+                <span>{ranking.name}</span><strong className={`participant-ranking-badge${ranking.participant.rank === 1 ? " is-first" : ""}`}>#{ranking.participant.rank}</strong>
+              </article>)}
+            </div>
+          </section>}
+        </>
+        : <p className="participant-ranking-closed">Peringkat sementara sedang ditutup oleh panitia. Rincian nilai juri tetap dapat Anda lihat di atas.</p>}
+    </section>
     {!categoryRows.length ? <EmptyState icon={Trophy} title="Format penilaian belum tersedia" text="Penyelenggara belum menerapkan format penilaian pada tingkatan ini." /> : <section className="participant-score-details hud-card">
-      <div className="participant-score-details-heading"><div><span className="eyebrow">RINCIAN PENILAIAN</span><h3>Detail Penilaian</h3></div>{participant.complete && rankingCards.map((ranking) => <span className="participant-ranking-badge" key={ranking.id}>{ranking.id === "overall" ? "Peringkat" : "Danton"}: <strong>{ranking.participant?.rank ? `#${ranking.participant.rank}` : "—"}</strong></span>)}</div>
+      <div className="participant-score-details-heading"><div><span className="eyebrow">RINCIAN PENILAIAN</span><h3>Detail Penilaian</h3></div></div>
       <div className="participant-judge-card-grid">
       {judgeAssignments.length
         ? judgeAssignments.map(({ category, judge, key }) => {

@@ -19,8 +19,18 @@ function normalizeScoringTiers(sourceTiers, fallbackConfiguration = null) {
     : [{ id: "default", name: "Tingkat 1", configuration: fallbackConfiguration }];
   const regularTiers = tiers
     .filter((tier) => (tier.system || tier.systemType || "REGULAR") !== "GRAND_FINAL")
-    .map((tier) => ({ ...tier, system: "REGULAR", systemType: "REGULAR" }));
-  const grandFinalTiers = tiers.filter((tier) => (tier.system || tier.systemType) === "GRAND_FINAL");
+    .map((tier) => ({
+      ...tier,
+      participantRankingPublished: tier.participantRankingPublished === true,
+      system: "REGULAR",
+      systemType: "REGULAR"
+    }));
+  const grandFinalTiers = tiers
+    .filter((tier) => (tier.system || tier.systemType) === "GRAND_FINAL")
+    .map((tier) => ({
+      ...tier,
+      participantRankingPublished: tier.participantRankingPublished === true
+    }));
   const result = [...regularTiers];
   const usedFinalIds = new Set(result.map((tier) => tier.id));
 

@@ -326,6 +326,9 @@ function scoringSummary(event) {
     const tieBreaker = rankingTieBreaker(group.id);
     return {
     ...group,
+    categoryIds: categoryGroups
+      .filter((category) => category.rankingGroup === group.id)
+      .map((category) => category.id),
     enabled: true,
     comparisonLabel: comparisonLabelFor(tieBreaker),
     comparisonTypes: (Array.isArray(tieBreaker) ? tieBreaker : [tieBreaker]).map((item) => item?.type || "score"),
@@ -473,8 +476,74 @@ function scoringHistoryForParticipant(summary, registrationId, configuration, ti
     name: category.name || category.id,
     fields: scoringFields.filter((field) => field.categoryId === category.id)
   })).filter((category) => category.fields.length);
+  const participantRankingPublished = tier.participantRankingPublished === true;
+  const overallParticipant = summary.participants.find((item) => item.registrationId === registrationId) || null;
+  const participantRankings = summary.rankings.map((ranking) => {
+    const rankedParticipant = ranking.participants.find((item) => item.registrationId === registrationId) || null;
+    if (!rankedParticipant) return null;
+    const kind = ranking.id === "overall"
+      ? "overall"
+      : ranking.id.startsWith("formula:")
+        ? "award"
+        : ranking.id.startsWith("category:")
+          ? "category"
+          : "category";
+    return {
+      id: ranking.id,
+      name: ranking.name,
+      kind,
+      categoryIds: ranking.categoryIds || (ranking.categoryId ? [ranking.categoryId] : []),
+      comparisonLabel: ranking.comparisonLabel,
+      comparisonTypes: ranking.comparisonTypes,
+      participant: {
+        registrationId: rankedParticipant.registrationId,
+        rank: rankedParticipant.rank ?? null,
+        rankingTotal: rankedParticipant.rankingTotal ?? null,
+        comparisonValue: rankedParticipant.comparisonValue ?? null
+      }
+    };
+  }).filter(Boolean);
+  const normalizedRankingName = (value) => String(value || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("id-ID");
+  const uniqueRankings = [...new Map(participantRankings.map((ranking) => {
+    const categoryIds = [...ranking.categoryIds].sort();
+    const key = [
+      ranking.kind,
+      normalizedRankingName(ranking.name),
+      categoryIds.join(","),
+      ranking.participant.rank,
+      ranking.participant.rankingTotal
+    ].join("|");
+    return [key, ranking];
+  })).values()];
+  const overall = overallParticipant
+    ? participantRankingPublished
+      ? {
+        registrationId: overallParticipant.registrationId,
+        total: overallParticipant.total,
+        complete: overallParticipant.complete,
+        rank: overallParticipant.rank ?? null,
+        rankingTotal: overallParticipant.rankingTotal ?? null,
+        comparisonValue: overallParticipant.comparisonValue ?? null
+      }
+      : {
+        registrationId: overallParticipant.registrationId,
+        total: overallParticipant.total,
+        complete: overallParticipant.complete
+      }
+    : null;
   return {
-    tier: { id: tier.id, name: tier.name },
+    tier: {
+      id: tier.id,
+      name: tier.name,
+      participantRankingPublished
+    },
+    participantRankingPublished,
+    rankingPublished: participantRankingPublished,
     configuration: configuration || {},
     participant,
     scoreColumnCount,
@@ -489,14 +558,8 @@ function scoringHistoryForParticipant(summary, registrationId, configuration, ti
     categories: categoriesWithFields,
     fields: scoringFields,
     judges: [...scoreJudges.values()],
-    overall: summary.participants.find((item) => item.registrationId === registrationId) || null,
-    rankings: summary.rankings.map((ranking) => ({
-      id: ranking.id,
-      name: ranking.name,
-      comparisonLabel: ranking.comparisonLabel,
-      comparisonTypes: ranking.comparisonTypes,
-      participant: ranking.participants.find((item) => item.registrationId === registrationId) || null
-    }))
+    overall,
+    rankings: participantRankingPublished ? uniqueRankings : []
   };
 }
 

@@ -6,6 +6,7 @@ import { ArrowLeft, ChevronDown, Clock3, ClipboardList, Download, Medal, Megapho
 import HudRadialGauge from '../../../../../src/components/HudRadialGauge.jsx';
 import JuriScoreTable from '../../../../../src/components/JuriScoreTable.jsx';
 import { isCriterionAssignedToCategories } from '../../../../../src/utils/scoring-assignment.js';
+import { dedupeParticipantRankings } from '../../../../../src/utils/participant-rankings.js';
 import { startVisiblePolling } from '../../../../../src/utils/visible-polling.js';
 
 function number(value) {
@@ -111,7 +112,11 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
     sum + item.maxScore * item.expected * item.weight
   ), 0);
   const percent = maxScore > 0 && rank?.total != null ? Math.min(100, (rank.total / maxScore) * 100) : null;
-  const rankings = assessment.rankings.filter((item) => item.participant?.rank != null);
+  const participantRankingPublished = assessment.participantRankingPublished === true;
+  const rankings = participantRankingPublished ? dedupeParticipantRankings(assessment.rankings) : [];
+  const overallRanking = rankings.find((item) => item.kind === 'overall');
+  const categoryRankings = rankings.filter((item) => item.kind === 'category');
+  const awardRankings = rankings.filter((item) => item.kind === 'award');
   const voiceNotesByJudge = [...voiceNotes.reduce((groups, voiceNote) => {
     const key = voiceNote.judgeId || voiceNote.judgeLabel;
     const group = groups.get(key) || { name: voiceNote.judgeName, notes: [] };
@@ -203,6 +208,39 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
         <p className="participant-assessment-penalty-total"><span>Total pinalti</span><strong>−{number(assessment.participant.penaltyTotal || 0)}</strong></p>
       </div>
     </section>
+    <section className="participant-ranking-card hud-card" aria-label="Peringkat sementara">
+      <header className="participant-ranking-card-header">
+        <span className="participant-ranking-card-icon"><Trophy size={19} /></span>
+        <div><h2>Peringkat Sementara</h2><p>{participantRankingPublished ? 'Peringkat tingkatan ini telah dibuka oleh panitia.' : 'Posisi peringkat belum ditampilkan.'}</p></div>
+        <span className={`participant-ranking-status${participantRankingPublished ? ' is-open' : ''}`}>{participantRankingPublished ? 'Terbuka' : 'Tertutup'}</span>
+      </header>
+      {participantRankingPublished
+        ? <>
+          <div className={`participant-ranking-hero${overallRanking?.participant?.rank === 1 ? ' is-first' : ''}`}>
+            <div><small>NILAI AKHIR KESELURUHAN</small><strong>{number(rank?.total)}</strong></div>
+            <span className={`participant-ranking-badge${overallRanking?.participant?.rank === 1 ? ' is-first' : ''}`}>
+              {overallRanking?.participant?.rank != null ? `#${overallRanking.participant.rank}` : 'Belum berperingkat'}
+            </span>
+          </div>
+          {categoryRankings.length > 0 && <section className="participant-ranking-section">
+            <h3>Peringkat Kategori</h3>
+            <div className="participant-ranking-grid">
+              {categoryRankings.map((item) => <article className="participant-ranking-item" key={item.id}>
+                <span>{item.name}</span><strong className={`participant-ranking-badge${item.participant.rank === 1 ? ' is-first' : ''}`}>#{item.participant.rank}</strong>
+              </article>)}
+            </div>
+          </section>}
+          {awardRankings.length > 0 && <section className="participant-ranking-section">
+            <h3>Kategori Terbaik / Penghargaan</h3>
+            <div className="participant-ranking-grid">
+              {awardRankings.map((item) => <article className="participant-ranking-item" key={item.id}>
+                <span>{item.name}</span><strong className={`participant-ranking-badge${item.participant.rank === 1 ? ' is-first' : ''}`}>#{item.participant.rank}</strong>
+              </article>)}
+            </div>
+          </section>}
+        </>
+        : <p className="participant-ranking-closed">Peringkat sementara sedang ditutup oleh panitia. Rincian nilai juri tetap dapat Anda lihat di atas.</p>}
+    </section>
     <div className="participant-ranking-list">
       {categories.map((category) => {
         const criteria = assessment.participant.scores.filter((score) => score.categoryId === category.id);
@@ -279,7 +317,6 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
         </section>;
       })}
       {!categories.length && <div className="participant-panel participant-empty">Format penilaian event ini belum tersedia.</div>}
-      {rankings.map((item) => <p className="participant-assessment-rank" key={item.id}>{item.name}: <strong>#{item.participant.rank}</strong></p>)}
     </div>
     <section className="participant-voice-notes hud-card" aria-labelledby="participant-voice-notes-title">
       <header><span><Mic size={17} /></span><div><h2 id="participant-voice-notes-title">Koreksian Voice Note Dewan Juri</h2><p>Rekaman dikelompokkan berdasarkan juri dan tersedia selama 7 hari.</p></div></header>
