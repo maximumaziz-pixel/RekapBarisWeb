@@ -42,11 +42,26 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   themeColor: '#1d4ed8',
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="id" className={`${rajdhani.variable} ${plusJakartaSans.variable} ${jetBrainsMono.variable}`}>
+    <html lang="id" suppressHydrationWarning className={`${rajdhani.variable} ${plusJakartaSans.variable} ${jetBrainsMono.variable}`}>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try {
+  const theme = localStorage.getItem('rb-theme') === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.classList.toggle('dark', theme === 'dark');
+} catch {
+  document.documentElement.dataset.theme = 'light';
+  document.documentElement.classList.remove('dark');
+}`,
+          }}
+        />
+      </head>
       <body>
         {children}
         <PWAInstallBanner />

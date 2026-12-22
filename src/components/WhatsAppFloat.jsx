@@ -6,14 +6,14 @@ const POSITION_STORAGE_KEY = "rb-whatsapp-float-position";
 const DRAG_THRESHOLD = 6;
 const VIEWPORT_GAP = 8;
 const MOBILE_BREAKPOINT = 768;
-const MOBILE_BOTTOM_CLEARANCE = 88;
+const MOBILE_BOTTOM_CLEARANCE = 96;
 
 const chatUrl = adminWhatsAppUrl(
   getAdminWhatsAppNumber(),
   "Halo Admin Rekap Baris, saya ingin bertanya."
 );
 
-export default function WhatsAppFloat() {
+export default function WhatsAppFloat({ hidden = false, bottomClearance = null } = {}) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState(null);
   const [dragging, setDragging] = useState(false);
@@ -24,13 +24,16 @@ export default function WhatsAppFloat() {
   const clampPosition = useCallback((left, top, width, height) => {
     const mobile = window.innerWidth < MOBILE_BREAKPOINT;
     const safeArea = containerRef.current?.querySelector(".whatsapp-safe-area-probe")?.getBoundingClientRect().height || 0;
-    const bottomClearance = mobile ? MOBILE_BOTTOM_CLEARANCE + safeArea : VIEWPORT_GAP;
+    const effectiveBottomClearance = mobile
+      ? (bottomClearance ?? MOBILE_BOTTOM_CLEARANCE) + safeArea
+      : VIEWPORT_GAP;
+    const viewportHeight = window.visualViewport?.height || window.innerHeight;
 
     return {
       left: Math.max(VIEWPORT_GAP, Math.min(left, window.innerWidth - width - VIEWPORT_GAP)),
-      top: Math.max(VIEWPORT_GAP, Math.min(top, window.innerHeight - height - bottomClearance)),
+      top: Math.max(VIEWPORT_GAP, Math.min(top, viewportHeight - height - effectiveBottomClearance)),
     };
-  }, []);
+  }, [bottomClearance]);
 
   useEffect(() => {
     const button = containerRef.current?.querySelector(".whatsapp-float-button");
@@ -57,8 +60,23 @@ export default function WhatsAppFloat() {
     };
 
     window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    window.addEventListener("orientationchange", handleResize);
+    window.visualViewport?.addEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("orientationchange", handleResize);
+      window.visualViewport?.removeEventListener("resize", handleResize);
+    };
   }, [clampPosition]);
+
+  useEffect(() => {
+    if (!open || chatUrl) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [open]);
 
   const savePosition = useCallback((nextPosition) => {
     setPosition(nextPosition);
@@ -81,7 +99,12 @@ export default function WhatsAppFloat() {
       moved: false,
     };
     suppressClickRef.current = false;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      dragRef.current = null;
+      setDragging(false);
+    }
   };
 
   const handlePointerMove = (event) => {
@@ -110,8 +133,12 @@ export default function WhatsAppFloat() {
     }
     dragRef.current = null;
     setDragging(false);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Pointer capture may already have been released by the browser.
     }
   };
 
@@ -147,19 +174,21 @@ export default function WhatsAppFloat() {
     onClick: handleClick,
   };
 
+  if (hidden) return null;
+
   return <aside ref={containerRef} className={`whatsapp-float${dragging ? " is-dragging" : ""}`} style={containerStyle} aria-label="Hubungi Admin Rekap Baris">
     {open && !chatUrl && <section className="whatsapp-popover" aria-live="polite">
       <div className="whatsapp-popover-heading">
         <span className="whatsapp-icon"><WhatsAppIcon /></span>
         <div><strong>Butuh bantuan?</strong><small>Admin Rekap Baris siap membantu.</small></div>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Tutup chat"><X size={16} /></button>
+        <button className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400" type="button" onClick={() => setOpen(false)} aria-label="Tutup chat"><X size={16} /></button>
       </div>
       <p className="whatsapp-config-hint">Atur NEXT_PUBLIC_ADMIN_WHATSAPP untuk mengaktifkan chat Admin.</p>
     </section>}
     {chatUrl
       ? <a
         {...pointerHandlers}
-        className="whatsapp-float-button"
+        className="whatsapp-float-button focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
         href={chatUrl}
         target="_blank"
         rel="noopener noreferrer"
@@ -167,7 +196,7 @@ export default function WhatsAppFloat() {
       ><WhatsAppIcon /></a>
       : <button
         {...pointerHandlers}
-        className={`whatsapp-float-button${open ? " is-open" : ""}`}
+        className={`whatsapp-float-button focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400${open ? " is-open" : ""}`}
         type="button"
         aria-expanded={open}
         aria-label={open ? "Tutup chat WhatsApp" : "Buka chat WhatsApp"}
