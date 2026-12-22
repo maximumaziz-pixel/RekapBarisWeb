@@ -20,10 +20,32 @@ function previewColumnCount(categories) {
     category.items.map((item) => category.scoreScales[item]?.columnCount || 8)));
 }
 
+function configuredInteger(value) {
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && !value.trim()) return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) ? parsed : null;
+}
+
+export function categoryItemsForPreview(category) {
+  const items = Array.isArray(category?.items)
+    ? category.items
+    : [];
+  const groupedItems = Array.isArray(category?.itemGroups)
+    ? category.itemGroups.flatMap((group) => Array.isArray(group?.items) ? group.items : [])
+    : [];
+  return [...new Set([...items, ...groupedItems]
+    .filter((item) => typeof item === "string" && item.trim()))];
+}
+
 export function buildScoringPreviewAssignments(categories, assignments) {
+  const previewCategories = categories.map((category) => ({
+    ...category,
+    items: categoryItemsForPreview(category)
+  }));
   const views = assignments.map((assignment, index) => {
     const assignedValues = new Set(assignment.assignedCategories || []);
-    const assignedCategories = categories.map((category) => {
+    const assignedCategories = previewCategories.map((category) => {
       const selectedGroups = category.itemGroups.filter((group) => (
         assignedValues.has(`scoring-assignment-group:${category.id}:${group.id}`)
         || assignedValues.has(category.id)
@@ -34,9 +56,11 @@ export function buildScoringPreviewAssignments(categories, assignments) {
       ));
       if (!selectedGroups.length) return null;
       const selectedItems = new Set(selectedGroups.flatMap((group) => group.items));
+      const items = category.items.filter((item) => selectedItems.has(item));
+      if (!items.length) return null;
       return {
         ...category,
-        items: category.items.filter((item) => selectedItems.has(item)),
+        items,
         itemGroups: selectedGroups
       };
     }).filter(Boolean);
@@ -49,11 +73,61 @@ export function buildScoringPreviewAssignments(categories, assignments) {
     };
   }).filter(Boolean);
 
-  if (views.length || !categories.length) return views;
+  if (views.length || !previewCategories.length) return views;
   return [{
     id: "format-preview",
     judgeName: "Pratinjau format",
-    categories,
-    columnCount: previewColumnCount(categories)
+    categories: previewCategories,
+    columnCount: previewColumnCount(previewCategories)
   }];
+}
+
+export function buildScoringPreviewTable(categories, scoreLevels, requestedColumnCount) {
+  const expandedLevels = [];
+  for (const level of scoreLevels) {
+    const count = Math.max(0, Math.min(101 - expandedLevels.length, Number(level.columnCount) || 1));
+    for (let index = 0; index < count; index += 1) expandedLevels.push(level);
+    if (expandedLevels.length >= 101) break;
+  }
+  const scoreColumnCount = Math.max(1, Number(requestedColumnCount) || 1);
+  const scoreColumnLabels = Array.from({ length: scoreColumnCount }, (_, index) => {
+    const level = expandedLevels[index];
+    return { name: level?.name || `Nilai ${index + 1}`, color: level?.color || "" };
+  });
+  const previewCategories = categories.map((category) => ({
+    id: category.id,
+    name: category.name,
+    fields: categoryItemsForPreview(category).map((item) => {
+      const source = category.scoreScales?.[item] || {};
+      const minScore = configuredInteger(source.minScore) ?? 12;
+      const configuredColumnCount = configuredInteger(source.columnCount);
+      const columnCount = configuredColumnCount > 0 ? configuredColumnCount : 8;
+      const scale = {
+        minScore,
+        columnCount,
+        increment: Number.isInteger(Number(source.increment)) && Number(source.increment) > 0
+          ? Number(source.increment)
+          : 3
+      };
+      return {
+        id: `${category.id}:${item}`,
+        name: item,
+        minScore: scale.minScore,
+        maxScore: scale.minScore + (scale.columnCount - 1) * scale.increment,
+        weight: category.weights?.[item] ?? 1,
+        scoreColumns: Array.from({ length: scoreColumnCount }, (_, scoreIndex) => {
+          if (scoreIndex >= scale.columnCount) return null;
+          const value = scale.minScore + scoreIndex * scale.increment;
+          if (value === 0) return null;
+          const level = expandedLevels[scoreIndex];
+          return {
+            value,
+            levelName: level?.name || `Nilai ${scoreIndex + 1}`,
+            color: level?.color || ""
+          };
+        })
+      };
+    })
+  }));
+  return { scoreColumnCount, scoreColumnLabels, previewCategories };
 }

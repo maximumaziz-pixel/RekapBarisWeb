@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  CalendarDays, CheckCircle2, Clock3, GraduationCap, MapPin, RefreshCw,
+  CalendarDays, CheckCircle2, ClipboardList, Clock3, GraduationCap, MapPin, RefreshCw,
   Send, Trophy, Users,
 } from 'lucide-react';
 import ActionButton from '../../../src/components/ActionButton.jsx';
@@ -145,11 +145,15 @@ export default function JuriDashboard({ events }) {
             className={`juri-event-card${isSelected ? ' is-selected' : ''}`}
             status="Event ditugaskan"
             statusTone="active"
-            category={event.assignedCategories?.join(', ') || 'Materi belum tersedia'}
             title={event.name}
             metadata={[
               <><MapPin size={14} />{event.institution || 'Penyelenggara'}</>,
               <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+              <><ClipboardList size={14} /><span className="juri-event-assigned-categories">
+                {(event.assignedCategories || []).length
+                  ? event.assignedCategories.map((label) => <span className="juri-event-assigned-category" key={label}>{label}</span>)
+                  : <span>Materi belum tersedia</span>}
+              </span></>,
             ]}
             metrics={[{ label: 'peserta dinilai', value: `${scored}/${event.participants.length}` }]}
             actions={<ActionButton variant="secondary" size="md" className="event-row-cta" type="button" onClick={() => { setSelectedEventId(isSelected ? '' : event.id); setParticipantFilter('all'); }}>
@@ -195,6 +199,8 @@ export default function JuriDashboard({ events }) {
                 onClick={() => openScoring(selectedEvent, participant)}
               >{formatSchoolTeamName({ teamName: participant.teamName, institution: participant.schoolOrigin }) || 'Nama sekolah/tim belum tersedia'}</button>
               <small>{participant.tierName}</small>
+              {!participant.scoringReady && participant.scoringReadinessIssue
+                && <small className="juri-scoring-readiness-issue" role="status">{participant.scoringReadinessIssue}</small>}
             </div>
             <div className="juri-participant-score">
               <span className={`juri-score-status ${scored ? 'is-scored' : 'is-unscored'}`}>

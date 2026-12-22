@@ -8563,6 +8563,37 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 .event-row-action-stack { display: grid; min-width: 0; gap: 6px; }
 .event-row-cta { min-width: 0; min-height: 44px; justify-content: center; white-space: normal; overflow-wrap: anywhere; }
 .event-row-footer { min-width: 0; grid-column: 1 / -1; }
+.juri-event-card .event-row-meta > span:has(.juri-event-assigned-categories) {
+  flex: 1 1 100%;
+  align-items: flex-start;
+}
+.juri-event-assigned-categories {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.juri-event-assigned-category {
+  max-width: 100%;
+  padding: 3px 7px;
+  color: rgb(var(--brand-blue));
+  background: rgb(var(--brand-blue) / .08);
+  border: 1px solid rgb(var(--brand-blue) / .18);
+  border-radius: 9999px;
+  overflow-wrap: anywhere;
+}
+.juri-scoring-readiness-issue {
+  max-width: 100%;
+  padding: 5px 8px;
+  color: #92400e !important;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
 .event-row-card.participant-registration-card { border-radius: 0; border-top: 0; border-right: 0; border-bottom: 1px solid rgb(var(--brand-border)); border-left: 0; box-shadow: none; }
 .participant-registration-list .event-row-card:first-child { border-top: 0; }
 .participant-registration-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; padding: 10px 0 0; border-top: 1px solid rgb(var(--brand-border)); }
@@ -8589,4 +8620,77 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .participant-event-action-row { grid-template-columns: minmax(0, 1fr); }
   .event-row-footer { grid-column: auto; }
   .participant-registration-actions { grid-template-columns: minmax(0, 1fr); }
+}
+
+.scoring-preview-assignment .juri-score-table-scroll {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto !important;
+  overscroll-behavior-inline: contain;
+}
+.scoring-preview-assignment .juri-score-table {
+  width: max-content;
+  min-width: 900px;
+  table-layout: auto;
+  border-collapse: collapse;
+  border-spacing: 0;
+  color: var(--ink);
+  background: var(--surface);
+}
+.scoring-preview-assignment .juri-score-table th,
+.scoring-preview-assignment .juri-score-table td {
+  min-width: 44px;
+  border: 1px solid var(--line);
+  border-inline: 1px solid var(--line);
+  color: var(--ink);
+}
+.scoring-preview-assignment .juri-score-table thead th {
+  color: var(--ink);
+  background: var(--surface-soft);
+  white-space: normal;
+}
+.scoring-preview-assignment .juri-score-table .juri-score-zero-heading {
+  color: #334155;
+  background: #e2e8f0;
+}
+.scoring-preview-assignment .juri-score-table .juri-score-category-row th {
+  color: #fff;
+  background: rgb(var(--brand-blue));
+}
+.scoring-preview-assignment .juri-score-table .juri-score-sticky-number,
+.scoring-preview-assignment .juri-score-table .juri-score-sticky-item {
+  position: static;
+  z-index: auto;
+  min-width: 0;
+  background: var(--surface-soft);
+  box-shadow: none;
+}
+.scoring-preview-assignment .juri-score-table tbody .juri-score-sticky-number,
+.scoring-preview-assignment .juri-score-table tbody .juri-score-sticky-item {
+  background: var(--surface);
+}
+.scoring-preview-assignment .juri-score-table .juri-score-item-row > td:first-child {
+  color: rgb(var(--brand-blue));
+}
+.scoring-preview-assignment .juri-score-table .juri-score-item-row > td:nth-child(2) strong,
+.scoring-preview-assignment .juri-score-table .juri-score-reason-cell {
+  color: var(--ink);
+}
+.scoring-preview-assignment .juri-score-table .juri-score-empty-cell {
+  background: var(--surface-soft);
+}
+
+.dark .juri-event-card .juri-event-assigned-category,
+:root[data-theme="dark"] .juri-event-card .juri-event-assigned-category {
+  color: #bfdbfe;
+  background: rgb(59 130 246 / .2);
+  border-color: rgb(147 197 253 / .4);
+}
+.dark .scoring-preview-assignment .juri-score-table .juri-score-item-row > td:first-child,
+:root[data-theme="dark"] .scoring-preview-assignment .juri-score-table .juri-score-item-row > td:first-child {
+  color: #93c5fd;
+}
+.dark .scoring-preview-assignment .juri-score-table thead th[style*="background-color"],
+:root[data-theme="dark"] .scoring-preview-assignment .juri-score-table thead th[style*="background-color"] {
+  color: #172334 !important;
 }
