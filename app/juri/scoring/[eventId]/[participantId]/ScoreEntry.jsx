@@ -177,7 +177,7 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
   useEffect(() => {
     mounted.current = true;
     setIsOnline(navigator.onLine);
-    const compactLayout = window.matchMedia('(max-width: 1100px)');
+    const compactLayout = window.matchMedia('(max-width: 599px)');
     const updateLayout = () => setCardLayout(compactLayout.matches);
     updateLayout();
     compactLayout.addEventListener('change', updateLayout);

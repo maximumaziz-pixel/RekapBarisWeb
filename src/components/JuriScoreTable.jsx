@@ -18,7 +18,7 @@ const JuriScoreItemRow = memo(function JuriScoreItemRow({
   }, [field.id, fieldRefs]);
   return <tr className="juri-score-item-row" ref={refRow} tabIndex={readOnly ? undefined : -1}>
     <td className="juri-score-sticky-number">{index + 1}</td>
-    <td className="juri-score-sticky-item"><strong>{field.name}</strong></td>
+    <td className="juri-score-sticky-item"><strong title={field.name}>{field.name}</strong></td>
     <td className="juri-score-zero-cell">
       {readOnly
         ? <span role="radio" aria-checked={zeroSelected} aria-disabled="true" className={`juri-score-static-choice${zeroSelected ? " is-selected" : ""}`}>0</span>
@@ -76,7 +76,7 @@ function JuriScoreTable({
             >
               <div className="juri-score-aspect-heading">
                 <span>{index + 1}</span>
-                <div><strong>{field.name}</strong></div>
+                <div><strong title={field.name}>{field.name}</strong></div>
               </div>
               <div className="juri-score-aspect-options">
                 {readOnly
@@ -105,7 +105,7 @@ function JuriScoreTable({
   }
 
   return <div className="juri-score-table-container">
-    <div className="juri-score-table-scroll !overflow-x-auto !rounded-2xl" role="region" aria-label="Tabel penilaian, geser horizontal untuk melihat semua kolom" tabIndex={0}><table className="juri-score-table min-w-[900px]">
+    <div className="juri-score-table-scroll !overflow-x-auto !rounded-2xl" role="region" aria-label="Tabel penilaian, geser horizontal untuk melihat semua kolom" tabIndex={0}><table className="juri-score-table">
     <colgroup>
       <col className="juri-score-number-column" />
       <col className="juri-score-item-column" />
