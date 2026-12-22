@@ -8665,6 +8665,10 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   background: var(--surface-soft);
   box-shadow: none;
 }
+.scoring-preview-assignment .juri-score-table .juri-score-sticky-number {
+  min-width: 44px;
+  white-space: nowrap;
+}
 .scoring-preview-assignment .juri-score-table tbody .juri-score-sticky-number,
 .scoring-preview-assignment .juri-score-table tbody .juri-score-sticky-item {
   background: var(--surface);
