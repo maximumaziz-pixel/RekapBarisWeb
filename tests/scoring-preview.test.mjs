@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildScoringPreviewAssignments } from "../src/utils/scoring-preview.js";
+import {
+  buildScoringPreviewAssignments,
+  buildScoringPreviewTable,
+  categoryItemsForPreview
+} from "../src/utils/scoring-preview.js";
 
 const categories = [{
   id: "cat-pbb",
@@ -44,4 +48,74 @@ test("scoring format preview falls back to the full format when assignments no l
 
   assert.equal(preview.judgeName, "Pratinjau format");
   assert.deepEqual(preview.categories[0].items, ["Langkah Tegap", "Hormat"]);
+});
+
+test("scoring preview recovers item names from legacy groups when category.items is absent", () => {
+  const legacyCategory = { ...categories[0], items: undefined };
+  const [preview] = buildScoringPreviewAssignments([legacyCategory], []);
+
+  assert.deepEqual(categoryItemsForPreview(legacyCategory), ["Langkah Tegap", "Hormat"]);
+  assert.deepEqual(preview.categories[0].items, ["Langkah Tegap", "Hormat"]);
+});
+
+test("scoring preview merges unique items from categories and item groups", () => {
+  const mixedCategory = {
+    items: ["Langkah Tegap", "Hormat"],
+    itemGroups: [{ items: ["Hormat", "Buka Barisan"] }]
+  };
+
+  assert.deepEqual(categoryItemsForPreview(mixedCategory), [
+    "Langkah Tegap",
+    "Hormat",
+    "Buka Barisan"
+  ]);
+});
+
+test("scoring preview defaults invalid scales without coercing empty values to zero", () => {
+  const [category] = buildScoringPreviewTable([{
+    id: "cat-pbb",
+    name: "PBB",
+    items: ["Default", "Null scale", "Blank scale", "Whitespace scale", "Zero columns"],
+    scoreScales: {
+      "Null scale": { minScore: null, columnCount: null },
+      "Blank scale": { minScore: "", columnCount: "" },
+      "Whitespace scale": { minScore: "  ", columnCount: " " },
+      "Zero columns": { minScore: 0, columnCount: 0 }
+    }
+  }], [], 8).previewCategories;
+
+  assert.deepEqual(category.fields.map(({ name, minScore, maxScore }) => ({ name, minScore, maxScore })), [
+    { name: "Default", minScore: 12, maxScore: 33 },
+    { name: "Null scale", minScore: 12, maxScore: 33 },
+    { name: "Blank scale", minScore: 12, maxScore: 33 },
+    { name: "Whitespace scale", minScore: 12, maxScore: 33 },
+    { name: "Zero columns", minScore: 0, maxScore: 21 }
+  ]);
+  assert.equal(category.fields[0].scoreColumns[0].value, 12);
+});
+
+test("fallback and assigned previews both provide complete table headings and score cells", () => {
+  const levels = [
+    { name: "KS", color: "#e36b6b", columnCount: 1 },
+    { name: "K", color: "#e6c94b", columnCount: 2 },
+  ];
+  const previews = [
+    buildScoringPreviewAssignments(categories, [])[0],
+    buildScoringPreviewAssignments(categories, [{
+      id: "assignment-1",
+      assignedCategories: ["scoring-assignment-group:cat-pbb:gerakan"],
+    }])[0],
+  ];
+
+  for (const assignment of previews) {
+    const table = buildScoringPreviewTable(assignment.categories, levels, assignment.columnCount);
+    const field = table.previewCategories[0].fields[0];
+    assert.equal(table.scoreColumnCount, assignment.columnCount);
+    assert.equal(table.scoreColumnLabels[0].name, "KS");
+    assert.equal(table.scoreColumnLabels[0].color, "#e36b6b");
+    assert.equal(table.scoreColumnLabels.length, table.scoreColumnCount);
+    assert.equal(field.name, "Langkah Tegap");
+    assert.equal(field.scoreColumns.length, table.scoreColumnCount);
+    assert.ok(field.scoreColumns.some((score) => score?.value === 15));
+  }
 });

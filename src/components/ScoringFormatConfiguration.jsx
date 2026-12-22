@@ -6,7 +6,11 @@ import AssignJudgeModal from "./AssignJudgeModal.jsx";
 import JuriScoreTable from "./JuriScoreTable.jsx";
 import { formatTimeInput } from "./TimeInput.jsx";
 import { normalizeTieBreakerEntries } from "../utils/scoring-configuration.js";
-import { buildScoringPreviewAssignments } from "../utils/scoring-preview.js";
+import {
+  buildScoringPreviewAssignments,
+  buildScoringPreviewTable,
+  categoryItemsForPreview
+} from "../utils/scoring-preview.js";
 
 const DEFAULT_SCORE_LEVELS = [
   { name: "KS", color: "#e36b6b", columnCount: 1 },
@@ -147,23 +151,13 @@ function defaultScale() {
   return { minScore: 12, columnCount: 8, increment: 3 };
 }
 
-function expandScoreLevels(levels = []) {
-  const expanded = [];
-  for (const level of levels) {
-    const count = Math.max(0, Math.min(101 - expanded.length, Number(level.columnCount) || 1));
-    for (let index = 0; index < count; index += 1) expanded.push(level);
-    if (expanded.length >= 101) break;
-  }
-  return expanded.length ? expanded : DEFAULT_SCORE_LEVELS;
-}
-
 function normalizeConfiguration(configuration) {
   const fallback = defaultConfiguration();
   const sourceCategories = Array.isArray(configuration?.categories) ? configuration.categories : fallback.categories;
   const categories = sourceCategories.filter((category) => category && typeof category === "object").map((category, index) => {
     const id = typeof category.id === "string" && category.id ? category.id : `category-${index + 1}`;
-    const items = Array.isArray(category.items) ? category.items.filter((item) => typeof item === "string") : [];
     const rawGroups = Array.isArray(category.itemGroups) ? category.itemGroups : [];
+    const items = categoryItemsForPreview(category);
     const itemGroups = rawGroups.map((group, groupIndex) => ({
       id: typeof group.id === "string" && group.id ? group.id : `group-${id}-${groupIndex + 1}`,
       name: typeof group.name === "string" && group.name.trim() ? group.name : `Bagian ${groupIndex + 1}`,
@@ -1199,35 +1193,13 @@ export default function ScoringFormatConfiguration({
   if (stage?.type === "preview") content = <div className="scoring-wizard-panel">
     <section className="scoring-preview-section">
       {previewAssignmentViews.length ? previewAssignmentViews.map((assignment) => {
-        const scoreColumnLabels = Array.from({ length: assignment.columnCount }, (_, index) => {
-          const level = expandScoreLevels(draft.settings.columnNames.scoreLevels)[index];
-          return { name: level?.name || `Nilai ${index + 1}`, color: level?.color || "" };
-        });
-        const previewCategories = assignment.categories.map((category) => ({
-          id: category.id,
-          name: category.name,
-          fields: category.items.map((item) => {
-            const scale = category.scoreScales[item] || defaultScale();
-            return {
-              id: `${category.id}:${item}`,
-              name: item,
-              minScore: scale.minScore,
-              maxScore: scale.minScore + (scale.columnCount - 1) * scale.increment,
-              weight: category.weights?.[item] ?? 1,
-              scoreColumns: Array.from({ length: assignment.columnCount }, (_, scoreIndex) => {
-                if (scoreIndex >= scale.columnCount) return null;
-                const level = expandScoreLevels(draft.settings.columnNames.scoreLevels)[scoreIndex];
-                const value = scale.minScore + scoreIndex * scale.increment;
-                if (value === 0) return null;
-                return {
-                  value,
-                  levelName: level?.name || `Nilai ${scoreIndex + 1}`,
-                  color: level?.color || ""
-                };
-              })
-            };
-          })
-        }));
+        const { scoreColumnCount, scoreColumnLabels, previewCategories } = buildScoringPreviewTable(
+          assignment.categories,
+          draft.settings.columnNames.scoreLevels.length
+            ? draft.settings.columnNames.scoreLevels
+            : DEFAULT_SCORE_LEVELS,
+          assignment.columnCount
+        );
         return <div className="scoring-preview-assignment" key={assignment.id}>
         <div className="scoring-preview-juri-header">
           <img src="/branding/rekap-baris-symbol.png" alt="Rekap Baris" decoding="async" />
@@ -1236,7 +1208,7 @@ export default function ScoringFormatConfiguration({
         </div>
         <JuriScoreTable
           categories={previewCategories}
-          scoreColumnCount={assignment.columnCount}
+          scoreColumnCount={scoreColumnCount}
           scoreColumnLabels={scoreColumnLabels}
           values={{}}
           reasons={{}}

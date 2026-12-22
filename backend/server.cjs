@@ -36,7 +36,12 @@ const {
   sendVoteConfirmationWhatsApp
 } = require("./whatsapp.cjs");
 const { scoringHistoryForParticipant, scoringSummary } = require("./scoring.cjs");
-const { isCriterionAssignedToCategories } = require("./scoring-assignment.cjs");
+const {
+  getAssignedCategoryLabels,
+  getJudgeScoringReadiness,
+  hasTimeAssignment,
+  isCriterionAssignedToCategories
+} = require("./scoring-assignment.cjs");
 const {
   voiceMimeExtensions,
   normalizeVoiceMimeType,
@@ -1776,7 +1781,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
             scoringFormat: { select: { configuration: true } },
             criteria: {
               where: { active: true },
-              select: { id: true, tierId: true, categoryId: true, categoryName: true, weight: true }
+              select: { id: true, tierId: true, categoryId: true, categoryName: true, name: true, active: true, weight: true }
             },
             registrations: {
               where: { status: "APPROVED" },
@@ -1812,31 +1817,12 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
       const categories = scoringCategoriesForEvent(event);
       const normalizedAssignedCategories = normalizeAssignedCategories(categories, assignedCategories) || [];
       const assignedCategoryIds = new Set(normalizedAssignedCategories.map(normalizeScoringTierKey));
-      const assigned = new Set(normalizedAssignedCategories.map((value) =>
-        String(value).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("id-ID")));
-      const categoryLabels = new Set();
-      for (const value of assigned) {
-        if (["WAKTU", "WAKTU_TAMPIL", "TIME", "PERFORMANCE_TIME"].includes(value)) {
-          categoryLabels.add("Waktu Tampil");
-          continue;
-        }
-        const exactMatches = categories.filter((category) =>
-          [category.id, category.name].some((candidate) => (
-            String(candidate || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleUpperCase("id-ID") === value
-          )));
-        const groupMatches = ["PBB", "VARFOR", "DANTON", "KOSTUM"].includes(value)
-          ? categories.filter((category) => scoringCategoryGroup(category.id) === value
-            || scoringCategoryGroup(category.name) === value
-            || scoringCategoryGroup(category.rankingGroup) === value)
-          : [];
-        for (const category of exactMatches.length ? exactMatches : groupMatches) categoryLabels.add(category.name);
-      }
+      const categoryLabels = getAssignedCategoryLabels(categories, assignedCategoryIds);
 
       const savedConfiguration = event.scoringConfiguration || event.scoringFormat?.configuration || {};
       const tiers = normalizeScoringTiers(savedConfiguration.tiers, savedConfiguration);
       const regularTiers = tiers.filter((tier) => tier.system !== "GRAND_FINAL");
-      const timeAssigned = [...assigned].some((value) =>
-        ["WAKTU", "WAKTU_TAMPIL", "TIME", "PERFORMANCE_TIME"].includes(value));
+      const timeAssigned = hasTimeAssignment(normalizedAssignedCategories);
       const participants = tiers.flatMap((tier) => event.registrations
         .filter((registration) => registrationMatchesScoringTier(
           registration,
@@ -1852,12 +1838,12 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
               tier,
               regularTiers[0]?.id || "default"
             ));
-          const allowedCriteria = criteria.filter((criterion) =>
-            isCriterionAssignedToCategories(criterion, assignedCategoryIds, categories));
+          const readiness = getJudgeScoringReadiness(criteria, assignedCategoryIds, categories, tierName);
+          const allowedCriteria = readiness.allowedCriteria;
           const allowedIds = new Set(allowedCriteria.map((criterion) => criterion.id));
           const criterionWeights = new Map(allowedCriteria.map((criterion) => [criterion.id, criterion.weight]));
           const scoredIds = new Set(registration.scores.map((score) => score.criterionId).filter((criterionId) => allowedIds.has(criterionId)));
-          const scoringReady = allowedIds.size > 0;
+          const scoringReady = readiness.scoringReady;
           const phaseRecap = recapForTier(registration, tier);
           const indexInTier = event.registrations
             .filter((item) => registrationMatchesScoringTier(
@@ -1882,12 +1868,8 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
             serverSaved: scoredIds.size > 0,
             scored: scoringReady && scoredIds.size >= allowedIds.size
               && (!timeAssigned || Boolean(phaseRecap.scoringTime)),
-            scoringReady,
-            scoringReadinessIssue: scoringReady
-              ? ""
-              : criteria.length
-                ? "Kategori penilaian aktif belum cocok dengan penugasan juri."
-                : `Belum ada item penilaian aktif untuk ${tierName}.`
+            scoringReady: readiness.scoringReady,
+            scoringReadinessIssue: readiness.scoringReadinessIssue
           };
         }));
       return {
