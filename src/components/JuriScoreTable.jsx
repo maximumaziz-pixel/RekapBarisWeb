@@ -134,8 +134,8 @@ function JuriScoreTable({
         onSelect={onSelect}
       />)}
       {showSubtotals && <tr className="juri-score-category-total-row">
-        <th colSpan={scoreColumnCount + 3} scope="row">Subtotal {cleanCategoryName(category.name)}</th>
-        <td className="font-mono tabular-nums">{formatScore(subtotals.get(category.id || category.name) || 0)}</td>
+        <th colSpan={scoreColumnCount + 2} scope="row">Subtotal {cleanCategoryName(category.name)}</th>
+        <td colSpan={2} className="font-mono tabular-nums">{formatScore(subtotals.get(category.id || category.name) || 0)}</td>
       </tr>}
     </Fragment>)}</tbody>
   </table></div>

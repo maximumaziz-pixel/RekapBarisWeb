@@ -3021,3 +3021,29 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .juri-score-page .juri-score-item-row button,
   .juri-score-page .juri-score-item-row .juri-score-static-choice { font-size: 12px; }
 }
+
+.juri-score-page .juri-score-category-total-row th,
+.juri-score-page .juri-score-category-total-row td {
+  vertical-align: middle;
+  line-height: 1.2;
+}
+
+.juri-score-page .juri-score-category-total-row th {
+  padding: 8px 10px;
+  border-right: 0;
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  font-size: clamp(12px, 1.6vw, 14px);
+}
+
+.juri-score-page .juri-score-category-total-row td {
+  padding: 8px 10px;
+  text-align: right;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(13px, 1.8vw, 15px);
+}
