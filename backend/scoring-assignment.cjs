@@ -101,5 +101,6 @@ module.exports = {
   getAssignedScoringCriteria,
   getJudgeScoringReadiness,
   hasTimeAssignment,
-  isCriterionAssignedToCategories
+  isCriterionAssignedToCategories,
+  normalizeScoringTierKey
 };

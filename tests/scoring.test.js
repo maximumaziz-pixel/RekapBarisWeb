@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { scoringHistoryForParticipant, scoringSummary } = require("../backend/scoring.cjs");
+const { canAdminEditJudgeScores } = require("../backend/scoring-admin-edit.cjs");
 
 function eventFixture() {
   return {
@@ -393,4 +394,145 @@ test("participant assessment history contains only the requested registration", 
   assert.ok(history.rankings.every((ranking) => ranking.participant?.registrationId === "r1" || ranking.participant === null));
   assert.equal(JSON.stringify(history).includes('"registrationId":"r2"'), false);
   assert.deepEqual(history.tier, { id: "tier-1", name: "Tingkat 1" });
+});
+
+test("scoring summary resolves assigned group scores by judgeId when labels change", () => {
+  const event = {
+    criteria: [{
+      id: "criterion-a",
+      name: "Langkah Tegap",
+      categoryId: "category-a",
+      categoryName: "PBB",
+      weight: 1,
+      minScore: 0,
+      maxScore: 100,
+      active: true
+    }],
+    scoringConfiguration: {
+      categories: [{
+        id: "category-a",
+        name: "PBB",
+        itemGroups: [{ id: "group-a", name: "Gerakan Dasar", items: ["Langkah Tegap"] }]
+      }],
+      judges: [{
+        id: "judge-a",
+        label: "Nama Baru (juri-a)",
+        categoryIds: ["scoring-assignment-group:category-a:group-a"]
+      }],
+      settings: {}
+    },
+    registrations: [{ id: "registration-a", participantName: "Tim A", teamName: "Sekolah A" }],
+    scores: [{
+      registrationId: "registration-a",
+      criterionId: "criterion-a",
+      judgeId: "judge-a",
+      judgeLabel: "Nama Lama (juri-a)",
+      value: 81,
+      zeroReason: null
+    }]
+  };
+
+  const participant = scoringSummary(event).masterParticipants[0];
+  assert.equal(participant.scores[0].expected, 1);
+  assert.equal(participant.scores[0].submitted, 1);
+  assert.deepEqual(participant.scores[0].judgeScores[0], {
+    judgeId: "judge-a",
+    label: "Nama Baru (juri-a)",
+    value: 81,
+    zeroReason: null
+  });
+  assert.equal(participant.total, 81);
+});
+
+test("legacy scores match configured judges by judgeLabel when judgeId is null", () => {
+  const event = {
+    criteria: [{
+      id: "criterion-a",
+      name: "Langkah Tegap",
+      categoryId: "category-a",
+      categoryName: "PBB",
+      weight: 1,
+      minScore: 0,
+      maxScore: 100,
+      active: true
+    }],
+    scoringConfiguration: {
+      categories: [{ id: "category-a", name: "PBB" }],
+      judges: [{ id: "judge-a", label: "Nama Lama", categoryIds: ["category-a"] }],
+      settings: {}
+    },
+    registrations: [{ id: "registration-a", participantName: "Tim A", teamName: "Sekolah A" }],
+    scores: [{
+      registrationId: "registration-a",
+      criterionId: "criterion-a",
+      judgeId: null,
+      judgeLabel: "Nama Lama",
+      value: 55,
+      zeroReason: null
+    }]
+  };
+
+  const score = scoringSummary(event).masterParticipants[0].scores[0];
+  assert.equal(score.total, 55);
+  assert.equal(score.submitted, 1);
+  assert.equal(score.judgeScores.find((item) => item.label === "Nama Lama")?.value, 55);
+});
+
+test("participant history exposes JuriScoreTable fields and judge score maps", () => {
+  const event = eventFixture();
+  event.criteria[0].minScore = 12;
+  event.scoringConfiguration.judges = [{
+    id: "judge-a",
+    label: "Juri 1",
+    categoryIds: ["pbb-category", "costume-category"]
+  }];
+  event.scores = [{
+    registrationId: "r1",
+    criterionId: "pbb",
+    judgeId: "judge-a",
+    judgeLabel: "Juri 1",
+    value: 80,
+    zeroReason: null
+  }];
+  const summary = scoringSummary(event);
+  const history = scoringHistoryForParticipant(
+    summary,
+    "r1",
+    {
+      categories: [
+        { id: "pbb-category", name: "PBB", items: ["PBB"], scoreScales: { PBB: { minScore: 9, columnCount: 3, increment: 3 } } },
+        { id: "costume-category", name: "Kostum", items: ["Kostum"] }
+      ],
+      judges: event.scoringConfiguration.judges,
+      settings: {}
+    },
+    { id: "tier-1", name: "Tingkat 1" }
+  );
+
+  assert.equal(history.scoreColumnCount, 8);
+  assert.deepEqual(history.categories.map((category) => category.id), ["pbb-category", "costume-category"]);
+  assert.equal(history.fields[0].scoreOptions[0].value, 12);
+  assert.deepEqual(history.judges[0].scores, { pbb: 80 });
+  assert.deepEqual(history.judges[0].zeroReasons, {});
+});
+
+test("only exact ADMIN role may correct judge scores", () => {
+  assert.equal(canAdminEditJudgeScores("ADMIN"), true);
+  for (const role of ["TEAM", "TIM_REKAP", "PENYELENGGARA", "EVENT_STAFF", "SUPER_ADMIN"]) {
+    assert.equal(canAdminEditJudgeScores(role), false);
+  }
+});
+
+test("admin scoring form matches group assignments without case sensitivity", async () => {
+  const { isCriterionAssignedToCategories } = await import("../src/utils/scoring-assignment.js");
+  const assignedCategoryIds = new Set(["Scoring-Assignment-Group:CAT-PBB:GERAKAN-DASAR"]);
+  const categories = [{
+    id: "cat-pbb",
+    itemGroups: [{ id: "gerakan-dasar", items: ["Langkah Tegap"] }]
+  }];
+
+  assert.equal(isCriterionAssignedToCategories({
+    categoryId: "cat-pbb",
+    name: "langkah tegap"
+  }, assignedCategoryIds, categories), true);
 });

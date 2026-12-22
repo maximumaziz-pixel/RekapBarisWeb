@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import ReadOnlyJudgeAssessment from '@/components/ReadOnlyJudgeAssessment.jsx';
+import { isCriterionAssignedToCategories } from '@/utils/scoring-assignment.js';
 
 export default function JudgeAssessmentHistory({ registrationId, categoryId, judgeId }) {
   const [data, setData] = useState(null);
@@ -35,10 +36,26 @@ export default function JudgeAssessmentHistory({ registrationId, categoryId, jud
     <div className="participant-loading"><span className="loader-orbit" />Memuat form penilaian juri...</div>
   </section>;
 
-  const category = (data.assessment.configuration?.categories || []).find((item) => item.id === categoryId);
-  const judge = (data.assessment.configuration?.judges || []).find((item) => (
+  const assessment = data.assessment;
+  const configuration = assessment.configuration || {};
+  const categories = configuration.categories || [];
+  const criteria = (assessment.participant?.scores || []).filter((item) => item.categoryId === categoryId);
+  const category = categories.find((item) => item.id === categoryId)
+    || (assessment.categories || []).find((item) => item.id === categoryId);
+  const judgeHasScore = (judge) => criteria.some((criterion) => (criterion.judgeScores || []).some((score) => (
+    (judge.id && score.judgeId === judge.id)
+    || (!score.judgeId && score.label === (judge.label || judge.name))
+  )));
+  const judge = (configuration.judges || []).find((item) => (
     (item.id || item.label || item.name) === judgeId
-    && (item.categoryIds || []).includes(categoryId)
+    && (criteria.some((criterion) => isCriterionAssignedToCategories(
+      criterion,
+      new Set(item.categoryIds || []),
+      categories
+    )) || judgeHasScore(item))
+  )) || criteria.flatMap((item) => item.judgeScores || []).find((item) => (
+    (item.judgeId && item.judgeId === judgeId)
+    || (!item.judgeId && item.label === judgeId)
   ));
   if (!category || !judge) return <section className="participant-page participant-assessment-page">
     <Link className="participant-back-link" href="/peserta/registrations?tab=history"><ArrowLeft size={15} />Kembali ke rekap nilai</Link>
@@ -59,7 +76,7 @@ export default function JudgeAssessmentHistory({ registrationId, categoryId, jud
       registration={data.registration}
       event={data.event}
       category={category}
-      judge={judge}
+      judge={judge.judgeId && !judge.id ? { ...judge, id: judge.judgeId } : judge}
       backHref={`/peserta/registrations?${backParams}`}
     />
   </section>;

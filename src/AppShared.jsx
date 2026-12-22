@@ -21,6 +21,7 @@ import ReadOnlyJudgeAssessment from "./components/ReadOnlyJudgeAssessment.jsx";
 import ScoringPhaseSelector from "./components/ScoringPhaseSelector.jsx";
 import ParticipantRosterEditor from "./components/ParticipantRosterEditor.jsx";
 import { parseParticipantHistoryRoute, participantHistoryUrl } from "./utils/participant-history-route.js";
+import { isCriterionAssignedToCategories } from "./utils/scoring-assignment.js";
 import { formatSchoolTeamName } from "./utils/ranking-awards.js";
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "./utils/eventDates.js";
 import { compressImageFile } from "./utils/compress-image.js";
@@ -1873,11 +1874,14 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
     const judge = (configuration.judges || []).find((item) => (
       [item.id, item.label, item.name].some((value) => String(value || "") === historyRoute.judgeId)
     )) || scoreEntries.flatMap((item) => item.judgeScores || [])
-      .find((item) => item.label === historyRoute.judgeId && item.label);
+      .find((item) => (
+        (item.judgeId && item.judgeId === historyRoute.judgeId)
+        || (!item.judgeId && item.label === historyRoute.judgeId && item.label)
+      ));
     if (!category || !judge) return null;
     return {
       category,
-      judge: judge.label && !judge.id ? { ...judge, id: judge.label } : judge
+      judge: judge.judgeId && !judge.id ? { ...judge, id: judge.judgeId } : judge
     };
   }, [activeRegistration, historyRoute]);
   const historyStage = !historyTierId ? "tiers" : !selectedRegistrationId ? "teams" : "detail";
@@ -2156,15 +2160,37 @@ function ParticipantAssessment({ registration, onOpenJudge }) {
     : [];
   const rankings = Array.isArray(assessment.rankings) ? assessment.rankings : [];
   const categoryScore = (categoryId) => (Array.isArray(participant.categoryTotals) ? participant.categoryTotals.find((item) => item.id === categoryId) : null);
-  const categoryRows = categories.map((category) => ({
-    ...category,
-    criteria: scoreEntries.filter((criterion) => criterion.categoryId === category.id),
-    judges: judges.filter((judge) => (Array.isArray(judge.categoryIds) ? judge.categoryIds : []).includes(category.id))
-  }));
-  categoryRows.forEach((category) => {
-    if (!category.judges.length) category.judges = [...new Map(category.criteria.flatMap((criterion) => criterion.judgeScores || [])
-      .filter((score) => score.label)
-      .map((score) => [score.label, { id: score.label, label: score.label }])).values()];
+  const categoryRows = categories.map((category) => {
+    const criteria = scoreEntries.filter((criterion) => criterion.categoryId === category.id);
+    const categoryJudges = new Map();
+    for (const judge of judges) {
+      const label = judge.label || judge.name || "";
+      const hasAssignedCriteria = criteria.some((criterion) => isCriterionAssignedToCategories(
+        criterion,
+        new Set(judge.categoryIds || []),
+        categories
+      ));
+      const hasSavedScores = criteria.some((criterion) => (criterion.judgeScores || []).some((score) => (
+        (judge.id && score.judgeId === judge.id)
+        || (!score.judgeId && score.label === label)
+      )));
+      if (hasAssignedCriteria || hasSavedScores) {
+        categoryJudges.set(judge.id || label, judge);
+      }
+    }
+    for (const criterion of criteria) {
+      for (const score of criterion.judgeScores || []) {
+        const key = score.judgeId || score.label;
+        if (!key || categoryJudges.has(key)) continue;
+        categoryJudges.set(key, {
+          id: score.judgeId || "",
+          judgeId: score.judgeId || null,
+          label: score.label || score.judgeId || "Juri",
+          categoryIds: []
+        });
+      }
+    }
+    return { ...category, criteria, judges: [...categoryJudges.values()] };
   });
   const judgeAssignments = categoryRows.flatMap((category) => category.judges.map((judge) => ({
     category,
@@ -2662,7 +2688,7 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
         </> : section === "ticketing-config" ? <>
           <PanelTitle kicker="PENGATURAN PLATFORM" title="Konfigurasi E-Tiketing" text="Pilih event dan tingkatan untuk melihat daftar peserta dan penjualan. Pengaturan harga serta kuota hanya tersedia untuk Admin." />
           <TicketingConfigCard events={data.events} onRequest={onRequest} canSetPrice={user?.role === "ADMIN"} />
-        </> : section === "scanner" ? <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={onRequest} /></Suspense> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" canUnlockSubmissions={user?.role === "ADMIN"} syncQuery={syncAdminQuery} /> : section === "users" ? <UserManagementDashboard
+        </> : section === "scanner" ? <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={onRequest} /></Suspense> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" isAdmin={user?.role === "ADMIN"} canUnlockSubmissions={user?.role === "ADMIN"} syncQuery={syncAdminQuery} /> : section === "users" ? <UserManagementDashboard
           users={data.users}
           metrics={data.userMetrics}
           pagination={userPagination}

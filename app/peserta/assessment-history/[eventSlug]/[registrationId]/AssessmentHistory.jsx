@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, ChevronDown, Clock3, ClipboardList, Download, Medal, Megaphone, Mic, ShieldAlert, Shirt, Sparkles, Trophy } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Clock3, ClipboardList, Download, Medal, Megaphone, Mic, ShieldAlert, Shirt, Sparkles, Trophy } from 'lucide-react';
 import HudRadialGauge from '../../../../../src/components/HudRadialGauge.jsx';
+import JuriScoreTable from '../../../../../src/components/JuriScoreTable.jsx';
+import { isCriterionAssignedToCategories } from '../../../../../src/utils/scoring-assignment.js';
 import { startVisiblePolling } from '../../../../../src/utils/visible-polling.js';
 
 function number(value) {
@@ -17,6 +19,16 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
   const [voiceNotesError, setVoiceNotesError] = useState('');
   const [expiredVoiceNotes, setExpiredVoiceNotes] = useState({});
   const [expanded, setExpanded] = useState({});
+  const [selectedJudgeByCategory, setSelectedJudgeByCategory] = useState({});
+  const [cardLayout, setCardLayout] = useState(false);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 599px)');
+    const updateLayout = () => setCardLayout(mediaQuery.matches);
+    updateLayout();
+    mediaQuery.addEventListener('change', updateLayout);
+    return () => mediaQuery.removeEventListener('change', updateLayout);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -86,8 +98,12 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
 
   const { assessment, registration, event } = data;
   const configuration = assessment.configuration || {};
-  const categories = configuration.categories || [];
-  const judges = configuration.judges || [];
+  const configuredCategories = configuration.categories || [];
+  const categories = [
+    ...configuredCategories,
+    ...(assessment.categories || []).filter((category) => !configuredCategories.some((item) => item.id === category.id))
+  ];
+  const judges = assessment.judges || configuration.judges || [];
   const formulas = configuration.settings?.scoreFormula?.formulas || [];
   const penalties = assessment.participant.penalties || [];
   const rank = assessment.overall;
@@ -192,32 +208,73 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
         const criteria = assessment.participant.scores.filter((score) => score.categoryId === category.id);
         const total = assessment.participant.categoryTotals.find((item) => item.id === category.id)?.total;
         const isOpen = expanded[category.id] !== false;
-        const categoryJudges = judges.filter((judge) => (judge.categoryIds || []).includes(category.id));
+        const tableCategory = (assessment.categories || []).find((item) => item.id === category.id);
+        const fields = tableCategory?.fields || [];
+        const categoryJudges = judges.filter((judge) => (
+          fields.some((field) => isCriterionAssignedToCategories(
+            field,
+            new Set(judge.assignedCategories || judge.categoryIds || []),
+            categories
+          ) || judge.scores?.[field.id] !== undefined)
+        ));
+        const activeJudge = categoryJudges.find((judge) => (
+          (judge.judgeId || judge.id || judge.label) === selectedJudgeByCategory[category.id]
+        )) || categoryJudges[0];
+        const activeJudgeIdentity = activeJudge?.judgeId || activeJudge?.id || activeJudge?.label;
+        const values = Object.fromEntries(fields
+          .filter((field) => activeJudge?.scores?.[field.id] !== undefined)
+          .map((field) => [field.id, String(activeJudge.scores[field.id])]));
+        const reasons = activeJudge?.zeroReasons || {};
+        const judgeTotal = fields.reduce((sum, field) => (
+          sum + (Number(values[field.id]) || 0) * (Number(field.weight) || 0)
+        ), 0);
         return <section className="participant-ranking-category hud-card" key={category.id}>
           <button type="button" onClick={() => setExpanded((current) => ({ ...current, [category.id]: !isOpen }))} aria-expanded={isOpen}>
             <span className="participant-ranking-icon"><Trophy size={15} /></span><span><strong>{category.name}</strong><small>{categoryJudges.length} juri · {criteria.length} materi</small></span><strong className="participant-ranking-total">{number(total)}</strong><ChevronDown size={16} />
           </button>
-          {isOpen && <div className="participant-ranking-details"><div className="participant-ranking-overall"><span>{registration.teamName || registration.participantName}</span><strong>{number(total)} poin</strong></div>
-            {criteria.map((criterion) => <div className="participant-ranking-criterion" key={criterion.criterionId}>
-              <span>{criterion.name}</span>
-              <div>{judges.map((judge) => <span key={judge.id || judge.label}>{judge.label || judge.name}: <strong>{number(criterion.judgeScores.find((score) => score.label === (judge.label || judge.name))?.value)}</strong></span>)}</div>
-              <strong>{number(criterion.total)}</strong>
+          {isOpen && <div className="participant-ranking-details">
+            <div className="participant-ranking-overall"><span>{registration.teamName || registration.participantName}</span><strong>{number(total)} poin</strong></div>
+            {categoryJudges.length > 1 && <div className="juri-score-judge-tabs" role="tablist" aria-label={`Pilih juri untuk ${category.name}`}>
+              {categoryJudges.map((judge) => {
+                const judgeId = judge.judgeId || judge.id || judge.label;
+                const label = judge.label || judge.name || "Juri";
+                const assignedCount = fields.filter((field) => isCriterionAssignedToCategories(
+                  field,
+                  new Set(judge.assignedCategories || judge.categoryIds || []),
+                  categories
+                )).length;
+                const filledCount = fields.filter((field) => judge.scores?.[field.id] !== undefined).length;
+                return <button
+                  type="button"
+                  role="tab"
+                  aria-selected={judgeId === activeJudgeIdentity}
+                  className={judgeId === activeJudgeIdentity ? "is-active" : ""}
+                  key={judgeId}
+                  onClick={() => setSelectedJudgeByCategory((current) => ({ ...current, [category.id]: judgeId }))}
+                ><strong>{label}</strong><small>{assignedCount} item tugas · {filledCount}/{assignedCount || fields.length} terisi</small></button>;
+              })}
+            </div>}
+            {activeJudge && <div className="participant-judge-form">
+              <div className="participant-ranking-overall">
+                <span>Form juri · {activeJudge.label || activeJudge.name || "Juri"}</span>
+                <strong>{number(judgeTotal)} poin</strong>
+              </div>
+              {fields.length
+                ? <JuriScoreTable
+                  categories={[{ ...(tableCategory || { id: category.id, name: category.name }), fields }]}
+                  scoreColumnCount={assessment.scoreColumnCount || 1}
+                  scoreColumnLabels={assessment.scoreColumnLabels || []}
+                  values={values}
+                  reasons={reasons}
+                  readOnly
+                  showSubtotals
+                  cardLayout={cardLayout}
+                />
+                : <p className="participant-empty">Belum ada materi penilaian untuk unsur ini.</p>}
+            </div>}
+            {!categoryJudges.length && criteria.map((criterion) => <div className="participant-ranking-criterion" key={criterion.criterionId}>
+              <span>{criterion.name}</span><strong>{number(criterion.total)}</strong>
             </div>)}
-            {categoryJudges.map((judge) => {
-              const label = judge.label || judge.name;
-              const judgeTotal = criteria.reduce((sum, criterion) => {
-                const score = criterion.judgeScores.find((item) => item.label === label);
-                return sum + (score?.value ?? 0) * criterion.weight;
-              }, 0);
-              const detailsParams = new URLSearchParams({ categoryId: category.id, judgeId: judge.id || label });
-              const detailsHref = `/peserta/assessment-history/${encodeURIComponent(event.id)}/${encodeURIComponent(registration.id)}/judge?${detailsParams}`;
-              return <section className="participant-judge-form" key={`${category.id}:${judge.id || label}`}>
-                <Link className="participant-judge-form-toggle" href={detailsHref}>
-                  <span><strong>Detail Form Penilaian · {label}</strong><small>Form asli juri · mode lihat, tidak dapat diedit</small></span><strong>{number(judgeTotal)}</strong>
-                  <ArrowRight size={16} />
-                </Link>
-              </section>;
-            })}
           </div>}
         </section>;
       })}

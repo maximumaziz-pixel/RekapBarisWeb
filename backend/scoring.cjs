@@ -1,8 +1,26 @@
+const {
+  isCriterionAssignedToCategories,
+  normalizeScoringTierKey
+} = require("./scoring-assignment.cjs");
+
 function scoringSummary(event) {
   const criteria = event.criteria.filter((criterion) => criterion.active);
   const configuration = event.scoringConfiguration || event.scoringFormat?.configuration;
   const configuredJudges = configuration?.judges || [];
   const configuredPenalties = configuration?.penalties || [];
+  const configuredCategories = Array.isArray(configuration?.categories) ? configuration.categories : [];
+  const assignmentCategories = configuredCategories.flatMap((category) => {
+    const groups = Array.isArray(category.itemGroups) ? category.itemGroups : [];
+    return groups.length
+      ? groups.map((group) => ({
+        id: `scoring-assignment-group:${category.id}:${group.id}`,
+        name: group.name,
+        selectionType: "group",
+        parentCategoryId: category.id,
+        items: Array.isArray(group.items) ? group.items : []
+      }))
+      : [{ ...category, selectionType: "category" }];
+  });
   const rankGroups = [
     { id: "pbb", name: "PBB", setting: "klasemenPbb" },
     { id: "danton", name: "DANTON", setting: "klasemenDanton" },
@@ -18,7 +36,6 @@ function scoringSummary(event) {
     if (name.includes("pbb")) return "pbb";
     return null;
   };
-  const configuredCategories = Array.isArray(configuration?.categories) ? configuration.categories : [];
   const configuredCategoryIds = new Set(configuredCategories.map((category) => category.id));
   const derivedCategories = [...new Map(criteria
     .filter((criterion) => !configuredCategoryIds.has(criterion.categoryId))
@@ -35,14 +52,40 @@ function scoringSummary(event) {
     : null;
   const participants = event.registrations.map((registration) => {
     const criterionScores = criteria.map((criterion) => {
-      const eligibleJudges = configuredJudges.filter((judge) => (judge.categoryIds || []).includes(criterion.categoryId));
-      const judgeLabels = eligibleJudges.map((judge) => judge.label || judge.name).filter(Boolean);
-      const judgeScores = judgeLabels.map((label) => {
-        const score = event.scores.find((item) => item.registrationId === registration.id
-          && item.criterionId === criterion.id
-          && item.judgeLabel === label);
-        return { label, value: score?.value ?? null, zeroReason: score?.zeroReason ?? null };
+      const eligibleJudges = configuredJudges.filter((judge) => {
+        const assignedCategoryIds = new Set((judge.categoryIds || []).map(normalizeScoringTierKey));
+        return isCriterionAssignedToCategories(criterion, assignedCategoryIds, assignmentCategories);
       });
+      const criterionScoresForParticipant = event.scores.filter((item) => item.registrationId === registration.id
+        && item.criterionId === criterion.id);
+      const matchedScoreIds = new Set();
+      const judgeScores = eligibleJudges.map((judge) => {
+        const label = judge.label || judge.name || judge.id || "";
+        const score = (judge.id
+          ? criterionScoresForParticipant.find((item) => item.judgeId === judge.id)
+          : null) || criterionScoresForParticipant.find((item) => (
+          item.judgeId == null && item.judgeLabel === label
+        ));
+        if (score) matchedScoreIds.add(score);
+        return {
+          judgeId: judge.id || score?.judgeId || null,
+          label,
+          value: score?.value ?? null,
+          zeroReason: score?.zeroReason ?? null
+        };
+      });
+      for (const score of criterionScoresForParticipant) {
+        if (matchedScoreIds.has(score) || !score.judgeId) continue;
+        const configuredJudge = configuredJudges.find((judge) => judge.id && judge.id === score.judgeId);
+        const label = configuredJudge?.label || configuredJudge?.name || score.judgeLabel || score.judgeId || "";
+        judgeScores.push({
+          judgeId: score.judgeId || null,
+          label,
+          value: score.value ?? null,
+          zeroReason: score.zeroReason ?? null
+        });
+        matchedScoreIds.add(score);
+      }
       const values = judgeScores.map((score) => score.value).filter((value) => value !== null);
       return {
         criterionId: criterion.id,
@@ -55,7 +98,7 @@ function scoringSummary(event) {
         average: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
         judgeScores,
         total: values.reduce((sum, value) => sum + value, 0),
-        expected: judgeLabels.length,
+        expected: eligibleJudges.length,
         submitted: values.length
       };
     });
@@ -321,10 +364,131 @@ function scoringSummary(event) {
 function scoringHistoryForParticipant(summary, registrationId, configuration, tier) {
   const participant = summary.masterParticipants.find((item) => item.registrationId === registrationId);
   if (!participant) return null;
+  const categories = Array.isArray(configuration?.categories) ? configuration.categories : [];
+  const settings = configuration?.settings || {};
+  const configuredLevels = Array.isArray(settings.columnNames?.scoreLevels)
+    ? settings.columnNames.scoreLevels
+    : [];
+  const expandedLevels = configuredLevels.flatMap((level) => Array.from(
+    { length: Math.max(0, Math.min(101, Number(level.columnCount) || 1)) },
+    () => level
+  )).slice(0, 101);
+  const fields = participant.scores.map((score) => {
+    const category = categories.find((item) => item.id === score.categoryId);
+    const scale = category?.scoreScales?.[score.name];
+    const scaleMinScore = Number.isInteger(scale?.minScore) ? scale.minScore : 12;
+    const increment = Number.isInteger(scale?.increment) && scale.increment > 0 ? scale.increment : 3;
+    const columnCount = Number.isInteger(scale?.columnCount) && scale.columnCount > 0
+      ? Math.min(scale.columnCount, 101)
+      : 8;
+    return { ...score, scaleMinScore, increment, columnCount };
+  });
+  const scoreColumnCount = Math.max(1, ...fields.map((field) => field.columnCount));
+  const scoringFields = fields.map((field) => {
+    const scoreColumns = Array.from({ length: scoreColumnCount }, (_, index) => {
+      if (index >= field.columnCount) return null;
+      const value = field.scaleMinScore + index * field.increment;
+      const level = expandedLevels[index] || null;
+      if (value < field.minScore || value > field.maxScore || value === 0) return null;
+      return {
+        value,
+        levelName: typeof level?.name === "string" && level.name ? level.name : `Nilai ${index + 1}`,
+        color: typeof level?.color === "string" ? level.color : ""
+      };
+    });
+    return {
+      id: field.criterionId,
+      name: field.name,
+      categoryId: field.categoryId,
+      categoryName: field.categoryName || categories.find((category) => category.id === field.categoryId)?.name || "Penilaian",
+      minScore: field.minScore,
+      maxScore: field.maxScore,
+      weight: field.weight,
+      scoreColumns,
+      scoreOptions: scoreColumns.filter(Boolean)
+    };
+  });
+  const categoryOrder = new Map(categories.map((category, index) => [category.id, index]));
+  const itemOrder = new Map();
+  categories.forEach((category) => {
+    const configuredItems = Array.isArray(category.items) && category.items.length
+      ? category.items
+      : Array.isArray(category.itemGroups)
+        ? category.itemGroups.flatMap((group) => group.items || [])
+        : [];
+    configuredItems.forEach((name, index) => itemOrder.set(`${category.id}\u0000${name}`, index));
+  });
+  scoringFields.sort((left, right) => (
+    (categoryOrder.get(left.categoryId) ?? Number.MAX_SAFE_INTEGER)
+      - (categoryOrder.get(right.categoryId) ?? Number.MAX_SAFE_INTEGER)
+    || (itemOrder.get(`${left.categoryId}\u0000${left.name}`) ?? Number.MAX_SAFE_INTEGER)
+      - (itemOrder.get(`${right.categoryId}\u0000${right.name}`) ?? Number.MAX_SAFE_INTEGER)
+  ));
+  const configuredJudges = Array.isArray(configuration?.judges) ? configuration.judges : [];
+  const scoreJudges = new Map();
+  configuredJudges.forEach((judge) => {
+    const label = judge.label || judge.name || judge.id || "";
+    const key = judge.id || label;
+    scoreJudges.set(key, {
+      judgeId: judge.id || null,
+      label,
+      assignedCategories: judge.categoryIds || [],
+      scores: {},
+      zeroReasons: {}
+    });
+  });
+  participant.scores.forEach((score) => {
+    for (const judgeScore of score.judgeScores || []) {
+      const key = judgeScore.judgeId || judgeScore.label;
+      const configuredJudge = configuredJudges.find((item) => (
+        (judgeScore.judgeId && item.id === judgeScore.judgeId)
+        || (!judgeScore.judgeId && (item.label || item.name) === judgeScore.label)
+      ));
+      const configuredKey = configuredJudge?.id || configuredJudge?.label || configuredJudge?.name || key;
+      const judge = scoreJudges.get(configuredKey) || {
+        judgeId: judgeScore.judgeId || null,
+        label: judgeScore.label || judgeScore.judgeId || "Juri",
+        assignedCategories: configuredJudge?.categoryIds || [],
+        scores: {},
+        zeroReasons: {}
+      };
+      if (judgeScore.value !== null && judgeScore.value !== undefined) {
+        judge.scores[score.criterionId] = judgeScore.value;
+      }
+      if (judgeScore.zeroReason) judge.zeroReasons[score.criterionId] = judgeScore.zeroReason;
+      scoreJudges.set(configuredKey, judge);
+    }
+  });
+  const fieldCategories = [...categories];
+  for (const field of scoringFields) {
+    if (fieldCategories.some((category) => category.id === field.categoryId)) continue;
+    fieldCategories.push({
+      id: field.categoryId,
+      name: field.categoryName || field.categoryId,
+      items: []
+    });
+  }
+  const categoriesWithFields = fieldCategories.map((category) => ({
+    id: category.id,
+    name: category.name || category.id,
+    fields: scoringFields.filter((field) => field.categoryId === category.id)
+  })).filter((category) => category.fields.length);
   return {
     tier: { id: tier.id, name: tier.name },
     configuration: configuration || {},
     participant,
+    scoreColumnCount,
+    scoreColumnLabels: Array.from({ length: scoreColumnCount }, (_, index) => {
+      const level = expandedLevels[index] || null;
+      return {
+        name: typeof level?.name === "string" && level.name ? level.name : `Nilai ${index + 1}`,
+        color: typeof level?.color === "string" ? level.color : ""
+      };
+    }),
+    sections: categoriesWithFields.map(({ id, name }) => ({ id, name })),
+    categories: categoriesWithFields,
+    fields: scoringFields,
+    judges: [...scoreJudges.values()],
     overall: summary.participants.find((item) => item.registrationId === registrationId) || null,
     rankings: summary.rankings.map((ranking) => ({
       id: ranking.id,

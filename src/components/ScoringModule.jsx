@@ -1,6 +1,7 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import ActionButton from "./ActionButton.jsx";
+import JuriScoreTable from "./JuriScoreTable.jsx";
 import ScoringFormatConfiguration from "./ScoringFormatConfiguration.jsx";
 import RankingConfiguration from "./RankingConfiguration.jsx";
 import {
@@ -20,6 +21,7 @@ import {
 import { formatDateDdMmYyyy, formatEventCompetitionDates } from "../utils/eventDates.js";
 import { buildParticipantScorePdf, buildZipArchive } from "../utils/scoring-export.js";
 import { formatTimeInput } from "./TimeInput.jsx";
+import { isCriterionAssignedToCategories } from "../utils/scoring-assignment.js";
 
 async function request(path, options = {}) {
   const response = await fetch(`/api${path}`, {
@@ -33,6 +35,43 @@ async function request(path, options = {}) {
 }
 
 const labelOf = (judge) => judge.label || judge.name;
+const judgeIdentity = (judgeId, judgeLabel) => judgeId ? `id:${judgeId}` : `label:${judgeLabel}`;
+const scoreDraftKey = (registrationId, criterionId, judge) => (
+  `${registrationId}:${criterionId}:${judgeIdentity(judge.id, labelOf(judge))}`
+);
+const scoreEntryKey = (entry) => (
+  `${entry.registrationId}:${entry.criterionId}:${judgeIdentity(entry.judgeId, entry.judgeLabel)}`
+);
+const scoreEntryMatchesJudge = (entry, judge) => (
+  Boolean(judge.id && entry.judgeId === judge.id)
+  || (entry.judgeId == null && entry.judgeLabel === labelOf(judge))
+);
+const scoreEntryKeyForJudges = (entry, judges) => {
+  const judge = judges.find((item) => scoreEntryMatchesJudge(entry, item));
+  return judge
+    ? scoreDraftKey(entry.registrationId, entry.criterionId, judge)
+    : scoreEntryKey(entry);
+};
+function judgesForParticipant(registrationId, criteria, judges, scoreEntries, categories) {
+  const candidates = new Map();
+  for (const criterion of criteria) {
+    for (const judge of judges.filter((item) => isCriterionAssignedToCategories(
+      criterion,
+      new Set(item.categoryIds || []),
+      categories
+    ))) {
+      candidates.set(judgeIdentity(judge.id, labelOf(judge)), judge);
+    }
+  }
+  for (const entry of scoreEntries.filter((item) => (
+    item.registrationId === registrationId && criteria.some((criterion) => criterion.id === item.criterionId)
+  ))) {
+    const assigned = judges.find((judge) => scoreEntryMatchesJudge(entry, judge));
+    const judge = assigned || { id: entry.judgeId || "", label: entry.judgeLabel, categoryIds: [] };
+    candidates.set(judgeIdentity(judge.id, labelOf(judge)), judge);
+  }
+  return [...candidates.values()];
+}
 const scoreText = (value) => value === null || value === undefined ? "—" : String(Math.round(value));
 const timeText = (seconds) => seconds === null || seconds === undefined
   ? "—"
@@ -123,7 +162,7 @@ function mergeDantonCategories(categories) {
 
 function categoryDraftTotal(category, registrationId, drafts) {
   return category.criteria.reduce((sum, criterion) => sum + category.judges.reduce((judgeSum, judge) => {
-    return judgeSum + (Number(drafts[`${registrationId}:${criterion.id}:${labelOf(judge)}`]) || 0);
+    return judgeSum + (Number(drafts[scoreDraftKey(registrationId, criterion.id, judge)]) || 0);
   }, 0) * criterion.weight, 0);
 }
 
@@ -131,7 +170,7 @@ export default function ScoringModule({
   events = [], mode = "recap", initialEventId = "", initialTab = "", initialConfigCard = "",
   saveActionRef, onSaveActionReady, onReturnEventList, onConfigurationSaved, onReturnDashboard,
   wizardActionsRef, onWizardStateChange, canUnlockSubmissions = false,
-  judgeScoresReadOnly = false, canManageTierLocks = true, syncQuery = false
+  judgeScoresReadOnly = false, canManageTierLocks = true, syncQuery = false, isAdmin = false
 }) {
   const isAdminLeaderboard = mode === "recap" && initialTab === "overall";
   const isAnnouncementView = mode === "recap" && initialTab === "announcement";
@@ -161,6 +200,11 @@ export default function ScoringModule({
   const [bundleProgress, setBundleProgress] = useState(0);
   const [bundleResult, setBundleResult] = useState(null);
   const [selectedJudgeId, setSelectedJudgeId] = useState("");
+  const [selectedScoreJudgeId, setSelectedScoreJudgeId] = useState("");
+  const [scoreZeroReasons, setScoreZeroReasons] = useState({});
+  const [zeroReasonFieldId, setZeroReasonFieldId] = useState("");
+  const [cardLayout, setCardLayout] = useState(false);
+  const scoreDraftEditsRef = useRef(new Set());
   const [scoreEditHistory, setScoreEditHistory] = useState([]);
   const [scoreEditFuture, setScoreEditFuture] = useState([]);
   const [scoring, setScoring] = useState(null);
@@ -184,6 +228,14 @@ export default function ScoringModule({
   const isAdminScoreEditor = mode === "recap" && initialTab === "master";
   const isScoreReviewFullscreen = isAdminScoreEditor
     && ["participants", "participant-sheet"].includes(scoreEditorStage);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 599px)");
+    const updateLayout = () => setCardLayout(mediaQuery.matches);
+    updateLayout();
+    mediaQuery.addEventListener("change", updateLayout);
+    return () => mediaQuery.removeEventListener("change", updateLayout);
+  }, []);
 
   useEffect(() => {
     if (!syncQuery) return undefined;
@@ -260,9 +312,30 @@ export default function ScoringModule({
       }
     }
     const savedDrafts = Object.fromEntries((result.scoreEntries || []).map((entry) => [
-      `${entry.registrationId}:${entry.criterionId}:${entry.judgeLabel}`,
+      scoreEntryKeyForJudges(entry, result.judges || []),
       String(entry.value)
     ]));
+    const savedReasons = Object.fromEntries((result.scoreEntries || [])
+      .filter((entry) => entry.zeroReason)
+      .map((entry) => [scoreEntryKeyForJudges(entry, result.judges || []), entry.zeroReason]));
+    const localDrafts = { ...(deviceDraft?.drafts || {}) };
+    for (const participant of result.participants || []) {
+      for (const criterion of result.criteria || []) {
+        for (const judge of result.judges || []) {
+          if (!isCriterionAssignedToCategories(
+            criterion,
+            new Set(judge.categoryIds || []),
+            result.configuration?.categories || []
+          )) continue;
+          const legacyKey = `${participant.registrationId}:${criterion.id}:${labelOf(judge)}`;
+          const currentKey = scoreDraftKey(participant.registrationId, criterion.id, judge);
+          if (localDrafts[legacyKey] !== undefined && localDrafts[currentKey] === undefined) {
+            localDrafts[currentKey] = localDrafts[legacyKey];
+          }
+        }
+      }
+    }
+    if (!preserveDrafts) scoreDraftEditsRef.current.clear();
     const savedPenalties = Object.fromEntries((result.participants || []).map((participant) => [
       participant.registrationId,
       Object.fromEntries((participant.penalties || []).map((penalty) => [penalty.id, penalty.quantity]))
@@ -271,14 +344,21 @@ export default function ScoringModule({
       participant.registrationId,
       participant.performanceTime || ""
     ]));
-    setDrafts((current) => judgeScoresReadOnly
-      ? savedDrafts
-      : preserveDrafts ? { ...savedDrafts, ...(deviceDraft?.drafts || {}), ...current } : { ...savedDrafts, ...(deviceDraft?.drafts || {}) });
+    setDrafts((current) => {
+      const next = isAdminScoreEditor ? { ...savedDrafts } : { ...localDrafts, ...savedDrafts };
+      if (preserveDrafts) {
+        for (const key of scoreDraftEditsRef.current) {
+          if (Object.hasOwn(current, key)) next[key] = current[key];
+        }
+      }
+      return next;
+    });
+    setScoreZeroReasons((current) => preserveDrafts ? { ...savedReasons, ...current } : savedReasons);
     setPenaltyDrafts((current) => preserveDrafts ? { ...savedPenalties, ...(deviceDraft?.penaltyDrafts || {}), ...current } : { ...savedPenalties, ...(deviceDraft?.penaltyDrafts || {}) });
     setPerformanceTimeDrafts((current) => preserveDrafts ? { ...savedTimes, ...(deviceDraft?.performanceTimeDrafts || {}), ...current } : { ...savedTimes, ...(deviceDraft?.performanceTimeDrafts || {}) });
     if (!preserveDrafts) {
       setDeviceSaved(Boolean(deviceDraft));
-      setDirtyDraft(Boolean(deviceDraft));
+      setDirtyDraft(false);
     }
   }, [eventId, tierId, mode, isAdminScoreEditor, judgeScoresReadOnly]);
 
@@ -286,6 +366,8 @@ export default function ScoringModule({
     setError("");
     setScoring(null);
     setDrafts({});
+    setScoreZeroReasons({});
+    scoreDraftEditsRef.current.clear();
     setPenaltyDrafts({});
     setPerformanceTimeDrafts({});
     setDeviceSaved(false);
@@ -341,11 +423,30 @@ export default function ScoringModule({
   const participants = scoring?.participants || [];
   const config = scoring?.configuration;
   const activeTier = scoring?.activeTier;
+  const canEditJudgeScores = isAdmin && !judgeScoresReadOnly && activeTier?.scoresLocked !== true;
   const participantAssignments = scoring?.participantAssignments || [];
   const penalties = config?.penalties || [];
   const columnNames = config?.settings?.columnNames || {};
   const scoreCategories = useMemo(() => {
     const categories = config?.categories || [];
+    const categoryJudges = (categoryCriteria) => {
+      const byIdentity = new Map();
+      for (const judge of judges.filter((item) => categoryCriteria.some((criterion) => isCriterionAssignedToCategories(
+        criterion,
+        new Set(item.categoryIds || []),
+        categories
+      )))) {
+        byIdentity.set(judgeIdentity(judge.id, labelOf(judge)), judge);
+      }
+      const criterionIds = new Set(categoryCriteria.map((criterion) => criterion.id));
+      for (const entry of scoring?.scoreEntries || []) {
+        if (!criterionIds.has(entry.criterionId)) continue;
+        const assigned = judges.find((judge) => scoreEntryMatchesJudge(entry, judge));
+        const judge = assigned || { id: entry.judgeId || "", label: entry.judgeLabel, categoryIds: [] };
+        byIdentity.set(judgeIdentity(judge.id, labelOf(judge)), judge);
+      }
+      return [...byIdentity.values()];
+    };
     if (categories.length) {
       return categories.map((category) => {
         const categoryCriteria = criteria.filter((criterion) => criterion.categoryId === category.id);
@@ -372,7 +473,7 @@ export default function ScoringModule({
           ...category,
           criteria: categoryCriteria,
           itemGroups,
-          judges: judges.filter((judge) => (judge.categoryIds || []).includes(category.id))
+          judges: categoryJudges(categoryCriteria)
         };
       });
     }
@@ -384,10 +485,31 @@ export default function ScoringModule({
           name,
           criteria: categoryCriteria,
           itemGroups: [{ id: `group-${id}-default`, name, criteria: categoryCriteria }],
-          judges: judges.filter((judge) => (judge.categoryIds || []).includes(id))
+          judges: categoryJudges(categoryCriteria)
         };
       });
-  }, [config, criteria, judges]);
+  }, [config, criteria, judges, scoring?.scoreEntries]);
+  const scoreSheetJudges = useMemo(() => judgesForParticipant(
+    selectedParticipantId,
+    criteria,
+    judges,
+    scoring?.scoreEntries || [],
+    config?.categories || []
+  ), [selectedParticipantId, criteria, judges, scoring?.scoreEntries, config?.categories]);
+  const selectedScoreJudge = scoreSheetJudges.find((judge) => (
+    judgeIdentity(judge.id, labelOf(judge)) === selectedScoreJudgeId
+  )) || scoreSheetJudges[0] || null;
+
+  useEffect(() => {
+    if (!selectedParticipantId) return;
+    const activeExists = scoreSheetJudges.some((judge) => (
+      judgeIdentity(judge.id, labelOf(judge)) === selectedScoreJudgeId
+    ));
+    if (!activeExists) {
+      const firstJudge = scoreSheetJudges[0];
+      setSelectedScoreJudgeId(firstJudge ? judgeIdentity(firstJudge.id, labelOf(firstJudge)) : "");
+    }
+  }, [scoreSheetJudges, selectedParticipantId, selectedScoreJudgeId]);
   const dantonCategories = scoreCategories.filter((category) => rankingGroupOfCategory(category) === "danton");
   const leaderboardTypes = (scoring?.rankings || []).filter((ranking) => (
     ranking.id === "overall" || ranking.categoryId || ranking.formulaType
@@ -708,53 +830,99 @@ export default function ScoringModule({
   };
 
   const uploadScores = async ({ requireDeviceDraft = true } = {}) => {
-    if (activeTier?.scoresLocked === true) {
-      setError(`Nilai tingkat ${activeTier.name} terkunci final. Buka kunci sebelum menyimpan perubahan.`);
-      return;
-    }
     if (requireDeviceDraft && !deviceSaved) {
       setError("Simpan draft di perangkat terlebih dahulu sebelum upload.");
       return;
     }
     const scores = [];
-    const savedScoreKeys = new Set((scoring?.scoreEntries || []).map((entry) =>
-      `${entry.registrationId}:${entry.criterionId}:${entry.judgeLabel}`));
+    const savedEntries = scoring?.scoreEntries || [];
     for (const participant of participants) {
       for (const criterion of criteria) {
-        for (const judge of judges.filter((item) => (item.categoryIds || []).includes(criterion.categoryId))) {
+        const criterionJudges = new Map();
+        for (const judge of judges.filter((item) => isCriterionAssignedToCategories(
+          criterion,
+          new Set(item.categoryIds || []),
+          config?.categories || []
+        ))) {
+          criterionJudges.set(judgeIdentity(judge.id, labelOf(judge)), judge);
+        }
+        for (const entry of savedEntries.filter((item) => (
+          item.registrationId === participant.registrationId && item.criterionId === criterion.id
+        ))) {
+          const assignedJudge = judges.find((item) => scoreEntryMatchesJudge(entry, item));
+          const identity = judgeIdentity(assignedJudge?.id || entry.judgeId, assignedJudge ? labelOf(assignedJudge) : entry.judgeLabel);
+          if (!criterionJudges.has(identity)) {
+            criterionJudges.set(identity, assignedJudge || {
+              id: entry.judgeId || "",
+              label: entry.judgeLabel,
+              categoryIds: []
+            });
+          }
+        }
+        for (const judge of criterionJudges.values()) {
           const judgeLabel = labelOf(judge);
-          const scoreKey = `${participant.registrationId}:${criterion.id}:${judgeLabel}`;
+          const scoreKey = scoreDraftKey(participant.registrationId, criterion.id, judge);
           const rawValue = drafts[scoreKey];
           if (rawValue === "" || rawValue === undefined) {
-            if (savedScoreKeys.has(scoreKey)) {
-              scores.push({ registrationId: participant.registrationId, criterionId: criterion.id, judgeLabel, value: null });
-            }
+            const existing = savedEntries.find((entry) => (
+              entry.registrationId === participant.registrationId
+              && entry.criterionId === criterion.id
+              && scoreEntryMatchesJudge(entry, judge)
+            ));
+            if (rawValue === undefined || !existing) continue;
+            scores.push({
+              registrationId: participant.registrationId,
+              criterionId: criterion.id,
+              judgeId: judge.id || undefined,
+              judgeLabel,
+              value: null,
+              zeroReason: null
+            });
             continue;
           }
           const value = Number(rawValue);
-          const valueIncrement = config?.categories
+          const scoreScale = config?.categories
             ?.find((category) => category.id === criterion.categoryId)
-            ?.scoreScales?.[criterion.name]?.increment || 1;
-          if (!Number.isInteger(value) || (value !== 0 && value < criterion.minScore) || value > criterion.maxScore
-            || (value !== 0 && (value - criterion.minScore) % valueIncrement !== 0)) {
-            setError(`Nilai ${criterion.categoryName} — ${criterion.name} untuk ${participant.teamName || participant.participantName} harus 0 (tidak dilaksanakan) atau bilangan bulat antara ${criterion.minScore} sampai ${criterion.maxScore}.`);
+            ?.scoreScales?.[criterion.name];
+          const valueIncrement = scoreScale?.increment || 1;
+          const minimumScore = Number.isInteger(scoreScale?.minScore) ? scoreScale.minScore : criterion.minScore;
+          const existing = savedEntries.find((entry) => (
+            entry.registrationId === participant.registrationId
+            && entry.criterionId === criterion.id
+            && scoreEntryMatchesJudge(entry, judge)
+          ));
+          const zeroReason = value === 0
+            ? scoreZeroReasons[scoreKey] || existing?.zeroReason || null
+            : null;
+          if (!Number.isInteger(value) || (value !== 0 && value < minimumScore) || value > criterion.maxScore
+            || (value !== 0 && (value - minimumScore) % valueIncrement !== 0)) {
+            setError(`Nilai ${criterion.categoryName} — ${criterion.name} untuk ${participant.teamName || participant.participantName} harus 0 (tidak dilaksanakan) atau bilangan bulat antara ${minimumScore} sampai ${criterion.maxScore}.`);
             return;
           }
-          scores.push({ registrationId: participant.registrationId, criterionId: criterion.id, judgeLabel, value });
+          if (value === 0 && !zeroReason && (!existing || Number(existing.value) !== 0)) {
+            setError(`Pilih alasan nilai 0 untuk ${criterion.name} (${judgeLabel}).`);
+            return;
+          }
+          if (!existing || Number(existing.value) !== value || (existing.zeroReason || null) !== zeroReason
+            || existing.judgeLabel !== judgeLabel) {
+            scores.push({
+              registrationId: participant.registrationId,
+              criterionId: criterion.id,
+              judgeId: judge.id || undefined,
+              judgeLabel,
+              value,
+              zeroReason
+            });
+          }
         }
       }
     }
-    const savedScoreValues = new Map((scoring?.scoreEntries || []).map((entry) => [
-      `${entry.registrationId}:${entry.criterionId}:${entry.judgeLabel}`,
-      Number(entry.value)
-    ]));
-    const changedScores = scores.filter((score) => (
-      score.value === null
-        ? savedScoreValues.has(`${score.registrationId}:${score.criterionId}:${score.judgeLabel}`)
-        : savedScoreValues.get(`${score.registrationId}:${score.criterionId}:${score.judgeLabel}`) !== score.value
-    ));
-    if (changedScores.length) {
-      setError("Nilai penilaian hanya dapat dikirim oleh Juri pemilik submission. Admin dapat menyimpan penalti dan waktu tanpa mengubah nilai Juri.");
+    if (scores.length && !isAdmin) {
+      setError("Perubahan nilai Juri hanya dapat disimpan langsung oleh Admin.");
+      return;
+    }
+    if (scores.length && activeTier?.scoresLocked === true) {
+      setError(`Nilai tingkat ${activeTier.name} terkunci final. Buka kunci sebelum menyimpan koreksi nilai Juri.`);
       return;
     }
     const hasRecapData = participants.some((participant) => {
@@ -777,13 +945,13 @@ export default function ScoringModule({
       const result = await request(`/admin/scoring/${eventId}/upload?tierId=${encodeURIComponent(tierId || activeTier?.id || "")}`, {
         method: "POST",
         body: JSON.stringify({
-          scores: [],
-          recaps: participants.map((participant) => ({
+          scores,
+          recaps: hasRecapData ? participants.map((participant) => ({
             registrationId: participant.registrationId,
             penaltyQuantities: Object.fromEntries(Object.entries(penaltyDrafts[participant.registrationId] || {})
               .map(([penaltyId, quantity]) => [penaltyId, Number(quantity) || 0])),
             performanceTime: performanceTimeDrafts[participant.registrationId] || ""
-          }))
+          })) : []
         })
       });
       localStorage.removeItem(`scoring-draft:${eventId}:${tierId || "default"}`);
@@ -792,7 +960,9 @@ export default function ScoringModule({
       setScoreEditHistory([]);
       setScoreEditFuture([]);
       await load();
-      setNotice(`Rekap penalti dan waktu untuk ${result.uploadedRecaps} peserta berhasil disimpan. Nilai Juri tetap tidak berubah.`);
+      setNotice(result.uploadedScores
+        ? `${result.uploadedScores} koreksi nilai Juri dan ${result.uploadedRecaps} rekap penalti/waktu berhasil disimpan.`
+        : `Rekap penalti dan waktu untuk ${result.uploadedRecaps} peserta berhasil disimpan. Nilai Juri tetap tidak berubah.`);
     } catch (saveError) {
       setError(saveError.message);
     } finally {
@@ -840,14 +1010,11 @@ export default function ScoringModule({
         if (term.kind === "category") return sum + categoryScore(term.value);
         return sum;
       }, 0)
-      : criteria.reduce((sum, criterion) => {
-        if (!includedCategories.has(criterion.categoryId)) return sum;
-        const values = judges.filter((judge) => (judge.categoryIds || []).includes(criterion.categoryId)).map((judge) => {
-          const value = drafts[`${participant.registrationId}:${criterion.id}:${labelOf(judge)}`];
-          return value === "" || value === undefined ? null : Number(value);
-        }).filter((value) => value !== null && Number.isFinite(value));
-        return sum + values.reduce((a, b) => a + b, 0) * criterion.weight;
-      }, 0);
+      : scoreCategories.reduce((sum, category) => (
+        includedCategories.has(category.id)
+          ? sum + categoryDraftTotal(category, participant.registrationId, drafts)
+          : sum
+      ), 0);
     return [participant.registrationId, formulaTerms.length
       ? scoreTotal
       : scoreTotal - (scoreFormula?.subtractPenalties === false ? 0 : penaltyTotal)];
@@ -855,10 +1022,15 @@ export default function ScoringModule({
 
   const statusFor = (participant) => {
     const savedCount = (scoring?.scoreEntries || []).filter((entry) => entry.registrationId === participant.registrationId).length;
-    const expectedCount = criteria.reduce((count, criterion) => count + judges.filter((judge) => (judge.categoryIds || []).includes(criterion.categoryId)).length, 0);
+    const expectedCount = criteria.reduce((count, criterion) => count + judges.filter((judge) => isCriterionAssignedToCategories(
+      criterion,
+      new Set(judge.categoryIds || []),
+      config?.categories || []
+    )).length, 0);
     const draftedCount = criteria.reduce((count, criterion) => count + judges.filter((judge) => {
-      const value = drafts[`${participant.registrationId}:${criterion.id}:${labelOf(judge)}`];
-      return (judge.categoryIds || []).includes(criterion.categoryId) && value !== "" && value !== undefined;
+      const value = drafts[scoreDraftKey(participant.registrationId, criterion.id, judge)];
+      return isCriterionAssignedToCategories(criterion, new Set(judge.categoryIds || []), config?.categories || [])
+        && value !== "" && value !== undefined;
     }).length, 0);
     if (!dirtyDraft && expectedCount > 0 && savedCount >= expectedCount) return { label: "SUDAH", className: "is-done" };
     if (dirtyDraft || savedCount > 0 || draftedCount > 0) return { label: "PROSES", className: "is-progress" };
@@ -916,7 +1088,11 @@ export default function ScoringModule({
     setDrafts((current) => {
       setScoreEditHistory((history) => [...history.slice(-19), current]);
       setScoreEditFuture([]);
-      return typeof updater === "function" ? updater(current) : updater;
+      const next = typeof updater === "function" ? updater(current) : updater;
+      for (const key of new Set([...Object.keys(current), ...Object.keys(next)])) {
+        if (current[key] !== next[key]) scoreDraftEditsRef.current.add(key);
+      }
+      return next;
     });
     setDeviceSaved(false);
     setDirtyDraft(true);
@@ -1088,6 +1264,13 @@ export default function ScoringModule({
       th { color: #fff; background: #135ba4; }
       img { max-width: 100%; }
       .print-content { width: 100%; }
+      #admin-score-sheet .admin-score-print-only { display: block !important; }
+      #admin-score-sheet .admin-score-print-only section { margin: 0 0 8mm; break-inside: avoid; }
+      #admin-score-sheet .admin-score-print-only h4 { margin: 0 0 2mm; color: #172b43; }
+      #admin-score-sheet .admin-score-print-only th { color: #172b43; background: #e8eef5; }
+      #admin-score-sheet .admin-score-print-only td { color: #172b43; background: #fff; }
+      #admin-score-sheet .admin-score-print-only tr:last-child th,
+      #admin-score-sheet .admin-score-print-only tr:last-child td { font-weight: 800; white-space: nowrap; }
       @media screen { body { padding: 24mm 20px 20px; } .print-header { top: 5mm; right: 20px; left: 20px; } }
     `;
     printDocument.head.append(style);
@@ -1595,17 +1778,17 @@ export default function ScoringModule({
       {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat daftar peserta...</p> : !participants.length
         ? <p className="empty-inline">Belum ada peserta pada tingkatan ini.</p>
         : <div className="scoring-participant-list">
-          {activeTier?.scoresLocked === true && <p className="score-tier-locked-notice" role="status">{judgeScoresReadOnly
-            ? "Nilai tingkat ini terkunci final. Hubungi Admin untuk meminta pembukaan kunci."
-            : "Nilai tingkat ini terkunci final. Buka kunci pada pilihan tingkatan untuk mengubah nilai atau penalti."}</p>}
+          {activeTier?.scoresLocked === true && <p className="score-tier-locked-notice" role="status">
+            Nilai Juri tingkat ini terkunci final. Waktu tampil dan penalti tetap dapat diperbarui.
+          </p>}
           {participants.map((participant) => {
             const status = statusFor(participant);
             return <div className="scoring-participant-row" key={participant.registrationId}>
               <div><strong>{participant.teamName || participant.participantName}</strong><small>{participant.teamName ? participant.participantName : "Peserta event"}</small></div>
               <span className={`scoring-entry-status ${status.className}`}>{status.label}</span>
               <div className="admin-score-row-actions">
-                <button className="button button-outline button-small" type="button" disabled={!judgeScoresReadOnly && activeTier?.scoresLocked === true} onClick={() => { setSelectedParticipantId(participant.registrationId); setTab("recap"); setScoreEditHistory([]); setScoreEditFuture([]); setScoreEditorStage("scores"); }}><Pencil size={14} />{judgeScoresReadOnly ? "Lihat nilai" : "Edit nilai"}</button>
-                <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true} onClick={() => { setSelectedParticipantId(participant.registrationId); setScoreEditorStage("penalties"); }}><Clock3 size={14} /> Input waktu &amp; penalti</button>
+                <button className="button button-outline button-small" type="button" onClick={() => { setSelectedParticipantId(participant.registrationId); setTab("recap"); setScoreEditHistory([]); setScoreEditFuture([]); setScoreEditorStage("scores"); }}><Pencil size={14} />{canEditJudgeScores ? "Edit nilai" : "Lihat nilai"}</button>
+                <button className="button button-outline button-small" type="button" onClick={() => { setSelectedParticipantId(participant.registrationId); setScoreEditorStage("penalties"); }}><Clock3 size={14} /> Input waktu &amp; penalti</button>
               </div>
             </div>;
           })}
@@ -1808,28 +1991,33 @@ export default function ScoringModule({
               })}
             </div> : <div className="scoring-rows">
             {!isAdminScoreEditor && <button className="text-link scoring-back-to-roster" type="button" onClick={() => setSelectedParticipantId("")}>← Kembali ke daftar peserta</button>}
-            {isAdminScoreEditor && <div className="admin-score-editor-toolbar" aria-label={judgeScoresReadOnly ? "Nilai juri hanya dapat dilihat" : "Aksi edit nilai"}>
-              {judgeScoresReadOnly && <p className="score-tier-locked-notice" role="status">Nilai Juri hanya dapat diubah oleh Juri pemilik submission. Pengelolaan waktu dan penalti tersedia melalui tombol terpisah.</p>}
-              {!judgeScoresReadOnly && <>
-              <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true || !scoreEditHistory.length} onClick={undoScoreEdit} title="Batalkan edit terakhir"><Undo2 size={14} /> Undo</button>
-              <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true || !scoreEditFuture.length} onClick={redoScoreEdit} title="Ulangi edit"><Redo2 size={14} /> Redo</button>
-              <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true} onClick={() => updateScoreDrafts((current) => {
+            {isAdminScoreEditor && <div className="admin-score-editor-toolbar" aria-label={canEditJudgeScores ? "Aksi edit nilai" : "Nilai juri hanya dapat dilihat"}>
+              {!canEditJudgeScores && <p className="score-tier-locked-notice" role="status">{activeTier?.scoresLocked === true
+                ? "Nilai tingkat ini terkunci. Admin harus membuka kunci tingkatan sebelum mengoreksi nilai."
+                : "Nilai Juri hanya dapat dikoreksi dan disimpan oleh Admin. Pengelolaan waktu dan penalti tetap tersedia melalui menu rekap."}</p>}
+              {canEditJudgeScores && <>
+              <button className="button button-outline button-small" type="button" disabled={!scoreEditHistory.length} onClick={undoScoreEdit} title="Batalkan edit terakhir"><Undo2 size={14} /> Undo</button>
+              <button className="button button-outline button-small" type="button" disabled={!scoreEditFuture.length} onClick={redoScoreEdit} title="Ulangi edit"><Redo2 size={14} /> Redo</button>
+              <button className="button button-outline button-small" type="button" disabled={!selectedScoreJudge} onClick={() => updateScoreDrafts((current) => {
                 const next = { ...current };
                 for (const criterion of criteria) {
-                  for (const judge of judges.filter((item) => (item.categoryIds || []).includes(criterion.categoryId))) {
-                    next[`${selectedParticipantId}:${criterion.id}:${labelOf(judge)}`] = "";
-                  }
+                  const key = scoreDraftKey(selectedParticipantId, criterion.id, selectedScoreJudge);
+                  if (isCriterionAssignedToCategories(criterion, new Set(selectedScoreJudge.categoryIds || []), config?.categories || [])
+                    || (scoring?.scoreEntries || []).some((entry) => entry.registrationId === selectedParticipantId
+                      && entry.criterionId === criterion.id && scoreEntryMatchesJudge(entry, selectedScoreJudge))) next[key] = "";
                 }
                 return next;
               })}><Eraser size={14} /> Kosongkan form</button>
-              <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true} onClick={() => updateScoreDrafts((current) => {
+              <button className="button button-outline button-small" type="button" disabled={!selectedScoreJudge} onClick={() => updateScoreDrafts((current) => {
                 const next = { ...current };
                 for (const criterion of criteria) {
-                  for (const judge of judges.filter((item) => (item.categoryIds || []).includes(criterion.categoryId))) {
-                    const saved = scoring.scoreEntries.find((entry) => entry.registrationId === selectedParticipantId
-                      && entry.criterionId === criterion.id && entry.judgeLabel === labelOf(judge));
-                    next[`${selectedParticipantId}:${criterion.id}:${labelOf(judge)}`] = saved ? String(saved.value) : "";
-                  }
+                  const key = scoreDraftKey(selectedParticipantId, criterion.id, selectedScoreJudge);
+                  if (!isCriterionAssignedToCategories(criterion, new Set(selectedScoreJudge.categoryIds || []), config?.categories || [])
+                    && !(scoring?.scoreEntries || []).some((entry) => entry.registrationId === selectedParticipantId
+                      && entry.criterionId === criterion.id && scoreEntryMatchesJudge(entry, selectedScoreJudge))) continue;
+                  const saved = (scoring?.scoreEntries || []).find((entry) => entry.registrationId === selectedParticipantId
+                    && entry.criterionId === criterion.id && scoreEntryMatchesJudge(entry, selectedScoreJudge));
+                  next[key] = saved ? String(saved.value) : "";
                 }
                 return next;
               })}><RotateCcw size={14} /> Reset ke hasil input juri</button>
@@ -1837,23 +2025,168 @@ export default function ScoringModule({
               <button className="button button-outline button-small" type="button" onClick={() => printScoringSheet("#admin-score-sheet", "Lembar Edit Nilai", "Edit nilai")}>
                 <Printer size={14} /> Cetak / PDF
               </button>
-              {!judgeScoresReadOnly && <button className="button button-primary button-small" type="button" disabled={busy || activeTier?.scoresLocked === true} onClick={() => uploadScores({ requireDeviceDraft: false })}>
+              {canEditJudgeScores && <button className="button button-primary button-small" type="button" disabled={busy} onClick={() => uploadScores({ requireDeviceDraft: false })}>
                 <Download size={14} /> Simpan editan
               </button>}
             </div>}
-            {participants.filter((participant) => participant.registrationId === selectedParticipantId).map((participant) => (
+            {participants.filter((participant) => participant.registrationId === selectedParticipantId).map((participant) => {
+              const activeJudge = selectedScoreJudge;
+              const scoreEntries = (scoring?.scoreEntries || []).filter((entry) => entry.registrationId === participant.registrationId);
+              const judgeCategories = config?.categories || [];
+              const rawFields = activeJudge ? scoreCategories.flatMap((category) => category.criteria
+                .filter((criterion) => isCriterionAssignedToCategories(
+                  criterion,
+                  new Set(activeJudge.categoryIds || []),
+                  judgeCategories
+                ) || scoreEntries.some((entry) => entry.criterionId === criterion.id && scoreEntryMatchesJudge(entry, activeJudge)))
+                .map((criterion) => {
+                  const scale = category.scoreScales?.[criterion.name];
+                  const minScore = Number.isInteger(scale?.minScore) ? scale.minScore : 12;
+                  const increment = Number.isInteger(scale?.increment) && scale.increment > 0 ? scale.increment : 3;
+                  const columnCount = Number.isInteger(scale?.columnCount) && scale.columnCount > 0
+                    ? Math.min(scale.columnCount, 101)
+                    : 8;
+                  return { criterion, category, minScore, increment, columnCount };
+                })) : [];
+              const tableScoreColumnCount = Math.max(1, ...rawFields.map((field) => field.columnCount));
+              const scoreLevels = expandScoreLevels(columnNames.scoreLevels);
+              const tableScoreColumnLabels = Array.from({ length: tableScoreColumnCount }, (_, index) => ({
+                name: scoreLevels[index]?.name || `Nilai ${index + 1}`,
+                color: scoreLevels[index]?.color || ""
+              }));
+              const tableCategories = scoreCategories.map((category) => ({
+                id: category.id,
+                name: category.name,
+                fields: rawFields.filter((item) => item.category.id === category.id).map(({ criterion, minScore, increment, columnCount }) => ({
+                  id: criterion.id,
+                  name: criterion.name,
+                  weight: criterion.weight,
+                  scoreColumns: Array.from({ length: tableScoreColumnCount }, (_, index) => {
+                    if (index >= columnCount) return null;
+                    const value = minScore + index * increment;
+                    if (value < criterion.minScore || value > criterion.maxScore || value === 0) return null;
+                    const level = scoreLevels[index];
+                    return {
+                      value,
+                      levelName: level?.name || `Nilai ${index + 1}`,
+                      color: level?.color || ""
+                    };
+                  })
+                }))
+              })).filter((category) => category.fields.length);
+              const tableValues = Object.fromEntries(rawFields.map(({ criterion }) => [
+                criterion.id,
+                drafts[scoreDraftKey(participant.registrationId, criterion.id, activeJudge)] ?? ""
+              ]));
+              const tableReasons = Object.fromEntries(rawFields.map(({ criterion }) => {
+                const key = scoreDraftKey(participant.registrationId, criterion.id, activeJudge);
+                const saved = scoreEntries.find((entry) => entry.criterionId === criterion.id
+                  && scoreEntryMatchesJudge(entry, activeJudge));
+                return [criterion.id, scoreZeroReasons[key] || saved?.zeroReason || ""];
+              }));
+              const selectedJudgeTotal = rawFields.reduce((sum, { criterion }) => (
+                sum + (Number(tableValues[criterion.id]) || 0) * (Number(criterion.weight) || 0)
+              ), 0);
+              const zeroScoreReasons = scoring?.zeroScoreReasons || [
+                "Gerakan tidak dilakukan",
+                "Gerakan salah",
+                "Danton salah aba-aba"
+              ];
+              return (
               <article className="scoring-participant-card" id={isAdminScoreEditor ? "admin-score-sheet" : undefined} key={participant.registrationId}>
                 {isAdminScoreEditor && <div className="admin-score-participant-meta">
                   <span>Event: <strong>{scoring.event.name}</strong></span>
                   <span>Tingkatan: <strong>{activeTier?.name || "—"}</strong></span>
-                  <span>Nomor tampil: <strong>{participant.teamName || "—"}</strong></span>
+                  <span>Nomor tampil: <strong>{participant.number ?? "—"}</strong></span>
+                  <span>Asal sekolah / tim: <strong>{participant.teamName || "—"}</strong></span>
                   <span>Nama peserta: <strong>{participant.participantName}</strong></span>
                 </div>}
                 <div className="panel-heading">
                   <div><span className="eyebrow">PESERTA</span><h3>{participant.teamName || participant.participantName}</h3></div>
-                  <strong><span className={`scoring-entry-status ${statusFor(participant).className}`}>{statusFor(participant).label}</span> Total sementara: {scoreText(totals[participant.registrationId] ?? 0)}</strong>
+                  <div className="admin-score-total-summary">
+                    <strong><span className={`scoring-entry-status ${statusFor(participant).className}`}>{statusFor(participant).label}</span> Total gabungan semua Juri: {scoreText(totals[participant.registrationId] ?? 0)}</strong>
+                    {isAdminScoreEditor && activeJudge && <span>Subtotal {labelOf(activeJudge)}: {scoreText(selectedJudgeTotal)}</span>}
+                  </div>
                 </div>
-                <div className="scoring-sheet-grid">
+                {isAdminScoreEditor && <>
+                  {scoreSheetJudges.length > 1 && <div className="juri-score-judge-tabs" role="tablist" aria-label="Pilih juri untuk koreksi nilai">
+                    {scoreSheetJudges.map((judge) => {
+                      const judgeId = judgeIdentity(judge.id, labelOf(judge));
+                      const assignedFields = criteria.filter((criterion) => isCriterionAssignedToCategories(
+                        criterion,
+                        new Set(judge.categoryIds || []),
+                        judgeCategories
+                      ) || scoreEntries.some((entry) => entry.criterionId === criterion.id && scoreEntryMatchesJudge(entry, judge)));
+                      const filledCount = assignedFields.filter((criterion) => scoreEntries.some((entry) => (
+                        entry.criterionId === criterion.id && scoreEntryMatchesJudge(entry, judge)
+                      ))).length;
+                      const taskCategories = [...new Set(assignedFields.map((criterion) => criterion.categoryName))];
+                      return <button
+                        type="button"
+                        role="tab"
+                        aria-selected={judgeId === judgeIdentity(activeJudge?.id, activeJudge ? labelOf(activeJudge) : "")}
+                        className={judgeId === judgeIdentity(activeJudge?.id, activeJudge ? labelOf(activeJudge) : "") ? "is-active" : ""}
+                        key={judgeId}
+                        onClick={() => setSelectedScoreJudgeId(judgeId)}
+                      ><strong>{labelOf(judge)}</strong><small>{taskCategories.join(", ") || "Skor tersimpan"} · {filledCount}/{assignedFields.length} terisi</small></button>;
+                    })}
+                  </div>}
+                  {!canEditJudgeScores && <p className="score-tier-locked-notice" role="status">{activeTier?.scoresLocked
+                    ? "Tingkat penilaian terkunci. Admin perlu membuka kunci sebelum mengubah nilai."
+                    : "Form ini hanya dapat diedit dan disimpan oleh Admin. Nilai Juri tetap dapat dilihat."}</p>}
+                  {tableCategories.length
+                    ? <JuriScoreTable
+                      categories={tableCategories}
+                      scoreColumnCount={tableScoreColumnCount}
+                      scoreColumnLabels={tableScoreColumnLabels}
+                      values={tableValues}
+                      reasons={tableReasons}
+                      readOnly={!canEditJudgeScores}
+                      showSubtotals
+                      cardLayout={cardLayout}
+                      onSelect={(field, option) => {
+                        const key = scoreDraftKey(participant.registrationId, field.id, activeJudge);
+                        updateScoreDrafts((current) => ({ ...current, [key]: String(option.value) }));
+                        setScoreZeroReasons((current) => {
+                          const next = { ...current };
+                          delete next[key];
+                          return next;
+                        });
+                      }}
+                      onZero={(field) => setZeroReasonFieldId(field.id)}
+                    />
+                    : <p className="empty-inline">Juri ini belum memiliki kategori atau skor pada peserta ini.</p>}
+                  {zeroReasonFieldId && activeJudge && <div className="juri-score-zero-reason-picker" role="group" aria-label="Pilih alasan nilai nol">
+                    <strong>Alasan nilai 0 · {rawFields.find(({ criterion }) => criterion.id === zeroReasonFieldId)?.criterion.name || ""}</strong>
+                    <div>{zeroScoreReasons.map((reason) => <button
+                      type="button"
+                      key={reason}
+                      className={tableReasons[zeroReasonFieldId] === reason ? "is-active" : ""}
+                      onClick={() => {
+                        const key = scoreDraftKey(participant.registrationId, zeroReasonFieldId, activeJudge);
+                        setScoreZeroReasons((current) => ({ ...current, [key]: reason }));
+                        updateScoreDrafts((current) => ({ ...current, [key]: "0" }));
+                        setZeroReasonFieldId("");
+                      }}
+                    >{reason}</button>)}</div>
+                    <button className="button button-outline button-small" type="button" onClick={() => setZeroReasonFieldId("")}>Batal</button>
+                  </div>}
+                  <div className="admin-score-print-only">
+                    {scoreCategories.map((category) => <section key={category.id}>
+                      <h4>{category.name}</h4>
+                      <table><thead><tr><th>NO</th><th>GERAKAN / KRITERIA</th>{category.judges.map((judge) => <th key={judgeIdentity(judge.id, labelOf(judge))}>{labelOf(judge)}</th>)}</tr></thead>
+                        <tbody>{category.criteria.map((criterion, index) => <tr key={criterion.id}>
+                          <td>{index + 1}</td><td>{criterion.name}</td>
+                          {category.judges.map((judge) => <td key={judgeIdentity(judge.id, labelOf(judge))}>{drafts[scoreDraftKey(participant.registrationId, criterion.id, judge)] ?? "—"}</td>)}
+                        </tr>)}
+                          <tr><th colSpan={2}>SUBTOTAL {category.name.toLocaleUpperCase("id-ID")}</th>
+                            <td colSpan={Math.max(1, category.judges.length)}>{scoreText(categoryDraftTotal(category, participant.registrationId, drafts))}</td></tr>
+                        </tbody>
+                      </table>
+                    </section>)}
+                  </div>
+                </>}
+                <div className="scoring-sheet-grid" style={isAdminScoreEditor ? { display: "none" } : undefined}>
                   {scoreCategories.map((category) => {
                         const categoryTotal = categoryDraftTotal(category, participant.registrationId, drafts);
                         return <Fragment key={category.id}><section className="scoring-sheet-section">
@@ -1996,7 +2329,7 @@ export default function ScoringModule({
                   </section>
                   <div className="scoring-final-summary">
                     <label>Waktu tampil <small>Input manual Admin</small>
-                      <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} disabled={activeTier?.scoresLocked === true} onChange={(event) => {
+                      <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} onChange={(event) => {
                         const nextTime = formatTimeInput(event.target.value);
                         const maximumTime = parseTimeSeconds(config?.settings?.maxPerformanceTime);
                         const nextTimeValue = parseTimeSeconds(nextTime);
@@ -2014,7 +2347,8 @@ export default function ScoringModule({
                   </div>
                 </div>}
               </article>
-            ))}
+            );
+            })}
           </div>}
           </>}
       </>}
@@ -2025,9 +2359,9 @@ export default function ScoringModule({
         <div><span className="eyebrow">{judgeScoresReadOnly ? "INPUT WAKTU & PENALTI" : "INPUT MANUAL ADMIN"} · {activeTier?.name || "TINGKATAN"}</span><h3>{scoring?.event.name || selectedEvent?.name || "Waktu tampil & penalti"}</h3></div>
         <button className="button button-outline button-small" type="button" onClick={() => setScoreEditorStage("roster")}><ArrowLeft size={14} /> Kembali ke daftar peserta</button>
       </div>
-      {activeTier?.scoresLocked === true && <p className="score-tier-locked-notice" role="status">{judgeScoresReadOnly
-        ? "Nilai tingkat ini terkunci final. Hubungi Admin untuk meminta pembukaan kunci."
-        : "Nilai tingkat ini terkunci final. Buka kunci pada pilihan tingkatan untuk mengubah waktu atau penalti."}</p>}
+      {activeTier?.scoresLocked === true && <p className="score-tier-locked-notice" role="status">
+        Nilai Juri tingkat ini terkunci final. Waktu tampil dan penalti tetap dapat diperbarui.
+      </p>}
       {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat data peserta...</p>
         : participants.filter((participant) => participant.registrationId === selectedParticipantId).map((participant) => {
           const currentPenalties = penaltyDrafts[participant.registrationId] || {};
@@ -2036,11 +2370,12 @@ export default function ScoringModule({
             <div className="admin-penalty-participant">
               <span>Event: <strong>{scoring.event.name}</strong></span>
               <span>Tingkatan: <strong>{activeTier?.name || "—"}</strong></span>
-              <span>Nomor tampil: <strong>{participant.teamName || "—"}</strong></span>
+              <span>Nomor tampil: <strong>{participant.number ?? "—"}</strong></span>
+              <span>Asal sekolah / tim: <strong>{participant.teamName || "—"}</strong></span>
               <span>Nama peserta: <strong>{participant.participantName}</strong></span>
             </div>
             <label className="admin-performance-time">Waktu tampil (MM:SS)
-              <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} disabled={activeTier?.scoresLocked === true} onChange={(event) => {
+              <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} onChange={(event) => {
                 const nextTime = event.target.value.replace(/[^0-9:]/g, "").slice(0, 5);
                 const maximumTime = parseTimeSeconds(config?.settings?.maxPerformanceTime);
                 const nextTimeValue = parseTimeSeconds(nextTime);
@@ -2062,7 +2397,7 @@ export default function ScoringModule({
                     const quantity = Number(currentPenalties[penalty.id] || 0);
                     return <tr key={penalty.id}>
                       <td>{penalty.name}<small>{penalty.value} poin per kejadian</small></td>
-                      <td><input type="number" min="0" step="1" value={currentPenalties[penalty.id] ?? 0} disabled={activeTier?.scoresLocked === true} aria-label={`Jumlah ${penalty.name}`} onChange={(event) => {
+                      <td><input type="number" min="0" step="1" value={currentPenalties[penalty.id] ?? 0} aria-label={`Jumlah ${penalty.name}`} onChange={(event) => {
                         setPenaltyDrafts((current) => ({
                           ...current,
                           [participant.registrationId]: {
@@ -2082,7 +2417,7 @@ export default function ScoringModule({
               </table>
             </div>
             <div className="admin-score-editor-toolbar">
-              <button className="button button-outline button-small" type="button" disabled={activeTier?.scoresLocked === true} onClick={() => {
+              <button className="button button-outline button-small" type="button" onClick={() => {
                 setPerformanceTimeDrafts((current) => ({ ...current, [participant.registrationId]: "" }));
                 setPenaltyDrafts((current) => ({ ...current, [participant.registrationId]: Object.fromEntries(penalties.map((penalty) => [penalty.id, 0])) }));
                 setDeviceSaved(false);
@@ -2091,7 +2426,7 @@ export default function ScoringModule({
               <button className="button button-outline button-small" type="button" onClick={() => printScoringSheet("#admin-penalty-sheet", "Lembar Waktu Tampil & Penalti", "Input manual admin")}>
                 <Printer size={14} /> Cetak / PDF
               </button>
-              <button className="button button-primary button-small" type="button" disabled={busy || activeTier?.scoresLocked === true} onClick={() => uploadScores({ requireDeviceDraft: false })}>
+              <button className="button button-primary button-small" type="button" disabled={busy} onClick={() => uploadScores({ requireDeviceDraft: false })}>
                 <Download size={14} /> Simpan editan
               </button>
             </div>

@@ -59,7 +59,7 @@ function JuriScoreTable({
   ])), [categories, values]);
   const formatScore = useCallback((value) => formatter.format(value), [formatter]);
   if (cardLayout) {
-    return <div className="juri-score-cards">
+    return <div className="juri-score-table-shell"><div className="juri-score-cards">
       {categories.map((category) => <section className="juri-score-category-card hud-card" key={category.id || category.name}>
         <h3>{cleanCategoryName(category.name)}</h3>
         <div className="juri-score-category-fields">
@@ -101,10 +101,10 @@ function JuriScoreTable({
           </strong>
         </p>}
       </section>)}
-    </div>;
+    </div></div>;
   }
 
-  return <div className="juri-score-table-container">
+  return <div className="juri-score-table-shell"><div className="juri-score-table-container">
     <div className="juri-score-table-scroll !overflow-x-auto !rounded-2xl" role="region" aria-label="Tabel penilaian, geser horizontal untuk melihat semua kolom" tabIndex={0}><table className="juri-score-table">
     <colgroup>
       <col className="juri-score-number-column" />
@@ -140,7 +140,7 @@ function JuriScoreTable({
     </Fragment>)}</tbody>
   </table></div>
     <p className="juri-score-table-hint" aria-hidden="true">Geser tabel ke samping untuk melihat semua nilai <span>→</span></p>
-  </div>;
+  </div></div>;
 }
 
 export default memo(JuriScoreTable);

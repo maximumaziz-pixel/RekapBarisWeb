@@ -36,6 +36,7 @@ const {
   sendVoteConfirmationWhatsApp
 } = require("./whatsapp.cjs");
 const { scoringHistoryForParticipant, scoringSummary } = require("./scoring.cjs");
+const { canAdminEditJudgeScores } = require("./scoring-admin-edit.cjs");
 const {
   getAssignedCategoryLabels,
   getJudgeScoringReadiness,
@@ -403,6 +404,16 @@ function requireAdminOrOwnedEvent(req, res, next) {
 function requireAdmin(req, res, next) {
   if (req.user?.role !== "ADMIN") return next(apiError(403, "Akses khusus Admin."));
   next();
+}
+
+function requireAdminScoresOrStaffEvent(req, res, next) {
+  if (Array.isArray(req.body?.scores) && req.body.scores.length > 0) {
+    if (!canAdminEditJudgeScores(req.user?.role)) {
+      return next(apiError(403, "Hanya Admin yang dapat mengoreksi nilai Juri."));
+    }
+    return next();
+  }
+  return requireStaffOrOwnedEvent(req, res, next);
 }
 
 const eventStaffPermissions = new Set([
@@ -1105,70 +1116,20 @@ app.get("/api/participant/assessment-history/:registrationId", requireAuth, asyn
   requireParticipantProfile(req);
   const registration = await prisma.eventRegistration.findFirst({
     where: { id: req.params.registrationId, userId: req.user.id },
-    include: {
-      event: {
-        include: {
-          criteria: { orderBy: { createdAt: "asc" } },
-          scoringFormat: { select: { configuration: true } },
-          registrations: {
-            where: { status: "APPROVED" },
-            orderBy: [{ createdAt: "asc" }, { participantName: "asc" }, { id: "asc" }],
-            include: { user: { select: { institution: true, image: true } } }
-          },
-          judgeAssignments: {
-            include: { judge: { select: { id: true, name: true, username: true } } },
-            orderBy: { createdAt: "asc" }
-          },
-          scores: true
-        }
-      }
-    }
+    include: { event: { select: { id: true, name: true, posterUrl: true } } }
   });
   if (!registration) throw apiError(404, "Pendaftaran tidak ditemukan.");
   if (registration.status !== "APPROVED") {
     throw apiError(409, "Riwayat nilai tersedia setelah pendaftaran disetujui.");
   }
 
-  const event = registration.event;
-  const savedConfiguration = event.scoringConfiguration || event.scoringFormat?.configuration || null;
-  const tiers = Array.isArray(savedConfiguration?.tiers) && savedConfiguration.tiers.length
-    ? savedConfiguration.tiers
-    : [{ id: "default", name: "Tingkat 1", configuration: savedConfiguration }];
-  const tier = tiers.find((item) => item.id === registration.scoringTierId) || tiers[0];
-  if (!tier) throw apiError(409, "Event belum memiliki tingkatan penilaian.");
-
-  const savedTierConfiguration = tier.configuration || savedConfiguration;
-  const configuration = savedTierConfiguration ? {
-    ...savedTierConfiguration,
-    settings: {
-      ...(savedTierConfiguration.settings || {}),
-      maxPerformanceTime: tier.maxPerformanceTime ?? savedTierConfiguration.settings?.maxPerformanceTime ?? ""
-    },
-    judges: event.judgeAssignments.map((assignment) => ({
-      id: assignment.judgeId,
-      label: assignment.judge.name && assignment.judge.username
-        ? `${assignment.judge.name} (${assignment.judge.username})`
-        : assignment.judge.username || assignment.judge.name || assignment.judgeId,
-      categoryIds: assignment.assignedCategories
-    }))
-  } : savedTierConfiguration;
-  const tierRegistrations = event.registrations.filter((item) =>
-    (item.scoringTierId || tiers[0].id) === tier.id);
-  const criteria = event.criteria.filter((item) =>
-    (item.tierId || tiers[0].id) === tier.id && item.active);
-  const scoringEvent = {
-    ...event,
-    criteria,
-    registrations: tierRegistrations,
-    scores: event.scores.filter((score) =>
-      tierRegistrations.some((item) => item.id === score.registrationId)
-      && criteria.some((item) => item.id === score.criterionId)),
-    scoringConfiguration: configuration
-  };
+  const event = await getScoringEvent(registration.eventId, registration.scoringTierId || undefined);
+  const tier = event.activeTier;
+  const scoringEvent = event;
   const summary = scoringSummary(scoringEvent);
-  const assessment = scoringHistoryForParticipant(summary, registration.id, configuration, tier);
+  const assessment = scoringHistoryForParticipant(summary, registration.id, event.scoringConfiguration, tier);
   res.json({
-    event: { id: event.id, name: event.name, posterUrl: event.posterUrl },
+    event: { id: registration.event.id, name: registration.event.name, posterUrl: registration.event.posterUrl },
     registration: {
       id: registration.id,
       participantName: registration.participantName,
@@ -5294,7 +5255,10 @@ app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, as
     masterParticipants: summary.masterParticipants,
     rankings: summary.rankings,
     settings: summary.settings,
-    scoreEntries: event.scores.map(({ registrationId, criterionId, judgeLabel, value }) => ({ registrationId, criterionId, judgeLabel, value }))
+    zeroScoreReasons,
+    scoreEntries: event.scores.map(({ registrationId, criterionId, judgeId, judgeLabel, value, zeroReason }) => ({
+      registrationId, criterionId, judgeId, judgeLabel, value, zeroReason
+    })),
   });
 }));
 
@@ -5367,13 +5331,15 @@ app.post("/api/admin/scoring/:eventId/participants", requireAuth, requireStaff, 
   res.status(201).json({ participants: registrations });
 }));
 
-app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
+app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireAdminScoresOrStaffEvent, asyncRoute(async (req, res) => {
   const input = parse(z.object({
     scores: z.array(z.object({
       registrationId: z.string().min(1),
       criterionId: z.string().min(1),
-      judgeLabel: z.string().trim().min(2).max(120),
-      value: z.number().int().finite().nullable()
+      judgeId: z.string().min(1).optional(),
+      judgeLabel: z.string().trim().min(2).max(120).optional(),
+      value: z.number().int().finite().nullable(),
+      zeroReason: z.string().trim().max(500).nullable().optional()
     })).max(5000),
     recaps: z.array(z.object({
       registrationId: z.string().min(1),
@@ -5381,11 +5347,11 @@ app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireStaffOrOwnedE
       performanceTime: z.string().trim().max(5).regex(/^$|^\d{2}:[0-5]\d$/)
     })).max(500)
   }), req.body);
-  if (input.scores.length) {
-    throw apiError(403, "Nilai hanya dapat dikirim oleh Juri pemilik submission. Admin dapat mengubah penalti dan waktu melalui rekap peserta.");
+  if (input.scores.length && !canAdminEditJudgeScores(req.user?.role)) {
+    throw apiError(403, "Hanya Admin yang dapat mengoreksi nilai Juri.");
   }
   const event = await getScoringEvent(req.params.eventId, typeof req.query.tierId === "string" ? req.query.tierId : undefined);
-  if (event.activeTier.scoresLocked === true) {
+  if (input.scores.length > 0 && event.activeTier.scoresLocked === true) {
     throw apiError(423, `Nilai tingkat ${event.activeTier.name} sedang terkunci final.`);
   }
   const configuration = event.scoringConfiguration;
@@ -5395,37 +5361,81 @@ app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireStaffOrOwnedE
     return match ? Number(match[1]) * 60 + Number(match[2]) : null;
   };
   const maximumSeconds = timeToSeconds(maxPerformanceTime);
-  const registrations = new Set(event.registrations.map((registration) => registration.id));
-  const criteria = new Map(event.criteria.filter((criterion) => criterion.active).map((criterion) => [criterion.id, criterion]));
-  const allowedJudges = new Map(event.judgeAssignments.map((assignment) => [
-    assignment.judge.name && assignment.judge.username
-      ? `${assignment.judge.name} (${assignment.judge.username})`
-      : assignment.judge.username || assignment.judge.name || assignment.judgeId,
-    { judgeId: assignment.judgeId, categories: new Set(assignment.assignedCategories) }
-  ]));
+  const registrations = new Map(event.registrations
+    .filter((registration) => registration.status === "APPROVED")
+    .map((registration) => [registration.id, registration]));
+  const criteria = new Map(event.criteria
+    .filter((criterion) => criterion.active)
+    .map((criterion) => [criterion.id, criterion]));
+  const assignmentCategories = scoringCategoriesForEvent(event);
+  const existingScoreForJudge = (scores, score, assignment, criterion) => {
+    const byJudgeId = score.judgeId && scores.find((item) => item.judgeId === score.judgeId);
+    if (byJudgeId) return byJudgeId;
+    const byLegacyLabel = scores.find((item) => item.judgeId == null && item.judgeLabel === score.judgeLabel);
+    if (byLegacyLabel) return byLegacyLabel;
+    const eligibleAssignments = event.judgeAssignments.filter((item) => isCriterionAssignedToCategories(
+      criterion,
+      new Set((item.assignedCategories || []).map(normalizeScoringTierKey)),
+      assignmentCategories
+    ));
+    const legacyScores = scores.filter((item) => item.judgeId == null);
+    return assignment && eligibleAssignments.length === 1
+      && eligibleAssignments[0].judgeId === assignment.judgeId
+      && legacyScores.length === 1
+      ? legacyScores[0]
+      : null;
+  };
   const scoreKeys = new Set();
   for (const score of input.scores) {
     const criterion = criteria.get(score.criterionId);
-    if (!registrations.has(score.registrationId)) throw apiError(400, "Daftar nilai memuat peserta yang tidak aktif pada event ini.");
+    if (!registrations.has(score.registrationId)) throw apiError(400, "Daftar nilai memuat peserta yang tidak aktif atau belum disetujui pada tingkatan ini.");
     if (!criterion) throw apiError(400, "Daftar nilai memuat kriteria yang tidak aktif pada event ini.");
-    if (!allowedJudges.get(score.judgeLabel)?.categories.has(criterion.categoryId)) throw apiError(400, "Daftar nilai memuat juri yang tidak ditugaskan pada kategori tersebut.");
-    if (score.value !== null && score.value !== 0 && (score.value < criterion.minScore || score.value > criterion.maxScore)) {
-      throw apiError(400, `Nilai harus berada pada rentang ${criterion.minScore} sampai ${criterion.maxScore}.`);
-    }
+    const assignment = score.judgeId
+      ? event.judgeAssignments.find((item) => item.judgeId === score.judgeId)
+      : event.judgeAssignments.find((item) => {
+        const label = item.judge.name && item.judge.username
+          ? `${item.judge.name} (${item.judge.username})`
+          : item.judge.username || item.judge.name || item.judgeId;
+        return label === score.judgeLabel;
+      });
+    const existingScores = event.scores.filter((item) => (
+      item.registrationId === score.registrationId && item.criterionId === score.criterionId
+    ));
+    const existingScore = existingScoreForJudge(existingScores, score, assignment, criterion);
+    const assignedCategoryIds = new Set((assignment?.assignedCategories || []).map(normalizeScoringTierKey));
+    const assigned = Boolean(assignment
+      && isCriterionAssignedToCategories(criterion, assignedCategoryIds, assignmentCategories));
+    if (!assignment && !existingScore) throw apiError(400, "Daftar nilai memuat juri yang tidak dikenal untuk peserta dan kriteria tersebut.");
+    if (!assigned && !existingScore) throw apiError(400, "Daftar nilai memuat juri yang tidak ditugaskan pada kategori tersebut.");
+    const assignedJudgeLabel = assignment?.judge.name && assignment.judge.username
+        ? `${assignment.judge.name} (${assignment.judge.username})`
+        : assignment?.judge.username || assignment?.judge.name || assignment?.judgeId;
+    const judgeLabel = assignedJudgeLabel || score.judgeLabel || existingScore?.judgeLabel;
+    if (!judgeLabel) throw apiError(400, "Label juri wajib tersedia untuk menyimpan nilai.");
+    const judgeId = score.judgeId || assignment?.judgeId || existingScore?.judgeId || null;
     const categoryScale = configuration?.categories
       ?.find((category) => category.id === criterion.categoryId)
       ?.scoreScales?.[criterion.name];
-    if (score.value !== null && score.value !== 0 && categoryScale && (score.value - categoryScale.minScore) % categoryScale.increment !== 0) {
-      throw apiError(400, `Nilai untuk ${criterion.name} harus mengikuti kenaikan ${categoryScale.increment} mulai dari ${categoryScale.minScore}.`);
+    const minimumScore = Number.isInteger(categoryScale?.minScore) ? categoryScale.minScore : 12;
+    const increment = Number.isInteger(categoryScale?.increment) && categoryScale.increment > 0
+      ? categoryScale.increment
+      : 3;
+    if (score.value !== null && score.value !== 0
+      && (score.value < Math.max(minimumScore, criterion.minScore) || score.value > criterion.maxScore
+        || (score.value - minimumScore) % increment !== 0)) {
+      throw apiError(400, `Nilai untuk ${criterion.name} harus mengikuti rentang ${minimumScore} sampai ${criterion.maxScore} dengan kenaikan ${increment}.`);
     }
-    const key = `${score.registrationId}:${score.criterionId}:${score.judgeLabel}`;
+    score.judgeId = judgeId || undefined;
+    score.judgeLabel = judgeLabel;
+    score.zeroReason = score.value === 0 ? score.zeroReason || null : null;
+    const key = `${score.registrationId}:${score.criterionId}:${judgeId || judgeLabel}`;
     if (scoreKeys.has(key)) throw apiError(400, "Daftar nilai memuat entri ganda.");
     scoreKeys.add(key);
   }
   const penaltyIds = new Set((configuration?.penalties || []).map((penalty) => penalty.id));
   const recapIds = new Set();
   for (const recap of input.recaps) {
-    if (!registrations.has(recap.registrationId)) throw apiError(400, "Daftar rekap memuat peserta yang tidak aktif pada event ini.");
+    if (!registrations.has(recap.registrationId)) throw apiError(400, "Daftar rekap memuat peserta yang tidak aktif atau belum disetujui pada tingkatan ini.");
     if (recapIds.has(recap.registrationId)) throw apiError(400, "Daftar rekap memuat peserta ganda.");
     if (Object.keys(recap.penaltyQuantities).some((id) => !penaltyIds.has(id))) throw apiError(400, "Daftar rekap memuat pinalti yang tidak tersedia.");
     const timeSeconds = timeToSeconds(recap.performanceTime);
@@ -5434,32 +5444,49 @@ app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireStaffOrOwnedE
   }
   await prisma.$transaction(async (tx) => {
     for (const score of input.scores) {
-      const where = {
-        registrationId_criterionId_judgeLabel: {
-          registrationId: score.registrationId,
-          criterionId: score.criterionId,
-          judgeLabel: score.judgeLabel
-        }
-      };
-      const existing = await tx.competitionScore.findUnique({ where });
+      const matches = await tx.competitionScore.findMany({
+        where: { registrationId: score.registrationId, criterionId: score.criterionId }
+      });
+      const criterion = criteria.get(score.criterionId);
+      const assignment = score.judgeId
+        ? event.judgeAssignments.find((item) => item.judgeId === score.judgeId)
+        : event.judgeAssignments.find((item) => {
+          const label = item.judge.name && item.judge.username
+            ? `${item.judge.name} (${item.judge.username})`
+            : item.judge.username || item.judge.name || item.judgeId;
+          return label === score.judgeLabel;
+        });
+      const existing = existingScoreForJudge(matches, score, assignment, criterion);
+      const labelCollision = matches.find((item) => item.judgeLabel === score.judgeLabel
+        && item.judgeId != null && item.judgeId !== score.judgeId);
+      if (labelCollision) throw apiError(409, `Label juri "${score.judgeLabel}" sudah digunakan oleh juri lain pada item ini.`);
+      let savedScore = existing || null;
       if (score.value === null) {
-        await tx.competitionScore.deleteMany({
-          where: {
-            registrationId: score.registrationId,
-            criterionId: score.criterionId,
-            judgeLabel: score.judgeLabel
-          }
-        });
+        if (existing) await tx.competitionScore.delete({ where: { id: existing.id } });
       } else {
-        await tx.competitionScore.upsert({
-          where,
-          create: { eventId: event.id, judgeId: allowedJudges.get(score.judgeLabel).judgeId, ...score },
-          update: { value: score.value }
-        });
+        const data = {
+          judgeId: score.judgeId || existing?.judgeId || null,
+          judgeLabel: score.judgeLabel,
+          value: score.value,
+          zeroReason: score.zeroReason
+        };
+        savedScore = existing
+          ? await tx.competitionScore.update({ where: { id: existing.id }, data })
+          : await tx.competitionScore.create({
+            data: {
+              eventId: event.id,
+              registrationId: score.registrationId,
+              criterionId: score.criterionId,
+              ...data
+            }
+          });
       }
       const changed = score.value === null
         ? Boolean(existing)
-        : existing?.value !== score.value;
+        : existing?.value !== score.value
+          || existing?.zeroReason !== score.zeroReason
+          || existing?.judgeId !== savedScore?.judgeId
+          || existing?.judgeLabel !== score.judgeLabel;
       if (changed) {
         await tx.scoringAuditLog.create({
           data: {
@@ -5470,9 +5497,24 @@ app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireStaffOrOwnedE
             actorId: req.user.id,
             actorName: req.user.name || req.user.username || req.user.id,
             actorRole: req.user.role,
-            field: `score:${score.criterionId}:${score.judgeLabel}`,
-            oldValue: { value: existing?.value ?? null },
-            newValue: score.value === null ? { value: null } : { value: score.value }
+            field: `score:${score.criterionId}:${score.judgeId || score.judgeLabel}`,
+            oldValue: existing ? {
+              value: existing.value,
+              zeroReason: existing.zeroReason,
+              judgeId: existing.judgeId,
+              judgeLabel: existing.judgeLabel
+            } : {
+              value: null,
+              zeroReason: null,
+              judgeId: score.judgeId || null,
+              judgeLabel: score.judgeLabel
+            },
+            newValue: {
+              value: score.value,
+              zeroReason: score.zeroReason,
+              judgeId: savedScore?.judgeId || score.judgeId || null,
+              judgeLabel: score.judgeLabel
+            }
           }
         });
       }
@@ -5522,11 +5564,20 @@ app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireStaffOrOwnedE
       }
     }
   });
-  if (input.scores.length || input.recaps.length) {
+  const updatedAt = new Date().toISOString();
+  for (const registrationId of new Set(input.scores.map((score) => score.registrationId))) {
+    io.to(liveScoreRoom).emit("scoring:master-updated", {
+      eventId: event.id,
+      registrationId,
+      tierId: event.activeTier.id,
+      updatedAt
+    });
+  }
+  if (input.recaps.length) {
     io.to(liveScoreRoom).emit("scoring:master-updated", {
       eventId: event.id,
       tierId: event.activeTier.id,
-      updatedAt: new Date().toISOString()
+      updatedAt
     });
   }
   res.json({ uploadedScores: input.scores.length, uploadedRecaps: input.recaps.length });

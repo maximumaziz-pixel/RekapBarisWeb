@@ -1,5 +1,7 @@
 import { ArrowLeft } from "lucide-react";
+import { useEffect, useState } from "react";
 import JuriScoreTable from "./JuriScoreTable.jsx";
+import { isCriterionAssignedToCategories } from "../utils/scoring-assignment.js";
 
 const FALLBACK_SCORE_LEVELS = [
   { name: "KS", color: "#e36b6b", columnCount: 1 },
@@ -38,28 +40,45 @@ export default function ReadOnlyJudgeAssessment({
   onBack,
   backHref
 }) {
+  const [cardLayout, setCardLayout] = useState(false);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 599px)");
+    const updateLayout = () => setCardLayout(mediaQuery.matches);
+    updateLayout();
+    mediaQuery.addEventListener("change", updateLayout);
+    return () => mediaQuery.removeEventListener("change", updateLayout);
+  }, []);
+
   if (!category || !judge) return <section className="juri-score-screen">
     {onBack && <button className="button button-outline" type="button" onClick={onBack}><ArrowLeft size={16} /> Kembali ke rekap</button>}
     {backHref && <a className="button button-outline" href={backHref}><ArrowLeft size={16} /> Kembali ke rekap</a>}
     <div className="form-alert form-alert-error participant-alert" role="alert">Detail penilaian juri tidak ditemukan.</div>
   </section>;
 
-  const scores = (assessment?.participant?.scores || []).filter((item) => item.categoryId === category?.id);
   const judgeLabel = judge?.label || judge?.name || "Juri";
   const levels = expandScoreLevels(assessment?.configuration?.settings?.columnNames?.scoreLevels);
   const categories = assessment?.configuration?.categories || [];
-  const assignedCategoryIds = [...new Set([category.id, ...(judge.categoryIds || [])])];
-  const assignedCategories = categories.filter((item) => assignedCategoryIds.includes(item.id));
-  if (!assignedCategories.some((item) => item.id === category.id)) assignedCategories.push(category);
-  const assignedScores = (assessment?.participant?.scores || []).filter((item) => assignedCategoryIds.includes(item.categoryId));
+  const judgeHasScore = (item) => (item.judgeScores || []).some((score) => (
+    (judge.id && score.judgeId === judge.id)
+    || (!score.judgeId && score.label === judgeLabel)
+  ));
+  const assignedScores = (assessment?.participant?.scores || []).filter((item) => (
+    isCriterionAssignedToCategories(item, new Set(judge.categoryIds || []), categories) || judgeHasScore(item)
+  ));
+  const scores = assignedScores.filter((item) => item.categoryId === category?.id);
   const scoreColumnCount = Math.max(1, ...assignedScores.map((criterion) => {
-    const assignedCategory = assignedCategories.find((item) => item.id === criterion.categoryId);
+    const assignedCategory = categories.find((item) => item.id === criterion.categoryId)
+      || (criterion.categoryId === category?.id ? category : null);
     return assignedCategory ? getScoreColumnCount(criterion, assignedCategory) : 1;
   }));
   const values = {};
   const reasons = {};
   const fields = scores.map((criterion) => {
-    const savedScore = (criterion.judgeScores || []).find((item) => item.label === judgeLabel);
+    const savedScore = (criterion.judgeScores || []).find((item) => (
+      (judge.id && item.judgeId === judge.id)
+      || (!item.judgeId && item.label === judgeLabel)
+    ));
     if (savedScore?.value !== null && savedScore?.value !== undefined) values[criterion.criterionId] = String(savedScore.value);
     if (savedScore?.zeroReason) reasons[criterion.criterionId] = savedScore.zeroReason;
     const scale = category.scoreScales?.[criterion.name];
@@ -84,7 +103,10 @@ export default function ReadOnlyJudgeAssessment({
     };
   });
   const total = scores.reduce((sum, criterion) => {
-    const value = (criterion.judgeScores || []).find((item) => item.label === judgeLabel)?.value;
+    const value = (criterion.judgeScores || []).find((item) => (
+      (judge.id && item.judgeId === judge.id)
+      || (!item.judgeId && item.label === judgeLabel)
+    ))?.value;
     return sum + (value ?? 0) * criterion.weight;
   }, 0);
   const tableCategory = { id: category?.id, name: category?.name || "Penilaian", fields };
@@ -120,6 +142,8 @@ export default function ReadOnlyJudgeAssessment({
         values={values}
         reasons={reasons}
         readOnly
+        showSubtotals
+        cardLayout={cardLayout}
       />}
   </section>;
 }
