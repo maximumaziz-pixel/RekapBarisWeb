@@ -79,13 +79,13 @@
   --hud-surface: rgb(24 24 27 / .72);
   --hud-surface-solid: #18181b;
   --hud-border: rgb(255 255 255 / .1);
-  --hud-primary: #3b82f6;
-  --hud-primary-hover: #3b82f6;
+  --hud-primary: #2563eb;
+  --hud-primary-hover: #1d4ed8;
   --hud-glow: rgb(37 99 235 / .16);
   --hud-text: #f8fafc;
   --hud-muted: #94a3b8;
-  --brand-blue: 37 99 235;
-  --brand-blue-rgb: 37 99 235;
+  --brand-blue: 96 165 250;
+  --brand-blue-rgb: 96 165 250;
   --brand-gold: 224 189 89;
   --brand-gold-rgb: 224 189 89;
   --brand-bg: 9 9 11;
@@ -93,7 +93,7 @@
   --brand-card: 24 24 27;
   --brand-text: 248 250 252;
   --brand-muted: 148 163 184;
-  --brand-border: 255 255 255;
+  --brand-border: 51 65 85;
   --bg: #09090b;
   --surface: rgb(24 24 27 / .72);
   --surface-soft: #18181b;
@@ -1498,14 +1498,14 @@ body .font-mono-label,
   box-shadow: 0 0 0 3px var(--hud-glow) !important;
 }
 
-.auth-page-primary {
+.auth-page-primary:not([class*="bg-gradient-"]) {
   color: #fff !important;
   background: var(--hud-primary) !important;
   border-color: var(--hud-primary) !important;
   box-shadow: 0 0 18px var(--hud-glow);
 }
 
-.auth-page-primary:hover:not(:disabled) {
+.auth-page-primary:not([class*="bg-gradient-"]):hover:not(:disabled) {
   background: var(--hud-primary-hover) !important;
   box-shadow: 0 0 24px var(--hud-glow);
 }
@@ -3420,7 +3420,7 @@ body .font-mono-label,
 }
 .dashboard-welcome-strip .dashboard-welcome-copy { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
 .dashboard-welcome-strip .dashboard-welcome-title { margin: 0 !important; color: #0f172a !important; font-size: 15px !important; font-weight: 750 !important; letter-spacing: 0 !important; line-height: 1.3 !important; }
-.dashboard-welcome-strip .dashboard-welcome-meta { color: #64748b !important; font-size: 12px; line-height: 1.3; }
+.dashboard-welcome-strip .dashboard-welcome-meta:not([class*="text-amber-"]):not([class*="text-brand-gold"]) { color: #64748b !important; font-size: 12px; line-height: 1.3; }
 .dashboard-welcome-dashboard-button { flex: 0 0 auto; margin-left: auto; }
 .juri-welcome-banner.dashboard-welcome-strip,
 .participant-app .juri-welcome-banner.dashboard-welcome-strip { color: #0f172a !important; background: #fff !important; border-color: rgb(226 232 240 / .85) !important; border-radius: 1rem !important; box-shadow: 0 4px 14px rgb(15 23 42 / .05) !important; }
@@ -3438,8 +3438,8 @@ body .font-mono-label,
 :root[data-theme="dark"] .juri-welcome-banner.dashboard-welcome-strip .dashboard-welcome-title,
 .dark .participant-app .juri-welcome-banner.dashboard-welcome-strip .dashboard-welcome-title,
 :root[data-theme="dark"] .participant-app .juri-welcome-banner.dashboard-welcome-strip .dashboard-welcome-title { color: #f4f4f5 !important; }
-.dark .dashboard-welcome-strip .dashboard-welcome-meta,
-:root[data-theme="dark"] .dashboard-welcome-strip .dashboard-welcome-meta { color: #a1a1aa !important; }
+.dark .dashboard-welcome-strip .dashboard-welcome-meta:not([class*="text-amber-"]):not([class*="text-brand-gold"]),
+:root[data-theme="dark"] .dashboard-welcome-strip .dashboard-welcome-meta:not([class*="text-amber-"]):not([class*="text-brand-gold"]) { color: #a1a1aa !important; }
 .dark .dashboard-welcome-strip .dashboard-welcome-avatar,
 :root[data-theme="dark"] .dashboard-welcome-strip .dashboard-welcome-avatar { color: #93c5fd !important; background: rgb(59 130 246 / .14) !important; border-color: rgb(96 165 250 / .24) !important; }
 
@@ -3453,3 +3453,134 @@ a[class*="button"],
 a[class*="-btn"],
 a[class*="cta"],
 a[class*="back-link"] { border-radius: 9999px !important; }
+
+.button,
+.competition-participant-action,
+.event-draft-primary,
+.juri-start-button,
+.participant-outline-button {
+  clip-path: none !important;
+}
+
+:root.dark .participant-app,
+:root[data-theme="dark"] .participant-app {
+  color-scheme: dark;
+  --brand-blue: 96 165 250;
+  --brand-blue-rgb: 96 165 250;
+  --brand-gold: 224 189 89;
+  --brand-gold-rgb: 224 189 89;
+  --brand-bg: 9 9 11;
+  --brand-surface: 24 24 27;
+  --brand-card: 24 24 27;
+  --brand-text: 248 250 252;
+  --brand-muted: 148 163 184;
+  --brand-border: 51 65 85;
+  --brand-sky: 20 41 66;
+  --hud-bg: #09090b;
+  --hud-surface: rgb(24 24 27 / .72);
+  --hud-surface-solid: #18181b;
+  --hud-border: rgb(51 65 85 / .85);
+  --hud-primary: #2563eb;
+  --hud-primary-hover: #1d4ed8;
+  --hud-glow: rgb(37 99 235 / .16);
+  --hud-text: #f8fafc;
+  --hud-muted: #94a3b8;
+  color: #f8fafc;
+  background: #09090b;
+}
+
+:root.dark .button-primary:not([class*="bg-gradient-"]):not(.header-signup):not(.auth-page-primary),
+:root[data-theme="dark"] .button-primary:not([class*="bg-gradient-"]):not(.header-signup):not(.auth-page-primary) {
+  background-color: var(--hud-primary);
+  border-color: var(--hud-primary);
+}
+
+:root.dark .participant-app .participant-registration-team input,
+:root.dark .participant-app .participant-registration-team select,
+:root[data-theme="dark"] .participant-app .participant-registration-team input,
+:root[data-theme="dark"] .participant-app .participant-registration-team select {
+  color: var(--hud-text) !important;
+  background: var(--hud-surface-solid) !important;
+  border-color: var(--hud-border) !important;
+}
+
+:root.dark .participant-app :is(.participant-history-event, .participant-order-card, .participant-voice-notes),
+:root[data-theme="dark"] .participant-app :is(.participant-history-event, .participant-order-card, .participant-voice-notes) {
+  color: var(--hud-text);
+  background: var(--hud-surface);
+  border-color: var(--hud-border);
+}
+
+:root.dark .participant-app .participant-history-event > header,
+:root[data-theme="dark"] .participant-app .participant-history-event > header {
+  background: var(--hud-surface-solid);
+  border-color: var(--hud-border);
+}
+
+:root.dark .participant-app .participant-history-event > header h2,
+:root.dark .participant-app .participant-order-heading h2,
+:root.dark .participant-app .participant-order-meta strong,
+:root.dark .participant-app .participant-voice-notes > header h2,
+:root[data-theme="dark"] .participant-app .participant-history-event > header h2,
+:root[data-theme="dark"] .participant-app .participant-order-heading h2,
+:root[data-theme="dark"] .participant-app .participant-order-meta strong,
+:root[data-theme="dark"] .participant-app .participant-voice-notes > header h2 {
+  color: var(--hud-text);
+}
+
+:root.dark .participant-app .participant-order-heading p,
+:root.dark .participant-app .participant-order-meta,
+:root.dark .participant-app .participant-voice-notes > header p,
+:root.dark .participant-app .participant-voice-notes-retention,
+:root[data-theme="dark"] .participant-app .participant-order-heading p,
+:root[data-theme="dark"] .participant-app .participant-order-meta,
+:root[data-theme="dark"] .participant-app .participant-voice-notes > header p,
+:root[data-theme="dark"] .participant-app .participant-voice-notes-retention {
+  color: var(--hud-muted);
+}
+
+:root.dark .participant-app .participant-order-meta,
+:root[data-theme="dark"] .participant-app .participant-order-meta {
+  border-color: var(--hud-border);
+}
+
+@media (min-width: 768px) and (max-width: 1200px) {
+  .public-site-shell .desktop-nav {
+    display: flex;
+  }
+
+  .public-site-shell .menu-toggle {
+    display: none;
+  }
+
+  .public-site-shell .top-actions > .button,
+  .public-site-shell .top-actions > .user-menu {
+    display: flex;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1200px) {
+  .public-site-shell .top-actions > .button,
+  .public-site-shell .top-actions > .user-menu {
+    display: flex;
+  }
+}
+
+:root.dark .juri-score-table:not(.juri-score-table--desktop-fixed) .juri-score-category-row th,
+:root[data-theme="dark"] .juri-score-table:not(.juri-score-table--desktop-fixed) .juri-score-category-row th {
+  background-color: #2563eb !important;
+}
+
+:root.dark :is(.public-events-page, .public-ticketing-page, .public-merch-page, .public-voting-page) :is(button.bg-brand-blue, a.bg-brand-blue, [role="button"].bg-brand-blue, .public-hud-button),
+:root[data-theme="dark"] :is(.public-events-page, .public-ticketing-page, .public-merch-page, .public-voting-page) :is(button.bg-brand-blue, a.bg-brand-blue, [role="button"].bg-brand-blue, .public-hud-button) {
+  color: #fff !important;
+  background-color: #2563eb !important;
+  background-image: linear-gradient(110deg, #1d4ed8, #2563eb) !important;
+  border-color: #1d4ed8 !important;
+}
+
+:root.dark :is(.public-events-page, .public-ticketing-page, .public-merch-page, .public-voting-page) :is(button.bg-brand-blue, a.bg-brand-blue, [role="button"].bg-brand-blue, .public-hud-button):hover:not(:disabled),
+:root[data-theme="dark"] :is(.public-events-page, .public-ticketing-page, .public-merch-page, .public-voting-page) :is(button.bg-brand-blue, a.bg-brand-blue, [role="button"].bg-brand-blue, .public-hud-button):hover:not(:disabled) {
+  background-color: #1d4ed8 !important;
+  background-image: linear-gradient(110deg, #1e40af, #1d4ed8) !important;
+}
