@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowLeft, ChevronDown, Clock3, ClipboardList, Download, Medal, Megaphone, Mic, ShieldAlert, Shirt, Sparkles, Trophy } from 'lucide-react';
 import HudRadialGauge from '../../../../../src/components/HudRadialGauge.jsx';
 import JuriScoreTable from '../../../../../src/components/JuriScoreTable.jsx';
-import { isCriterionAssignedToCategories } from '../../../../../src/utils/scoring-assignment.js';
+import { filterCriteriaForJudge } from '../../../../../src/utils/scoring-assignment.js';
 import { dedupeParticipantRankings } from '../../../../../src/utils/participant-rankings.js';
 import { startVisiblePolling } from '../../../../../src/utils/visible-polling.js';
 
@@ -248,22 +248,17 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
         const isOpen = expanded[category.id] !== false;
         const tableCategory = (assessment.categories || []).find((item) => item.id === category.id);
         const fields = tableCategory?.fields || [];
-        const categoryJudges = judges.filter((judge) => (
-          fields.some((field) => isCriterionAssignedToCategories(
-            field,
-            new Set(judge.assignedCategories || judge.categoryIds || []),
-            categories
-          ) || judge.scores?.[field.id] !== undefined)
-        ));
+        const categoryJudges = judges.filter((judge) => filterCriteriaForJudge(fields, judge, categories).length > 0);
         const activeJudge = categoryJudges.find((judge) => (
           (judge.judgeId || judge.id || judge.label) === selectedJudgeByCategory[category.id]
         )) || categoryJudges[0];
         const activeJudgeIdentity = activeJudge?.judgeId || activeJudge?.id || activeJudge?.label;
-        const values = Object.fromEntries(fields
+        const judgeFields = activeJudge ? filterCriteriaForJudge(fields, activeJudge, categories) : [];
+        const values = Object.fromEntries(judgeFields
           .filter((field) => activeJudge?.scores?.[field.id] !== undefined)
           .map((field) => [field.id, String(activeJudge.scores[field.id])]));
         const reasons = activeJudge?.zeroReasons || {};
-        const judgeTotal = fields.reduce((sum, field) => (
+        const judgeTotal = judgeFields.reduce((sum, field) => (
           sum + (Number(values[field.id]) || 0) * (Number(field.weight) || 0)
         ), 0);
         return <section className="participant-ranking-category hud-card" key={category.id}>
@@ -276,12 +271,9 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
               {categoryJudges.map((judge) => {
                 const judgeId = judge.judgeId || judge.id || judge.label;
                 const label = judge.label || judge.name || "Juri";
-                const assignedCount = fields.filter((field) => isCriterionAssignedToCategories(
-                  field,
-                  new Set(judge.assignedCategories || judge.categoryIds || []),
-                  categories
-                )).length;
-                const filledCount = fields.filter((field) => judge.scores?.[field.id] !== undefined).length;
+                const assignedFields = filterCriteriaForJudge(fields, judge, categories);
+                const assignedCount = assignedFields.length;
+                const filledCount = assignedFields.filter((field) => judge.scores?.[field.id] !== undefined).length;
                 return <button
                   type="button"
                   role="tab"
@@ -297,15 +289,18 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
                 <span>Form juri · {activeJudge.label || activeJudge.name || "Juri"}</span>
                 <strong>{number(judgeTotal)} poin</strong>
               </div>
-              {fields.length
+              {judgeFields.length
                 ? <JuriScoreTable
-                  categories={[{ ...(tableCategory || { id: category.id, name: category.name }), fields }]}
+                  categories={[{ ...(tableCategory || { id: category.id, name: category.name }), fields: judgeFields }]}
                   scoreColumnCount={assessment.scoreColumnCount || 1}
                   scoreColumnLabels={assessment.scoreColumnLabels || []}
                   values={values}
                   reasons={reasons}
                   readOnly
                   showSubtotals
+                  subtotalLabel={categoryJudges.length > 1
+                    ? `Subtotal ${category.name} · ${activeJudge.label || activeJudge.name || "Juri"}`
+                    : undefined}
                   cardLayout={cardLayout}
                 />
                 : <p className="participant-empty">Belum ada materi penilaian untuk unsur ini.</p>}

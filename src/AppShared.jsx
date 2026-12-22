@@ -21,7 +21,7 @@ import ReadOnlyJudgeAssessment from "./components/ReadOnlyJudgeAssessment.jsx";
 import ScoringPhaseSelector from "./components/ScoringPhaseSelector.jsx";
 import ParticipantRosterEditor from "./components/ParticipantRosterEditor.jsx";
 import { parseParticipantHistoryRoute, participantHistoryUrl } from "./utils/participant-history-route.js";
-import { isCriterionAssignedToCategories } from "./utils/scoring-assignment.js";
+import { filterCriteriaForJudge } from "./utils/scoring-assignment.js";
 import { dedupeParticipantRankings } from "./utils/participant-rankings.js";
 import { formatSchoolTeamName } from "./utils/ranking-awards.js";
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "./utils/eventDates.js";
@@ -2165,17 +2165,8 @@ function ParticipantAssessment({ registration, onOpenJudge }) {
     const criteria = scoreEntries.filter((criterion) => criterion.categoryId === category.id);
     const categoryJudges = new Map();
     for (const judge of judges) {
-      const label = judge.label || judge.name || "";
-      const hasAssignedCriteria = criteria.some((criterion) => isCriterionAssignedToCategories(
-        criterion,
-        new Set(judge.categoryIds || []),
-        categories
-      ));
-      const hasSavedScores = criteria.some((criterion) => (criterion.judgeScores || []).some((score) => (
-        (judge.id && score.judgeId === judge.id)
-        || (!score.judgeId && score.label === label)
-      )));
-      if (hasAssignedCriteria || hasSavedScores) {
+      if (filterCriteriaForJudge(criteria, judge, categories).length) {
+        const label = judge.label || judge.name || "";
         categoryJudges.set(judge.id || label, judge);
       }
     }
@@ -2183,12 +2174,13 @@ function ParticipantAssessment({ registration, onOpenJudge }) {
       for (const score of criterion.judgeScores || []) {
         const key = score.judgeId || score.label;
         if (!key || categoryJudges.has(key)) continue;
-        categoryJudges.set(key, {
+        const judge = {
           id: score.judgeId || "",
           judgeId: score.judgeId || null,
           label: score.label || score.judgeId || "Juri",
           categoryIds: []
-        });
+        };
+        if (filterCriteriaForJudge(criteria, judge, categories).length) categoryJudges.set(key, judge);
       }
     }
     return { ...category, criteria, judges: [...categoryJudges.values()] };

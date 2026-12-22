@@ -1,7 +1,10 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import JuriScoreTable from "./JuriScoreTable.jsx";
-import { isCriterionAssignedToCategories } from "../utils/scoring-assignment.js";
+import {
+  filterCriteriaForJudge,
+  findJudgeScore
+} from "../utils/scoring-assignment.js";
 
 const FALLBACK_SCORE_LEVELS = [
   { name: "KS", color: "#e36b6b", columnCount: 1 },
@@ -59,13 +62,7 @@ export default function ReadOnlyJudgeAssessment({
   const judgeLabel = judge?.label || judge?.name || "Juri";
   const levels = expandScoreLevels(assessment?.configuration?.settings?.columnNames?.scoreLevels);
   const categories = assessment?.configuration?.categories || [];
-  const judgeHasScore = (item) => (item.judgeScores || []).some((score) => (
-    (judge.id && score.judgeId === judge.id)
-    || (!score.judgeId && score.label === judgeLabel)
-  ));
-  const assignedScores = (assessment?.participant?.scores || []).filter((item) => (
-    isCriterionAssignedToCategories(item, new Set(judge.categoryIds || []), categories) || judgeHasScore(item)
-  ));
+  const assignedScores = filterCriteriaForJudge(assessment?.participant?.scores, judge, categories);
   const scores = assignedScores.filter((item) => item.categoryId === category?.id);
   const scoreColumnCount = Math.max(1, ...assignedScores.map((criterion) => {
     const assignedCategory = categories.find((item) => item.id === criterion.categoryId)
@@ -75,10 +72,7 @@ export default function ReadOnlyJudgeAssessment({
   const values = {};
   const reasons = {};
   const fields = scores.map((criterion) => {
-    const savedScore = (criterion.judgeScores || []).find((item) => (
-      (judge.id && item.judgeId === judge.id)
-      || (!item.judgeId && item.label === judgeLabel)
-    ));
+    const savedScore = findJudgeScore(criterion.judgeScores, judge);
     if (savedScore?.value !== null && savedScore?.value !== undefined) values[criterion.criterionId] = String(savedScore.value);
     if (savedScore?.zeroReason) reasons[criterion.criterionId] = savedScore.zeroReason;
     const scale = category.scoreScales?.[criterion.name];
@@ -103,12 +97,15 @@ export default function ReadOnlyJudgeAssessment({
     };
   });
   const total = scores.reduce((sum, criterion) => {
-    const value = (criterion.judgeScores || []).find((item) => (
-      (judge.id && item.judgeId === judge.id)
-      || (!item.judgeId && item.label === judgeLabel)
-    ))?.value;
+    const value = findJudgeScore(criterion.judgeScores, judge)?.value;
     return sum + (value ?? 0) * criterion.weight;
   }, 0);
+  const categoryJudges = (assessment?.judges || assessment?.configuration?.judges || [])
+    .filter((item) => filterCriteriaForJudge(
+      (assessment?.participant?.scores || []).filter((score) => score.categoryId === category.id),
+      item,
+      categories
+    ).length > 0);
   const tableCategory = { id: category?.id, name: category?.name || "Penilaian", fields };
 
   return <section className="juri-score-screen participant-judge-detail-page">
@@ -143,6 +140,7 @@ export default function ReadOnlyJudgeAssessment({
         reasons={reasons}
         readOnly
         showSubtotals
+        subtotalLabel={categoryJudges.length > 1 ? `Subtotal ${category.name} · ${judgeLabel}` : undefined}
         cardLayout={cardLayout}
       />}
   </section>;

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import ReadOnlyJudgeAssessment from '@/components/ReadOnlyJudgeAssessment.jsx';
-import { isCriterionAssignedToCategories } from '@/utils/scoring-assignment.js';
+import { filterCriteriaForJudge, judgeScoreMatchesJudge } from '@/utils/scoring-assignment.js';
 
 export default function JudgeAssessmentHistory({ registrationId, categoryId, judgeId }) {
   const [data, setData] = useState(null);
@@ -42,20 +42,11 @@ export default function JudgeAssessmentHistory({ registrationId, categoryId, jud
   const criteria = (assessment.participant?.scores || []).filter((item) => item.categoryId === categoryId);
   const category = categories.find((item) => item.id === categoryId)
     || (assessment.categories || []).find((item) => item.id === categoryId);
-  const judgeHasScore = (judge) => criteria.some((criterion) => (criterion.judgeScores || []).some((score) => (
-    (judge.id && score.judgeId === judge.id)
-    || (!score.judgeId && score.label === (judge.label || judge.name))
-  )));
   const judge = (configuration.judges || []).find((item) => (
     (item.id || item.label || item.name) === judgeId
-    && (criteria.some((criterion) => isCriterionAssignedToCategories(
-      criterion,
-      new Set(item.categoryIds || []),
-      categories
-    )) || judgeHasScore(item))
+    && filterCriteriaForJudge(criteria, item, categories).length > 0
   )) || criteria.flatMap((item) => item.judgeScores || []).find((item) => (
-    (item.judgeId && item.judgeId === judgeId)
-    || (!item.judgeId && item.label === judgeId)
+    judgeScoreMatchesJudge(item, { id: judgeId, label: judgeId })
   ));
   if (!category || !judge) return <section className="participant-page participant-assessment-page">
     <Link className="participant-back-link" href="/peserta/registrations?tab=history"><ArrowLeft size={15} />Kembali ke rekap nilai</Link>

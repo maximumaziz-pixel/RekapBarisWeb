@@ -21,7 +21,11 @@ import {
 import { formatDateDdMmYyyy, formatEventCompetitionDates } from "../utils/eventDates.js";
 import { buildParticipantScorePdf, buildZipArchive } from "../utils/scoring-export.js";
 import { formatTimeInput } from "./TimeInput.jsx";
-import { isCriterionAssignedToCategories } from "../utils/scoring-assignment.js";
+import {
+  filterCriteriaForJudge,
+  isCriterionAssignedToCategories,
+  judgeScoreMatchesJudge
+} from "../utils/scoring-assignment.js";
 
 async function request(path, options = {}) {
   const response = await fetch(`/api${path}`, {
@@ -42,10 +46,7 @@ const scoreDraftKey = (registrationId, criterionId, judge) => (
 const scoreEntryKey = (entry) => (
   `${entry.registrationId}:${entry.criterionId}:${judgeIdentity(entry.judgeId, entry.judgeLabel)}`
 );
-const scoreEntryMatchesJudge = (entry, judge) => (
-  Boolean(judge.id && entry.judgeId === judge.id)
-  || (entry.judgeId == null && entry.judgeLabel === labelOf(judge))
-);
+const scoreEntryMatchesJudge = (entry, judge) => judgeScoreMatchesJudge(entry, judge);
 const scoreEntryKeyForJudges = (entry, judges) => {
   const judge = judges.find((item) => scoreEntryMatchesJudge(entry, item));
   return judge
@@ -54,18 +55,13 @@ const scoreEntryKeyForJudges = (entry, judges) => {
 };
 function judgesForParticipant(registrationId, criteria, judges, scoreEntries, categories) {
   const candidates = new Map();
-  for (const criterion of criteria) {
-    for (const judge of judges.filter((item) => isCriterionAssignedToCategories(
-      criterion,
-      new Set(item.categoryIds || []),
-      categories
-    ))) {
-      candidates.set(judgeIdentity(judge.id, labelOf(judge)), judge);
-    }
-  }
-  for (const entry of scoreEntries.filter((item) => (
-    item.registrationId === registrationId && criteria.some((criterion) => criterion.id === item.criterionId)
+  const participantEntries = scoreEntries.filter((item) => item.registrationId === registrationId);
+  for (const judge of judges.filter((item) => (
+    filterCriteriaForJudge(criteria, item, categories, participantEntries).length > 0
   ))) {
+    candidates.set(judgeIdentity(judge.id, labelOf(judge)), judge);
+  }
+  for (const entry of participantEntries.filter((item) => criteria.some((criterion) => criterion.id === item.criterionId))) {
     const assigned = judges.find((judge) => scoreEntryMatchesJudge(entry, judge));
     const judge = assigned || { id: entry.judgeId || "", label: entry.judgeLabel, categoryIds: [] };
     candidates.set(judgeIdentity(judge.id, labelOf(judge)), judge);
@@ -2044,23 +2040,21 @@ export default function ScoringModule({
               <button className="button button-outline button-small" type="button" disabled={!scoreEditFuture.length} onClick={redoScoreEdit} title="Ulangi edit"><Redo2 size={14} /> Redo</button>
               <button className="button button-outline button-small" type="button" disabled={!selectedScoreJudge} onClick={() => updateScoreDrafts((current) => {
                 const next = { ...current };
+                const participantEntries = (scoring?.scoreEntries || []).filter((entry) => entry.registrationId === selectedParticipantId);
                 for (const criterion of criteria) {
                   const key = scoreDraftKey(selectedParticipantId, criterion.id, selectedScoreJudge);
-                  if (isCriterionAssignedToCategories(criterion, new Set(selectedScoreJudge.categoryIds || []), config?.categories || [])
-                    || (scoring?.scoreEntries || []).some((entry) => entry.registrationId === selectedParticipantId
-                      && entry.criterionId === criterion.id && scoreEntryMatchesJudge(entry, selectedScoreJudge))) next[key] = "";
+                  if (filterCriteriaForJudge([criterion], selectedScoreJudge, config?.categories || [], participantEntries).length) next[key] = "";
                 }
                 return next;
               })}><Eraser size={14} /> Kosongkan form</button>
               <button className="button button-outline button-small" type="button" disabled={!selectedScoreJudge} onClick={() => updateScoreDrafts((current) => {
                 const next = { ...current };
+                const participantEntries = (scoring?.scoreEntries || []).filter((entry) => entry.registrationId === selectedParticipantId);
                 for (const criterion of criteria) {
                   const key = scoreDraftKey(selectedParticipantId, criterion.id, selectedScoreJudge);
-                  if (!isCriterionAssignedToCategories(criterion, new Set(selectedScoreJudge.categoryIds || []), config?.categories || [])
-                    && !(scoring?.scoreEntries || []).some((entry) => entry.registrationId === selectedParticipantId
-                      && entry.criterionId === criterion.id && scoreEntryMatchesJudge(entry, selectedScoreJudge))) continue;
-                  const saved = (scoring?.scoreEntries || []).find((entry) => entry.registrationId === selectedParticipantId
-                    && entry.criterionId === criterion.id && scoreEntryMatchesJudge(entry, selectedScoreJudge));
+                  if (!filterCriteriaForJudge([criterion], selectedScoreJudge, config?.categories || [], participantEntries).length) continue;
+                  const saved = participantEntries.find((entry) => entry.criterionId === criterion.id
+                    && scoreEntryMatchesJudge(entry, selectedScoreJudge));
                   next[key] = saved ? String(saved.value) : "";
                 }
                 return next;
@@ -2077,12 +2071,11 @@ export default function ScoringModule({
               const activeJudge = selectedScoreJudge;
               const scoreEntries = (scoring?.scoreEntries || []).filter((entry) => entry.registrationId === participant.registrationId);
               const judgeCategories = config?.categories || [];
+              const activeJudgeCriteria = activeJudge
+                ? new Set(filterCriteriaForJudge(criteria, activeJudge, judgeCategories, scoreEntries).map((criterion) => criterion.id))
+                : new Set();
               const rawFields = activeJudge ? scoreCategories.flatMap((category) => category.criteria
-                .filter((criterion) => isCriterionAssignedToCategories(
-                  criterion,
-                  new Set(activeJudge.categoryIds || []),
-                  judgeCategories
-                ) || scoreEntries.some((entry) => entry.criterionId === criterion.id && scoreEntryMatchesJudge(entry, activeJudge)))
+                .filter((criterion) => activeJudgeCriteria.has(criterion.id))
                 .map((criterion) => {
                   const scale = category.scoreScales?.[criterion.name];
                   const minScore = Number.isInteger(scale?.minScore) ? scale.minScore : 12;
@@ -2156,11 +2149,7 @@ export default function ScoringModule({
                   {scoreSheetJudges.length > 1 && <div className="juri-score-judge-tabs" role="tablist" aria-label="Pilih juri untuk koreksi nilai">
                     {scoreSheetJudges.map((judge) => {
                       const judgeId = judgeIdentity(judge.id, labelOf(judge));
-                      const assignedFields = criteria.filter((criterion) => isCriterionAssignedToCategories(
-                        criterion,
-                        new Set(judge.categoryIds || []),
-                        judgeCategories
-                      ) || scoreEntries.some((entry) => entry.criterionId === criterion.id && scoreEntryMatchesJudge(entry, judge)));
+                      const assignedFields = filterCriteriaForJudge(criteria, judge, judgeCategories, scoreEntries);
                       const filledCount = assignedFields.filter((criterion) => scoreEntries.some((entry) => (
                         entry.criterionId === criterion.id && scoreEntryMatchesJudge(entry, judge)
                       ))).length;
@@ -2187,6 +2176,18 @@ export default function ScoringModule({
                       reasons={tableReasons}
                       readOnly={!canEditJudgeScores}
                       showSubtotals
+                      subtotalLabel={(tableCategory) => {
+                        const sourceCategory = scoreCategories.find((category) => category.id === tableCategory.id);
+                        const assignedJudges = scoreSheetJudges.filter((judge) => filterCriteriaForJudge(
+                          sourceCategory?.criteria || [],
+                          judge,
+                          judgeCategories,
+                          scoreEntries
+                        ).length > 0);
+                        return assignedJudges.length > 1
+                          ? `Subtotal ${tableCategory.name} · ${labelOf(activeJudge)}`
+                          : `Subtotal ${tableCategory.name}`;
+                      }}
                       cardLayout={cardLayout}
                       onSelect={(field, option) => {
                         const key = scoreDraftKey(participant.registrationId, field.id, activeJudge);

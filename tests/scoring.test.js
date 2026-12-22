@@ -546,6 +546,93 @@ test("admin scoring form matches group assignments without case sensitivity", as
   }, assignedCategoryIds, categories), true);
 });
 
+test("shared judge filter scopes group-assigned tables and their counts and subtotals", async () => {
+  const { filterCriteriaForJudge } = await import("../src/utils/scoring-assignment.js");
+  const categories = [
+    {
+      id: "danton",
+      name: "DANTON",
+      itemGroups: [
+        { id: "dragon", items: ["Sikap", "Penguasaan Materi", "Penguasaan Lapangan"] },
+        { id: "sabo", items: ["Aba-Aba Variasi", "Aba-Aba Formasi"] }
+      ]
+    },
+    { id: "pbb", name: "PBB", itemGroups: [{ id: "pbb-basic", items: ["Langkah Tegap"] }] },
+    { id: "varfor", name: "VARFOR", itemGroups: [{ id: "varfor-basic", items: ["Variasi Formasi"] }] }
+  ];
+  const criteria = [
+    ...["Sikap", "Penguasaan Materi", "Penguasaan Lapangan", "Aba-Aba Variasi", "Aba-Aba Formasi"]
+      .map((name, index) => ({ id: `danton-${index}`, name, categoryId: "danton", weight: 1 })),
+    { id: "pbb-1", name: "Langkah Tegap", categoryId: "pbb", weight: 1 },
+    { id: "varfor-1", name: "Variasi Formasi", categoryId: "varfor", weight: 1 }
+  ];
+  const dragon = {
+    id: "dragon",
+    label: "Dragon",
+    categoryIds: ["SCORING-ASSIGNMENT-GROUP:DANTON:DRAGON"],
+    scores: { "danton-0": 10, "danton-1": 20, "danton-2": 30 }
+  };
+  const sabo = {
+    id: "sabo",
+    label: "Sabo",
+    categoryIds: ["scoring-assignment-group:danton:sabo"],
+    scores: { "danton-3": 30, "danton-4": 60 }
+  };
+  const pbbJudge = { id: "pbb-judge", label: "PBB Judge", categoryIds: ["scoring-assignment-group:pbb:pbb-basic"] };
+  const varforJudge = { id: "varfor-judge", label: "VARFOR Judge", categoryIds: ["scoring-assignment-group:varfor:varfor-basic"] };
+  const dragonFields = filterCriteriaForJudge(criteria, dragon, categories);
+  const saboFields = filterCriteriaForJudge(criteria, sabo, categories);
+  const pbbFields = filterCriteriaForJudge(criteria, pbbJudge, categories);
+  const varforFields = filterCriteriaForJudge(criteria, varforJudge, categories);
+  const dragonValues = Object.fromEntries(dragonFields.map((field, index) => [field.id, (index + 1) * 10]));
+  const saboValues = Object.fromEntries(saboFields.map((field, index) => [field.id, (index + 1) * 30]));
+
+  assert.deepEqual(dragonFields.map((field) => field.name), ["Sikap", "Penguasaan Materi", "Penguasaan Lapangan"]);
+  assert.deepEqual(dragonFields.map((_, index) => index + 1), [1, 2, 3]);
+  assert.equal(dragonFields.length, 3);
+  assert.equal(dragonFields.filter((field) => dragon.scores[field.id] !== undefined).length, dragonFields.length);
+  assert.equal(dragonFields.reduce((sum, field) => sum + dragonValues[field.id], 0), 60);
+  assert.deepEqual(saboFields.map((field) => field.name), ["Aba-Aba Variasi", "Aba-Aba Formasi"]);
+  assert.deepEqual(saboFields.map((_, index) => index + 1), [1, 2]);
+  assert.equal(saboFields.length, 2);
+  assert.equal(saboFields.filter((field) => sabo.scores[field.id] !== undefined).length, saboFields.length);
+  assert.equal(saboFields.reduce((sum, field) => sum + saboValues[field.id], 0), 90);
+  assert.equal(pbbFields.length, 1);
+  assert.equal(pbbFields[0].name, "Langkah Tegap");
+  assert.equal(varforFields.length, 1);
+  assert.equal(varforFields[0].name, "Variasi Formasi");
+});
+
+test("shared judge filter retains legacy saved scores but never label-matches identified judges", async () => {
+  const { filterCriteriaForJudge } = await import("../src/utils/scoring-assignment.js");
+  const categories = [{ id: "danton", itemGroups: [] }];
+  const criteria = [
+    {
+      id: "legacy-item",
+      name: "Aba-Aba Formasi",
+      categoryId: "danton",
+      judgeScores: [{ judgeId: null, label: "Dragon", value: 30 }]
+    },
+    {
+      id: "identified-item",
+      name: "Aba-Aba Variasi",
+      categoryId: "danton",
+      judgeScores: [{ judgeId: "other-judge", label: "Dragon", value: 45 }]
+    }
+  ];
+
+  assert.deepEqual(filterCriteriaForJudge(criteria, {
+    id: "dragon",
+    label: "Dragon",
+    categoryIds: []
+  }, categories).map((criterion) => criterion.id), ["legacy-item"]);
+  assert.deepEqual(filterCriteriaForJudge(criteria, {
+    id: "other-judge",
+    label: "Renamed Judge",
+    categoryIds: []
+  }, categories).map((criterion) => criterion.id), ["identified-item"]);
+});
+
 test("participant ranking publication defaults to closed for existing tiers", () => {
   const [tier] = normalizeScoringTiers([{
     id: "tier-1",

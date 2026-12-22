@@ -49,7 +49,8 @@ function JuriScoreTable({
   fieldRefs,
   readOnly = false,
   cardLayout = false,
-  showSubtotals = false
+  showSubtotals = false,
+  subtotalLabel
 }) {
   const cleanCategoryName = useCallback((name) => String(name || "").replace(/^unsur\s+/i, "").trim(), []);
   const formatter = useMemo(() => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }), []);
@@ -58,6 +59,11 @@ function JuriScoreTable({
     category.fields.reduce((sum, field) => sum + (Number(values[field.id]) || 0) * (Number(field.weight) || 0), 0)
   ])), [categories, values]);
   const formatScore = useCallback((value) => formatter.format(value), [formatter]);
+  const subtotalText = useCallback((category) => (
+    typeof subtotalLabel === "function"
+      ? subtotalLabel(category)
+      : subtotalLabel || `Subtotal ${cleanCategoryName(category.name)}`
+  ), [cleanCategoryName, subtotalLabel]);
   if (cardLayout) {
     return <div className="juri-score-table-shell"><div className="juri-score-cards">
       {categories.map((category) => <section className="juri-score-category-card hud-card" key={category.id || category.name}>
@@ -96,7 +102,7 @@ function JuriScoreTable({
           })}
         </div>
         {showSubtotals && <p className="juri-score-card-subtotal">
-          Subtotal {cleanCategoryName(category.name)}: <strong className="font-mono tabular-nums">
+          {subtotalText(category)}: <strong className="font-mono tabular-nums">
             {formatScore(subtotals.get(category.id || category.name) || 0)}
           </strong>
         </p>}
@@ -134,7 +140,7 @@ function JuriScoreTable({
         onSelect={onSelect}
       />)}
       {showSubtotals && <tr className="juri-score-category-total-row">
-        <th colSpan={scoreColumnCount + 2} scope="row">Subtotal {cleanCategoryName(category.name)}</th>
+        <th colSpan={scoreColumnCount + 2} scope="row">{subtotalText(category)}</th>
         <td colSpan={2} className="font-mono tabular-nums">{formatScore(subtotals.get(category.id || category.name) || 0)}</td>
       </tr>}
     </Fragment>)}</tbody>
