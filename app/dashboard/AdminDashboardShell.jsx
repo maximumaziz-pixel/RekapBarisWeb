@@ -27,13 +27,13 @@ function formatCurrency(value) {
   }).format(value);
 }
 
-function Metric({ label, value, icon: Icon, tone = '' }) {
+function Metric({ label, value, icon: Icon, tone = '', caption = 'Data seluruh periode' }) {
   const formattedValue = typeof value === 'number' ? value.toLocaleString('id-ID') : value;
   return (
-    <div className={`metric-card ${tone ? `metric-${tone}` : ''}`}>
+    <div className={`metric-card min-w-0 ${tone ? `metric-${tone}` : ''}${tone === 'yellow' ? ' !border-amber-400/50 dark:!border-amber-400/40' : ''}`}>
       <div className="metric-top"><span>{label}</span><Icon size={17} /></div>
-      <strong>{formattedValue}</strong>
-      <span className="metric-caption">Data seluruh periode</span>
+      <strong className="!tabular-nums">{formattedValue}</strong>
+      <span className="metric-caption">{caption}</span>
     </div>
   );
 }
@@ -51,9 +51,11 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
     onSelect: () => onSelect(item.id, item.tabs[0]?.id),
   }));
   const primaryItems = getAdminMobileMenus(user?.role, ADMIN_MOBILE_PRIMARY_IDS)
-    .map(({ id }) => dashboardMenus.find((item) => item.id === id));
+    .map(({ id }) => dashboardMenus.find((item) => item.id === id))
+    .filter(Boolean);
   const secondaryItems = getAdminMobileMenus(user?.role, ADMIN_MOBILE_SECONDARY_IDS)
-    .map(({ id }) => dashboardMenus.find((item) => item.id === id));
+    .map(({ id }) => dashboardMenus.find((item) => item.id === id))
+    .filter(Boolean);
 
   return (
     <ResponsivePortalShell
@@ -69,9 +71,9 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
     >
         <div className="dashboard-content">
           {activeMenuId === 'dashboard' && menus.find(({ id }) => id === 'dashboard')?.tabs.length > 1 && (
-            <nav className="member-dashboard-tabs admin-menu-tabs" aria-label="Tab Dashboard">
+            <nav className="member-dashboard-tabs admin-menu-tabs flex !flex-nowrap gap-2 overflow-x-auto pb-1" aria-label="Tab Dashboard">
               {menus.find(({ id }) => id === 'dashboard').tabs.map((tab) => (
-                <button key={tab.id} type="button" className={activeSelection.tabId === tab.id ? 'is-active' : ''} aria-current={activeSelection.tabId === tab.id ? 'page' : undefined} onClick={() => onSelect('dashboard', tab.id)}>
+                <button key={tab.id} type="button" className={`!min-h-11 shrink-0 whitespace-nowrap rounded-full !px-4 sm:!min-h-10 ${activeSelection.tabId === tab.id ? 'is-active !border !border-amber-400 !bg-blue-700 !text-white' : 'border border-slate-300 bg-transparent text-slate-700 hover:border-amber-400/70 hover:bg-slate-100 dark:border-white/20 dark:text-slate-100 dark:hover:bg-white/10'}`} aria-current={activeSelection.tabId === tab.id ? 'page' : undefined} onClick={() => onSelect('dashboard', tab.id)}>
                   {tab.label}
                 </button>
               ))}
@@ -83,14 +85,14 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
             <span className="live-pill"><i /> DATA TERBARU</span>
           </div>
           <div className="dashboard-metric-grid">
-            <Metric label="Jumlah akun" value={summary.users} icon={Users} />
-            <Metric label="Akun menunggu verifikasi" value={summary.pendingUsers} icon={ClipboardList} tone="yellow" />
-            <Metric label="Jumlah event" value={summary.events} icon={CalendarDays} />
-            <Metric label="Event menunggu verifikasi" value={summary.pendingEvents || 0} icon={ClipboardList} tone="yellow" />
-            <Metric label="Suara E-Voting masuk" value={summary.votingVotes} icon={Trophy} />
-            <Metric label="Tiket terjual" value={summary.ticketSales} icon={Ticket} />
-            <Metric label="Produk katalog" value={summary.merchProducts} icon={ShoppingBag} />
-            <Metric label="Pendapatan produk" value={formatCurrency(summary.merchRevenue)} icon={CreditCard} />
+            <Metric label="Jumlah akun" value={summary?.users ?? 0} icon={Users} />
+            <Metric label="Akun menunggu verifikasi" value={summary?.pendingUsers ?? 0} icon={ClipboardList} tone="yellow" />
+            <Metric label="Jumlah event" value={summary?.events ?? 0} icon={CalendarDays} />
+            <Metric label="Event menunggu verifikasi" value={summary?.pendingEvents ?? 0} icon={ClipboardList} tone="yellow" />
+            <Metric label="Suara E-Voting masuk" value={summary?.votingVotes ?? 0} icon={Trophy} />
+            <Metric label="Tiket terjual" value={summary?.ticketSales ?? 0} icon={Ticket} />
+            <Metric label="Produk katalog" value={summary?.merchProducts ?? 0} icon={ShoppingBag} />
+            <Metric label="Pendapatan produk" value={formatCurrency(summary?.merchRevenue ?? 0)} icon={CreditCard} />
           </div>
           <div className="dashboard-panels">
             <div className="dashboard-panel">
@@ -99,15 +101,15 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
                 <button className="text-link" type="button" onClick={() => onSelect('akun', 'users')}>Buka Manajemen Akun <ArrowRight size={14} /></button>
               </div>
               <p className="empty-inline">
-                {summary.pendingUsers
+                {summary?.pendingUsers
                   ? `${summary.pendingUsers} akun menunggu verifikasi. Buka Manajemen Akun untuk meninjau seluruh pengajuan.`
                   : 'Tidak ada akun yang menunggu verifikasi.'}
               </p>
             </div>
             <div className="dashboard-panel revenue-panel">
               <span className="eyebrow">PEMBAYARAN TERVERIFIKASI</span>
-              <strong>{formatCurrency(summary.revenue)}</strong>
-              <p>{summary.settledPayments} transaksi berhasil tercatat.</p>
+              <strong>{formatCurrency(summary?.revenue ?? 0)}</strong>
+              <p>{summary?.settledPayments ?? 0} transaksi berhasil tercatat.</p>
               <div className="revenue-decoration"><CreditCard size={27} /></div>
             </div>
           </div>

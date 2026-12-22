@@ -1,6 +1,5 @@
 import {
   CalendarDays,
-  LayoutDashboard,
   ScanLine,
   Ticket,
   Trophy,
@@ -13,6 +12,8 @@ export const ORGANIZER_MENU_ITEMS = [
     id: "event",
     label: "Event",
     mobileLabel: "Event",
+    shortLabel: "Event",
+    group: "Manajemen Event",
     icon: CalendarDays,
     tabs: [
       { id: "summary", label: "Ringkasan", section: "summary" },
@@ -25,6 +26,8 @@ export const ORGANIZER_MENU_ITEMS = [
     id: "peserta",
     label: "Peserta",
     mobileLabel: "Peserta",
+    shortLabel: "Peserta",
+    group: "Manajemen Event",
     icon: Users,
     tabs: [
       { id: "registrations", label: "Pendaftaran", section: "registrations" },
@@ -35,6 +38,8 @@ export const ORGANIZER_MENU_ITEMS = [
     id: "hasil",
     label: "Hasil",
     mobileLabel: "Hasil",
+    shortLabel: "Hasil",
+    group: "Penilaian & Hasil",
     icon: Trophy,
     tabs: [{ id: "leaderboard", label: "Leaderboard", section: "leaderboard" }],
   },
@@ -42,6 +47,8 @@ export const ORGANIZER_MENU_ITEMS = [
     id: "voting-tiket",
     label: "Voting & Tiket",
     mobileLabel: "Layanan",
+    shortLabel: "Layanan",
+    group: "Layanan & Hari-H",
     icon: Vote,
     tabs: [
       { id: "voting-config", label: "E-Voting", section: "voting-config", icon: Vote },
@@ -52,6 +59,9 @@ export const ORGANIZER_MENU_ITEMS = [
     id: "qr-scanner",
     label: "QR Scanner",
     mobileLabel: "Scan",
+    shortLabel: "Scan",
+    group: "Layanan & Hari-H",
+    accent: true,
     icon: ScanLine,
     tabs: [{ id: "scan", label: "Pemindai QR", section: "scanner" }],
   },

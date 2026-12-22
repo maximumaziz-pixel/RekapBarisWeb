@@ -1,29 +1,56 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, LogOut } from 'lucide-react';
+import { LayoutDashboard, LogOut, X } from 'lucide-react';
 import { compressImageFile } from '../../src/utils/compress-image.js';
 import ResponsivePortalShell from '../../src/components/ResponsivePortalShell.jsx';
+import ActionButton from '../../src/components/ActionButton.jsx';
 import { logoutWithExpress } from '../../utils/express-auth-client.js';
 
 export default function JuriShell({ user, children }) {
   const router = useRouter();
   const [profileOpen, setProfileOpen] = useState(false);
-  const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || user.image || '');
-  const [name, setName] = useState(user.name || '');
-  const [phone, setPhone] = useState(user.phone || '');
-  const [institution, setInstitution] = useState(user.institution || '');
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || user?.image || '');
+  const [name, setName] = useState(user?.name || '');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [institution, setInstitution] = useState(user?.institution || '');
   const [photo, setPhoto] = useState(null);
   const [profileError, setProfileError] = useState('');
+  const [profileSuccess, setProfileSuccess] = useState('');
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileLogoutBusy, setProfileLogoutBusy] = useState(false);
   const pathname = usePathname() || '/juri/dashboard';
   const isScoring = pathname.startsWith('/juri/scoring/');
+
+  useEffect(() => {
+    if (!profileOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [profileOpen]);
+
+  useEffect(() => {
+    if (!profileOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape' && !profileBusy) setProfileOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [profileOpen, profileBusy]);
+
+  const openProfile = () => {
+    setProfileError('');
+    setProfileSuccess('');
+    setProfileOpen(true);
+  };
   const dashboardItem = {
     href: '/juri/dashboard',
     label: 'Dashboard',
     shortLabel: 'Dashboard',
+    group: 'Penilaian',
     icon: LayoutDashboard,
     active: (currentPath) => currentPath === '/juri/dashboard',
   };
@@ -53,9 +80,13 @@ export default function JuriShell({ user, children }) {
       const response = await fetch('/api/account/profile/photo', { method: 'POST', credentials: 'include', body });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Foto profil tidak dapat disimpan.');
-      setAvatarUrl(result.avatarUrl || result.image);
+      const nextAvatar = result.avatarUrl || result.image || '';
+      setAvatarUrl(nextAvatar);
+      window.dispatchEvent(new CustomEvent('profile-image-updated', { detail: { image: nextAvatar } }));
       setPhoto(null);
+      setProfileSuccess('Foto profil berhasil disimpan.');
     } catch (error) {
+      setProfileSuccess('');
       setProfileError(error instanceof Error ? error.message : 'Foto profil tidak dapat disimpan.');
     } finally {
       setProfileBusy(false);
@@ -78,7 +109,9 @@ export default function JuriShell({ user, children }) {
       setName(result.user.name || '');
       setPhone(result.user.phone || '');
       setInstitution(result.user.institution || '');
+      setProfileSuccess('Profil berhasil disimpan.');
     } catch (error) {
+      setProfileSuccess('');
       setProfileError(error instanceof Error ? error.message : 'Profil tidak dapat diperbarui.');
     } finally {
       setProfileBusy(false);
@@ -92,33 +125,35 @@ export default function JuriShell({ user, children }) {
     primaryItems={[dashboardItem]}
     secondaryItems={[]}
     sidebarItems={navigationItems}
-    onProfile={() => setProfileOpen(true)}
+    onProfile={openProfile}
     isScoringRoute={isScoring}
   >
     {children}
-    {profileOpen && <div className="participant-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setProfileOpen(false); }}>
+    {profileOpen && <div className="participant-modal-backdrop" onMouseDown={(event) => { if (!profileBusy && event.target === event.currentTarget) setProfileOpen(false); }}>
       <section className="participant-modal" role="dialog" aria-modal="true" aria-labelledby="judge-profile-title">
-        <button className="participant-modal-close" type="button" aria-label="Tutup profil" onClick={() => setProfileOpen(false)}>×</button>
+        <button className="participant-modal-close min-h-11 min-w-11" type="button" aria-label="Tutup profil" disabled={profileBusy} onClick={() => setProfileOpen(false)}><X size={18} aria-hidden="true" /></button>
         <span className="participant-eyebrow">PROFIL DEWAN JURI</span>
         <h2 id="judge-profile-title">{name || 'Dewan Juri'}</h2>
         {profileError && <p role="alert">{profileError}</p>}
+        {profileSuccess && <p role="status">{profileSuccess}</p>}
         <form onSubmit={savePhoto}>
           <label className="participant-photo-picker">Unggah foto profil
             <input type="file" accept="image/jpeg,image/png,image/webp" disabled={profileBusy} onChange={(event) => setPhoto(event.target.files?.[0] || null)} />
             <small>JPG, PNG, atau WebP · maksimal 5 MB</small>
           </label>
-          <button className="button button-primary" type="submit" disabled={profileBusy || !photo}>{profileBusy ? 'Menyimpan...' : 'Simpan foto'}</button>
+          {photo && <p className="text-sm text-slate-600 dark:text-slate-300">{photo.name}</p>}
+          <ActionButton variant="gold" type="submit" disabled={profileBusy || !photo} loading={profileBusy}>{profileBusy ? 'Menyimpan...' : 'Simpan foto'}</ActionButton>
         </form>
         <form className="participant-profile-form" onSubmit={saveProfile}>
           <label>Nama<input required minLength={2} maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
-          <label>Email<input value={user.email || ''} readOnly /></label>
+          <label>Email<input value={user?.email || ''} readOnly /></label>
           <label>Nomor telepon<input type="tel" maxLength={30} value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
           <label>Institusi<input maxLength={120} value={institution} onChange={(event) => setInstitution(event.target.value)} /></label>
-          <button className="button button-primary" type="submit" disabled={profileBusy}>{profileBusy ? 'Menyimpan...' : 'Simpan profil'}</button>
+          <ActionButton variant="gold" type="submit" disabled={profileBusy} loading={profileBusy}>{profileBusy ? 'Menyimpan...' : 'Simpan profil'}</ActionButton>
         </form>
-        <button className="button button-outline mt-4 w-full" type="button" onClick={logoutFromProfile} disabled={profileLogoutBusy}>
-          <LogOut size={16} />{profileLogoutBusy ? 'Keluar...' : 'Logout'}
-        </button>
+        <ActionButton variant="danger" fullWidth className="mt-4" type="button" onClick={logoutFromProfile} loading={profileLogoutBusy}>
+          <LogOut size={16} aria-hidden="true" />{profileLogoutBusy ? 'Keluar...' : 'Logout'}
+        </ActionButton>
       </section>
     </div>}
   </ResponsivePortalShell>;

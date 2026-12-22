@@ -7,18 +7,21 @@ const dashboardItem = {
   href: '/peserta/dashboard',
   label: 'Dashboard',
   shortLabel: 'Dashboard',
+  group: 'Area Peserta',
   icon: LayoutDashboard,
 };
 const eventsItem = {
   href: '/peserta/events',
   label: 'Event Lomba',
   shortLabel: 'Event',
+  group: 'Area Peserta',
   icon: CalendarDays,
 };
 const registrationsItem = {
   href: '/peserta/registrations',
   label: 'Tim & Riwayat',
   shortLabel: 'Tim & Riwayat',
+  group: 'Area Peserta',
   icon: ClipboardList,
   active: (pathname) => pathname.startsWith('/peserta/registrations')
     || pathname.startsWith('/peserta/history')

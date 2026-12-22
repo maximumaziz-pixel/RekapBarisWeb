@@ -18,6 +18,7 @@ export const ADMIN_MENU_ITEMS = [
   {
     id: "dashboard",
     label: "Dashboard",
+    group: "Ringkasan",
     icon: LayoutDashboard,
     tabs: [
       { id: "overview", label: "Ringkasan Platform", section: "overview" },
@@ -27,12 +28,14 @@ export const ADMIN_MENU_ITEMS = [
   {
     id: "event",
     label: "Event",
+    group: "Event & Peserta",
     icon: CalendarDays,
     tabs: [{ id: "event-management", label: "Manajemen Event", section: "events" }],
   },
   {
     id: "peserta",
     label: "Peserta",
+    group: "Event & Peserta",
     icon: Users,
     tabs: [
       { id: "registrations", label: "Pendaftaran", section: "registrations" },
@@ -42,6 +45,7 @@ export const ADMIN_MENU_ITEMS = [
   {
     id: "aturan-penilaian",
     label: "Aturan Penilaian",
+    group: "Penilaian & Hasil",
     icon: SlidersHorizontal,
     tabs: [
       { id: "scoring-config", label: "Konfigurasi Nilai", section: "scoring-config" },
@@ -51,6 +55,7 @@ export const ADMIN_MENU_ITEMS = [
   {
     id: "hasil-lomba",
     label: "Hasil Lomba",
+    group: "Penilaian & Hasil",
     icon: Trophy,
     tabs: [
       { id: "score-edit", label: "Edit Nilai & Penalti", section: "score-edit", icon: ShieldCheck },
@@ -61,6 +66,7 @@ export const ADMIN_MENU_ITEMS = [
   {
     id: "voting-tiket",
     label: "Voting & Tiket",
+    group: "Layanan & Sistem",
     icon: Vote,
     tabs: [
       { id: "voting-config", label: "E-Voting", section: "voting-config", icon: Vote },
@@ -71,12 +77,15 @@ export const ADMIN_MENU_ITEMS = [
   {
     id: "qr-scanner",
     label: "QR Scanner",
+    group: "Layanan & Sistem",
+    accent: true,
     icon: ScanLine,
     tabs: [{ id: "scan", label: "Pemindai QR", section: "scanner" }],
   },
   {
     id: "katalog",
     label: "Katalog",
+    group: "Layanan & Sistem",
     icon: ShoppingBag,
     tabs: [
       { id: "catalog", label: "Katalog Layanan", section: "catalog" },
@@ -86,6 +95,7 @@ export const ADMIN_MENU_ITEMS = [
   {
     id: "akun",
     label: "Akun",
+    group: "Layanan & Sistem",
     icon: BadgeCheck,
     tabs: [{ id: "users", label: "Manajemen Akun", section: "users" }],
   },
