@@ -50,7 +50,8 @@ function JuriScoreTable({
   readOnly = false,
   cardLayout = false,
   showSubtotals = false,
-  subtotalLabel
+  subtotalLabel,
+  forceDesktopTable = false
 }) {
   const cleanCategoryName = useCallback((name) => String(name || "").replace(/^unsur\s+/i, "").trim(), []);
   const formatter = useMemo(() => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }), []);
@@ -64,7 +65,7 @@ function JuriScoreTable({
       ? subtotalLabel(category)
       : subtotalLabel || `Subtotal ${cleanCategoryName(category.name)}`
   ), [cleanCategoryName, subtotalLabel]);
-  if (cardLayout) {
+  if (cardLayout && !forceDesktopTable) {
     return <div className="juri-score-table-shell"><div className="juri-score-cards">
       {categories.map((category) => <section className="juri-score-category-card hud-card" key={category.id || category.name}>
         <h3>{cleanCategoryName(category.name)}</h3>
@@ -110,8 +111,18 @@ function JuriScoreTable({
     </div></div>;
   }
 
-  return <div className="juri-score-table-shell"><div className="juri-score-table-container">
-    <div className="juri-score-table-scroll !overflow-x-auto !rounded-2xl" role="region" aria-label="Tabel penilaian, geser horizontal untuk melihat semua kolom" tabIndex={0}><table className="juri-score-table">
+  const shellClassName = forceDesktopTable
+    ? "juri-score-table-shell juri-score-table-shell--desktop-fixed"
+    : "juri-score-table-shell";
+  const wrapClassName = forceDesktopTable
+    ? "juri-score-table-scroll juri-score-table-wrap--desktop-fixed !overflow-x-auto !rounded-2xl"
+    : "juri-score-table-scroll !overflow-x-auto !rounded-2xl";
+  const tableClassName = forceDesktopTable
+    ? "juri-score-table juri-score-table--desktop-fixed"
+    : "juri-score-table";
+  return <div className={shellClassName}><div className="juri-score-table-container">
+    {forceDesktopTable && <p className="juri-score-table-hint juri-score-table-hint--desktop-fixed">Geser tabel ke samping untuk melihat seluruh nilai</p>}
+    <div className={wrapClassName} role="region" aria-label="Tabel penilaian, geser horizontal untuk melihat semua kolom" tabIndex={0}><table className={tableClassName}>
     <colgroup>
       <col className="juri-score-number-column" />
       <col className="juri-score-item-column" />
@@ -145,7 +156,7 @@ function JuriScoreTable({
       </tr>}
     </Fragment>)}</tbody>
   </table></div>
-    <p className="juri-score-table-hint" aria-hidden="true">Geser tabel ke samping untuk melihat semua nilai <span>→</span></p>
+    {!forceDesktopTable && <p className="juri-score-table-hint" aria-hidden="true">Geser tabel ke samping untuk melihat semua nilai <span>→</span></p>}
   </div></div>;
 }
 

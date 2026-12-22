@@ -3643,3 +3643,226 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   font-variant-numeric: tabular-nums;
   font-size: clamp(13px, 1.8vw, 15px);
 }
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table-container {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table-wrap--desktop-fixed {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed {
+  display: table !important;
+  width: 100% !important;
+  min-width: 760px !important;
+  max-width: none !important;
+  table-layout: fixed !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  font-size: 12px !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed col {
+  display: table-column !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-number-column {
+  width: 54px !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-item-column {
+  width: 220px !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-zero-column {
+  width: 52px !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-value-column {
+  width: 48px !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-note-column {
+  width: 64px !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed thead {
+  display: table-header-group !important;
+  visibility: visible !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed tbody {
+  display: table-row-group !important;
+  visibility: visible !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed tr {
+  display: table-row !important;
+  visibility: visible !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed th,
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed td {
+  display: table-cell !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  vertical-align: middle !important;
+  font-size: 12px !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed thead th {
+  padding: 7px 4px !important;
+  color: rgb(var(--brand-text)) !important;
+  background-color: rgb(var(--brand-card)) !important;
+  font-size: 11px !important;
+  font-weight: 850 !important;
+  line-height: 1.15 !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed thead tr:first-child th:nth-child(2) {
+  text-align: left !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed thead th[style*="background-color"] {
+  color: #172334 !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-zero-heading {
+  color: rgb(var(--brand-text)) !important;
+  background-color: rgb(var(--brand-card)) !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-category-row th {
+  padding: 8px 10px !important;
+  color: rgb(var(--brand-text)) !important;
+  background-color: rgb(var(--brand-bg)) !important;
+  text-align: left !important;
+  font-size: 12px !important;
+  font-weight: 850 !important;
+  white-space: nowrap !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-sticky-number,
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-sticky-item {
+  position: sticky !important;
+  z-index: 3 !important;
+  background-color: rgb(var(--brand-card)) !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed thead .juri-score-sticky-number,
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed thead .juri-score-sticky-item {
+  z-index: 5 !important;
+  background-color: rgb(var(--brand-bg)) !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-item-row > td:nth-child(2) {
+  padding: 7px 8px !important;
+  text-align: left !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-item-row > td:nth-child(2) strong {
+  display: block !important;
+  color: rgb(var(--brand-text)) !important;
+  font-size: 13px !important;
+  line-height: 1.2 !important;
+  white-space: normal !important;
+  overflow-wrap: break-word !important;
+  word-break: normal !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-item-row > td:has(.juri-score-static-choice) {
+  padding: 3px 2px !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-static-choice {
+  display: inline-flex !important;
+  width: 100% !important;
+  min-width: 40px !important;
+  min-height: 46px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  padding: 0 3px !important;
+  color: rgb(var(--brand-text)) !important;
+  background-color: transparent !important;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+  font-size: 13px !important;
+  font-weight: 850 !important;
+  font-variant-numeric: tabular-nums !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-static-choice.is-selected {
+  color: #111827 !important;
+  background-color: #fff !important;
+  border: 2px solid rgb(var(--brand-blue)) !important;
+  box-shadow: 0 0 0 2px rgb(var(--brand-blue) / .14) !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-reason-cell,
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-item-row > td:first-child {
+  padding: 5px 3px !important;
+  font-size: 12px !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-category-total-row th {
+  padding: 8px 10px !important;
+  text-align: right !important;
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: keep-all !important;
+  font-size: 12px !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-category-total-row td {
+  padding: 8px 10px !important;
+  text-align: right !important;
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: keep-all !important;
+  font-size: 13px !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+.juri-score-table-hint--desktop-fixed {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table-hint--desktop-fixed {
+    display: block;
+    margin: 0 0 6px;
+    padding: 7px 10px;
+    color: rgb(var(--brand-muted));
+    background: rgb(var(--brand-bg));
+    border-radius: 8px;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+}

@@ -68,6 +68,7 @@ export default function JudgeAssessmentHistory({ registrationId, categoryId, jud
       event={data.event}
       category={category}
       judge={judge.judgeId && !judge.id ? { ...judge, id: judge.judgeId } : judge}
+      forceDesktopTable
       backHref={`/peserta/registrations?${backParams}`}
     />
   </section>;

@@ -302,6 +302,7 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
                     ? `Subtotal ${category.name} · ${activeJudge.label || activeJudge.name || "Juri"}`
                     : undefined}
                   cardLayout={cardLayout}
+                  forceDesktopTable
                 />
                 : <p className="participant-empty">Belum ada materi penilaian untuk unsur ini.</p>}
             </div>}

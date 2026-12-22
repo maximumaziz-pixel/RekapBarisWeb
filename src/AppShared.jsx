@@ -1958,6 +1958,7 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
           event={selectedEventGroup?.event}
           category={historyJudgeSelection.category}
           judge={historyJudgeSelection.judge}
+          forceDesktopTable
           onBack={() => navigateHistoryPage({ eventId: historyEventId, tierId: historyTierId, registrationId: selectedRegistrationId })}
         /> : <>
         <button className="text-link participant-back-link" type="button" onClick={() => navigateHistoryPage(null)}><ArrowLeft size={14} /> Kembali ke Dashboard</button>

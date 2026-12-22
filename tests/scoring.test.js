@@ -1,5 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const { scoringHistoryForParticipant, scoringSummary } = require("../backend/scoring.cjs");
 const { canAdminEditJudgeScores } = require("../backend/scoring-admin-edit.cjs");
 const { normalizeScoringTiers } = require("../backend/scoring-phases.cjs");
@@ -631,6 +633,39 @@ test("shared judge filter retains legacy saved scores but never label-matches id
     label: "Renamed Judge",
     categoryIds: []
   }, categories).map((criterion) => criterion.id), ["identified-item"]);
+});
+
+test("participant read-only score views opt into the desktop matrix without changing judge entry defaults", () => {
+  const read = (file) => fs.readFileSync(path.join(process.cwd(), file), "utf8");
+  const table = read("src/components/JuriScoreTable.jsx");
+  const wrapper = read("src/components/ReadOnlyJudgeAssessment.jsx");
+  const appShared = read("src/AppShared.jsx");
+  const assessmentHistory = read("app/peserta/assessment-history/[eventSlug]/[registrationId]/AssessmentHistory.jsx");
+  const judgeHistory = read("app/peserta/assessment-history/[eventSlug]/[registrationId]/judge/JudgeAssessmentHistory.jsx");
+  const judgeForm = read("src/components/JuriScoringForm.jsx");
+  const scoreEntry = read("app/juri/scoring/[eventId]/[participantId]/ScoreEntry.jsx");
+  const css = read("app/globals.css");
+
+  assert.match(table, /forceDesktopTable\s*=\s*false/);
+  assert.match(table, /if\s*\(cardLayout\s*&&\s*!forceDesktopTable\)/);
+  assert.match(table, /juri-score-table-wrap--desktop-fixed/);
+  assert.match(wrapper, /forceDesktopTable\s*=\s*false/);
+  assert.match(wrapper, /forceDesktopTable=\{forceDesktopTable\}/);
+  assert.match(appShared, /forceDesktopTable/);
+  assert.match(assessmentHistory, /forceDesktopTable/);
+  assert.match(judgeHistory, /forceDesktopTable/);
+  assert.doesNotMatch(judgeForm, /forceDesktopTable/);
+  assert.doesNotMatch(scoreEntry, /forceDesktopTable/);
+
+  const fixedRulesStart = css.lastIndexOf(".juri-score-table-shell.juri-score-table-shell--desktop-fixed {");
+  assert.ok(fixedRulesStart > css.indexOf(".juri-score-page .juri-score-table col {"));
+  const fixedRules = css.slice(fixedRulesStart);
+  assert.match(fixedRules, /overflow-x:\s*auto\s*!important/);
+  assert.match(fixedRules, /-webkit-overflow-scrolling:\s*touch/);
+  assert.match(fixedRules, /min-width:\s*760px\s*!important/);
+  assert.match(fixedRules, /display:\s*table-header-group\s*!important/);
+  assert.match(fixedRules, /display:\s*table-row-group\s*!important/);
+  assert.match(fixedRules, /display:\s*table-cell\s*!important/);
 });
 
 test("participant ranking publication defaults to closed for existing tiers", () => {

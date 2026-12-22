@@ -41,7 +41,8 @@ export default function ReadOnlyJudgeAssessment({
   category,
   judge,
   onBack,
-  backHref
+  backHref,
+  forceDesktopTable = false
 }) {
   const [cardLayout, setCardLayout] = useState(false);
 
@@ -142,6 +143,7 @@ export default function ReadOnlyJudgeAssessment({
         showSubtotals
         subtotalLabel={categoryJudges.length > 1 ? `Subtotal ${category.name} · ${judgeLabel}` : undefined}
         cardLayout={cardLayout}
+        forceDesktopTable={forceDesktopTable}
       />}
   </section>;
 }
