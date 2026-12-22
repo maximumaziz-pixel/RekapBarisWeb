@@ -7,7 +7,14 @@ export async function logoutWithExpress() {
 
   if (!response.ok) {
     const contentType = response.headers.get('content-type') || '';
-    const payload = contentType.includes('application/json') ? await response.json() : null;
+    let payload = null;
+    if (contentType.toLowerCase().includes('application/json')) {
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+    }
     throw new Error(payload?.error || `Logout gagal (HTTP ${response.status}).`);
   }
 }

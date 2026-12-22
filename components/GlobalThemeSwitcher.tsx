@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation';
 import ThemeSwitcher from './ThemeSwitcher';
 
-const routesWithInlineThemeControls = ['/e-voting', '/ticketing', '/login', '/dashboard', '/admin', '/juri', '/peserta'];
+const routesWithInlineThemeControls = ['/e-voting', '/ticketing', '/login', '/register', '/dashboard', '/admin', '/juri', '/peserta'];
 
 export default function GlobalThemeSwitcher() {
   const pathname = usePathname() || '/';

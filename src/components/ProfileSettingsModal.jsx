@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Camera, Save, UserRound, X } from "lucide-react";
+import { Save, UserRound, X } from "lucide-react";
 import { compressImageFile } from "../utils/compress-image.js";
 import { normalizeIndonesianPhone } from "../../utils/phone.js";
+import ActionButton from "./ActionButton.jsx";
 
 function formatPhoneInput(value) {
   const digits = String(value || "").replace(/\D/g, "").slice(0, 15);
@@ -25,6 +26,22 @@ export default function ProfileSettingsModal({ user, onRequest, onClose, onSaved
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
+  useEffect(() => {
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape" && !busy) onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [busy, onClose]);
 
   const choosePhoto = (file) => {
     setPhotoError("");
@@ -59,7 +76,10 @@ export default function ProfileSettingsModal({ user, onRequest, onClose, onSaved
           headers: { "Content-Type": compressedPhoto.type },
           body: compressedPhoto
         });
+        window.dispatchEvent(new CustomEvent("profile-image-updated", { detail: { image: photoResult.avatarUrl } }));
         onSaved({ avatarUrl: photoResult.avatarUrl, image: photoResult.avatarUrl });
+        setPreviewUrl("");
+        setPhoto(null);
       }
       const result = await onRequest("/profile", {
         method: "PATCH",
@@ -79,7 +99,7 @@ export default function ProfileSettingsModal({ user, onRequest, onClose, onSaved
     if (event.target === event.currentTarget && !busy) onClose();
   }}>
     <section className="profile-settings-modal" role="dialog" aria-modal="true" aria-labelledby="profile-settings-title">
-      <button className="profile-settings-close" type="button" aria-label="Tutup pengaturan profil" disabled={busy} onClick={onClose}><X size={18} /></button>
+      <button className="profile-settings-close min-h-11 min-w-11 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400" type="button" aria-label="Tutup pengaturan profil" disabled={busy} onClick={onClose}><X size={18} /></button>
       <span className="eyebrow">PROFIL AKUN</span>
       <h2 id="profile-settings-title">Edit profil</h2>
       {error && <div className="profile-settings-alert" role="alert">{error}</div>}
@@ -94,6 +114,7 @@ export default function ProfileSettingsModal({ user, onRequest, onClose, onSaved
           <label className="profile-settings-photo-picker">Unggah foto profil
             <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => choosePhoto(event.target.files?.[0] || null)} />
             <small>JPG, PNG, atau WebP · maksimal 5 MB</small>
+            {photo && <small className="block truncate">{photo.name}</small>}
           </label>
         </div>
         <div className="profile-settings-grid">
@@ -114,8 +135,8 @@ export default function ProfileSettingsModal({ user, onRequest, onClose, onSaved
           <label>Asal satuan / instansi<input maxLength={120} value={institution} onChange={(event) => setInstitution(event.target.value)} /></label>
         </div>
         <div className="profile-settings-actions">
-          <button className="button button-outline" type="button" onClick={onClose} disabled={busy}>Batal</button>
-          <button className="button button-primary" type="submit" disabled={busy}>{busy ? "Menyimpan..." : "Simpan perubahan"}{busy ? <Camera size={15} /> : <Save size={15} />}</button>
+          <ActionButton variant="secondary" type="button" onClick={onClose} disabled={busy}>Batal</ActionButton>
+          <ActionButton variant="gold" type="submit" loading={busy}>{busy ? "Menyimpan..." : <><Save size={15} aria-hidden="true" /><span>Simpan perubahan</span></>}</ActionButton>
         </div>
       </form>
     </section>
