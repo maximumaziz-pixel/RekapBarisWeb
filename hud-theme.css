@@ -3617,3 +3617,284 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   color: #fff !important;
   background: #2563eb !important;
 }
+
+:root:is(.dark, [data-theme="dark"]) .registration-management {
+  color: var(--hud-text);
+  background: var(--hud-surface-solid);
+  border-color: var(--hud-border);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(
+  .registration-event-card,
+  .registration-tier-card,
+  .registration-participant-list,
+  .registration-participant-card
+) {
+  color: var(--hud-text) !important;
+  background: var(--hud-surface-solid) !important;
+  border-color: var(--hud-border) !important;
+  box-shadow: 0 6px 20px var(--hud-glow);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(
+  .registration-event-content p,
+  .registration-event-content > span,
+  .registration-tier-card > small,
+  .registration-display-number small,
+  .registration-status-column > span,
+  .registration-status-column > small,
+  .registration-team-identity small,
+  .registration-heading p
+) {
+  color: var(--hud-muted) !important;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(
+  .registration-heading h2,
+  .registration-event-title h3,
+  .registration-tier-card > strong,
+  .registration-team-identity strong,
+  .registration-team-identity span:not(.registration-tier-badge):not(.registration-tier-date-badge),
+  .registration-list-title h2
+) {
+  color: var(--hud-text) !important;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(
+  .registration-heading > span,
+  .registration-breadcrumb > span:first-child
+) {
+  color: #93c5fd;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(
+  .registration-stepper,
+  .registration-event-poster,
+  .registration-tier-icon,
+  .registration-team-logo,
+  .registration-tier-select,
+  .registration-secondary-button,
+  .registration-search,
+  .registration-icon-button
+) {
+  color: var(--hud-text) !important;
+  background: var(--hud-surface) !important;
+  border-color: var(--hud-border) !important;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-step {
+  color: var(--hud-text);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-step.is-current {
+  color: #bfdbfe;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-step > span {
+  color: var(--hud-text);
+  background: #27272a;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-step.is-current > span {
+  color: #fff;
+  background: #2448a1;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-step.is-complete > span {
+  color: #fff;
+  background: #15803d;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-tier-card:hover,
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-tier-card.is-selected {
+  border-color: #60a5fa !important;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-tier-card.is-selected {
+  background: rgb(37 99 235 / .16) !important;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-tier-card.is-selected .registration-tier-select {
+  color: #bfdbfe !important;
+  background: rgb(37 99 235 / .2) !important;
+  border-color: rgb(96 165 250 / .45) !important;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-tier-check {
+  color: #93c5fd;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-tier-stat {
+  color: #bfdbfe;
+  background: rgb(37 99 235 / .18);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-display-number strong {
+  color: #93c5fd;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-team-identity .registration-tier-date-badge {
+  color: #bfdbfe;
+  background: rgb(37 99 235 / .18);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(
+  .registration-back-button,
+  .registration-list-title p,
+  .registration-breadcrumb,
+  .registration-breadcrumb strong
+) {
+  color: var(--hud-muted);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(
+  .registration-icon-button:hover:not(:disabled),
+  .registration-secondary-button:hover:not(:disabled),
+  .registration-back-button:hover:not(:disabled)
+) {
+  color: var(--hud-text) !important;
+  background: rgb(255 255 255 / .08) !important;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-flow-actions {
+  border-color: var(--hud-border);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(
+  .registration-detail-modal,
+  .registration-file-preview
+) {
+  color: var(--hud-text);
+  background: var(--hud-surface-solid);
+  border-color: var(--hud-border);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(
+  .registration-modal-header,
+  .registration-modal-footer,
+  .registration-file-preview header,
+  .registration-detail-block,
+  .registration-file-card,
+  .registration-rereg-roster article
+) {
+  color: var(--hud-text);
+  background: var(--hud-surface);
+  border-color: var(--hud-border);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(
+  .registration-modal-header h2,
+  .registration-detail-block h3,
+  .registration-file-preview header strong,
+  .registration-file-card strong,
+  .registration-rereg-roster article strong,
+  .registration-modal-footer > span strong,
+  .registration-team-details dd
+) {
+  color: var(--hud-text);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-team-details dd.is-approved {
+  color: #86efac;
+}
+
+:root .registration-management .registration-team-details dd.is-rejected {
+  color: #b42318;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-team-details dd.is-rejected {
+  color: #fca5a5;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-team-details dd.is-pending {
+  color: #fcd34d;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(
+  .registration-modal-header p,
+  .registration-team-details > div,
+  .registration-file-card small,
+  .registration-rereg-roster article small,
+  .registration-modal-footer > span,
+  .registration-no-data,
+  .registration-photo-count,
+  .registration-update-date
+) {
+  color: var(--hud-muted);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(
+  .registration-photo-thumb,
+  .registration-file-icon,
+  .registration-file-actions button,
+  .registration-file-actions a,
+  .registration-file-preview header button
+) {
+  color: var(--hud-text);
+  background: var(--hud-surface-solid);
+  border-color: var(--hud-border);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-file-preview > img {
+  background: var(--hud-bg);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-file-preview > a {
+  color: #93c5fd;
+  border-color: var(--hud-border);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-search input {
+  color: var(--hud-text) !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-search input::placeholder {
+  color: var(--hud-muted) !important;
+  opacity: 1;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-alert {
+  color: #fecaca;
+  background: rgb(127 29 29 / .24);
+  border-color: rgb(248 113 113 / .48);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management :is(.registration-empty, .registration-loading) {
+  color: var(--hud-muted);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-empty {
+  border-color: var(--hud-border);
+}
+
+:root:is(.dark, [data-theme="dark"]) .dashboard-config-modal .assign-judge-category:not(.is-selected) .assign-judge-check {
+  color: transparent;
+  background: var(--hud-surface-solid);
+  border-color: var(--hud-border);
+}
+
+:root:is(.dark, [data-theme="dark"]) .dashboard-config-modal .assign-judge-category-blue > span:last-of-type {
+  color: #93c5fd;
+}
+
+:root:is(.dark, [data-theme="dark"]) .dashboard-config-modal .assign-judge-category-cyan > span:last-of-type {
+  color: #67e8f9;
+}
+
+:root:is(.dark, [data-theme="dark"]) .dashboard-config-modal .assign-judge-category-gold > span:last-of-type {
+  color: #fcd34d;
+}
+
+:root:is(.dark, [data-theme="dark"]) .dashboard-config-modal .assign-judge-category-purple > span:last-of-type {
+  color: #c4b5fd;
+}
+
+:root:is(.dark, [data-theme="dark"]) .dashboard-config-modal .assign-judge-category-green > span:last-of-type {
+  color: #86efac;
+}
+
+:root:is(.dark, [data-theme="dark"]) .qr-scanner-panel .qr-scan-result small {
+  color: #475569;
+}

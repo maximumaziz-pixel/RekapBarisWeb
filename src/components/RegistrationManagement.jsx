@@ -358,7 +358,7 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
             <div><dt>Kategori</dt><dd>{tierName || registration.tierName || "—"}</dd></div>
             <div><dt>Tanggal Perlombaan</dt><dd>{registration.competitionDate || "—"}</dd></div>
             <div><dt>Pelatih/Official</dt><dd>{registration.coachName || supportingPeople}{registration.contactWhatsApp ? ` (${registration.contactWhatsApp})` : participant.phone ? ` (${participant.phone})` : ""}</dd></div>
-            <div><dt>Status</dt><dd className={registration.status === "APPROVED" ? "is-approved" : "is-pending"}>{registrationStatusText(registration.status)}</dd></div>
+            <div><dt>Status</dt><dd className={registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}>{registrationStatusText(registration.status)}</dd></div>
             <div><dt>Daftar Ulang</dt><dd>{reregistrationStatusText(displayedReregistrationStatus)}</dd></div>
             <div><dt>Nama penanggung jawab</dt><dd>{registration.participantName || "—"}</dd></div>
             <div><dt>Email / WhatsApp</dt><dd>{participant.email || "—"}{participant.phone ? ` / ${participant.phone}` : ""}</dd></div>
