@@ -551,7 +551,7 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
   }
 
   if (loading) return <section className="juri-score-page"><LoadingScreen visible label="Memuat Form Penilaian..." /></section>;
-  if (error && !data) return <section className="juri-score-page"><Link className="juri-back-link" href="/juri/dashboard"><ArrowLeft size={16} />Kembali ke Peserta</Link><div className="participant-alert" role="alert">{error}</div></section>;
+  if (error && !data) return <section className="juri-score-page"><Link className="juri-back-link" href={eventId ? `/juri/penilaian/peserta?eventId=${encodeURIComponent(eventId)}` : '/juri/penilaian/peserta'}><ArrowLeft size={16} />Kembali ke Peserta</Link><div className="participant-alert" role="alert">{error}</div></section>;
 
   const activeReasonField = data.fields.find((field) => field.id === reasonFieldId);
   const zeroScoreReasons = data.zeroScoreReasons || [];
@@ -559,7 +559,7 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
 
   return <section className="juri-score-page">
     <div className="juri-score-toolbar flex flex-wrap items-center justify-between gap-2">
-      <Link className="juri-back-link min-h-12" href="/juri/dashboard"><ArrowLeft size={16} />Kembali ke Peserta</Link>
+      <Link className="juri-back-link min-h-12" href={eventId ? `/juri/penilaian/peserta?eventId=${encodeURIComponent(eventId)}` : '/juri/penilaian/peserta'}><ArrowLeft size={16} />Kembali ke Peserta</Link>
       <span className={`juri-connection-status${isOnline ? ' is-online' : ' is-offline'}`} role="status">
         <span aria-hidden="true" />{isOnline ? 'Online' : 'Offline — Tersimpan Lokal'}
       </span>

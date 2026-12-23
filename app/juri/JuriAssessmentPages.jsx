@@ -1,0 +1,165 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { CalendarDays, CheckCircle2, Clock3, ClipboardList, GraduationCap, MapPin, RefreshCw, Send, Wifi, WifiOff } from 'lucide-react';
+import ActionButton from '../../src/components/ActionButton.jsx';
+import EventRowCard from '../../src/components/EventRowCard.jsx';
+import { formatEventCompetitionDates } from '../../src/utils/eventDates.js';
+import { formatSchoolTeamName } from '../../src/utils/ranking-awards.js';
+import { getJuriAssignmentTierId } from './assignment-utils.js';
+import useJuriAssignments from './useJuriAssignments.js';
+
+function AssessmentTabs({ active }) {
+  return <nav className="member-dashboard-tabs admin-menu-tabs juri-assessment-tabs" aria-label="Halaman penilaian">
+    <Link href="/juri/penilaian/event" aria-current={active === 'event' ? 'page' : undefined} className={active === 'event' ? 'is-active' : ''}>Event</Link>
+    <Link href="/juri/penilaian/peserta" aria-current={active === 'peserta' ? 'page' : undefined} className={active === 'peserta' ? 'is-active' : ''}>Peserta</Link>
+  </nav>;
+}
+
+function AssignmentStatus({ isOnline, loadingDrafts, draftCount }) {
+  return <div className="juri-assessment-status">
+    <span className={`juri-connection-status${isOnline ? ' is-online' : ' is-offline'}`} role="status">
+      {isOnline ? <Wifi size={15} aria-hidden="true" /> : <WifiOff size={15} aria-hidden="true" />}
+      {isOnline ? 'Online' : 'Offline'}
+    </span>
+    <span>{loadingDrafts ? 'Memuat draft lokal...' : `${draftCount} draft lokal`}</span>
+  </div>;
+}
+
+export function JuriEventsPage({ events, error }) {
+  const { isOnline, loadingDrafts, progress } = useJuriAssignments(events);
+
+  return <section className="participant-page juri-dashboard juri-assessment-page">
+    <header className="juri-assessment-heading">
+      <div><span className="participant-eyebrow">PENILAIAN</span><h1>Event yang akan dinilai</h1></div>
+      <AssignmentStatus isOnline={isOnline} loadingDrafts={loadingDrafts} draftCount={progress.draftCount} />
+    </header>
+    <AssessmentTabs active="event" />
+    {error && <p className="participant-alert" role="alert">{error}</p>}
+    {events.length ? <div className="event-row-list">
+      {progress.perEvent.map(({ event, scored, total, remaining }) => <EventRowCard
+        key={event.id}
+        className="juri-event-card"
+        status="Event ditugaskan"
+        statusTone="active"
+        title={event.name}
+        metadata={[
+          <><MapPin size={14} />{event.institution || 'Penyelenggara'}</>,
+          <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+          <><ClipboardList size={14} /><span className="juri-event-assigned-categories">
+            {(event.assignedCategories || []).length
+              ? event.assignedCategories.map((label) => <span className="juri-event-assigned-category" key={label}>{label}</span>)
+              : <span>Materi belum tersedia</span>}
+          </span></>,
+        ]}
+        metrics={[
+          { label: 'peserta dinilai', value: `${scored}/${total}` },
+          { label: 'belum dinilai', value: remaining },
+        ]}
+        actions={<Link
+          className="juri-assessment-link is-primary"
+          href={`/juri/penilaian/peserta?eventId=${encodeURIComponent(event.id)}`}
+        >Lihat Peserta</Link>}
+      />)}
+    </div> : !error && <div className="participant-empty"><p>Belum ada event aktif yang ditugaskan kepada Anda.</p></div>}
+  </section>;
+}
+
+export function JuriParticipantsPage({ events, error, selectedEventId = '' }) {
+  const router = useRouter();
+  const [filter, setFilter] = useState('all');
+  const {
+    drafts, isOnline, loadingDrafts, notice, progress, sendDraft, sendingDraft,
+  } = useJuriAssignments(events);
+  const selectedEvent = events.find((event) => event.id === selectedEventId);
+  const effectiveEventId = selectedEvent?.id || '';
+  const assignments = progress.perEvent
+    .filter(({ event }) => !effectiveEventId || event.id === effectiveEventId)
+    .flatMap(({ event, participants }) => participants.map((assignment) => ({ ...assignment, event })));
+  const counts = {
+    all: assignments.length,
+    unscored: assignments.filter(({ scored }) => !scored).length,
+    draft: assignments.filter(({ hasDraft }) => hasDraft).length,
+    submitted: assignments.filter(({ scored }) => scored).length,
+  };
+  const visibleAssignments = assignments.filter(({ scored, hasDraft }) => (
+    filter === 'all'
+    || (filter === 'unscored' && !scored)
+    || (filter === 'draft' && hasDraft)
+    || (filter === 'submitted' && scored)
+  ));
+
+  const changeEvent = (eventId) => {
+    const query = eventId ? `?eventId=${encodeURIComponent(eventId)}` : '';
+    router.push(`/juri/penilaian/peserta${query}`);
+  };
+
+  return <section className="participant-page juri-dashboard juri-assessment-page">
+    <header className="juri-assessment-heading">
+      <div><span className="participant-eyebrow">PENILAIAN</span><h1>Peserta yang akan dinilai</h1></div>
+      <AssignmentStatus isOnline={isOnline} loadingDrafts={loadingDrafts} draftCount={progress.draftCount} />
+    </header>
+    <AssessmentTabs active="peserta" />
+    {error && <p className="participant-alert" role="alert">{error}</p>}
+    {!error && events.length > 1 && <label className="juri-assessment-event-filter">
+      <span>Event</span>
+      <select value={selectedEvent ? selectedEvent.id : ''} onChange={(event) => changeEvent(event.target.value)}>
+        <option value="">Semua Event</option>
+        {events.map((event) => <option value={event.id} key={event.id}>{event.name}</option>)}
+      </select>
+    </label>}
+    {!error && selectedEventId && !selectedEvent && <p className="participant-alert" role="status">Event yang dipilih tidak ditemukan. Menampilkan semua event.</p>}
+    <div className="member-dashboard-tabs admin-menu-tabs juri-participant-filters" role="tablist" aria-label="Filter status peserta">
+      {[
+        ['all', 'Semua'],
+        ['unscored', 'Belum Dinilai'],
+        ['draft', 'Draft'],
+        ['submitted', 'Terkirim'],
+      ].map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={filter === id} className={filter === id ? 'is-active' : ''} onClick={() => setFilter(id)}>
+        {label}<span className="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] dark:bg-white/10">{counts[id]}</span>
+      </button>)}
+    </div>
+    <div className="juri-participant-list">
+      {visibleAssignments.map(({ event, participant, key, scored, hasDraft }) => {
+        const tierId = getJuriAssignmentTierId(participant);
+        const draft = drafts[key];
+        const busy = sendingDraft === key;
+        const href = `/juri/scoring/${encodeURIComponent(event.id)}/${encodeURIComponent(participant.id)}?tierId=${encodeURIComponent(tierId)}`;
+        return <article className="juri-participant-row" key={key}>
+          <span className="juri-participant-number font-mono tabular-nums">{participant.number}</span>
+          {participant.logoUrl
+            ? <img className="juri-participant-logo" src={participant.logoUrl} alt="" decoding="async" loading="lazy" />
+            : <span className="juri-participant-logo juri-participant-logo-fallback">{(participant.teamName || 'P').slice(0, 1).toLocaleUpperCase('id-ID')}</span>}
+          <div className="juri-participant-info">
+            <strong>{formatSchoolTeamName({ teamName: participant.teamName, institution: participant.schoolOrigin }) || 'Nama sekolah/tim belum tersedia'}</strong>
+            <small>{participant.tierName}{selectedEvent ? '' : ` · ${event.name}`}</small>
+            {!participant.scoringReady && participant.scoringReadinessIssue
+              && <small className="juri-scoring-readiness-issue" role="status">{participant.scoringReadinessIssue}</small>}
+          </div>
+          <div className="juri-participant-score">
+            <span className={`juri-score-status ${scored ? 'is-scored' : 'is-unscored'}`}>
+              {scored ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}
+              {scored ? 'Sudah Dinilai' : 'Belum Dinilai'}
+            </span>
+            <small>Jumlah nilai tersimpan: <strong className="font-mono tabular-nums">{participant.totalScore}</strong></small>
+          </div>
+          <div className="juri-participant-actions">
+            {hasDraft && <span className="juri-draft-status"><RefreshCw size={13} />Draft belum terkirim</span>}
+            {draft
+              ? <ActionButton variant="accent" size="md" className="juri-input-score !h-12 !min-h-12 !rounded-full !px-4" type="button" disabled={busy || !isOnline} loading={busy} onClick={() => sendDraft(event, participant, draft)}>
+                <Send size={15} />{busy ? 'Mengirim...' : 'Kirim Ulang'}
+              </ActionButton>
+              : <Link className={`juri-assessment-link is-primary${participant.scoringReady ? '' : ' is-disabled'}`} aria-disabled={!participant.scoringReady} href={href} onClick={(clickEvent) => { if (!participant.scoringReady) clickEvent.preventDefault(); }}>
+                <GraduationCap size={15} />{scored ? 'Ubah Nilai' : 'Input Nilai'}
+              </Link>}
+          </div>
+        </article>;
+      })}
+      {!error && !assignments.length && <div className="participant-empty"><p>Belum ada peserta atau pleton yang ditugaskan kepada Anda.</p></div>}
+      {!error && assignments.length > 0 && !visibleAssignments.length && <div className="participant-empty"><p>Tidak ada peserta pada filter status ini.</p></div>}
+    </div>
+    {notice && <div className={notice.includes('gagal') || notice.includes('tidak dapat') ? 'participant-alert' : 'participant-success'} role="status">{notice}</div>}
+  </section>;
+}

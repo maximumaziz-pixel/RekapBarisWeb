@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, LogOut, X } from 'lucide-react';
+import { ClipboardList, LayoutDashboard, LogOut, Users, X } from 'lucide-react';
 import { compressImageFile } from '../../src/utils/compress-image.js';
 import ResponsivePortalShell from '../../src/components/ResponsivePortalShell.jsx';
 import ActionButton from '../../src/components/ActionButton.jsx';
@@ -50,11 +50,33 @@ export default function JuriShell({ user, children }) {
     href: '/juri/dashboard',
     label: 'Dashboard',
     shortLabel: 'Dashboard',
-    group: 'Penilaian',
+    group: 'Utama',
     icon: LayoutDashboard,
     active: (currentPath) => currentPath === '/juri/dashboard',
   };
-  const navigationItems = [dashboardItem];
+  const assessmentItem = {
+    href: '/juri/penilaian',
+    label: 'Penilaian',
+    shortLabel: 'Penilaian',
+    group: 'Penilaian',
+    icon: ClipboardList,
+    active: (currentPath) => currentPath.startsWith('/juri/penilaian') || currentPath.startsWith('/juri/scoring/'),
+  };
+  const eventItem = {
+    href: '/juri/penilaian/event',
+    label: 'Event',
+    group: 'Penilaian',
+    icon: ClipboardList,
+    active: (currentPath) => currentPath === '/juri/penilaian/event' || currentPath.startsWith('/juri/scoring/'),
+  };
+  const participantItem = {
+    href: '/juri/penilaian/peserta',
+    label: 'Peserta',
+    group: 'Penilaian',
+    icon: Users,
+    active: (currentPath) => currentPath === '/juri/penilaian/peserta',
+  };
+  const navigationItems = [dashboardItem, assessmentItem, eventItem, participantItem];
 
   const logoutFromProfile = async () => {
     setProfileError('');
@@ -122,7 +144,7 @@ export default function JuriShell({ user, children }) {
     user={{ ...user, name, avatarUrl }}
     roleLabel="Dewan Juri"
     storageKey="rb-dashboard-sidebar-collapsed:DEWAN_JURI"
-    primaryItems={[dashboardItem]}
+    primaryItems={[dashboardItem, assessmentItem]}
     secondaryItems={[]}
     sidebarItems={navigationItems}
     onProfile={openProfile}

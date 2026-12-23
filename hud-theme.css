@@ -3905,3 +3905,204 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 :root:is(.dark, [data-theme="dark"]) .qr-scanner-panel .qr-scan-result small {
   color: #475569;
 }
+
+.juri-assessment-page {
+  display: grid;
+  gap: 14px;
+}
+
+.juri-assessment-heading {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.juri-assessment-heading h1 {
+  margin: 4px 0 0;
+  color: rgb(var(--brand-text));
+  font-size: clamp(20px, 2.5vw, 27px);
+  overflow-wrap: anywhere;
+}
+
+.juri-assessment-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: rgb(var(--brand-muted));
+  font-size: 12px;
+}
+
+.juri-assessment-tabs a {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 13px;
+  color: rgb(var(--brand-muted));
+  background: transparent;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.juri-assessment-tabs a.is-active {
+  color: rgb(var(--brand-blue));
+  background: rgb(var(--brand-blue) / .12);
+  box-shadow: inset 0 0 0 1px rgb(var(--brand-blue) / .22);
+}
+
+.juri-assessment-page .juri-participant-filters button.is-active {
+  color: rgb(var(--brand-blue));
+  background: rgb(var(--brand-gold) / .22);
+  box-shadow: inset 0 0 0 1px rgb(var(--brand-gold) / .5);
+}
+
+.juri-assessment-page .juri-score-status.is-scored {
+  color: #166534 !important;
+  background: #f0fdf4 !important;
+  border-color: #86efac !important;
+}
+
+.juri-assessment-page .juri-score-status.is-unscored {
+  color: #991b1b !important;
+  background: #fef2f2 !important;
+  border-color: #fca5a5 !important;
+}
+
+.juri-assessment-event-filter {
+  display: grid;
+  width: min(100%, 28rem);
+  gap: 6px;
+  color: rgb(var(--brand-muted));
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.juri-assessment-event-filter select {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  color: rgb(var(--brand-text));
+  background: rgb(var(--brand-surface));
+  border: 1px solid rgb(var(--brand-border));
+  border-radius: 12px;
+}
+
+.juri-assessment-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 16px;
+  color: rgb(var(--brand-text));
+  background: rgb(var(--brand-surface));
+  border: 1px solid rgb(var(--brand-border));
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+}
+
+.juri-assessment-link:hover:not(.is-disabled) {
+  border-color: rgb(var(--brand-gold) / .75);
+  box-shadow: 0 4px 14px rgb(var(--brand-gold) / .14);
+}
+
+.juri-assessment-link.is-primary {
+  color: #fff;
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.juri-assessment-link.is-disabled,
+.juri-assessment-link[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: .58;
+}
+
+.juri-dashboard-status {
+  margin: 0;
+  color: rgb(var(--brand-muted));
+  font-size: 12px;
+}
+
+.juri-dashboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.juri-participant-info > strong {
+  color: rgb(var(--brand-text));
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+:root:is(.dark, [data-theme="dark"]) .juri-assessment-tabs a.is-active {
+  color: #93c5fd;
+  background: rgb(96 165 250 / .14);
+  box-shadow: inset 0 0 0 1px rgb(96 165 250 / .3);
+}
+
+:root:is(.dark, [data-theme="dark"]) .juri-assessment-page .juri-participant-filters button.is-active {
+  color: #93c5fd;
+  background: rgb(96 165 250 / .14);
+  box-shadow: inset 0 0 0 1px rgb(96 165 250 / .3);
+}
+
+:root:is(.dark, [data-theme="dark"]) .juri-assessment-page .juri-score-status.is-scored {
+  color: #bbf7d0 !important;
+  background: #14532d !important;
+  border-color: #22c55e !important;
+}
+
+:root:is(.dark, [data-theme="dark"]) .juri-assessment-page .juri-score-status.is-unscored {
+  color: #fecaca !important;
+  background: #7f1d1d !important;
+  border-color: #ef4444 !important;
+}
+
+:root:is(.dark, [data-theme="dark"]) .juri-assessment-link:not(.is-primary) {
+  color: #e4e4e7;
+  background: #18181b;
+  border-color: rgb(255 255 255 / .15);
+}
+
+:root:is(.dark, [data-theme="dark"]) .juri-assessment-link.is-primary {
+  color: #fff;
+  background: #1d4ed8;
+  border-color: #3b82f6;
+}
+
+:root:is(.dark, [data-theme="dark"]) .juri-assessment-link:hover:not(.is-disabled) {
+  border-color: #fbbf24;
+}
+
+@media (max-width: 600px) {
+  .juri-assessment-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .juri-assessment-tabs a {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+
+  .juri-dashboard-actions {
+    display: grid;
+  }
+
+  .juri-participant-info > strong {
+    font-size: 11.8px;
+  }
+}
