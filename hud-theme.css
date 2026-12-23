@@ -2959,6 +2959,63 @@ body .font-mono-label,
   border-top: 3px solid var(--hud-primary) !important;
 }
 
+:root:is(.dark, [data-theme="dark"]) .profile-settings-modal {
+  color: var(--hud-text);
+  background: var(--hud-surface-solid);
+  border-color: var(--hud-border);
+}
+
+:root:is(.dark, [data-theme="dark"]) .profile-settings-modal > .eyebrow {
+  color: #93c5fd;
+}
+
+:root:is(.dark, [data-theme="dark"]) .profile-settings-close {
+  color: #cbd5e1;
+  background: #27272a;
+  border: 1px solid var(--hud-border);
+}
+
+:root:is(.dark, [data-theme="dark"]) .profile-settings-photo {
+  color: #93c5fd;
+  background: rgb(59 130 246 / .14);
+}
+
+:root:is(.dark, [data-theme="dark"]) .profile-settings-photo-picker,
+:root:is(.dark, [data-theme="dark"]) .profile-settings-grid label {
+  color: #e4e4e7;
+}
+
+:root:is(.dark, [data-theme="dark"]) .profile-settings-photo-picker small {
+  color: #a1a1aa;
+}
+
+:root:is(.dark, [data-theme="dark"]) .profile-settings-grid input {
+  color: #f4f4f5;
+  background: #09090b;
+  border-color: #52525b;
+}
+
+:root:is(.dark, [data-theme="dark"]) .profile-settings-grid input::placeholder {
+  color: #a1a1aa;
+}
+
+:root:is(.dark, [data-theme="dark"]) .profile-settings-grid input[readonly] {
+  color: #a1a1aa;
+  background: #27272a;
+}
+
+:root:is(.dark, [data-theme="dark"]) .profile-settings-alert {
+  color: #fecaca;
+  background: rgb(127 29 29 / .28);
+  border: 1px solid rgb(248 113 113 / .32);
+}
+
+:root:is(.dark, [data-theme="dark"]) .profile-settings-success {
+  color: #bbf7d0;
+  background: rgb(20 83 45 / .28);
+  border: 1px solid rgb(74 222 128 / .3);
+}
+
 .event-status i,
 .pulse-dot,
 .public-event-status i {
