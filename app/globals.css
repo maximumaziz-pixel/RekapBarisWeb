@@ -759,8 +759,8 @@ a.bg-brand-blue:hover,
 .participant-event-meta span { display: flex; align-items: center; gap: 6px; color: rgb(var(--brand-muted)); font-size: 11px; }
 .participant-event-meta svg { flex: 0 0 auto; color: rgb(var(--brand-gold)); }
 .participant-event-register { width: 100%; margin-top: 3px; }
-.participant-event-action-row { display: flex; gap: 8px; }
-.participant-event-action-row > * { min-width: 0; flex: 1; }
+.participant-event-action-row { display: flex; width: 100%; flex-wrap: wrap; gap: 8px; }
+.participant-event-action-row > * { min-width: fit-content; flex: 0 0 auto; }
 .participant-event-detail-modal { width: min(100%, 680px); max-height: calc(100vh - 36px); overflow-y: auto; }
 .participant-event-detail-modal h3 { margin: 0; font-size: 13px; }
 .participant-event-detail-description { white-space: pre-line; }
@@ -1562,6 +1562,7 @@ a.bg-brand-blue:hover,
 .participant-team-remove { display: grid; width: 30px; height: 34px; place-items: center; color: #b4232a; background: #fff1f1; border: 1px solid #f4c7ca; border-radius: 7px; cursor: pointer; }
 .participant-team-add { display: inline-flex; width: fit-content; min-height: 30px; align-items: center; gap: 6px; padding: 0 8px; color: #d92129; background: transparent; border: 0; font: inherit; font-size: 11px; font-weight: 750; cursor: pointer; }
 .participant-registration-team-list > small { color: #778191; font-size: 11px; }
+.participant-registration-follow-up { margin: 0; padding: 9px 10px; color: #475569; background: #f1f5f9; border-radius: 7px; font-size: 11px; line-height: 1.5; }
 .participant-registration-rules { color: #d92129; font-size: 11px; font-weight: 700; text-decoration: none; }
 .participant-registration-total, .participant-transfer-details { display: grid; gap: 5px; padding: 11px; background: #fafbfc; border: 1px solid #e3e6ec; border-radius: 8px; }
 .participant-registration-total { grid-template-columns: 1fr auto; align-items: center; font-size: 11px; }

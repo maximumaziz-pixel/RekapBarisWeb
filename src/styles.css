@@ -8559,9 +8559,11 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 .event-row-meta svg { flex: 0 0 auto; }
 .event-row-metrics { display: flex; min-width: 0; flex-wrap: wrap; gap: 6px 14px; color: rgb(var(--brand-muted)); font-size: 10px; font-variant-numeric: tabular-nums; }
 .event-row-metrics strong { color: rgb(var(--brand-text)); font-family: var(--font-numeric); font-size: 11px; }
-.event-row-actions { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 7px; }
+.participant-page :is(.participant-status.status-pending, .participant-reregistration-status.status-pending) { color: #875b0b; }
+.participant-page :is(.participant-status.status-approved, .participant-reregistration-status.status-approved) { color: #007a55; }
+.event-row-actions { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
 .event-row-action-stack { display: grid; min-width: 0; gap: 6px; }
-.event-row-cta { min-width: 0; min-height: 44px; justify-content: center; white-space: normal; overflow-wrap: anywhere; }
+.event-row-cta { min-width: fit-content; min-height: 44px; flex-shrink: 0; justify-content: center; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .event-row-footer { min-width: 0; grid-column: 1 / -1; }
 .juri-event-card .event-row-meta > span:has(.juri-event-assigned-categories) {
   flex: 1 1 100%;
@@ -8597,7 +8599,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 .event-row-card.participant-registration-card { border-radius: 0; border-top: 0; border-right: 0; border-bottom: 1px solid rgb(var(--brand-border)); border-left: 0; box-shadow: none; }
 .participant-registration-list .event-row-card:first-child { border-top: 0; }
 .participant-registration-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 8px; padding: 10px 0 0; border-top: 1px solid rgb(var(--brand-border)); }
-.participant-registration-actions > * { min-width: 0; min-height: 44px; justify-content: center; white-space: normal; overflow-wrap: anywhere; }
+.participant-registration-actions > * { min-width: 0; min-height: 44px; justify-content: center; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 .participant-event-action-row { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 
 @media (min-width: 768px) and (max-width: 1023px) {

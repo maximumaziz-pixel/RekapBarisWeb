@@ -3331,7 +3331,7 @@ app.post("/api/events/:id/register", requireAuth, requireRegistrationParticipant
         nisn: z.string().max(20).regex(/^\d*$/).optional().default(""),
         gender: z.enum(["LAKI_LAKI", "PEREMPUAN"]),
         position: z.enum(["KOMANDAN", "DANTON", "PASUKAN", "PELATIH", "MANAJER", "OFFICIAL"])
-      })).min(1).max(30).optional()
+      })).max(30).nullish().transform((members) => members ?? [])
     })).min(1).max(10)
   }), { teams: submittedTeams });
   const teamNames = input.teams.map((team) => team.teamName.toLocaleLowerCase("id-ID"));
@@ -3490,7 +3490,7 @@ app.post("/api/events/:id/register", requireAuth, requireRegistrationParticipant
             contactWhatsApp: team.contactWhatsApp?.trim() || "",
             registrationFee: Number(tierById.get(team.tierId).registrationFee || 0),
             paymentProofKey,
-            ...((teamFilesData.teamLogoKey || teamFilesData.supportingDocumentKey) ? {
+            ...((teamFilesData.teamLogoKey || teamFilesData.supportingDocumentKey || teamFilesData.members.length) ? {
               ...(teamFilesData.teamLogoKey ? { teamLogoKey: teamFilesData.teamLogoKey } : {}),
               ...(teamFilesData.supportingDocumentKey ? { supportingDocumentKey: teamFilesData.supportingDocumentKey } : {}),
               ...(teamFilesData.members.length ? { rosterMembers: { create: teamFilesData.members } } : {})

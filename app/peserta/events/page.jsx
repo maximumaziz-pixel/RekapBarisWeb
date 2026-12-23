@@ -14,10 +14,7 @@ function createTeam(id, tiers) {
   return {
     id,
     teamName: '',
-    tierId: tiers[0]?.id || 'default',
-    teamLogo: null,
-    supportingDocument: null,
-    members: [{ name: '', nisn: '', gender: '', position: 'PASUKAN', photo: null }]
+    tierId: tiers[0]?.id || 'default'
   };
 }
 
@@ -112,15 +109,6 @@ export default function ParticipantEventsPage() {
       setError('Nama pasukan tidak boleh duplikat.');
       return;
     }
-    if (teams.some((team) => !team.teamLogo)) {
-      setError('Unggah logo atau foto pasukan untuk setiap tim.');
-      return;
-    }
-    if (teams.some((team) => team.members.length < 1 || team.members.length > 30
-      || team.members.some((member) => member.name.trim().length < 2 || !member.gender || !member.position || !member.photo))) {
-      setError('Lengkapi nama, jenis kelamin, posisi, dan foto untuk setiap personil (1–30 orang per tim).');
-      return;
-    }
     if (totalFee > 0 && !paymentProof) {
       setError('Unggah bukti transfer biaya pendaftaran sebelum mengirim pendaftaran.');
       return;
@@ -129,24 +117,10 @@ export default function ParticipantEventsPage() {
     setError('');
     try {
       const formData = new FormData();
-      formData.set('teams', JSON.stringify(teams.map(({ teamName, tierId, members }) => ({
+      formData.set('teams', JSON.stringify(teams.map(({ teamName, tierId }) => ({
         teamName: teamName.trim(),
-        tierId,
-        members: members.map(({ name, nisn, gender, position }) => ({
-          name: name.trim(), nisn: nisn.trim(), gender, position
-        }))
+        tierId
       }))));
-      for (const [teamIndex, team] of teams.entries()) {
-        formData.set(`teamLogo-${teamIndex}`, await compressImageFile(team.teamLogo));
-        if (team.supportingDocument) {
-          formData.set(`supportingDocument-${teamIndex}`, team.supportingDocument.type.startsWith('image/')
-            ? await compressImageFile(team.supportingDocument)
-            : team.supportingDocument);
-        }
-        for (const [memberIndex, member] of team.members.entries()) {
-          formData.set(`photo-${teamIndex}-${memberIndex}`, await compressImageFile(member.photo));
-        }
-      }
       if (paymentProof) formData.set('paymentProof', paymentProof.type.startsWith('image/')
         ? await compressImageFile(paymentProof)
         : paymentProof);
@@ -280,54 +254,12 @@ export default function ParticipantEventsPage() {
         <div className="participant-registration-team-list">
           {teams.map((team, index) => <div className="participant-registration-team" key={team.id}>
             <label>Nama Pasukan / Sekolah {teams.length > 1 ? `(${index + 1})` : ''}<input className="hud-input" value={team.teamName} onChange={(event) => setTeams((current) => current.map((item) => item.id === team.id ? { ...item, teamName: event.target.value } : item))} required minLength={2} maxLength={120} placeholder="Masukkan nama pasukan atau sekolah" /></label>
-            <label>Tingkatan yang didaftarkan<select className="hud-input" value={team.tierId} onChange={(event) => setTeams((current) => current.map((item) => item.id === team.id ? { ...item, tierId: event.target.value } : item))}>{(selected.tiers || [{ id: 'default', name: 'Tingkat 1', registrationFee: 0 }]).map((tier) => <option key={tier.id} value={tier.id}>{tier.name} · {currency.format(tier.registrationFee || 0)}</option>)}</select></label>
+            <label>Tingkatan Yang Didaftarkan<select className="hud-input" value={team.tierId} onChange={(event) => setTeams((current) => current.map((item) => item.id === team.id ? { ...item, tierId: event.target.value } : item))} required>{(selected.tiers || [{ id: 'default', name: 'Tingkat 1', registrationFee: 0 }]).map((tier) => <option key={tier.id} value={tier.id}>{tier.name} · {currency.format(tier.registrationFee || 0)}</option>)}</select></label>
             {teams.length > 1 && <button className="participant-team-remove" type="button" aria-label={`Hapus pasukan ${index + 1}`} onClick={() => setTeams((current) => current.filter((item) => item.id !== team.id))}><Trash2 size={15} /></button>}
-            <section className="participant-registration-team-files">
-              <label>Logo / foto pasukan<input className="hud-input" type="file" accept="image/jpeg,image/png,image/webp" required onChange={(event) => {
-                const file = event.target.files?.[0] || null;
-                if (file && (file.size > 3 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) {
-                  event.target.value = '';
-                  setError('Logo pasukan harus JPEG, PNG, atau WebP dengan ukuran maksimal 3 MB.');
-                  return;
-                }
-                setTeams((current) => current.map((item) => item.id === team.id ? { ...item, teamLogo: file } : item));
-                setError('');
-              }} /><small>{team.teamLogo?.name || 'JPEG, PNG, atau WebP · maksimal 3 MB'}</small></label>
-              <label>Dokumen pendukung (opsional)<input className="hud-input" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => {
-                const file = event.target.files?.[0] || null;
-                if (file && (file.size > 5 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type))) {
-                  event.target.value = '';
-                  setError('Dokumen harus JPEG, PNG, WebP, atau PDF dengan ukuran maksimal 5 MB.');
-                  return;
-                }
-                setTeams((current) => current.map((item) => item.id === team.id ? { ...item, supportingDocument: file } : item));
-                setError('');
-              }} /><small>{team.supportingDocument?.name || 'Surat rekomendasi / tugas'}</small></label>
-            </section>
-            <div className="participant-registration-members">
-              <strong>Data personil ({team.members.length}/30)</strong>
-              {team.members.map((member, memberIndex) => <div className="participant-registration-member" key={`${team.id}-member-${memberIndex}`}>
-                <label>Nama lengkap<input className="hud-input" value={member.name} required minLength={2} maxLength={120} onChange={(event) => setTeams((current) => current.map((item) => item.id === team.id ? { ...item, members: item.members.map((entry, entryIndex) => entryIndex === memberIndex ? { ...entry, name: event.target.value } : entry) } : item))} /></label>
-                <label>NISN<input className="hud-input" inputMode="numeric" maxLength={20} value={member.nisn} onChange={(event) => setTeams((current) => current.map((item) => item.id === team.id ? { ...item, members: item.members.map((entry, entryIndex) => entryIndex === memberIndex ? { ...entry, nisn: event.target.value.replace(/\D/g, '') } : entry) } : item))} /></label>
-                <label>Jenis kelamin<select className="hud-input" required value={member.gender} onChange={(event) => setTeams((current) => current.map((item) => item.id === team.id ? { ...item, members: item.members.map((entry, entryIndex) => entryIndex === memberIndex ? { ...entry, gender: event.target.value } : entry) } : item))}><option value="">Pilih</option><option value="LAKI_LAKI">Laki-laki</option><option value="PEREMPUAN">Perempuan</option></select></label>
-                <label>Posisi<select className="hud-input" required value={member.position} onChange={(event) => setTeams((current) => current.map((item) => item.id === team.id ? { ...item, members: item.members.map((entry, entryIndex) => entryIndex === memberIndex ? { ...entry, position: event.target.value } : entry) } : item))}>{[['KOMANDAN', 'Komandan'], ['DANTON', 'Danton'], ['PASUKAN', 'Pasukan'], ['PELATIH', 'Pelatih'], ['MANAJER', 'Manajer'], ['OFFICIAL', 'Official']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-                <label>Foto personil<input className="hud-input" type="file" accept="image/jpeg,image/png,image/webp" required onChange={(event) => {
-                  const file = event.target.files?.[0] || null;
-                  if (file && (file.size > 2 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) {
-                    event.target.value = '';
-                    setError('Foto personil harus JPEG, PNG, atau WebP dengan ukuran maksimal 2 MB.');
-                    return;
-                  }
-                  setTeams((current) => current.map((item) => item.id === team.id ? { ...item, members: item.members.map((entry, entryIndex) => entryIndex === memberIndex ? { ...entry, photo: file } : entry) } : item));
-                  setError('');
-                }} /><small>{member.photo?.name || 'JPEG, PNG, atau WebP · maks. 2 MB'}</small></label>
-                {team.members.length > 1 && <button className="participant-team-remove" type="button" aria-label={`Hapus personil ${memberIndex + 1}`} onClick={() => setTeams((current) => current.map((item) => item.id === team.id ? { ...item, members: item.members.filter((_, entryIndex) => entryIndex !== memberIndex) } : item))}><Trash2 size={15} /></button>}
-              </div>)}
-              <button className="participant-team-add" type="button" disabled={team.members.length >= 30} onClick={() => setTeams((current) => current.map((item) => item.id === team.id ? { ...item, members: [...item.members, { name: '', nisn: '', gender: '', position: 'PASUKAN', photo: null }] } : item))}><Plus size={14} />Tambah personil</button>
-            </div>
           </div>)}
           {teams.length < 10 && <button className="participant-team-add" type="button" onClick={() => setTeams((current) => [...current, createTeam(`${Date.now()}-${current.length + 1}`, selected.tiers || [])])}><Plus size={14} />Tambahkan pasukan lain</button>}
           <small>Tambahkan pasukan jika mendaftarkan lebih dari satu tim.</small>
+          <p className="participant-registration-follow-up">Logo/foto pasukan, dokumen pendukung, dan data personil dilengkapi pada menu Daftar Ulang setelah pendaftaran disetujui.</p>
         </div>
         {selected.registrationDetails?.rulesUrl && <a className="participant-registration-rules" href={selected.registrationDetails.rulesUrl} target="_blank" rel="noreferrer">Buka petunjuk teknis event</a>}
         <div className="participant-registration-total"><span>Total biaya pendaftaran</span><strong>{currency.format(totalFee)}</strong></div>

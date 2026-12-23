@@ -1066,6 +1066,81 @@ body .font-mono-label,
   border-color: rgb(34 197 94 / .38) !important;
 }
 
+:root:is(.dark, [data-theme="dark"]) .participant-page :is(
+  .participant-roster-logo-preview,
+  .participant-roster-logo-placeholder,
+  .participant-roster-file-preview,
+  .participant-roster-identity-field > a,
+  .participant-roster-heading .eyebrow,
+  .participant-roster-heading > span,
+  .participant-roster-upload > span
+) {
+  color: #93c5fd;
+}
+
+:root:is(.dark, [data-theme="dark"]) .participant-page .participant-roster-heading > span {
+  background: rgb(59 130 246 / .14);
+}
+
+:root:is(.dark, [data-theme="dark"]) .participant-registration-follow-up {
+  color: #cbd5e1;
+  background: rgb(255 255 255 / .06);
+  border: 1px solid rgb(255 255 255 / .1);
+}
+
+:root:is(.dark, [data-theme="dark"]) .participant-page :is(
+  .participant-reregistration-status.status-pending,
+  .participant-status.status-pending
+) {
+  color: #fcd34d;
+  background: rgb(245 158 11 / .14);
+  border-color: rgb(245 158 11 / .32);
+}
+
+:root:is(.dark, [data-theme="dark"]) .participant-page :is(
+  .participant-reregistration-status.status-approved,
+  .participant-status.status-approved
+) {
+  color: #86efac;
+  background: rgb(34 197 94 / .14);
+  border-color: rgb(34 197 94 / .32);
+}
+
+:root:is(.dark, [data-theme="dark"]) .participant-page :is(
+  .participant-reregistration-status.status-rejected,
+  .participant-status.status-rejected
+) {
+  color: #fca5a5;
+  background: rgb(239 68 68 / .14);
+  border-color: rgb(239 68 68 / .32);
+}
+
+:root:is(.dark, [data-theme="dark"]) .participant-page .participant-roster-choice button.is-selected {
+  color: #93c5fd;
+  background: rgb(59 130 246 / .14);
+  border-color: rgb(96 165 250 / .48);
+}
+
+:root:is(.dark, [data-theme="dark"]) .participant-page :is(
+  .participant-proof-upload input,
+  .participant-roster-identity-field input[type="file"],
+  .participant-roster-upload input
+) {
+  color: #cbd5e1;
+}
+
+:root:is(.dark, [data-theme="dark"]) .participant-page input::placeholder {
+  color: #94a3b8;
+  opacity: 1;
+}
+
+:root:is(.dark, [data-theme="dark"]) .participant-page input[type="file"]::file-selector-button {
+  color: #f8fafc;
+  background: #27272a;
+  border: 1px solid rgb(255 255 255 / .18);
+  border-radius: 6px;
+}
+
 .hud-input,
 .participant-event-filters .hud-input,
 .participant-registration-team .hud-input,
