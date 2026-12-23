@@ -3575,6 +3575,13 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   background-color: #2563eb !important;
 }
 
+:root:is(.dark, [data-theme="dark"]) .juri-score-page .juri-score-aspect-heading > span,
+:root:is(.dark, [data-theme="dark"]) .juri-score-page .juri-score-card-choice:not(.is-selected),
+:root:is(.dark, [data-theme="dark"]) .juri-score-screen:not(.participant-judge-detail-page) .juri-score-aspect-heading > span,
+:root:is(.dark, [data-theme="dark"]) .juri-score-screen:not(.participant-judge-detail-page) .juri-score-card-choice:not(.is-selected) {
+  color: #93c5fd;
+}
+
 :root.dark :is(.public-events-page, .public-ticketing-page, .public-merch-page, .public-voting-page) :is(button.bg-brand-blue, a.bg-brand-blue, [role="button"].bg-brand-blue, .public-hud-button),
 :root[data-theme="dark"] :is(.public-events-page, .public-ticketing-page, .public-merch-page, .public-voting-page) :is(button.bg-brand-blue, a.bg-brand-blue, [role="button"].bg-brand-blue, .public-hud-button) {
   color: #fff !important;
