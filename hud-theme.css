@@ -2680,6 +2680,13 @@ body .font-mono-label,
   .metric-card,
   .dashboard-panel,
   .dashboard-card,
+  .participant-table-panel,
+  .event-detail-card,
+  .event-modal-card,
+  .ticket-checkout-card,
+  .vote-checkout-card,
+  .event-summary-card,
+  .merch-orders-card,
   .dashboard-config-card,
   .scoring-config-card,
   .participant-content-card,
@@ -2803,9 +2810,9 @@ body .font-mono-label,
   overflow: hidden;
   border: 1px solid var(--hud-border);
   border-radius: 0;
-  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  clip-path: none;
   object-fit: cover;
-  object-position: center top;
+  object-position: center;
 }
 
 .event-card-consistent > :is(
@@ -2843,7 +2850,7 @@ body .font-mono-label,
 ),
 .event-poster-image {
   object-fit: cover;
-  object-position: center top;
+  object-position: center;
 }
 
 .competition-participant-card,
@@ -4236,5 +4243,470 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 
   .juri-participant-info > strong {
     font-size: 11.8px;
+  }
+}
+
+html body :is(
+  .hero-card,
+  .feature-card,
+  .event-card,
+  .skeleton-card,
+  .product-card,
+  .metric-card,
+  .dashboard-panel,
+  .dashboard-card,
+  .dashboard-content,
+  .dashboard-config-modal,
+  .participant-table-panel,
+  .event-detail-card,
+  .event-modal-card,
+  .ticket-checkout-card,
+  .vote-checkout-card,
+  .event-summary-card,
+  .merch-orders-card,
+  .dashboard-tool-card,
+  .scoring-wizard-item-card,
+  .scoring-config-card,
+  .scoring-participant-card,
+  .event-judge-assignment-card,
+  .scoring-final-summary,
+  .leaderboard-selection-card,
+  .judge-score-card,
+  .scoring-event-card,
+  .participant-summary-grid article,
+  .organizer-dashboard-metrics article,
+  .participant-content-card,
+  .participant-event-card,
+  .participant-result-summary article,
+  .user-category-card,
+  .event-poster-card,
+  .event-summary-poster,
+  .event-list-card,
+  .event-quota-card,
+  .event-info-card,
+  .event-tier-info-card,
+  .event-summary-hero,
+  .event-summary-metric,
+  .juri-summary-card,
+  .juri-profile-card,
+  .juri-event-card,
+  .juri-selected-event-panel,
+  .juri-tier-selection-panel,
+  .juri-tier-card,
+  .config-trigger-card,
+  .dashboard-config-card,
+  .ticket-organizer-summary article,
+  .leaderboard-score-card,
+  .leaderboard-card-empty,
+  .competition-participant-card,
+  .public-tier-card,
+  .public-checkout-panel,
+  .scoring-config-event-card,
+  .ranking-tier-card,
+  .ranking-category-card,
+  .results-ranking-card,
+  .participant-config-event-card,
+  .participant-tier-card,
+  .user-management-all-card,
+  .user-account-card,
+  .results-event-card,
+  .participant-joined-card,
+  .participant-profile-card,
+  .participant-performance-summary,
+  .participant-score-type-card,
+  .scoring-phase-card,
+  .participant-registration-event-card,
+  .participant-judge-card,
+  .admin-registration-event-card,
+  .results-event-detail-panel,
+  .results-stage-panel,
+  .results-tier-card,
+  .participant-reregistration-qr-card,
+  .registration-event-card,
+  .registration-tier-card,
+  .registration-participant-card,
+  .registration-file-card,
+  .home-active-card,
+  .service-card,
+  .package-card,
+  .home-product-card,
+  .contact-panel,
+  .organizer-dashboard-panel,
+  .event-row-card,
+  .participant-registration-card,
+  .participant-panel,
+  .auth-page-card,
+  .auth-register-card,
+  .juri-hero-panel,
+  .participant-account-card,
+  .participant-history-selection-panel,
+  .participant-history-pending-panel,
+  .participant-ranking-card,
+  .participant-assessment-summary,
+  .participant-dashboard-empty,
+  .dashboard-menu-group,
+  .juri-score-category-card,
+  .juri-score-aspect-card,
+  .juri-score-card-choice,
+  .results-choice-card,
+  .event-list-card-art,
+  .event-summary-hero > img,
+  .home-product-card img,
+  .scoring-config-event-art,
+  .participant-config-event-art,
+  .results-event-poster,
+  .juri-event-poster,
+  .participant-event-poster,
+  .participant-registration-event-art,
+  .admin-registration-event-art,
+  .event-poster-image,
+  .event-poster,
+  .public-ticket-receipt-card,
+  .event-card-consistent,
+  .hud-card
+):not(.participant-judge-detail-page *):not(.score-review-page *):not(.score-review *):not(.juri-score-table--desktop-fixed *) {
+  border-radius: 0 !important;
+  clip-path: none !important;
+}
+
+.event-card-public-portrait,
+.public-event-card {
+  display: flex;
+  min-width: 0;
+  min-height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0 !important;
+  clip-path: none !important;
+}
+
+.event-card-public-portrait > .event-poster {
+  position: relative;
+  width: 100%;
+  flex: 0 0 auto;
+  aspect-ratio: 3 / 4;
+  margin: 0;
+  border-radius: 0;
+  clip-path: none;
+  object-fit: cover;
+  object-position: center;
+}
+
+.event-card-public-portrait .event-poster img {
+  object-fit: cover;
+  object-position: center;
+}
+
+.event-card-public-portrait .event-poster-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  overflow: hidden;
+  color: #f8fafc;
+  background: linear-gradient(145deg, #071b3d, #0a3566);
+  text-align: center;
+}
+
+.event-card-public-portrait .poster-monogram {
+  position: relative;
+  inset: auto;
+  z-index: 1;
+  width: clamp(72px, 34%, 128px);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 10px rgb(0 0 0 / .18));
+}
+
+.event-card-public-portrait .event-poster img.poster-monogram {
+  position: relative;
+  inset: auto;
+  width: clamp(72px, 34%, 128px);
+  height: auto;
+  object-fit: contain;
+}
+
+.event-card-public-portrait .poster-caption {
+  position: relative;
+  z-index: 1;
+  inset: auto;
+  max-width: 85%;
+  font-size: 10px;
+  line-height: 1.5;
+  letter-spacing: .12em;
+}
+
+.event-card-public-portrait .event-card-body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 14px;
+}
+
+.event-card-public-portrait .event-card-body > h3 {
+  display: -webkit-box;
+  min-height: 2.7em;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+.event-card-public-portrait .event-card-body > p {
+  display: -webkit-box;
+  min-height: 2.7em;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+.event-card-public-portrait .event-card-dynamic {
+  margin-top: 10px;
+}
+
+.event-card-public-portrait .event-card-voting {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.event-card-public-portrait .event-card-voting span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.event-card-public-portrait .event-card-bottom {
+  flex-wrap: nowrap;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.event-card-public-portrait .event-card-bottom button {
+  min-height: 36px;
+  padding: 8px 12px;
+  white-space: nowrap;
+}
+
+.public-event-card.hud-card {
+  padding: 0;
+}
+
+.public-event-card > div.relative {
+  width: 100%;
+  flex: 0 0 auto;
+  aspect-ratio: 3 / 4;
+  border-radius: 0 !important;
+  clip-path: none !important;
+}
+
+.public-event-poster-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 18px;
+  color: #f8fafc;
+  background:
+    radial-gradient(circle at 50% 35%, rgb(96 165 250 / .28), transparent 48%),
+    linear-gradient(145deg, #071b3d, #0a3566);
+  text-align: center;
+}
+
+.public-event-poster-fallback img {
+  width: clamp(72px, 32%, 120px);
+  max-height: 120px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 12px rgb(0 0 0 / .2));
+}
+
+.public-event-poster-fallback span {
+  color: #f8fafc;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.6;
+  letter-spacing: .14em;
+}
+
+.public-event-card-body {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.public-event-card-category {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.public-event-card-title {
+  display: -webkit-box;
+  min-height: 2.8em;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.4;
+}
+
+.public-event-card-meta p {
+  display: -webkit-box;
+  min-height: 1.5em;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.5;
+}
+
+.public-event-card-body > a {
+  margin-top: auto;
+}
+
+.public-event-card-grid.public-event-card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 16px;
+}
+
+@media (min-width: 768px) {
+  .public-event-card-grid.public-event-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .public-event-card-grid.public-event-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .public-event-card-grid.public-event-card-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.ui-icon-button--neutral:hover:not(.is-disabled) {
+  color: #0f172a;
+  background: #e2e8f0;
+  border-color: #94a3b8;
+}
+
+.button-small,
+.hud-btn-small {
+  min-height: 36px;
+}
+
+.button-large {
+  min-height: 48px;
+}
+
+html body .icon-button.icon-button {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+}
+
+:root:is(.dark, [data-theme="dark"]) .ui-toggle-switch {
+  color: #e4e4e7;
+}
+
+:root:is(.dark, [data-theme="dark"]) .ui-toggle-track {
+  background: #52525b;
+  border-color: rgb(255 255 255 / .18);
+}
+
+:root:is(.dark, [data-theme="dark"]) .ui-toggle-switch-button[aria-checked="true"] .ui-toggle-track {
+  background: #d4af37;
+}
+
+:root:is(.dark, [data-theme="dark"]) .ui-toggle-knob {
+  background: #fff;
+}
+
+:root:is(.dark, [data-theme="dark"]) .ui-icon-button--neutral {
+  color: #e4e4e7;
+  background: #27272a;
+  border-color: #52525b;
+}
+
+:root:is(.dark, [data-theme="dark"]) .ui-icon-button--view {
+  color: #93c5fd;
+  background: rgb(59 130 246 / .14);
+  border-color: rgb(147 197 253 / .38);
+}
+
+:root:is(.dark, [data-theme="dark"]) .ui-icon-button--edit {
+  color: #c4b5fd;
+  background: rgb(139 92 246 / .14);
+  border-color: rgb(196 181 253 / .38);
+}
+
+:root:is(.dark, [data-theme="dark"]) .ui-icon-button--add,
+:root:is(.dark, [data-theme="dark"]) .ui-icon-button--approve {
+  color: #86efac;
+  background: rgb(34 197 94 / .14);
+  border-color: rgb(134 239 172 / .38);
+}
+
+:root:is(.dark, [data-theme="dark"]) .ui-icon-button--danger {
+  color: #fca5a5;
+  background: rgb(239 68 68 / .14);
+  border-color: rgb(252 165 165 / .38);
+}
+
+:root:is(.dark, [data-theme="dark"]) .ui-icon-button--neutral:hover:not(.is-disabled) {
+  color: #f4f4f5;
+  background: #3f3f46;
+  border-color: #71717a;
+}
+
+@media (pointer: coarse) {
+  .ui-icon-button,
+  .ui-icon-button--sm {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .ui-toggle-switch-button {
+    min-height: 44px;
+  }
+
+  .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  html body .icon-button.icon-button {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .button-small,
+  .hud-btn-small {
+    min-height: 44px;
+  }
+
+  .event-card-public-portrait .event-card-bottom button {
+    min-height: 44px;
   }
 }

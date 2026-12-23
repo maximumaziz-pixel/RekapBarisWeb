@@ -287,7 +287,7 @@ export default function TicketingPage() {
                 </select>
               </label>
             </div>
-            <div className="voting-event-choices event-grid">
+            <div className="voting-event-choices event-grid public-event-card-grid">
               {loadingEvents && <p className="public-empty-state">Memuat daftar event...</p>}
               {!loadingEvents && filteredEvents.map((event, index) => {
                 const status = getEventStatus(event);

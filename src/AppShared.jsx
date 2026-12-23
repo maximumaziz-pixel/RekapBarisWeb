@@ -1138,7 +1138,7 @@ export function HomePage({
       <HomeFeatureSection
         id="e-voting"
         title="E-Voting"
-        description="Daftar ini menampilkan event yang mengaktifkan E-Voting. Ketersediaan mengikuti konfigurasi event."
+        description="Pilih event untuk melihat E-Voting."
         events={votingEvents}
         error={contentErrors.events}
         loading={loading}
@@ -1147,7 +1147,7 @@ export function HomePage({
       <HomeFeatureSection
         id="e-ticketing"
         title="E-Ticketing"
-        description="Daftar ini menampilkan event yang mengaktifkan E-Ticketing. Informasi tiket mengikuti pengaturan masing-masing event."
+        description="Pilih event untuk melihat tiket."
         events={ticketingEvents}
         error={contentErrors.events}
         loading={loading}
@@ -1177,10 +1177,16 @@ function HomeFeatureSection({ id, title, description, events, error, loading, on
     {loading ? <p className="empty-inline">Memuat daftar event...</p>
       : events.length
         ? <>
-          <p className="home-feature-count">{events.length} event mengaktifkan fitur {title}.</p>
-          <ul className="home-feature-events">{events.slice(0, 6).map((event) => (
-            <li key={event.id}><strong>{event.name}</strong><span>{event.institution || event.category || "Event Rekap Baris"}</span></li>
-          ))}</ul>
+          <div className="public-event-card-grid">{events.slice(0, 6).map((event, index) => (
+            <EventDirectoryCard
+              key={event.id}
+              event={event}
+              index={index}
+              action={`Lihat ${title}`}
+              compact
+              onClick={onOpen}
+            />
+          ))}</div>
           {events.length > 6 && <p className="home-feature-count">Menampilkan 6 dari {events.length} event.</p>}
         </>
         : <p className="empty-inline">{error
@@ -1206,7 +1212,7 @@ function EventPage({ id, events, error, loading, search, setSearch, statusFilter
         <div className="event-directory-groups">
           {[["Event Belum Terlaksana", pendingEvents], ["Event Sudah Terlaksana", completedEvents]].map(([title, group]) => group.length > 0 && <section key={title} className="event-directory-group">
             <h2>{title}</h2>
-            <div className="event-grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{group.map((event, index) => <EventDirectoryCard key={event.id} event={event} index={index} onClick={() => onSelect(event)} action={event.isCompleted || event.status === "COMPLETED" ? "Lihat hasil" : "Lihat detail"} statusLabel={eventState(event)} />)}</div>
+            <div className="event-grid public-event-card-grid">{group.map((event, index) => <EventDirectoryCard key={event.id} event={event} index={index} onClick={() => onSelect(event)} action={event.isCompleted || event.status === "COMPLETED" ? "Lihat hasil" : "Lihat detail"} statusLabel={eventState(event)} />)}</div>
           </section>)}
         </div>
       ) : <EmptyState

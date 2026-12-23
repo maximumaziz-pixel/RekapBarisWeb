@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronDown, MapPin, Search, SlidersHorizontal, Trophy, Users } from 'lucide-react';
+import { CalendarDays, ChevronDown, MapPin, Search, SlidersHorizontal, Users } from 'lucide-react';
 import { formatDateDdMmYyyy } from '../utils/eventDates.js';
 
 const statusStyle = {
@@ -134,24 +134,22 @@ export default function EventsPage() {
         {loadError && <p className="mt-5 rounded-md border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-600" role="alert">{loadError}</p>}
 
         {!loading && !loadError && events.length ? (
-          <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="public-event-card-grid mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {events.map((event, index) => {
               const eventStatus = getEventStatus(event);
               return (
-              <article key={event.id} className="group overflow-hidden border border-brand-border bg-brand-card shadow-sm hud-card transition duration-200 hover:-translate-y-1 hover:border-brand-gold/70 hover:shadow-gold">
+              <article key={event.id} className="public-event-card group overflow-hidden border border-brand-border bg-brand-card shadow-sm hud-card transition duration-200 hover:-translate-y-1 hover:border-brand-gold/70 hover:shadow-gold">
                 <div className={`relative aspect-[3/4] overflow-hidden bg-gradient-to-br ${eventAccents[index % eventAccents.length]}`}>
                   <div className="bg-batik-pattern absolute inset-0 opacity-20" aria-hidden="true" />
-                  <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/70 to-transparent" />
-                  {event.posterUrl && <img className="absolute inset-0 h-full w-full object-cover" src={event.posterUrl} alt="" loading="lazy" decoding="async" />}
+                  {event.posterUrl
+                    ? <img className="absolute inset-0 h-full w-full object-cover object-center" src={event.posterUrl} alt="" loading="lazy" decoding="async" />
+                    : <div className="public-event-poster-fallback" aria-hidden="true"><img src="/branding/rekap-baris-symbol.png" alt="" /><span>REKAP BARIS<br />KOMPETISI BARIS-BERBARIS</span></div>}
                   <span className={`absolute right-3 top-3 rounded-full px-3 py-1 text-[11px] font-bold shadow ${statusStyle[eventStatus]}`}>{eventStatus}</span>
-                  <div className="absolute bottom-4 left-4 right-4">
-                    <Trophy className="mb-2 h-7 w-7 text-brand-gold" aria-hidden="true" />
-                    <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand-gold">{event.category || event.institution || 'Kompetisi'}</p>
-                    <h2 className="mt-1 line-clamp-2 text-lg font-bold text-white">{event.name}</h2>
-                  </div>
                 </div>
-                <div className="p-5">
-                  <div className="space-y-2 text-sm text-brand-muted">
+                <div className="public-event-card-body p-5">
+                  <p className="public-event-card-category text-xs font-bold uppercase tracking-[0.12em] text-brand-gold">{event.category || event.institution || 'Kompetisi'}</p>
+                  <h2 className="public-event-card-title mt-1 text-lg font-bold text-brand-text">{event.name}</h2>
+                  <div className="public-event-card-meta space-y-2 text-sm text-brand-muted">
                     <p className="flex items-start gap-2"><CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-brand-gold" aria-hidden="true" />{event.competitionDateRange || formatDate(event.startsAt)}</p>
                     <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-gold" aria-hidden="true" />{event.location || 'Lokasi belum ditentukan'}</p>
                     <p className="flex items-center gap-2"><Users className="h-4 w-4 text-brand-gold" aria-hidden="true" />{event.participants} peserta</p>

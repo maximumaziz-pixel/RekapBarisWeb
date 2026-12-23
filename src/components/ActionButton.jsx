@@ -12,9 +12,9 @@ const variants = {
 };
 
 const sizes = {
-  sm: 'min-h-11 sm:min-h-9 px-3.5 py-1.5 text-xs',
-  md: 'min-h-11 sm:min-h-10 px-4 py-2 text-sm',
-  lg: 'min-h-12 px-6 py-2.5 text-sm',
+  sm: 'action-button-size-sm min-h-9 px-3.5 py-1.5 text-xs',
+  md: 'action-button-size-md min-h-[42px] px-4 py-2 text-sm',
+  lg: 'action-button-size-lg min-h-12 px-6 py-2.5 text-sm',
 };
 
 export default function ActionButton({

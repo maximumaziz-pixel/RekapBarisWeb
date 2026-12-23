@@ -82,6 +82,30 @@ body {
   .button {
     min-height: 44px;
   }
+
+  .button.button-small {
+    min-height: 44px;
+  }
+
+  .button-small {
+    min-height: 44px;
+  }
+
+  .button.button-large {
+    min-height: 48px;
+  }
+
+  .icon-button,
+  .ui-icon-button {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .action-button-size-sm,
+  .action-button-size-md {
+    min-height: 44px;
+  }
 }
 
 h1,
@@ -3865,5 +3889,105 @@ a[class*="back-link"] { border-radius: 9999px !important; }
     border-radius: 8px;
     font-size: 11px;
     line-height: 1.35;
+  }
+}
+
+html body :is(
+  .approve-button,
+  .reject-button,
+  .delete-account-button,
+  .inventory-row > button,
+  .vote-button,
+  .participant-register .button,
+  .member-dashboard-tabs button,
+  .dashboard-heading .button,
+  .scoring-tier-picker button,
+  .scoring-config-icon-delete,
+  .scoring-config-level-actions .icon-button,
+  .scoring-preview-zero-cell button,
+  .preview-account-button,
+  .event-draft-section-title button,
+  .event-draft-add-date,
+  .event-poster-actions .button,
+  .event-poster-actions .approve-button,
+  .event-poster-actions .reject-button,
+  .voting-event-action,
+  .merch-orders-table .approve-button,
+  .merch-orders-table .reject-button,
+  .scoring-preview-score-button,
+  .participant-history-tier-tabs button,
+  .event-card-consistent .button,
+  .participant-roster-choice button,
+  .registration-modal-header > button,
+  .registration-file-preview header button,
+  .registration-file-actions button,
+  .registration-file-actions a,
+  .registration-rereg-roster a,
+  .auth-page-password button,
+  .participant-download-button,
+  .juri-event-card-footer button,
+  .participant-account-card button,
+  .participant-order-meta .participant-outline-button,
+  .participant-button-small,
+  .participant-roster-actions .participant-outline-button,
+  .participant-roster-actions .participant-button,
+  .participant-voice-note-item .participant-outline-button,
+  .participant-event-register
+) {
+  min-height: 36px !important;
+}
+
+html body .scoring-config-icon-delete {
+  min-width: 36px !important;
+}
+
+@media (pointer: coarse) {
+  html body :is(
+    .approve-button,
+    .reject-button,
+    .delete-account-button,
+    .inventory-row > button,
+    .vote-button,
+    .participant-register .button,
+    .member-dashboard-tabs button,
+    .dashboard-heading .button,
+    .scoring-tier-picker button,
+    .scoring-config-icon-delete,
+    .scoring-config-level-actions .icon-button,
+    .scoring-preview-zero-cell button,
+    .preview-account-button,
+    .event-draft-section-title button,
+    .event-draft-add-date,
+    .event-poster-actions .button,
+    .event-poster-actions .approve-button,
+    .event-poster-actions .reject-button,
+    .voting-event-action,
+    .merch-orders-table .approve-button,
+    .merch-orders-table .reject-button,
+    .scoring-preview-score-button,
+    .participant-history-tier-tabs button,
+    .event-card-consistent .button,
+    .participant-roster-choice button,
+    .registration-modal-header > button,
+    .registration-file-preview header button,
+    .registration-file-actions button,
+    .registration-file-actions a,
+    .registration-rereg-roster a,
+    .auth-page-password button,
+    .participant-download-button,
+    .juri-event-card-footer button,
+    .participant-account-card button,
+    .participant-order-meta .participant-outline-button,
+    .participant-button-small,
+    .participant-roster-actions .participant-outline-button,
+    .participant-roster-actions .participant-button,
+    .participant-voice-note-item .participant-outline-button,
+    .participant-event-register
+  ) {
+    min-height: 44px !important;
+  }
+
+  html body .scoring-config-icon-delete {
+    min-width: 44px !important;
   }
 }
