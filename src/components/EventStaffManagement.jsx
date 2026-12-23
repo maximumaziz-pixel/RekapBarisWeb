@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Plus, Shield, Trash2, Users } from "lucide-react";
+import { Check, Pencil, Plus, Shield, Trash2, Users, X } from "lucide-react";
+import IconButton from "./IconButton.jsx";
 
 const permissionOptions = [
   ["registrations", "Pendaftaran"],
@@ -178,15 +179,15 @@ export default function EventStaffManagement({ events = [], onRefresh }) {
                     }
                   }))} />{label}</label>)}
                 </div>}
-                <button className="button button-primary button-small" type="button" disabled={busy || !draft.permissions.length} onClick={() => saveAccess(entry.id)}>Simpan akses</button>
+                <IconButton icon={Check} variant="approve" label={`Simpan akses staf ${entry.user.name}`} disabled={busy || !draft.permissions.length} onClick={() => saveAccess(entry.id)} />
               </div>}
             </div>
             <div className="event-staff-entry-actions">
-              <button type="button" className="button button-outline button-small" disabled={busy} onClick={() => setEditing((current) => current[entry.id] ? (() => { const next = { ...current }; delete next[entry.id]; return next; })() : ({
+              <IconButton icon={draft ? X : Pencil} variant={draft ? "neutral" : "edit"} label={draft ? `Batalkan edit akses staf ${entry.user.name}` : `Edit akses staf ${entry.user.name}`} disabled={busy} onClick={() => setEditing((current) => current[entry.id] ? (() => { const next = { ...current }; delete next[entry.id]; return next; })() : ({
                 ...current,
                 [entry.id]: { division: entry.division, permissions: [...entry.permissions] }
-              }))}>{draft ? "Batal edit" : "Edit akses"}</button>
-              <button type="button" className="button button-outline button-small" disabled={busy} onClick={() => revoke(entry.id)}><Trash2 size={14} /> Cabut akses</button>
+              }))} />
+              <IconButton icon={Trash2} variant="danger" label={`Cabut akses staf ${entry.user.name}`} disabled={busy} onClick={() => revoke(entry.id)} />
             </div>
           </article>;
         }) : <p className="empty-inline">Belum ada staf untuk event ini.</p>}

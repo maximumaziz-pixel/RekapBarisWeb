@@ -4,7 +4,7 @@ import {
   ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Check, ClipboardList, Copy,
   ChevronDown, ChevronLeft, ChevronRight, Clock3, CreditCard, Download, Heart, House,
   Instagram, LayoutDashboard, LogIn, MapPin, Search,
-  ExternalLink, LogOut, Medal, Megaphone, Mic, Plus, ScanLine, ShieldCheck, Shirt, ShoppingBag, SlidersHorizontal, Sparkles, Ticket, TicketCheck, Trash2, Trophy, Upload, UserRound, Users, Vote,
+  ExternalLink, LoaderCircle, LogOut, Medal, Megaphone, Mic, Pencil, Plus, ScanLine, ShieldCheck, Shirt, ShoppingBag, SlidersHorizontal, Sparkles, Ticket, TicketCheck, Trash2, Trophy, Upload, UserRound, Users, Vote,
   X
 } from "lucide-react";
 import HeroSection from "./components/HeroSection.jsx";
@@ -29,6 +29,7 @@ import { compressImageFile } from "./utils/compress-image.js";
 import ProfileSettingsModal from "./components/ProfileSettingsModal.jsx";
 import EventDirectoryCard from "./components/EventDirectoryCard.jsx";
 import EventRowCard from "./components/EventRowCard.jsx";
+import IconButton from "./components/IconButton.jsx";
 import DateInput from "./components/DateInput.jsx";
 import { formatTimeInput } from "./components/TimeInput.jsx";
 import PWAInstallBanner from "../components/PWAInstallBanner";
@@ -2468,8 +2469,21 @@ function OrganizerEventRow({ event, onSaved }) {
         { label: "tanggal", value: event.schedules?.length ?? 0 },
       ]}
       actions={<div className="event-row-action-stack">
-        <button type="button" className="button button-outline event-row-cta" onClick={() => setEditing((value) => !value)}>{editing ? "Tutup editor" : "Edit detail"}</button>
-        <button type="button" className="button button-outline event-row-cta" disabled={reviewBusy} onClick={() => registrations === null ? loadRegistrations() : setRegistrations(null)}>{reviewBusy ? "Memuat pendaftar..." : registrations === null ? "Verifikasi pendaftar" : "Tutup pendaftar"}</button>
+        <IconButton
+          icon={editing ? X : Pencil}
+          variant={editing ? "neutral" : "edit"}
+          label={editing ? `Tutup editor event ${event.name}` : `Edit detail event ${event.name}`}
+          className="event-row-cta"
+          onClick={() => setEditing((value) => !value)}
+        />
+        <IconButton
+          icon={reviewBusy ? LoaderCircle : registrations === null ? Users : X}
+          variant={registrations === null ? "view" : "neutral"}
+          label={reviewBusy ? `Memuat pendaftar event ${event.name}` : registrations === null ? `Verifikasi pendaftar event ${event.name}` : `Tutup daftar pendaftar event ${event.name}`}
+          className="event-row-cta"
+          disabled={reviewBusy}
+          onClick={() => registrations === null ? loadRegistrations() : setRegistrations(null)}
+        />
       </div>}
     />
     {registrationError && <div className="form-alert form-alert-error" role="alert">{registrationError}</div>}
@@ -2483,8 +2497,8 @@ function OrganizerEventRow({ event, onSaved }) {
         </div>
         <span className={`state-badge state-${registration.status.toLowerCase()}`}>{registration.status}</span>
         {registration.status === "PENDING" && <div className="row-actions">
-          <button type="button" className="approve-button" disabled={reviewBusy} onClick={() => reviewRegistration(registration.id, "APPROVED")}><Check size={14} /> Setujui</button>
-          <button type="button" className="reject-button" disabled={reviewBusy} onClick={() => reviewRegistration(registration.id, "REJECTED")}><X size={14} /> Tolak</button>
+          <IconButton icon={Check} variant="approve" label={`Setujui pendaftaran ${registration.teamName || registration.participantName}`} disabled={reviewBusy} onClick={() => reviewRegistration(registration.id, "APPROVED")} />
+          <IconButton icon={X} variant="danger" label={`Tolak pendaftaran ${registration.teamName || registration.participantName}`} disabled={reviewBusy} onClick={() => reviewRegistration(registration.id, "REJECTED")} />
         </div>}
       </div>)}
     </div>}
@@ -2513,7 +2527,7 @@ function OrganizerEventForm({ eventForm, setEventForm, onEventCreate, busyId }) 
     ...eventForm,
     tiers: eventForm.tiers.map((tier) => tier.id === tierId ? { ...tier, [field]: value } : tier)
   });
-  return <article className="dashboard-panel organizer-event-panel"><PanelTitle kicker="PENGELOLAAN PENYELENGGARA" title="Ajukan event" text="Event baru ditinjau Tim Rekap sebelum dipublikasikan. Kamu hanya dapat mengubah event milik akun ini." />
+  return <article className="dashboard-panel organizer-event-panel"><PanelTitle kicker="PENGELOLAAN PENYELENGGARA" title="Ajukan event" text="Tim Rekap meninjau event sebelum publikasi. Hanya event akun ini yang dapat diubah." />
     <form className="event-admin-form" onSubmit={onEventCreate}>
       <label>Nama event<input required minLength="3" maxLength="150" value={eventForm.name} onChange={(event) => setEventForm({ ...eventForm, name: event.target.value })} /></label>
       <label>Asal satuan<input required minLength="2" maxLength="120" value={eventForm.institution} onChange={(event) => setEventForm({ ...eventForm, institution: event.target.value })} /></label>

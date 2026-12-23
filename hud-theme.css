@@ -4369,6 +4369,22 @@ html body :is(
   clip-path: none !important;
 }
 
+.organizer-dashboard-content :is(
+  .event-management-section,
+  .event-verify-detail,
+  .organizer-registration-row,
+  .event-staff-form,
+  .event-staff-permissions,
+  .event-staff-list > article,
+  .event-row-status,
+  .event-row-category,
+  .state-badge,
+  .event-poster-preview
+) {
+  border-radius: 0 !important;
+  clip-path: none !important;
+}
+
 .event-card-public-portrait,
 .public-event-card {
   display: flex;
