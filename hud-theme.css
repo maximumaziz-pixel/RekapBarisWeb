@@ -4750,3 +4750,133 @@ html body .icon-button.icon-button {
   background: rgb(154 52 18 / .2);
   border-color: rgb(251 146 60 / .45);
 }
+
+html body :is(.juri-dashboard, .juri-assessment-page, .juri-score-page) :is(
+  .juri-overview article,
+  .juri-event-card,
+  .juri-participant-list,
+  .juri-participant-row,
+  .juri-selected-event-panel,
+  .juri-score-identity,
+  .juri-score-form,
+  .juri-score-total,
+  .juri-score-display-number,
+  .juri-score-status,
+  .juri-scoring-badge,
+  .juri-draft-status,
+  .juri-connection-status,
+  .juri-event-assigned-category,
+  .juri-scoring-readiness-issue,
+  .juri-category-badge,
+  .event-row-status,
+  .event-row-category,
+  .juri-welcome-banner.dashboard-welcome-strip
+) {
+  border-radius: 0 !important;
+  clip-path: none !important;
+}
+
+html body .juri-dashboard .juri-welcome-banner .dashboard-welcome-meta,
+html body .juri-assessment-page .juri-participant-filters [role="tab"] > span {
+  border-radius: 0 !important;
+}
+
+html body .juri-score-page :is(
+  .juri-score-table-scroll,
+  .juri-modal,
+  .juri-confirm-participant,
+  .juri-confirm-total
+) {
+  border-radius: 0 !important;
+  clip-path: none !important;
+}
+
+html body .participant-app:has(.juri-dashboard, .juri-assessment-page, .juri-score-page) .participant-modal {
+  border-radius: 0 !important;
+  clip-path: none !important;
+}
+
+.juri-assessment-page .juri-event-view-button,
+.juri-participant-actions > .juri-draft-resend-button {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  flex: 0 0 40px;
+  justify-self: end;
+  align-self: center;
+  padding: 0;
+}
+
+.juri-draft-resend-button.is-loading svg {
+  animation: juri-spin .9s linear infinite;
+}
+
+@media (pointer: coarse) {
+  .juri-assessment-page .event-row-card.juri-event-card > .event-row-actions > .juri-event-view-button,
+  .juri-assessment-page .juri-participant-actions > .juri-draft-resend-button {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    flex-basis: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .juri-assessment-page .event-row-card.juri-event-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .juri-assessment-page .event-row-card.juri-event-card > .event-row-leading {
+    grid-column: 1 / -1;
+  }
+
+  .juri-assessment-page .event-row-card.juri-event-card > .event-row-content {
+    grid-column: 1;
+  }
+
+  .juri-assessment-page .event-row-card.juri-event-card > .event-row-actions {
+    display: flex;
+    width: auto;
+    grid-column: 2;
+    align-self: center;
+    justify-self: end;
+  }
+}
+
+:root:is(.dark, [data-theme="dark"]) :is(.juri-dashboard, .juri-assessment-page, .juri-score-page) .juri-connection-status.is-online {
+  color: #bbf7d0;
+  background: rgb(20 83 45 / .28);
+  border-color: rgb(74 222 128 / .45);
+}
+
+:root:is(.dark, [data-theme="dark"]) :is(.juri-dashboard, .juri-assessment-page, .juri-score-page) .juri-connection-status.is-offline {
+  color: #fecaca;
+  background: rgb(127 29 29 / .28);
+  border-color: rgb(248 113 113 / .45);
+}
+
+:root:is(.dark, [data-theme="dark"]) .juri-assessment-page .event-row-status {
+  color: #bfdbfe;
+  background: rgb(30 64 175 / .24);
+  border: 1px solid rgb(147 197 253 / .38);
+}
+
+:root:is(.dark, [data-theme="dark"]) .juri-assessment-page .event-row-status.is-active {
+  color: #bbf7d0;
+  background: rgb(20 83 45 / .28);
+  border-color: rgb(74 222 128 / .45);
+}
+
+:root:is(.dark, [data-theme="dark"]) .juri-assessment-page .juri-event-assigned-category {
+  color: #bfdbfe;
+  background: rgb(37 99 235 / .16);
+  border-color: rgb(147 197 253 / .35);
+}
+
+:root:is(.dark, [data-theme="dark"]) .juri-assessment-page .juri-scoring-readiness-issue {
+  color: #fde68a !important;
+  background: rgb(120 53 15 / .3);
+  border-color: rgb(251 191 36 / .4);
+}

@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarDays, CheckCircle2, Clock3, ClipboardList, GraduationCap, MapPin, RefreshCw, Send, Wifi, WifiOff } from 'lucide-react';
-import ActionButton from '../../src/components/ActionButton.jsx';
+import { CalendarDays, CheckCircle2, Clock3, ClipboardList, GraduationCap, LoaderCircle, MapPin, RefreshCw, Send, UsersRound, Wifi, WifiOff } from 'lucide-react';
+import IconButton from '../../src/components/IconButton.jsx';
 import EventRowCard from '../../src/components/EventRowCard.jsx';
 import { formatEventCompetitionDates } from '../../src/utils/eventDates.js';
 import { formatSchoolTeamName } from '../../src/utils/ranking-awards.js';
@@ -58,10 +58,13 @@ export function JuriEventsPage({ events, error }) {
           { label: 'peserta dinilai', value: `${scored}/${total}` },
           { label: 'belum dinilai', value: remaining },
         ]}
-        actions={<Link
-          className="juri-assessment-link is-primary"
+        actions={<IconButton
+          icon={UsersRound}
+          label={`Lihat peserta untuk ${event.name}`}
           href={`/juri/penilaian/peserta?eventId=${encodeURIComponent(event.id)}`}
-        >Lihat Peserta</Link>}
+          variant="view"
+          className="juri-event-view-button"
+        />}
       />)}
     </div> : !error && <div className="participant-empty"><p>Belum ada event aktif yang ditugaskan kepada Anda.</p></div>}
   </section>;
@@ -148,9 +151,17 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '' }) {
           <div className="juri-participant-actions">
             {hasDraft && <span className="juri-draft-status"><RefreshCw size={13} />Draft belum terkirim</span>}
             {draft
-              ? <ActionButton variant="accent" size="md" className="juri-input-score !h-12 !min-h-12 !rounded-full !px-4" type="button" disabled={busy || !isOnline} loading={busy} onClick={() => sendDraft(event, participant, draft)}>
-                <Send size={15} />{busy ? 'Mengirim...' : 'Kirim Ulang'}
-              </ActionButton>
+              ? <IconButton
+                icon={busy ? LoaderCircle : Send}
+                label={busy
+                  ? `Mengirim draft nilai ${participant.teamName || participant.name}`
+                  : `Kirim ulang draft nilai ${participant.teamName || participant.name}`}
+                variant="approve"
+                className={`juri-draft-resend-button${busy ? ' is-loading' : ''}`}
+                type="button"
+                disabled={busy || !isOnline}
+                onClick={() => sendDraft(event, participant, draft)}
+              />
               : <Link className={`juri-assessment-link is-primary${participant.scoringReady ? '' : ' is-disabled'}`} aria-disabled={!participant.scoringReady} href={href} onClick={(clickEvent) => { if (!participant.scoringReady) clickEvent.preventDefault(); }}>
                 <GraduationCap size={15} />{scored ? 'Ubah Nilai' : 'Input Nilai'}
               </Link>}
