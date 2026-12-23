@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CalendarDays, Check, ChevronRight, MapPin, Plus, Settings2, Ticket, Trash2, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, MapPin, Plus, Settings2, Ticket, Trash2, Users } from "lucide-react";
 import CompetitionParticipantCard from "./CompetitionParticipantCard.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 import EventRowCard from "./EventRowCard.jsx";
+import IconButton from "./IconButton.jsx";
+import ToggleSwitch from "./ToggleSwitch.jsx";
 
 const initialCategory = () => ({ id: "regular", name: "Reguler", price: 25000, quota: 100, active: true });
 
@@ -126,8 +128,15 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
   return <section className="dashboard-config-card">
     <header className="dashboard-config-heading dashboard-flow-heading">
       <span className="dashboard-config-icon"><Ticket size={19} /></span>
-      <div><span className="eyebrow">KONFIGURASI E-TICKETING</span><h2>{organizerMode ? "Ringkasan Penjualan Tiket" : "Manajemen E-Tiketing"}</h2><p>{organizerMode ? "Pantau penjualan dan atur kategori tiket untuk event milik Anda." : "Pilih event dan tingkatan untuk melihat daftar peserta; pengaturan harga khusus Admin."}</p></div>
-      {eventId && canManagePrice && <label className="feature-enable-toggle"><span>{featureEnabled ? "E-Tiketing Aktif" : "E-Tiketing Nonaktif"}</span><input type="checkbox" role="switch" checked={featureEnabled} disabled={busy} onChange={(event) => void toggleTicketingFeature(event.target.checked)} /></label>}
+      <div><span className="eyebrow">KONFIGURASI E-TICKETING</span><h2>{organizerMode ? "Ringkasan Penjualan Tiket" : "Manajemen E-Tiketing"}</h2><p>{organizerMode ? "Pantau penjualan dan kategori tiket." : "Pilih event dan tingkatan; harga dikelola Admin."}</p></div>
+      {eventId && canManagePrice && <ToggleSwitch
+        className="feature-enable-toggle"
+        checked={featureEnabled}
+        disabled={busy}
+        label={featureEnabled ? "E-Tiketing Aktif" : "E-Tiketing Nonaktif"}
+        ariaLabel="Status E-Tiketing"
+        onChange={(checked) => void toggleTicketingFeature(checked)}
+      />}
       {canManagePrice && <button className="button button-outline button-small dashboard-flow-settings" type="button" disabled={!eventId} onClick={() => setShowPriceSettings((visible) => !visible)}><Settings2 size={15} />Pengaturan E-Tiketing</button>}
     </header>
     <div className="event-flow-picker">
@@ -144,19 +153,31 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
             <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
           ]}
           metrics={[{ label: "regu terdaftar", value: event._count?.registrations ?? 0 }]}
-          actions={<button type="button" className="button button-outline event-row-cta" onClick={() => { setEventId(event.id); setTierId(""); setShowPriceSettings(false); }}>Pilih event <ChevronRight size={14} /></button>}
+          actions={<div className="ui-card-actions">
+            <IconButton icon={ArrowRight} variant="view" label={`Pilih event ${event.name}`} onClick={() => { setEventId(event.id); setTierId(""); setShowPriceSettings(false); }} />
+          </div>}
         />)}</div>
         {!events.length && <p className="empty-inline">Belum ada event yang dapat dikonfigurasi.</p>}
       </> : <div className="event-flow-selected">
         <span className="event-flow-selected-icon"><Ticket size={23} /></span>
         <div><strong>{selectedEvent?.name || "Event terpilih"}</strong><small><MapPin size={13} />{selectedEvent?.location || selectedEvent?.institution || "Event Rekap Baris"}</small></div>
-        <button className="button button-outline button-small" type="button" onClick={() => { setEventId(""); setTierId(""); setShowPriceSettings(false); }}><ArrowLeft size={14} /> Ganti Event</button>
+        <div className="ui-card-actions">
+          <IconButton icon={ArrowLeft} variant="neutral" label="Ganti event" onClick={() => { setEventId(""); setTierId(""); setShowPriceSettings(false); }} />
+        </div>
       </div>}
     </div>
     {eventId && <>
       <div className="event-flow-picker">
         <span className="eyebrow">2 · PILIH TINGKATAN</span>
-        <div className="event-flow-tier-grid">{tiers.map((tier) => <button key={tier.id} type="button" className={`event-flow-tier${tierId === tier.id ? " is-active" : ""}`} onClick={() => setTierId(tier.id)}><small>{tier.system === "GRAND_FINAL" ? "Grand Final" : "Tingkatan"}</small><strong>{tier.name}</strong></button>)}</div>
+        <div className="event-flow-tier-grid">{tiers.map((tier) => {
+          const selected = tierId === tier.id;
+          return <article key={tier.id} className={`event-flow-tier ui-account-row-card${selected ? " is-active" : ""}`}>
+            <span className="event-flow-tier-copy"><small>{tier.system === "GRAND_FINAL" ? "Grand Final" : "Tingkatan"}</small><strong>{tier.name}</strong></span>
+            <div className="ui-card-actions">
+              <IconButton icon={selected ? Check : ArrowRight} variant={selected ? "approve" : "view"} active={selected} label={`${selected ? "Tingkatan dipilih" : "Pilih tingkatan"} ${tier.name}`} onClick={() => setTierId(tier.id)} />
+            </div>
+          </article>;
+        })}</div>
         {!tiers.length && <p className="empty-inline">Event ini belum memiliki tingkatan penilaian.</p>}
       </div>
       {organizerMode && tierId && <div className="ticket-category-editor">
@@ -171,12 +192,25 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
         </> : <p className="empty-inline">Belum ada data tiket untuk event ini.</p>}
       </div>}
       {canManagePrice && showPriceSettings && <form className="ticket-category-editor" onSubmit={savePrices}>
-        {categories.map((category, index) => <div className="ticket-price-row" key={`${eventId}-${category.id}`}>
-          <label>Nama kategori<input required minLength="2" maxLength="40" value={category.name} onChange={(event) => updateCategory(index, "name", event.target.value)} aria-label={`Nama kategori tiket ${index + 1}`} /></label>
-          <label>Harga<input required type="number" min="1" max="100000000" value={category.price} onChange={(event) => updateCategory(index, "price", event.target.value)} aria-label={`Harga tiket ${category.name}`} /></label>
-          <label>Kuota<input type="number" min="0" max="1000000" value={category.quota || 0} onChange={(event) => updateCategory(index, "quota", event.target.value)} aria-label={`Kuota tiket ${category.name}`} /></label>
-          <label className="ticket-sale-toggle"><input type="checkbox" checked={category.active !== false} onChange={(event) => updateCategory(index, "active", event.target.checked)} /> Aktif dijual</label>
-          <button className="icon-button danger-icon-button" type="button" aria-label={`Hapus kategori ${category.name || index + 1}`} disabled={categories.length <= 1} onClick={() => setCategories((current) => current.filter((_, itemIndex) => itemIndex !== index))}><Trash2 size={15} /></button>
+        {categories.map((category, index) => <div className="ticket-price-row ui-account-row-card" key={`${eventId}-${category.id}`}>
+          <div className="ticket-price-fields">
+            <label>Nama kategori<input required minLength="2" maxLength="40" value={category.name} onChange={(event) => updateCategory(index, "name", event.target.value)} aria-label={`Nama kategori tiket ${index + 1}`} /></label>
+            <label>Harga<input required type="number" min="1" max="100000000" value={category.price} onChange={(event) => updateCategory(index, "price", event.target.value)} aria-label={`Harga tiket ${category.name}`} /></label>
+            <label>Kuota<input type="number" min="0" max="1000000" value={category.quota || 0} onChange={(event) => updateCategory(index, "quota", event.target.value)} aria-label={`Kuota tiket ${category.name}`} /></label>
+          </div>
+          <div className="ticket-price-controls">
+            <ToggleSwitch
+              className="ticket-sale-toggle"
+              checked={category.active !== false}
+              disabled={busy}
+              label="Aktif dijual"
+              ariaLabel={`Status penjualan kategori tiket ${category.name || index + 1}`}
+              onChange={(checked) => updateCategory(index, "active", checked)}
+            />
+            <div className="ui-card-actions">
+              <IconButton icon={Trash2} variant="danger" label={`Hapus kategori ${category.name || index + 1}`} disabled={categories.length <= 1 || busy} onClick={() => setCategories((current) => current.filter((_, itemIndex) => itemIndex !== index))} />
+            </div>
+          </div>
         </div>)}
         <button className="button button-outline button-small" type="button" disabled={categories.length >= 10} onClick={addCategory}><Plus size={15} /> Tambah kategori tiket</button>
         <button className="button button-primary button-small" type="submit" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Harga Tiket"} <Check size={15} /></button>

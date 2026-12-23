@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, CheckCircle2, QrCode, ScanLine, Search, XCircle } from "lucide-react";
+import { Camera, CameraOff, Check, CheckCircle2, Eye, QrCode, ScanLine, Search, X, XCircle } from "lucide-react";
+import IconButton from "./IconButton.jsx";
 
 export default function QRScanner({ onRequest, allowedTypes = ["registration", "ticket"] }) {
   const videoRef = useRef(null);
@@ -154,7 +155,7 @@ export default function QRScanner({ onRequest, allowedTypes = ["registration", "
   return <section className="dashboard-config-card qr-scanner-panel">
     <header className="dashboard-config-heading">
       <span className="dashboard-config-icon"><ScanLine size={19} /></span>
-      <div><span className="eyebrow">PEMINDAIAN QR</span><h2>QR Scanner</h2><p>Validasi daftar ulang peserta atau penukaran tiket dari kamera perangkat.</p></div>
+      <div><span className="eyebrow">PEMINDAIAN QR</span><h2>QR Scanner</h2><p>Validasi daftar ulang peserta atau tiket.</p></div>
     </header>
     <div className="qr-scanner-tabs" role="tablist" aria-label="Jenis QR yang dipindai">
       {allowedTypes.includes("registration") && <button type="button" role="tab" aria-selected={tab === "registration"} className={tab === "registration" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("registration"); setToken(""); setSearchQuery(""); setMatches([]); setResult(null); setError(""); }}>Scan Daftar Ulang Peserta</button>}
@@ -187,13 +188,21 @@ export default function QRScanner({ onRequest, allowedTypes = ["registration", "
         </button>
       </div>
       {matches.length > 0 && <ul className="qr-scanner-search-results">
-        {matches.map((match, index) => <li key={`${match.code}-${index}`}>
+        {matches.map((match, index) => <li className="ui-account-row-card" key={`${match.code}-${index}`}>
           <div><strong>{match.name || match.code}</strong><span>{match.code} · {match.eventName}</span></div>
-          <button className="button button-primary button-small" type="button" disabled={busy} onClick={() => {
-            setToken(match.token);
-            setMatches([]);
-            void validate(match.token);
-          }}>{match.alreadyUsed ? "Periksa status" : "Validasi"}</button>
+          <div className="ui-card-actions">
+            <IconButton
+              icon={match.alreadyUsed ? Eye : Check}
+              variant={match.alreadyUsed ? "view" : "approve"}
+              label={`${match.alreadyUsed ? "Periksa status" : "Validasi"} ${tab === "ticket" ? "tiket" : "peserta"}`}
+              disabled={busy}
+              onClick={() => {
+                setToken(match.token);
+                setMatches([]);
+                void validate(match.token);
+              }}
+            />
+          </div>
         </li>)}
       </ul>}
     </div>
@@ -203,7 +212,9 @@ export default function QRScanner({ onRequest, allowedTypes = ["registration", "
       <div><strong>{result.valid ? "Valid" : result.status === "already-used" ? "Sudah digunakan" : result.status === "expired" ? "Kedaluwarsa / belum berlaku" : "Tidak terdaftar atau tidak valid"}</strong><p>{result.message}</p>
         {result.details && <small>{result.details.teamName || result.details.buyerName || "Peserta"} · {result.details.event?.name || "Event"}</small>}
       </div>
-      <button className="icon-button" type="button" aria-label="Tutup hasil" onClick={() => setResult(null)}><XCircle size={17} /></button>
+      <div className="ui-card-actions">
+        <IconButton icon={X} variant="neutral" label="Tutup hasil" onClick={() => setResult(null)} />
+      </div>
     </div>}
     <button className="button button-outline button-small" type="button" onClick={() => { stopCamera(); setResult(null); setError(""); setToken(""); setSearchQuery(""); setMatches([]); }}>Siapkan pemindaian berikutnya</button>
   </section>;

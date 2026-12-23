@@ -1,9 +1,11 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, Check, ChevronRight, Pencil, Plus, Save, Trash2
+  ArrowLeft, ArrowRight, Check, ChevronRight, Pencil, Plus, Save, Trash2
 } from "lucide-react";
 import AssignJudgeModal from "./AssignJudgeModal.jsx";
 import JuriScoreTable from "./JuriScoreTable.jsx";
+import IconButton from "./IconButton.jsx";
+import ToggleSwitch from "./ToggleSwitch.jsx";
 import { formatTimeInput } from "./TimeInput.jsx";
 import { normalizeTieBreakerEntries } from "../utils/scoring-configuration.js";
 import {
@@ -897,11 +899,15 @@ export default function ScoringFormatConfiguration({
   });
 
   const announcement = <section className="scoring-wizard-panel">
-    <label className="scoring-config-field scoring-wizard-toggle"><span>Tampilkan pada akun peserta</span>
-      <input type="checkbox" checked={Boolean(draft.settings.announcement.enabled)} onChange={(event) => updateSettings((settings) => ({
-        announcement: { ...settings.announcement, enabled: event.target.checked }
-      }))} />
-    </label>
+    <ToggleSwitch
+      className="scoring-wizard-toggle"
+      checked={Boolean(draft.settings.announcement.enabled)}
+      disabled={busy}
+      label="Tampilkan pada akun peserta"
+      onChange={(enabled) => updateSettings((settings) => ({
+        announcement: { ...settings.announcement, enabled }
+      }))}
+    />
     <label className="scoring-config-field">Judul pengumuman<BufferedInput maxLength="120" value={draft.settings.announcement.title} onValueChange={(value) => updateSettings((settings) => ({
       announcement: { ...settings.announcement, title: value }
     }))} /></label>
@@ -935,7 +941,7 @@ export default function ScoringFormatConfiguration({
   let content = null;
   if (stage?.type === "tiers") content = <div className="scoring-wizard-panel">
     <div className="scoring-config-tier-head"><span>Nama tingkatan</span><span>Waktu tampil maksimal (MM:SS)</span><span>Format</span></div>
-    <div className="scoring-config-tier-rows">{tiers.map((tier, index) => <div className={`scoring-config-tier-row${selectedTierId === tier.id ? " is-selected" : ""}`} key={tier.id}>
+    <div className="scoring-config-tier-rows">{tiers.map((tier, index) => <div className={`scoring-config-tier-row ui-account-row-card${selectedTierId === tier.id ? " is-selected" : ""}`} key={tier.id}>
       <label className="scoring-config-field">Tingkatan {index + 1}
         <select value={tier.id} disabled={tierBusy} onChange={(event) => setSelectedTierId(event.target.value)}>
           {tiers.map((option) => <option key={option.id} value={option.id}>{option.name}{option.system === "GRAND_FINAL" ? " · Grand Final" : ""}</option>)}
@@ -947,10 +953,16 @@ export default function ScoringFormatConfiguration({
           onValueChange={(value) => onTiersChange?.((current) => current.map((item) => item.id === tier.id ? { ...item, maxPerformanceTime: formatTimeInput(value) } : item))} />
       </label>
       <div className="scoring-config-tier-format">
-        <button className={`button button-outline button-small${selectedTierId === tier.id ? " is-selected" : ""}`} type="button" disabled={tierBusy || busy} onClick={() => selectTier(tier.id)}>
-          {selectedTierId === tier.id ? <Check size={14} /> : <Pencil size={14} />}
-          {selectedTierId === tier.id ? "Format tingkatan dipilih" : "Atur format tingkatan ini"}
-        </button>
+        <div className="ui-card-actions">
+          <IconButton
+            icon={selectedTierId === tier.id ? Check : ArrowRight}
+            variant={selectedTierId === tier.id ? "approve" : "view"}
+            active={selectedTierId === tier.id}
+            label={`${selectedTierId === tier.id ? "Format tingkatan dipilih" : "Atur format tingkatan"} ${tier.name}`}
+            disabled={tierBusy || busy}
+            onClick={() => selectTier(tier.id)}
+          />
+        </div>
         <span className={`scoring-config-status${configuredTiers.some((item) => item.id === tier.id) ? " is-configured" : ""}`}>
           {configuredTiers.some((item) => item.id === tier.id) ? "Sudah diatur" : "Belum diatur"}
         </span>
@@ -973,10 +985,10 @@ export default function ScoringFormatConfiguration({
             : <option value="">Semua tingkatan sudah diatur</option>}
         </select>
       </label>
-      <button className="button button-primary button-small scoring-tier-apply-icon" type="button" title="Terapkan salinan format" aria-label="Terapkan salinan format" disabled={!selectedCopySourceId || !selectedCopyTargetId || busy}
-        onClick={applyTierConfiguration}>
-        <Check size={16} />
-      </button>
+      <div className="ui-card-actions">
+        <IconButton className="scoring-tier-apply-icon" icon={Check} variant="approve" label="Terapkan salinan format" disabled={!selectedCopySourceId || !selectedCopyTargetId || busy}
+          onClick={applyTierConfiguration} />
+      </div>
       <p>Sumber hanya menampilkan tingkatan dengan format selesai; tujuan hanya menampilkan tingkatan yang belum diatur.</p>
     </div>}
   </div>;
@@ -985,7 +997,8 @@ export default function ScoringFormatConfiguration({
       <label className="scoring-config-field">Unsur penilaian {index + 1}<BufferedInput value={category.name} maxLength="80" onValueChange={(value) => updateCategory(category.id, {
         name: value, rankingGroup: guessRankingGroup(value)
       })} /></label>
-      <button className="icon-button" type="button" aria-label={`Hapus unsur ${category.name}`} onClick={() => setDraft((current) => ({
+      <div className="ui-card-actions">
+        <IconButton icon={Trash2} variant="danger" label={`Hapus unsur ${category.name}`} onClick={() => setDraft((current) => ({
           ...current,
           categories: current.categories.filter((item) => item.id !== category.id),
           settings: {
@@ -1006,7 +1019,8 @@ export default function ScoringFormatConfiguration({
               entries: current.settings.tieBreakers.entries.filter((entry) => entry.selection?.categoryId !== category.id)
             }
           }
-        }))}><Trash2 size={15} /></button>
+        }))} />
+      </div>
     </div>)}</div>
     <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addCategory(); }}>
       <BufferedInput value={newCategory} onValueChange={setNewCategory} placeholder="Nama unsur penilaian" aria-label="Nama unsur penilaian" />
@@ -1020,12 +1034,14 @@ export default function ScoringFormatConfiguration({
         <label className="scoring-config-field">Bagian {groupIndex + 1}<BufferedInput value={group.name} maxLength="80" onValueChange={(value) => updateCategory(activeStageCategory.id, (current) => ({
           ...current, itemGroups: current.itemGroups.map((item) => item.id === group.id ? { ...item, name: value } : item)
         }))} /></label>
-        <button className="icon-button danger-icon-button" type="button" aria-label={`Hapus bagian ${group.name}`} title="Hapus bagian" disabled={activeStageCategory.itemGroups.length <= 1} onClick={() => updateCategory(activeStageCategory.id, (current) => {
+        <div className="ui-card-actions">
+          <IconButton icon={Trash2} variant="danger" label={`Hapus bagian ${group.name}`} disabled={activeStageCategory.itemGroups.length <= 1} onClick={() => updateCategory(activeStageCategory.id, (current) => {
           const removed = current.itemGroups.find((item) => item.id === group.id);
           const remaining = current.itemGroups.filter((item) => item.id !== group.id).map((item) => ({ ...item, items: [...item.items] }));
           remaining[0].items.push(...(removed?.items || []));
           return { ...current, itemGroups: remaining };
-        })}><Trash2 size={16} /></button>
+          })} />
+        </div>
       </div>)}
       <button className="button button-outline button-small" type="button" onClick={() => updateCategory(activeStageCategory.id, (current) => ({
         ...current, itemGroups: [...current.itemGroups, { id: `group-${crypto.randomUUID()}`, name: `Bagian ${current.itemGroups.length + 1}`, items: [] }]
@@ -1064,7 +1080,9 @@ export default function ScoringFormatConfiguration({
             ...category, scoreScales: { ...category.scoreScales, [item]: { ...(category.scoreScales[item] || defaultScale()), minScore: Number(value) || 0 } }
           }))} /></label>
         <div className="scoring-config-score-preview" aria-label={`Preview nilai untuk ${item}`}>{preview.map((value, index) => <span key={index}>{value}</span>)}</div>
-        <button className="icon-button danger-icon-button" type="button" aria-label={`Hapus item ${item}`} onClick={() => removeItem(item)}><Trash2 size={15} /></button>
+        <div className="ui-card-actions">
+          <IconButton icon={Trash2} variant="danger" label={`Hapus item ${item}`} onClick={() => removeItem(item)} />
+        </div>
       </div>;
     })}
     <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addItem(); }}>
@@ -1080,9 +1098,11 @@ export default function ScoringFormatConfiguration({
       <label className="scoring-config-field">Pengurangan nilai<BufferedInput type="number" min="0" step="1" value={penalty.value} onValueChange={(value) => setDraft((current) => ({
         ...current, penalties: current.penalties.map((item) => item.id === penalty.id ? { ...item, value: Number(value) || 0 } : item)
       }))} /></label>
-      <button className="button button-outline button-small" type="button" onClick={() => setDraft((current) => ({
+      <div className="ui-card-actions">
+        <IconButton icon={Trash2} variant="danger" label={`Hapus pinalti ${penalty.name}`} onClick={() => setDraft((current) => ({
         ...current, penalties: current.penalties.filter((item) => item.id !== penalty.id)
-      }))}><Trash2 size={14} /> Hapus pinalti</button>
+        }))} />
+      </div>
     </div>)}</div>
     <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addPenalty(); }}>
       <BufferedInput value={newPenalty.name} onValueChange={(value) => setNewPenalty((current) => ({ ...current, name: value }))} placeholder="Nama pinalti" />
@@ -1131,9 +1151,7 @@ export default function ScoringFormatConfiguration({
     </div>
   </div>;
   if (stage?.type === "tie-break") content = <div className="scoring-wizard-panel scoring-tie-break-panel">
-    <p className="scoring-tie-break-intro">
-      Atur prioritas pembanding secara berurutan. Jika nilai masih seri pada aturan pertama, sistem akan memeriksa aturan berikutnya.
-    </p>
+    <p className="scoring-tie-break-intro">Jika nilai seri, sistem memeriksa aturan pembanding secara berurutan.</p>
     <div className="scoring-tie-break-list">
       {tieBreakerGroups.map(({ type, entries }, groupIndex) => {
         const lastEntry = entries[entries.length - 1];
@@ -1158,14 +1176,16 @@ export default function ScoringFormatConfiguration({
                     ? { ...item, selection: parseTieBreaker(event.target.value) } : item) }
                 }))}>{tieOptions(entry.id)}</select>
               </label>
-              <button className="icon-button scoring-tie-remove" type="button" aria-label={`Hapus pembanding ${index + 1} untuk ${type}`} onClick={() => updateSettings((settings) => ({
+              <div className="ui-card-actions">
+                <IconButton className="scoring-tie-remove" icon={Trash2} variant="danger" label={`Hapus pembanding ${index + 1} untuk ${type}`} onClick={() => updateSettings((settings) => ({
                 tieBreakers: { ...settings.tieBreakers, entries: settings.tieBreakers.entries.filter((item) => item.id !== entry.id) }
-              }))}><Trash2 size={14} /></button>
+                }))} />
+              </div>
               {index < entries.length - 1 && <span className="scoring-tie-chain-arrow" aria-hidden="true">→</span>}
             </div>)}
-            <button className="scoring-tie-chain-add" type="button" aria-label={`Tambah pembanding lanjutan untuk ${type}`} title="Tambah pembanding berikutnya" disabled={!canAddFollowing} onClick={() => addTieBreaker(type)}>
-              <Plus size={16} /><span>Tambah</span>
-            </button>
+            <div className="ui-card-actions">
+              <IconButton className="scoring-tie-chain-add" icon={Plus} variant="add" label={`Tambah pembanding lanjutan untuk ${type}`} disabled={!canAddFollowing} onClick={() => addTieBreaker(type)} />
+            </div>
           </div>
           {entries.length === 0 && <span className="scoring-tie-break-empty">Belum ada pembanding.</span>}
         </div>;
@@ -1223,10 +1243,9 @@ export default function ScoringFormatConfiguration({
           <h4 id="score-level-heading">Edit Tabel Penilaian</h4>
           <p>Atur berapa kolom yang memakai setiap kategori nilai. Contoh: KS = 1 kolom, K = 2 kolom.</p>
         </div>
-        <button className="button button-outline button-small" type="button" onClick={() => setEditingTable((current) => !current)}>
-          <Pencil size={15} />{editingTable ? "Selesai Edit" : "Edit Tabel"}
-        </button>
-        <button className="button button-outline button-small" type="button" onClick={() => {
+        <div className="ui-card-actions">
+          <IconButton icon={editingTable ? Check : Pencil} variant={editingTable ? "approve" : "edit"} label={editingTable ? "Selesai edit tabel" : "Edit tabel"} onClick={() => setEditingTable((current) => !current)} />
+          <IconButton icon={Plus} variant="add" label="Tambah aturan nilai" onClick={() => {
           const nextIndex = draft.settings.columnNames.scoreLevels.length;
           updateSettings((settings) => ({
             columnNames: {
@@ -1240,7 +1259,8 @@ export default function ScoringFormatConfiguration({
             }
           }));
           setEditingScoreLevel(nextIndex);
-        }}><Plus size={15} /> Tambah aturan</button>
+          }} />
+        </div>
       </div>
       <label className="scoring-config-field scoring-table-header-input">Kop tabel penilaian
         <BufferedInput maxLength={120} value={draft.settings.columnNames.headerTitle || "FORM PENILAIAN JURI"} onValueChange={(value) => updateSettings((settings) => ({
@@ -1268,16 +1288,16 @@ export default function ScoringFormatConfiguration({
                   columnNames: { ...settings.columnNames, scoreLevels: settings.columnNames.scoreLevels.map((item, itemIndex) => itemIndex === index ? { ...item, columnCount: Math.max(1, Math.min(101, Number(value) || 1)) } : item) }
                 }))} />
                 : <span>{level.columnCount} kolom</span>}</td>
-              <td><div className="scoring-config-level-actions">
+              <td><div className="scoring-config-level-actions ui-card-actions">
                 {editing
-                  ? <button className="icon-button" type="button" aria-label={`Selesai mengedit ${level.name}`} onClick={() => setEditingScoreLevel(null)}><Check size={16} /></button>
-                  : <button className="icon-button" type="button" aria-label={`Edit ${level.name}`} onClick={() => setEditingScoreLevel(index)}><Pencil size={15} /></button>}
-                <button className="icon-button danger-icon-button" type="button" aria-label={`Hapus aturan ${level.name}`} disabled={draft.settings.columnNames.scoreLevels.length <= 1} onClick={() => {
+                  ? <IconButton icon={Check} variant="approve" label={`Selesai mengedit ${level.name}`} onClick={() => setEditingScoreLevel(null)} />
+                  : <IconButton icon={Pencil} variant="edit" label={`Edit ${level.name}`} onClick={() => setEditingScoreLevel(index)} />}
+                <IconButton icon={Trash2} variant="danger" label={`Hapus aturan ${level.name}`} disabled={draft.settings.columnNames.scoreLevels.length <= 1} onClick={() => {
                   updateSettings((settings) => ({
                     columnNames: { ...settings.columnNames, scoreLevels: settings.columnNames.scoreLevels.filter((_, itemIndex) => itemIndex !== index) }
                   }));
                   setEditingScoreLevel((current) => current === index ? null : current > index ? current - 1 : current);
-                }}><Trash2 size={15} /></button>
+                }} />
               </div></td>
             </tr>;
           })}</tbody>

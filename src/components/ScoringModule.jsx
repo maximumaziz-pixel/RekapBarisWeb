@@ -1,6 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import ActionButton from "./ActionButton.jsx";
+import IconButton from "./IconButton.jsx";
+import ToggleSwitch from "./ToggleSwitch.jsx";
 import JuriScoreTable from "./JuriScoreTable.jsx";
 import ScoringFormatConfiguration from "./ScoringFormatConfiguration.jsx";
 import RankingConfiguration from "./RankingConfiguration.jsx";
@@ -14,9 +16,9 @@ import {
 } from "../utils/ranking-awards.js";
 import LeaderboardCards from "./LeaderboardCards.jsx";
 import {
-  ArrowLeft, CalendarDays, Check, ChevronRight, ClipboardList, Clock3, Download,
-  Eraser, ExternalLink, FileText, Megaphone, Pencil, Printer, Redo2, RotateCcw,
-  Search, Trophy, Undo2, UsersRound, X, LockKeyhole, UnlockKeyhole, History
+  ArrowLeft, ArrowRight, CalendarDays, Check, ChevronRight, ClipboardList, Clock3, Download,
+  Eraser, ExternalLink, Eye, FileText, Megaphone, Pencil, Printer, Redo2, RotateCcw,
+  Search, Trophy, Undo2, UsersRound, X, UnlockKeyhole, History
 } from "lucide-react";
 import { formatDateDdMmYyyy, formatEventCompetitionDates } from "../utils/eventDates.js";
 import { buildParticipantScorePdf, buildZipArchive } from "../utils/scoring-export.js";
@@ -1498,38 +1500,54 @@ export default function ScoringModule({
           <input value={scoreEventSearch} onChange={(event) => setScoreEventSearch(event.target.value)} placeholder="Cari nama event..." aria-label="Cari nama event" />
         </label>}
         {!events.length ? <p className="empty-inline">Belum ada event tersedia.</p> : isAdminScoreEditor ? <div className="score-event-list">
-          {sortedEvents.filter((event) => `${event.name} ${event.institution || ""} ${event.location || ""}`.toLocaleLowerCase("id-ID").includes(scoreEventSearch.trim().toLocaleLowerCase("id-ID"))).map((event) => <article className="score-event-list-row" key={event.id}>
-            <span className="score-event-list-icon"><Trophy size={21} /></span>
-            <div className="score-event-list-copy">
-              <strong>{event.name}</strong>
-              <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}{event.location ? ` · ${event.location}` : ""}</span>
-              <small>{(event.tiers || []).map((tier) => tier.name).filter(Boolean).join(", ") || event.institution || "Tingkatan mengikuti konfigurasi nilai"}</small>
+          {sortedEvents.filter((event) => `${event.name} ${event.institution || ""} ${event.location || ""}`.toLocaleLowerCase("id-ID").includes(scoreEventSearch.trim().toLocaleLowerCase("id-ID"))).map((event) => <article className="score-event-list-row ui-account-row-card" key={event.id}>
+            <div className="score-event-row-identity">
+              <span className="score-event-list-icon"><Trophy size={21} /></span>
+              <div className="score-event-list-copy">
+                <strong>{event.name}</strong>
+                <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}{event.location ? ` · ${event.location}` : ""}</span>
+                <small>{(event.tiers || []).map((tier) => tier.name).filter(Boolean).join(", ") || event.institution || "Tingkatan mengikuti konfigurasi nilai"}</small>
+              </div>
             </div>
-            <span className={`score-event-status${event.isCompleted || event.status === "COMPLETED" ? " is-completed" : ""}`}>{event.isCompleted || event.status === "COMPLETED" ? "COMPLETED" : event.status || "APPROVED"}</span>
-            <button className="button button-primary score-event-select" type="button" onClick={() => {
+            <div className="score-event-row-controls">
+              <span className={`score-event-status${event.isCompleted || event.status === "COMPLETED" ? " is-completed" : ""}`}>{event.isCompleted || event.status === "COMPLETED" ? "COMPLETED" : event.status || "APPROVED"}</span>
+              <div className="ui-card-actions">
+                <IconButton icon={ArrowRight} variant="view" label={`Pilih event ${event.name}`} onClick={() => {
               setEventId(event.id);
               setTierId("");
               setSelectedParticipantId("");
               setScoreParticipantSearch("");
               setEventDetailOpen(true);
               setScoreEditorStage("tiers");
-            }}>Pilih Event <ChevronRight size={17} /></button>
+                }} />
+              </div>
+            </div>
           </article>)}
           {!sortedEvents.some((event) => `${event.name} ${event.institution || ""} ${event.location || ""}`.toLocaleLowerCase("id-ID").includes(scoreEventSearch.trim().toLocaleLowerCase("id-ID"))) && <p className="empty-inline">Tidak ada event yang cocok dengan pencarian.</p>}
         </div> : <div className="scoring-event-cards">
-          {events.map((event) => <button className="scoring-event-card event-card-consistent hud-card" type="button" key={event.id} onClick={() => {
-            setEventId(event.id);
-            setTierId("");
-            setSelectedParticipantId("");
-            setEventDetailOpen(true);
-            if (isRankedResultView) setLeaderboardStage("tiers");
-            if (isAdminScoreEditor) setScoreEditorStage("tiers");
-          }}>
-            <span className="scoring-event-logo">{event.posterUrl ? <img src={event.posterUrl} alt="" decoding="async" loading="lazy" /> : <img src="/branding/rekap-baris-symbol.png" alt="Rekap Baris" decoding="async" />}</span>
-            <strong>{event.name}</strong>
-            <small>{event.status}</small>
-            {isRankedResultView && <span className="leaderboard-event-action">{isAnnouncementView ? "Cek Pengumuman Event ini" : "Cek Leaderboard Event ini"} <ExternalLink size={14} /></span>}
-          </button>)}
+          {events.map((event) => <article className="scoring-event-card event-card-consistent hud-card ui-account-row-card" key={event.id}>
+            <span className="scoring-event-identity">
+              <span className="scoring-event-logo">{event.posterUrl ? <img src={event.posterUrl} alt="" decoding="async" loading="lazy" /> : <img src="/branding/rekap-baris-symbol.png" alt="Rekap Baris" decoding="async" />}</span>
+              <span className="scoring-event-copy"><strong>{event.name}</strong><small>{event.status}</small></span>
+            </span>
+            <div className="ui-card-actions">
+              <IconButton
+                icon={ArrowRight}
+                variant="view"
+                label={isRankedResultView
+                  ? `${isAnnouncementView ? "Lihat pengumuman" : "Lihat leaderboard"} ${event.name}`
+                  : `Pilih event ${event.name}`}
+                onClick={() => {
+                  setEventId(event.id);
+                  setTierId("");
+                  setSelectedParticipantId("");
+                  setEventDetailOpen(true);
+                  if (isRankedResultView) setLeaderboardStage("tiers");
+                  if (isAdminScoreEditor) setScoreEditorStage("tiers");
+                }}
+              />
+            </div>
+          </article>)}
         </div>}
       </section>
     )}
@@ -1542,59 +1560,53 @@ export default function ScoringModule({
       {!scoring ? <p className="empty-inline">Memuat tingkatan event...</p> : !(scoring.tiers || []).length
         ? <p className="empty-inline">Belum ada tingkatan penilaian untuk event ini.</p>
         : <div className="leaderboard-selection-grid leaderboard-tier-grid">
-          {scoring.tiers.map((tier) => <article className="leaderboard-selection-card" key={tier.id}>
-            <span className="leaderboard-selection-icon"><ClipboardList size={21} /></span>
-            <h4>{tier.name}{tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}</h4>
-            <div className={`score-tier-lock-state${tier.scoresLocked === true ? " is-locked" : ""}`}>
-              <span>{canManageTierLocks
-                ? tier.scoresLocked === true ? "Terkunci (Final)" : "Nilai dapat diubah"
-                : tier.scoresLocked === true ? "Terkunci final oleh Admin" : "Rekap penalti/waktu dapat diubah"}</span>
-              {canManageTierLocks && <button
-                className={`button button-small${tier.scoresLocked === true ? " button-outline" : " button-primary"}`}
-                type="button"
-                disabled={tierLockBusyId === tier.id}
-                aria-pressed={tier.scoresLocked === true}
-                onClick={() => void toggleTierLock(tier)}
-              >
-                {tier.scoresLocked === true ? <UnlockKeyhole size={15} /> : <LockKeyhole size={15} />}
-                {tierLockBusyId === tier.id ? "Menyimpan..." : tier.scoresLocked === true ? "Buka Kunci Nilai" : "Kunci Nilai Final"}
-              </button>}
+          {scoring.tiers.map((tier) => <article className="leaderboard-selection-card ui-account-row-card" key={tier.id}>
+            <div className="leaderboard-selection-copy">
+              <span className="leaderboard-selection-icon"><ClipboardList size={21} /></span>
+              <h4>{tier.name}{tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}</h4>
+              <div className={`score-tier-lock-state${tier.scoresLocked === true ? " is-locked" : ""}`}>
+                <span>{canManageTierLocks
+                  ? tier.scoresLocked === true ? "Terkunci (Final)" : "Nilai dapat diubah"
+                  : tier.scoresLocked === true ? "Terkunci final oleh Admin" : "Rekap penalti/waktu dapat diubah"}</span>
+                {canManageTierLocks && <ToggleSwitch
+                  checked={tier.scoresLocked === true}
+                  disabled={tierLockBusyId === tier.id}
+                  label="Kunci nilai"
+                  ariaLabel={tier.scoresLocked === true ? `Buka kunci nilai ${tier.name}` : `Kunci nilai ${tier.name}`}
+                  onChange={() => void toggleTierLock(tier)}
+                />}
+              </div>
+              <div className="participant-ranking-toggle">
+                <span className={`participant-ranking-toggle-badge${tier.participantRankingPublished === true ? " is-open" : ""}`}>
+                  Peringkat peserta: {tier.participantRankingPublished === true ? "Terbuka" : "Tertutup"}
+                </span>
+                {isAdmin && <ToggleSwitch
+                  checked={tier.participantRankingPublished === true}
+                  disabled={rankingPublicationBusyId === tier.id}
+                  label="Peringkat peserta"
+                  ariaLabel={tier.participantRankingPublished === true
+                    ? `Tutup peringkat peserta ${tier.name}`
+                    : `Buka peringkat peserta ${tier.name}`}
+                  onChange={() => void toggleParticipantRanking(tier)}
+                />}
+                <small>Rincian nilai juri tetap terlihat saat peringkat tertutup.</small>
+              </div>
             </div>
-            <div className="participant-ranking-toggle">
-              <span className={`participant-ranking-toggle-badge${tier.participantRankingPublished === true ? " is-open" : ""}`}>
-                Peringkat Peserta: {tier.participantRankingPublished === true ? "Terbuka" : "Tertutup"}
-              </span>
-              {isAdmin && <button
-                className="button button-outline button-small"
-                type="button"
-                disabled={rankingPublicationBusyId === tier.id}
-                aria-pressed={tier.participantRankingPublished === true}
-                onClick={() => void toggleParticipantRanking(tier)}
-              >
-                {rankingPublicationBusyId === tier.id
-                  ? "Menyimpan..."
-                  : tier.participantRankingPublished === true
-                    ? "Tutup Peringkat Peserta"
-                    : "Buka Peringkat Peserta"}
-              </button>}
-              <small>Saat ditutup, peserta tetap dapat melihat rincian nilai juri tanpa posisi peringkat sementara.</small>
-            </div>
-            <div className="admin-score-tier-actions">
-              <button className="button button-primary" type="button" onClick={() => { setTierId(tier.id); setSelectedParticipantId(""); setTab("recap"); setScoreEditorStage("roster"); }}>
-                <ClipboardList size={15} />{judgeScoresReadOnly ? "Lihat nilai & rekap waktu/penalti" : "Input Nilai & Penalti"}
-              </button>
-              <button className="button button-outline" type="button" onClick={() => { setTierId(tier.id); setTab("master"); setScoreEditorStage("master"); }}>
-                <Download size={15} /> Lihat Data Keseluruhan
-              </button>
-              <button className="button button-outline" type="button" onClick={() => { setTierId(tier.id); setTab("master"); setScoreEditorStage("judge-selection"); }}>
-                <UsersRound size={15} /> Lihat Data Per Juri
-              </button>
-              <button className="button button-outline" type="button" onClick={() => {
+            <div className="admin-score-tier-actions ui-card-actions">
+              <IconButton
+                icon={judgeScoresReadOnly ? Eye : Pencil}
+                variant={judgeScoresReadOnly ? "view" : "edit"}
+                label={judgeScoresReadOnly ? "Lihat nilai dan rekap waktu/penalti" : "Input nilai dan penalti"}
+                onClick={() => { setTierId(tier.id); setSelectedParticipantId(""); setTab("recap"); setScoreEditorStage("roster"); }}
+              />
+              <IconButton icon={ClipboardList} variant="view" label="Lihat data keseluruhan" onClick={() => { setTierId(tier.id); setTab("master"); setScoreEditorStage("master"); }} />
+              <IconButton icon={UsersRound} variant="view" label="Lihat data per juri" onClick={() => { setTierId(tier.id); setTab("master"); setScoreEditorStage("judge-selection"); }} />
+              <IconButton icon={FileText} variant="view" label="Lihat nilai setiap peserta" onClick={() => {
                 setTierId(tier.id);
                 setSelectedParticipantId("");
                 setScoreParticipantSearch("");
                 setScoreEditorStage("participants");
-              }}><FileText size={15} /> Nilai Setiap Peserta</button>
+              }} />
             </div>
           </article>)}
         </div>}
@@ -1823,12 +1835,22 @@ export default function ScoringModule({
           </p>}
           {participants.map((participant) => {
             const status = statusFor(participant);
-            return <div className="scoring-participant-row" key={participant.registrationId}>
+            return <div className="scoring-participant-row ui-account-row-card" key={participant.registrationId}>
               <div><strong>{participant.teamName || participant.participantName}</strong><small>{participant.teamName ? participant.participantName : "Peserta event"}</small></div>
               <span className={`scoring-entry-status ${status.className}`}>{status.label}</span>
-              <div className="admin-score-row-actions">
-                <button className="button button-outline button-small" type="button" onClick={() => { setSelectedParticipantId(participant.registrationId); setTab("recap"); setScoreEditHistory([]); setScoreEditFuture([]); setScoreEditorStage("scores"); }}><Pencil size={14} />{canEditJudgeScores ? "Edit nilai" : "Lihat nilai"}</button>
-                <button className="button button-outline button-small" type="button" onClick={() => { setSelectedParticipantId(participant.registrationId); setScoreEditorStage("penalties"); }}><Clock3 size={14} /> Input waktu &amp; penalti</button>
+              <div className="admin-score-row-actions ui-card-actions">
+                <IconButton
+                  icon={canEditJudgeScores ? Pencil : Eye}
+                  variant={canEditJudgeScores ? "edit" : "view"}
+                  label={`${canEditJudgeScores ? "Edit nilai" : "Lihat nilai"} ${participant.teamName || participant.participantName}`}
+                  onClick={() => { setSelectedParticipantId(participant.registrationId); setTab("recap"); setScoreEditHistory([]); setScoreEditFuture([]); setScoreEditorStage("scores"); }}
+                />
+                <IconButton
+                  icon={Clock3}
+                  variant="edit"
+                  label={`Input waktu dan penalti ${participant.teamName || participant.participantName}`}
+                  onClick={() => { setSelectedParticipantId(participant.registrationId); setScoreEditorStage("penalties"); }}
+                />
               </div>
             </div>;
           })}
@@ -1843,11 +1865,15 @@ export default function ScoringModule({
       {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat daftar juri...</p> : !judges.length
         ? <p className="empty-inline">Belum ada juri yang ditugaskan.</p>
         : <div className="leaderboard-selection-grid leaderboard-tier-grid">
-          {judges.map((judge) => <article className="leaderboard-selection-card" key={judge.id}>
-            <span className="leaderboard-selection-icon"><ClipboardList size={21} /></span>
-            <h4>{labelOf(judge)}</h4>
-            <p>{(judge.categoryIds || []).map((categoryId) => config?.categories?.find((category) => category.id === categoryId)?.name).filter(Boolean).join(", ")}</p>
-            <button className="button button-outline" type="button" onClick={() => { setSelectedJudgeId(judge.id); setScoreEditorStage("judge-master"); }}><Download size={15} /> Tampilkan master data juri</button>
+          {judges.map((judge) => <article className="leaderboard-selection-card ui-account-row-card" key={judge.id}>
+            <div className="leaderboard-selection-copy">
+              <span className="leaderboard-selection-icon"><ClipboardList size={21} /></span>
+              <h4>{labelOf(judge)}</h4>
+              <p>{(judge.categoryIds || []).map((categoryId) => config?.categories?.find((category) => category.id === categoryId)?.name).filter(Boolean).join(", ")}</p>
+            </div>
+            <div className="ui-card-actions">
+              <IconButton icon={Eye} variant="view" label={`Tampilkan master data juri ${labelOf(judge)}`} onClick={() => { setSelectedJudgeId(judge.id); setScoreEditorStage("judge-master"); }} />
+            </div>
           </article>)}
         </div>}
     </section>}
@@ -1858,37 +1884,41 @@ export default function ScoringModule({
         <button className="button button-outline button-small" type="button" onClick={() => { setEventDetailOpen(false); setLeaderboardStage("events"); }}>Kembali</button>
       </div>
       <p className="leaderboard-selection-description">{isAnnouncementView
-        ? <>Berikut ini pengumuman dari <strong>{scoring?.event.name || selectedEvent?.name || "event"}</strong> yang disusun berdasarkan tingkatan.</>
-        : "Berikut leaderboard event yang disusun berdasarkan tingkatan."}</p>
+        ? <>Pengumuman <strong>{scoring?.event.name || selectedEvent?.name || "event"}</strong> per tingkatan.</>
+        : "Leaderboard event per tingkatan."}</p>
       {!scoring ? <p className="empty-inline">Memuat tingkatan event...</p> : !(scoring.tiers || []).length
         ? <p className="empty-inline">Belum ada tingkatan penilaian untuk event ini.</p>
         : <div className="leaderboard-selection-grid leaderboard-tier-grid">
-          {scoring.tiers.map((tier) => <article className="leaderboard-selection-card hud-card" key={tier.id}>
-            <span className="leaderboard-selection-icon"><Trophy size={21} /></span>
-            <h4>{tier.name}{tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}</h4>
-            {isAdminLeaderboard && <div className="leaderboard-publication-settings">
-              <div>
-                <span>Aktivasi Leaderboard</span>
-                <strong>{tier.leaderboardPublic === true ? "Publik" : "Privat"}</strong>
-                <button className="button button-outline button-small" type="button" disabled={busy}
-                  aria-pressed={tier.leaderboardPublic === true}
-                  onClick={() => savePublicationSetting(tier, "leaderboardPublic")}>
-                  {tier.leaderboardPublic === true ? "Jadikan Privat" : "Aktifkan Publik"}
-                </button>
-              </div>
-              <div>
-                <span>Umumkan Hasil Perlombaan</span>
-                <strong>{tier.announcementPublished === true ? "Sudah diumumkan" : "Belum diumumkan"}</strong>
-                <button className="button button-outline button-small" type="button" disabled={busy}
-                  aria-pressed={tier.announcementPublished === true}
-                  onClick={() => savePublicationSetting(tier, "announcementPublished")}>
-                  {tier.announcementPublished === true ? "Batalkan Pengumuman" : "Umumkan Hasil"}
-                </button>
-              </div>
-            </div>}
-            <button className="button button-outline" type="button" onClick={() => { setTierId(tier.id); setLeaderboardStage("types"); }}>
-              {isAnnouncementView ? "Tampilkan Pengumuman" : "Tampilkan Leaderboard"} <ExternalLink size={15} />
-            </button>
+          {scoring.tiers.map((tier) => <article className="leaderboard-selection-card hud-card ui-account-row-card" key={tier.id}>
+            <div className="leaderboard-selection-copy">
+              <span className="leaderboard-selection-icon"><Trophy size={21} /></span>
+              <h4>{tier.name}{tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}</h4>
+              {isAdminLeaderboard && <div className="leaderboard-publication-settings">
+                <div>
+                  <span>Leaderboard {tier.leaderboardPublic === true ? "publik" : "privat"}</span>
+                  <ToggleSwitch
+                    checked={tier.leaderboardPublic === true}
+                    disabled={busy}
+                    label="Publik"
+                    ariaLabel={tier.leaderboardPublic === true ? `Jadikan leaderboard ${tier.name} privat` : `Aktifkan leaderboard publik ${tier.name}`}
+                    onChange={() => savePublicationSetting(tier, "leaderboardPublic")}
+                  />
+                </div>
+                <div>
+                  <span>{tier.announcementPublished === true ? "Hasil sudah diumumkan" : "Hasil belum diumumkan"}</span>
+                  <ToggleSwitch
+                    checked={tier.announcementPublished === true}
+                    disabled={busy}
+                    label="Umumkan hasil"
+                    ariaLabel={tier.announcementPublished === true ? `Batalkan pengumuman ${tier.name}` : `Umumkan hasil ${tier.name}`}
+                    onChange={() => savePublicationSetting(tier, "announcementPublished")}
+                  />
+                </div>
+              </div>}
+            </div>
+            <div className="ui-card-actions">
+              <IconButton icon={Eye} variant="view" label={`${isAnnouncementView ? "Tampilkan pengumuman" : "Tampilkan leaderboard"} ${tier.name}`} onClick={() => { setTierId(tier.id); setLeaderboardStage("types"); }} />
+            </div>
           </article>)}
         </div>}
     </section>}
@@ -1899,22 +1929,22 @@ export default function ScoringModule({
         <button className="button button-outline button-small" type="button" onClick={() => setLeaderboardStage("tiers")}>Kembali</button>
       </div>
       <p className="leaderboard-selection-description">{isAnnouncementView
-        ? "Kategori dan nomor juara mengikuti susunan pada Konfigurasi Peringkat. Jika nilai sama, urutan mengikuti tie-break yang telah diatur."
-        : "Jenis nilai mengikuti kategori dan formula pada Konfigurasi Nilai event. Jika nilai sama, urutan mengikuti tie-break yang telah diatur."}</p>
+        ? "Kategori dan tie-break mengikuti Konfigurasi Peringkat."
+        : "Kategori, formula, dan tie-break mengikuti Konfigurasi Nilai."}</p>
         {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat kategori peringkat untuk tingkatan yang dipilih...</p> : !selectableLeaderboardTypes.length
           ? <p className="empty-inline">{isAnnouncementView ? "Belum ada susunan kategori peringkat yang dikonfigurasi untuk tingkatan ini." : "Belum ada kategori atau jenis nilai yang dikonfigurasi untuk tingkatan ini."}</p>
         : <div className="leaderboard-selection-grid leaderboard-type-grid">
-          {isAnnouncementView && <article className="leaderboard-selection-card">
-            <h4>Pengumuman Seluruh Kejuaraan</h4>
-            <button className="button button-outline" type="button" onClick={() => { setTab("all"); setLeaderboardStage("table"); }}>
-              Tampilkan Pengumuman <ExternalLink size={15} />
-            </button>
+          {isAnnouncementView && <article className="leaderboard-selection-card ui-account-row-card">
+            <div className="leaderboard-selection-copy"><h4>Pengumuman Seluruh Kejuaraan</h4></div>
+            <div className="ui-card-actions">
+              <IconButton icon={Eye} variant="view" label="Tampilkan pengumuman seluruh kejuaraan" onClick={() => { setTab("all"); setLeaderboardStage("table"); }} />
+            </div>
           </article>}
-          {selectableLeaderboardTypes.map((card) => <article className="leaderboard-selection-card hud-card" key={card.id}>
-            <h4>{card.categoryName}</h4>
-            <button className="button button-outline" type="button" onClick={() => { setTab(card.tabId); setLeaderboardStage("table"); }}>
-              {isAnnouncementView ? "Tampilkan Pengumuman" : "Tampilkan Leaderboard"} <ExternalLink size={15} />
-            </button>
+          {selectableLeaderboardTypes.map((card) => <article className="leaderboard-selection-card hud-card ui-account-row-card" key={card.id}>
+            <div className="leaderboard-selection-copy"><h4>{card.categoryName}</h4></div>
+            <div className="ui-card-actions">
+              <IconButton icon={Eye} variant="view" label={`${isAnnouncementView ? "Tampilkan pengumuman" : "Tampilkan leaderboard"} ${card.categoryName}`} onClick={() => { setTab(card.tabId); setLeaderboardStage("table"); }} />
+            </div>
           </article>)}
         </div>}
     </section>}
@@ -2023,10 +2053,12 @@ export default function ScoringModule({
           {!selectedParticipantId && !isAdminScoreEditor ? <div className="scoring-participant-list">
               {participants.map((participant) => {
                 const status = statusFor(participant);
-                return <div className="scoring-participant-row" key={participant.registrationId}>
+                return <div className="scoring-participant-row ui-account-row-card" key={participant.registrationId}>
                   <div><strong>{participant.teamName || participant.participantName}</strong><small>{participant.teamName ? participant.participantName : "Peserta event"}</small></div>
                   <span className={`scoring-entry-status ${status.className}`}>{status.label}</span>
-                  <button className="button button-outline button-small" type="button" onClick={() => setSelectedParticipantId(participant.registrationId)}>Input nilai</button>
+                  <div className="ui-card-actions">
+                    <IconButton icon={Pencil} variant="edit" label={`Input nilai ${participant.teamName || participant.participantName}`} onClick={() => setSelectedParticipantId(participant.registrationId)} />
+                  </div>
                 </div>;
               })}
             </div> : <div className="scoring-rows">
@@ -2486,7 +2518,7 @@ export default function ScoringModule({
             <button className="button button-outline button-small" type="button" onClick={() => setScoreEditorStage("tiers")}><ArrowLeft size={14} /> Kembali ke tingkatan</button>
             <button className="button button-outline button-small" type="button" onClick={() => printScoringSheet("#admin-master-table", scoreEditorStage === "judge-master" ? "Master Data Per Juri" : "Master Data Keseluruhan", scoreEditorStage === "judge-master" ? `Master data juri ${labelOf(judges.find((judge) => judge.id === selectedJudgeId) || {})}` : "Master data keseluruhan")}><Printer size={15} /> Cetak / PDF</button>
           </> : <>
-            <ActionButton variant="accent" size="md" className="!h-12 !min-h-12 md:!h-11 md:!min-h-11" type="button" onClick={() => exportResults(tab === "master" ? scoring?.masterParticipants || participants : (scoring?.rankings || []).find((item) => item.id === tab)?.participants || [])}><Download size={15} /> Unduh CSV</ActionButton><a className="button button-outline button-small" href="/?view=account" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Akun peserta</a><button className="button button-outline button-small" type="button" onClick={() => setEventDetailOpen(false)}>Kembali ke daftar event</button>
+            <ActionButton variant="accent" size="md" type="button" onClick={() => exportResults(tab === "master" ? scoring?.masterParticipants || participants : (scoring?.rankings || []).find((item) => item.id === tab)?.participants || [])}><Download size={15} /> Unduh CSV</ActionButton><a className="button button-outline button-small" href="/?view=account" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Akun peserta</a><button className="button button-outline button-small" type="button" onClick={() => setEventDetailOpen(false)}>Kembali ke daftar event</button>
           </>}
         </>}
       </div></div>
@@ -2723,7 +2755,7 @@ export default function ScoringModule({
             </>;
           }
           if (isAdminLeaderboard) {
-            return <div className="scoring-table-scroll rounded-2xl border border-slate-200/80 dark:border-white/10 [&_.scoring-master-table_th]:px-4 [&_.scoring-master-table_th]:py-3 [&_.scoring-master-table_td]:px-4 [&_.scoring-master-table_td]:py-3">
+            return <div className="scoring-table-scroll rounded-none border border-slate-200/80 dark:border-white/10 [&_.scoring-master-table_th]:px-4 [&_.scoring-master-table_th]:py-3 [&_.scoring-master-table_td]:px-4 [&_.scoring-master-table_td]:py-3">
               <div className="scoring-result-table-head"><span>PERINGKAT {selectedLeaderboardType?.name || resultTabLabel}</span><span>{group?.comparisonLabel ? `Pembanding: ${group.comparisonLabel}` : "Nilai terbesar ke terkecil"}</span></div>
               <LeaderboardCards items={resultParticipants.map((participant) => ({
                 id: participant.registrationId,
@@ -2809,7 +2841,7 @@ export default function ScoringModule({
           </div>;
         })()}
       {isRankedResultView && <div className="leaderboard-print-actions">
-        <ActionButton variant="accent" size="md" className="!h-12 !min-h-12 md:!h-11 md:!min-h-11" type="button" onClick={printLeaderboard}><Download size={16} /> Ekspor sebagai PDF</ActionButton>
+        <ActionButton variant="accent" size="md" type="button" onClick={printLeaderboard}><Download size={16} /> Ekspor sebagai PDF</ActionButton>
       </div>}
     </section>}
   </div>;

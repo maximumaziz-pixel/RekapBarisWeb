@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Check, Copy, Pencil, Plus, Trash2
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Copy, Pencil, Plus, Trash2
 } from "lucide-react";
 import { formatSchoolTeamName } from "../utils/ranking-awards.js";
+import IconButton from "./IconButton.jsx";
 
 const RANKING_STAGES = ["tiers", "categories", "assignments", "preview"];
 const MANUAL_VALUE = "manual";
@@ -450,7 +451,7 @@ export default function RankingConfiguration({
         {tiers.map((tier, index) => {
           const configured = Array.isArray(tier.configuration?.settings?.rankingAwards?.categories)
             && tier.configuration.settings.rankingAwards.categories.length > 0;
-          return <article className={`ranking-tier-card${tier.id === selectedTierId ? " is-selected" : ""}`} key={tier.id}>
+          return <article className={`ranking-tier-card ui-account-row-card${tier.id === selectedTierId ? " is-selected" : ""}`} key={tier.id}>
           <label className="scoring-config-field">Tingkatan {index + 1}
             <select value={tier.id} disabled={tierBusy} onChange={(event) => setSelectedTierId(event.target.value)}>
               {tiers.map((option) => <option key={option.id} value={option.id}>{option.name}{option.system === "GRAND_FINAL" ? " · Grand Final" : ""}</option>)}
@@ -458,11 +459,15 @@ export default function RankingConfiguration({
             {tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}
           </label>
           <span className={`ranking-tier-config-status${configured ? " is-configured" : ""}`}>{configured ? "Sudah Diatur" : "Belum Diatur"}</span>
-          <div className="ranking-tier-actions">
-            <button className={`button button-outline button-small${selectedTierId === tier.id ? " is-selected" : ""}`} type="button" disabled={tierBusy || busy} onClick={() => setSelectedTierId(tier.id)}>
-              {selectedTierId === tier.id ? <Check size={14} /> : <Pencil size={14} />}
-              {selectedTierId === tier.id ? "Format tingkatan dipilih" : "Atur format tingkatan ini"}
-            </button>
+          <div className="ranking-tier-actions ui-card-actions">
+            <IconButton
+              icon={selectedTierId === tier.id ? Check : ArrowRight}
+              variant={selectedTierId === tier.id ? "approve" : "view"}
+              active={selectedTierId === tier.id}
+              label={`${selectedTierId === tier.id ? "Format tingkatan dipilih" : "Atur format tingkatan"} ${tier.name}`}
+              disabled={tierBusy || busy}
+              onClick={() => setSelectedTierId(tier.id)}
+            />
           </div>
         </article>;
         })}
@@ -498,9 +503,11 @@ export default function RankingConfiguration({
           <label className="scoring-config-field">Kategori {categoryIndex + 1}
             <input maxLength="80" value={category.name} onChange={(event) => updateCategory(category.id, { name: event.target.value })} />
           </label>
-          <button className="icon-button danger-icon-button" type="button" aria-label={`Hapus ${category.name || `kategori ${categoryIndex + 1}`}`} onClick={() => setDraft((current) => ({
+          <div className="ui-card-actions">
+            <IconButton icon={Trash2} variant="danger" label={`Hapus ${category.name || `kategori ${categoryIndex + 1}`}`} onClick={() => setDraft((current) => ({
             ...current, categories: current.categories.filter((item) => item.id !== category.id)
-          }))}><Trash2 size={15} /></button>
+            }))} />
+          </div>
         </div>
         <div className="ranking-placement-list">
           {category.placements.map((placement, placementIndex) => <div className="ranking-placement-name-row" key={placement.id}>
@@ -508,12 +515,16 @@ export default function RankingConfiguration({
               <input maxLength="100" placeholder={`${category.name} ${placementIndex + 1}`} value={placement.name}
                 onChange={(event) => updatePlacement(category.id, placement.id, { name: event.target.value })} />
             </label>
-            <button className="icon-button danger-icon-button" type="button" aria-label={`Hapus nomor kategori ${placementIndex + 1}`} onClick={() => updateCategory(category.id, {
+            <div className="ui-card-actions">
+              <IconButton icon={Trash2} variant="danger" label={`Hapus nomor kategori ${placementIndex + 1}`} onClick={() => updateCategory(category.id, {
               placements: category.placements.filter((item) => item.id !== placement.id)
-            })}><Trash2 size={15} /></button>
+              })} />
+            </div>
           </div>)}
         </div>
-        <button className="button button-outline button-small" type="button" onClick={() => addPlacement(category.id)}><Plus size={15} /> Tambah nomor kategori</button>
+        <div className="ui-card-actions">
+          <IconButton icon={Plus} variant="add" label={`Tambah nomor kategori untuk ${category.name || categoryIndex + 1}`} onClick={() => addPlacement(category.id)} />
+        </div>
       </article>)}
       <button className="button button-outline button-small ranking-add-category" type="button" onClick={addCategory}><Plus size={15} /> Tambah kategori</button>
     </div>}

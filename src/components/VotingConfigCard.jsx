@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CalendarDays, Check, ChevronRight, MapPin, Settings2, Users, Vote } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, MapPin, Settings2, Users, Vote } from "lucide-react";
 import CompetitionParticipantCard from "./CompetitionParticipantCard.jsx";
 import TimeInput from "./TimeInput.jsx";
 import DateInput from "./DateInput.jsx";
 import EventRowCard from "./EventRowCard.jsx";
+import IconButton from "./IconButton.jsx";
+import ToggleSwitch from "./ToggleSwitch.jsx";
 import {
   formatEventCompetitionDates,
   formatWibDateTime,
@@ -203,8 +205,15 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
   return <section className="dashboard-config-card">
     <header className="dashboard-config-heading dashboard-flow-heading">
       <span className="dashboard-config-icon"><Vote size={19} /></span>
-      <div><span className="eyebrow">KONFIGURASI E-VOTING</span><h2>Nominasi Pasukan Terpopuler</h2><p>{organizerMode ? "Atur nominasi hanya untuk event milik Anda." : "Pilih event, tingkatan, dan peserta dari konfigurasi peserta lomba."}</p></div>
-      {eventId && <label className="feature-enable-toggle"><span>{featureEnabled ? "E-Voting Aktif" : "E-Voting Nonaktif"}</span><input type="checkbox" role="switch" checked={featureEnabled} disabled={busy} onChange={(event) => void toggleVotingFeature(event.target.checked)} /></label>}
+      <div><span className="eyebrow">KONFIGURASI E-VOTING</span><h2>Nominasi Pasukan Terpopuler</h2><p>{organizerMode ? "Atur nominasi event yang Anda kelola." : "Pilih event, tingkatan, dan peserta lomba."}</p></div>
+      {eventId && <ToggleSwitch
+        className="feature-enable-toggle"
+        checked={featureEnabled}
+        disabled={busy}
+        label={featureEnabled ? "E-Voting Aktif" : "E-Voting Nonaktif"}
+        ariaLabel="Status E-Voting"
+        onChange={(checked) => void toggleVotingFeature(checked)}
+      />}
       {canManagePrice && <button className="button button-outline button-small dashboard-flow-settings" type="button" disabled={!eventId} onClick={() => setShowPriceSettings((visible) => !visible)}><Settings2 size={15} />Pengaturan E-Voting</button>}
     </header>
     <div className="event-flow-picker">
@@ -221,19 +230,31 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
             <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
           ]}
           metrics={[{ label: "regu terdaftar", value: event._count?.registrations ?? 0 }]}
-          actions={<button type="button" className="button button-outline event-row-cta" onClick={() => { setEventId(event.id); setTierId(""); setShowPriceSettings(false); }}>Pilih event <ChevronRight size={14} /></button>}
+          actions={<div className="ui-card-actions">
+            <IconButton icon={ArrowRight} variant="view" label={`Pilih event ${event.name}`} onClick={() => { setEventId(event.id); setTierId(""); setShowPriceSettings(false); }} />
+          </div>}
         />)}</div>
         {!events.length && <p className="empty-inline">Belum ada event yang dapat dikonfigurasi.</p>}
       </> : <div className="event-flow-selected">
         <span className="event-flow-selected-icon"><Vote size={23} /></span>
         <div><strong>{selectedEvent?.name || "Event terpilih"}</strong><small><MapPin size={13} />{selectedEvent?.location || selectedEvent?.institution || "Event Rekap Baris"}</small></div>
-        <button className="button button-outline button-small" type="button" onClick={() => { setEventId(""); setTierId(""); setShowPriceSettings(false); }}><ArrowLeft size={14} /> Ganti Event</button>
+        <div className="ui-card-actions">
+          <IconButton icon={ArrowLeft} variant="neutral" label="Ganti event" onClick={() => { setEventId(""); setTierId(""); setShowPriceSettings(false); }} />
+        </div>
       </div>}
     </div>
     {eventId && <>
       <div className="event-flow-picker">
         <span className="eyebrow">2 · PILIH TINGKATAN</span>
-        <div className="event-flow-tier-grid">{tiers.map((tier) => <button key={tier.id} type="button" className={`event-flow-tier${tierId === tier.id ? " is-active" : ""}`} onClick={() => { setTierId(tier.id); setSelectedIds(savedIdsByTier[tier.id] || []); }}><small>{tier.system === "GRAND_FINAL" ? "Grand Final" : "Tingkatan"}</small><strong>{tier.name}</strong></button>)}</div>
+        <div className="event-flow-tier-grid">{tiers.map((tier) => {
+          const selected = tierId === tier.id;
+          return <article key={tier.id} className={`event-flow-tier ui-account-row-card${selected ? " is-active" : ""}`}>
+            <span className="event-flow-tier-copy"><small>{tier.system === "GRAND_FINAL" ? "Grand Final" : "Tingkatan"}</small><strong>{tier.name}</strong></span>
+            <div className="ui-card-actions">
+              <IconButton icon={selected ? Check : ArrowRight} variant={selected ? "approve" : "view"} active={selected} label={`${selected ? "Tingkatan dipilih" : "Pilih tingkatan"} ${tier.name}`} onClick={() => { setTierId(tier.id); setSelectedIds(savedIdsByTier[tier.id] || []); }} />
+            </div>
+          </article>;
+        })}</div>
         {!tiers.length && <p className="empty-inline">Event ini belum memiliki tingkatan penilaian.</p>}
         {tiers.length > 0 && <div className="voting-tier-deadline-list">
           {tiers.map((tier) => {

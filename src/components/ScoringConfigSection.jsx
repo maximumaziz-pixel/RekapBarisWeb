@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, MapPin, SlidersHorizontal, ChevronLeft, ChevronRight, Save } from "lucide-react";
+import { ArrowRight, CalendarDays, MapPin, SlidersHorizontal, ChevronLeft, ChevronRight, Save } from "lucide-react";
 import ScoringModule from "./ScoringModule.jsx";
 import DashboardConfigModal from "./DashboardConfigModal.jsx";
 import EventRowCard from "./EventRowCard.jsx";
+import IconButton from "./IconButton.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
 export default function ScoringConfigSection({ events = [], saveActionRef, onSaveActionReady, initialCard = "", onReturnDashboard, variant = "scoring" }) {
@@ -93,9 +94,16 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
             <><MapPin size={14} />{event.location || event.institution || "Lokasi belum ditentukan"}</>,
           ]}
           metrics={[{ label: "regu terdaftar", value: event._count?.registrations ?? 0 }]}
-          actions={<button className="button button-outline event-row-cta" type="button" onClick={() => setEventId(event.id)}>
-            {isRanking ? configured ? "Edit konfigurasi peringkat" : "Atur konfigurasi peringkatnya" : configured ? "Edit konfigurasi" : "Atur penilaian"}
-          </button>}
+          actions={<div className="ui-card-actions">
+            <IconButton
+              icon={ArrowRight}
+              variant="view"
+              label={isRanking
+                ? configured ? "Edit konfigurasi peringkat" : "Atur konfigurasi peringkat"
+                : configured ? "Edit konfigurasi penilaian" : "Atur penilaian"}
+              onClick={() => setEventId(event.id)}
+            />
+          </div>}
         />;
       })}
     </div> : <div className="event-empty-state"><CalendarDays size={22} /><p>Belum ada event aktif yang dapat dikonfigurasi.</p></div>}

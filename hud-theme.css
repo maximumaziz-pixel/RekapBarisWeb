@@ -4715,3 +4715,22 @@ html body .icon-button.icon-button {
     min-height: 44px;
   }
 }
+
+:root:is(.dark, [data-theme="dark"]) .qr-scanner-panel .qr-scan-result.is-valid {
+  color: #bbf7d0;
+  background: rgb(22 101 52 / .2);
+  border-color: rgb(74 222 128 / .45);
+}
+
+:root:is(.dark, [data-theme="dark"]) .qr-scanner-panel .qr-scan-result.is-invalid,
+:root:is(.dark, [data-theme="dark"]) .qr-scanner-panel .qr-scan-result.is-already-used {
+  color: #fecaca;
+  background: rgb(153 27 27 / .2);
+  border-color: rgb(248 113 113 / .45);
+}
+
+:root:is(.dark, [data-theme="dark"]) .qr-scanner-panel .qr-scan-result.is-expired {
+  color: #fed7aa;
+  background: rgb(154 52 18 / .2);
+  border-color: rgb(251 146 60 / .45);
+}
