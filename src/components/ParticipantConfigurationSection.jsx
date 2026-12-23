@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, LoaderCircle, MapPin, Save, Trash2, Trophy, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, LoaderCircle, MapPin, Save, Trash2, Trophy, Users, X } from "lucide-react";
 import ScoringPhaseSelector from "./ScoringPhaseSelector.jsx";
 import EventRowCard from "./EventRowCard.jsx";
+import IconButton from "./IconButton.jsx";
 import { resolveScoringPhaseTier } from "../utils/scoring-phases.js";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 
@@ -204,7 +205,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
           <><MapPin size={14} />{event.location || "Lokasi belum ditentukan"}</>,
         ]}
         metrics={[{ label: "regu terdaftar", value: event._count?.registrations ?? event.participants ?? 0 }]}
-        actions={<button className="button button-outline event-row-cta" type="button" onClick={() => { setEventId(event.id); setSelectedTierId(""); setSelectedPhaseTierId(""); }}>Atur peserta <ArrowRight size={15} /></button>}
+        actions={<div className="ui-card-actions"><IconButton icon={ArrowRight} label={`Atur peserta ${event.name}`} variant="view" onClick={() => { setEventId(event.id); setSelectedTierId(""); setSelectedPhaseTierId(""); }} /></div>}
       />)}
     </div> : <div className="participant-config-empty">Belum ada event aktif yang dapat dikonfigurasi.</div> : <>
       <div className="participant-config-list-heading">
@@ -223,10 +224,11 @@ export default function ParticipantConfigurationSection({ events = [] }) {
                 <div className="participant-tier-selection-heading"><h2>Pilih tingkatan lomba</h2><p>Pilih tingkatan untuk melihat dan mengatur nomor tampil regu.</p></div>
                 <div className="participant-tier-card-grid">{data.tiers.filter((tier) => tier.system !== "GRAND_FINAL").map((tier) => {
                   const count = data.participantAssignments.filter((participant) => participant.tierId === tier.id).length;
-                  return <button className={`participant-tier-card hud-card${selectedTierId === tier.id ? " is-active" : ""}`} type="button" key={tier.id} onClick={() => { setSelectedTierId(tier.id); setSelectedPhaseTierId(tier.id); }}>
+                  return <article className={`participant-tier-card hud-card${selectedTierId === tier.id ? " is-active" : ""}`} key={tier.id}>
                     <Trophy size={20} />
                     <span><strong>{tier.name}</strong><small>{count} regu{tier.system === "GRAND_FINAL" ? " · GRAND FINAL" : ""}</small></span>
-                  </button>;
+                    <div className="ui-card-actions"><IconButton icon={selectedTierId === tier.id ? Check : ArrowRight} label={`${selectedTierId === tier.id ? "Tingkatan terpilih" : "Pilih tingkatan"} ${tier.name}`} variant={selectedTierId === tier.id ? "approve" : "view"} active={selectedTierId === tier.id} onClick={() => { setSelectedTierId(tier.id); setSelectedPhaseTierId(tier.id); }} /></div>
+                  </article>;
                 })}</div>
               </div>
                   {selectedTier && hasGrandFinal && <ScoringPhaseSelector
@@ -260,14 +262,16 @@ export default function ParticipantConfigurationSection({ events = [] }) {
                       <option value={grandFinalTier.id}>PESERTA GRAND FINAL</option>
                     </select>
                   </label>}
-                  <button
-                    className="participant-config-delete"
-                    type="button"
-                    disabled={saving || deleting}
-                    onClick={() => setDeleteTarget(participant)}
-                    aria-label={`Hapus peserta ${participant.teamName || participant.participantName}`}
-                    title="Hapus peserta"
-                  ><Trash2 size={15} /><span>Hapus</span></button>
+                  <div className="ui-card-actions">
+                    <IconButton
+                      icon={Trash2}
+                      className="participant-config-delete"
+                      variant="danger"
+                      disabled={saving || deleting}
+                      onClick={() => setDeleteTarget(participant)}
+                      label={`Hapus peserta ${participant.teamName || participant.participantName}`}
+                    />
+                  </div>
                 </article>) : <div className="participant-config-empty">Belum ada regu pada tingkatan ini. Pilih tingkatan regu lain untuk memindahkannya.</div>}
                 <div className="participant-config-save-actions">
                   <button className="button button-primary" type="button" disabled={saving || !hasDraftChanges} onClick={saveParticipantChanges}>

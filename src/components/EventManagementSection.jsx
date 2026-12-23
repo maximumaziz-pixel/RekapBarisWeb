@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Check, ChevronRight, CalendarDays, Eye, FileText, MapPin, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, CalendarDays, Download, Eye, FileText, MapPin, Pencil, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "../utils/eventDates.js";
 import DateInput from "./DateInput.jsx";
 import EventRowCard from "./EventRowCard.jsx";
+import IconButton from "./IconButton.jsx";
+import ToggleSwitch from "./ToggleSwitch.jsx";
 
 const MAX_EVENT_TIERS = 10;
 
@@ -37,6 +39,16 @@ function eventStatusLabel(event) {
     : event.status === "APPROVED" ? "Terverifikasi"
     : event.status === "REJECTED" ? "Ditolak"
       : "Belum terverifikasi";
+}
+
+function downloadFile(url, filename) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.rel = "noreferrer";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
 }
 
 export default function EventManagementSection({
@@ -261,6 +273,19 @@ export default function EventManagementSection({
     }
   };
 
+  const completionSwitch = (event) => {
+    const completed = Boolean(event.isCompleted) || event.status === "COMPLETED";
+    const label = completed ? `Buka kembali event ${event.name}` : `Tandai event ${event.name} terlaksana`;
+    return <ToggleSwitch
+      checked={completed}
+      disabled={!["APPROVED", "COMPLETED"].includes(event.status) || completionBusyId === event.id}
+      ariaLabel={label}
+      title={label}
+      size="sm"
+      onChange={() => markEventCompleted(event)}
+    />;
+  };
+
   if (view === "create" || view === "edit") {
     return (
       <section className="event-management-section event-draft-section hud-card">
@@ -326,10 +351,10 @@ export default function EventManagementSection({
                     })} />
                     <small>Gunakan format dd-mm-yyyy.</small>
                   </label>
-                  {(eventForm.tiers || []).length > 1 && <button type="button" className="event-tier-remove" aria-label={`Hapus ${tier.name}`} onClick={() => setEventForm({
+                  {(eventForm.tiers || []).length > 1 && <IconButton icon={Trash2} label={`Hapus tingkatan ${tier.name}`} variant="danger" className="event-tier-remove" onClick={() => setEventForm({
                     ...eventForm,
                     tiers: eventForm.tiers.filter((item) => item.id !== tier.id)
-                  })}><Trash2 size={15} /></button>}
+                  })} />}
                 </div>
               ))}
             </div>
@@ -369,17 +394,18 @@ export default function EventManagementSection({
       ["Jadwal", formatEventCompetitionDates(event)],
       ["Lokasi", event.location]
     ];
+    const openDocument = (url) => window.open(url, "_blank", "noopener,noreferrer");
     const renderFiles = (snapshot, label) => <div className="event-registration-preview-files">
-      {snapshot.teamLogoUrl && <div><a href={snapshot.teamLogoUrl} target="_blank" rel="noreferrer"><img src={snapshot.teamLogoUrl} alt={`Logo pasukan ${label}`} decoding="async" loading="lazy" /><span>Logo pasukan · {label}</span></a><a className="event-proof-link" href={snapshot.teamLogoUrl} download={`logo-pasukan-${label}.jpg`}>Unduh</a></div>}
-      {snapshot.supportingDocumentUrl && <div><a className="event-registration-preview-document" href={snapshot.supportingDocumentUrl} target="_blank" rel="noreferrer"><FileText size={17} />Dokumen pendukung · {label}</a><a className="event-proof-link" href={snapshot.supportingDocumentUrl} download={`dokumen-pendukung-${label}`}>Unduh</a></div>}
+      {snapshot.teamLogoUrl && <div><img src={snapshot.teamLogoUrl} alt={`Logo pasukan ${label}`} decoding="async" loading="lazy" /><span>Logo pasukan · {label}</span><div className="ui-card-actions"><IconButton icon={Eye} label={`Lihat logo pasukan ${label}`} variant="view" onClick={() => openDocument(snapshot.teamLogoUrl)} /><IconButton icon={Download} label={`Unduh logo pasukan ${label}`} variant="approve" onClick={() => downloadFile(snapshot.teamLogoUrl, `logo-pasukan-${label}.jpg`)} /></div></div>}
+      {snapshot.supportingDocumentUrl && <div><span className="event-registration-preview-document"><FileText size={17} />Dokumen pendukung · {label}</span><div className="ui-card-actions"><IconButton icon={Eye} label={`Lihat dokumen pendukung ${label}`} variant="view" onClick={() => openDocument(snapshot.supportingDocumentUrl)} /><IconButton icon={Download} label={`Unduh dokumen pendukung ${label}`} variant="approve" onClick={() => downloadFile(snapshot.supportingDocumentUrl, `dokumen-pendukung-${label}`)} /></div></div>}
     </div>;
     const renderMembers = (members, label) => <section className="event-registration-preview-roster">
       <h3>{label} <small>{members.length} personil</small></h3>
       {members.length ? <div className="event-registration-preview-member-list">{members.map((member, index) => <article key={member.id || `${label}-${index}`}>
         <span>{index + 1}</span>
-        {member.photoUrl ? <a href={member.photoUrl} target="_blank" rel="noreferrer"><img src={member.photoUrl} alt={`Foto ${member.name}`} decoding="async" loading="lazy" /></a> : <Users size={20} />}
+        {member.photoUrl ? <img src={member.photoUrl} alt={`Foto ${member.name}`} decoding="async" loading="lazy" /> : <Users size={20} />}
         <span><strong>{member.name}</strong><small>NISN {member.nisn || "—"} · {member.position || "PASUKAN"} · {member.gender || "Jenis kelamin belum diisi"}</small></span>
-        {member.photoUrl && <a className="event-proof-link" href={member.photoUrl} download={`foto-${member.name || index + 1}.jpg`}>Unduh foto</a>}
+        {member.photoUrl && <div className="ui-card-actions"><IconButton icon={Eye} label={`Lihat foto ${member.name}`} variant="view" onClick={() => openDocument(member.photoUrl)} /><IconButton icon={Download} label={`Unduh foto ${member.name}`} variant="approve" onClick={() => downloadFile(member.photoUrl, `foto-${member.name || index + 1}.jpg`)} /></div>}
       </article>)}</div> : <p>Belum ada data personil.</p>}
     </section>;
 
@@ -388,7 +414,7 @@ export default function EventManagementSection({
       <dl>{detailRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "—"}</dd></div>)}</dl>
       <div className="event-registration-preview-documents">
         <h3>Berkas verifikasi</h3>
-        {registration.paymentProofUrl && <div><a className="event-registration-preview-document" href={registration.paymentProofUrl} target="_blank" rel="noreferrer"><FileText size={17} />Bukti pembayaran pendaftaran</a><a className="event-proof-link" href={registration.paymentProofUrl} download="bukti-pembayaran-pendaftaran">Unduh</a></div>}
+        {registration.paymentProofUrl && <div><span className="event-registration-preview-document"><FileText size={17} />Bukti pembayaran pendaftaran</span><div className="ui-card-actions"><IconButton icon={Eye} label="Lihat bukti pembayaran" variant="view" onClick={() => openDocument(registration.paymentProofUrl)} /><IconButton icon={Download} label="Unduh bukti pembayaran" variant="approve" onClick={() => downloadFile(registration.paymentProofUrl, "bukti-pembayaran-pendaftaran")} /></div></div>}
         {renderFiles({ teamLogoUrl: registration.teamLogoUrl, supportingDocumentUrl: registration.supportingDocumentUrl }, "terverifikasi")}
         {!registration.paymentProofUrl && !registration.teamLogoUrl && !registration.supportingDocumentUrl && <p>Tidak ada dokumen pendaftaran yang tersimpan.</p>}
       </div>
@@ -421,17 +447,17 @@ export default function EventManagementSection({
             const tierRegistrations = registrations.filter((registration) => (registration.scoringTierId || tiers[0]?.id || "default") === tier.id);
             const pendingCount = tierRegistrations.filter((registration) => registration.status === "PENDING").length;
             const reRegistrationCount = tierRegistrations.filter((registration) => registration.reRegistrationStatus === "PENDING").length;
-            return <button className="event-registration-tier-card hud-card" type="button" key={tier.id} onClick={() => {
-              setSelectedTierId(tier.id);
-              setView("verify");
-            }}>
+            return <article className="event-registration-tier-card hud-card" key={tier.id}>
               <span><strong>{tier.name}</strong><small>{tierRegistrations.length} peserta</small></span>
               <span className="event-registration-tier-counts">
                 <small>{pendingCount} verifikasi</small>
                 <small>{reRegistrationCount} daftar ulang</small>
               </span>
-              <ChevronRight size={17} />
-            </button>;
+              <div className="ui-card-actions"><IconButton icon={ArrowRight} label={`Pilih tingkatan ${tier.name}`} variant="view" onClick={() => {
+                setSelectedTierId(tier.id);
+                setView("verify");
+              }} /></div>
+            </article>;
           })}</div> : <div className="event-empty-state"><Users size={22} /><p>Event ini belum memiliki tingkatan atau pendaftar.</p></div>}
       </section>
     );
@@ -452,18 +478,18 @@ export default function EventManagementSection({
           <div className="event-verify-name"><strong>{selectedEvent.name}</strong><span>{eventStatusLabel(selectedEvent)}</span></div>
           {rosterError && <p className="form-alert form-alert-error">{rosterError}</p>}
           {registrationOnly && rosterBusy && <div className="event-roster-loading"><span className="loader-orbit" />Memuat data pendaftar...</div>}
-          {!registrationOnly && !organizerMode && (rosterBusy ? <div className="event-roster-loading"><span className="loader-orbit" />Memuat data...</div> : <div className="event-verify-actions">
-            {!hideRegistrationReview && <button type="button" onClick={() => openVerify(selectedEvent.id)}><Users size={15} /> Cek data pendaftar</button>}
+          {!registrationOnly && !organizerMode && (rosterBusy ? <div className="event-roster-loading"><span className="loader-orbit" />Memuat data...</div> : <div className="event-verify-actions ui-card-actions">
+            {!hideRegistrationReview && <IconButton icon={Eye} label={`Cek data pendaftar ${selectedEvent.name}`} variant="view" onClick={() => openVerify(selectedEvent.id)} />}
             {selectedEvent.status === "PENDING" && <>
-              <button type="button" className="approve-button" onClick={() => onEventStatus(selectedEvent.id, "APPROVED")}><Check size={15} /> Setujui</button>
-              <button type="button" className="reject-button" onClick={() => onEventStatus(selectedEvent.id, "REJECTED")}><X size={15} /> Tolak</button>
+              <IconButton icon={Check} label={`Setujui event ${selectedEvent.name}`} variant="approve" onClick={() => onEventStatus(selectedEvent.id, "APPROVED")} />
+              <IconButton icon={X} label={`Tolak event ${selectedEvent.name}`} variant="danger" onClick={() => onEventStatus(selectedEvent.id, "REJECTED")} />
             </>}
           </div>)}
-          {organizerMode && ["APPROVED", "COMPLETED"].includes(selectedEvent.status) && <div className="event-verify-actions">
-            <button type="button" className="button button-outline" onClick={() => markEventCompleted(selectedEvent)}><Check size={15} /> {selectedEvent.status === "COMPLETED" || selectedEvent.isCompleted ? "Buka kembali event" : "Tandai event telah terlaksana"}</button>
+          {organizerMode && ["APPROVED", "COMPLETED"].includes(selectedEvent.status) && <div className="event-verify-actions ui-card-actions">
+            {completionSwitch(selectedEvent)}
           </div>}
-          {!organizerMode && !registrationOnly && ["APPROVED", "COMPLETED"].includes(selectedEvent.status) && <div className="event-verify-actions">
-            <button type="button" className="button button-outline" onClick={() => markEventCompleted(selectedEvent)}><Check size={15} /> {selectedEvent.status === "COMPLETED" || selectedEvent.isCompleted ? "Buka kembali event" : "Tandai event telah terlaksana"}</button>
+          {!organizerMode && !registrationOnly && ["APPROVED", "COMPLETED"].includes(selectedEvent.status) && <div className="event-verify-actions ui-card-actions">
+            {completionSwitch(selectedEvent)}
           </div>}
           {!rosterBusy && visibleRegistrations.length > 0 && <div className="event-verify-registration-list">
             {visibleRegistrations.map((registration) => <article className="event-verify-registration" key={registration.id}>
@@ -475,20 +501,22 @@ export default function EventManagementSection({
                 <small>Biaya pendaftaran: {new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(registration.registrationFee || 0)}</small>
                 {registration.user?.email && <small>{registration.user.email}</small>}
                 {registration.user?.phone && <small>{registration.user.phone}</small>}
-                {registration.hasPaymentProof && <a className="event-proof-link" href={`/api/registrations/${encodeURIComponent(registration.id)}/payment-proof`} target="_blank" rel="noreferrer">Lihat bukti pembayaran</a>}
+                {registration.hasPaymentProof && <div className="ui-card-actions"><IconButton icon={Eye} label={`Lihat bukti pembayaran ${registration.teamName || registration.participantName}`} variant="view" onClick={() => window.open(`/api/registrations/${encodeURIComponent(registration.id)}/payment-proof`, "_blank", "noopener,noreferrer")} /></div>}
               </div>
               <div className="event-registration-status-stack">
                 <span className={`state-badge state-${registration.status.toLowerCase()}`}>{registration.status === "APPROVED" ? "TERVERIFIKASI" : registration.status === "REJECTED" ? "DITOLAK" : "MENUNGGU VERIFIKASI"}</span>
                 <span className={`state-badge state-${String(registration.reRegistrationStatus || "NOT_SUBMITTED").toLowerCase()}`}>DAFTAR ULANG · {registration.reRegistrationStatus === "PENDING" ? "MENUNGGU" : registration.reRegistrationStatus === "APPROVED" ? "SUDAH DAFTAR ULANG" : registration.reRegistrationStatus === "REJECTED" ? "DITOLAK" : "BELUM DAFTAR ULANG"}</span>
               </div>
-              {registrationOnly && <button className="button button-outline button-small event-registration-preview-button" type="button" disabled={previewBusy} onClick={() => openPreview(registration.id)}><Eye size={14} />Detail</button>}
-              {registration.status === "PENDING" && <div className="row-actions">
-                <button type="button" className="approve-button" onClick={() => reviewRegistration(registration.id, "APPROVED")}><Check size={14} /> Verifikasi Tim</button>
-                <button type="button" className="reject-button" onClick={() => reviewRegistration(registration.id, "REJECTED")}><X size={14} /> Tolak</button>
-              </div>}
-              {registration.reRegistrationStatus === "PENDING" && <div className="row-actions event-reregistration-actions">
-                <button type="button" className="approve-button" disabled={rosterBusy} onClick={() => reviewReRegistration(registration.id, "APPROVED")}><ShieldCheck size={14} /> Approve Daftar Ulang</button>
-                <button type="button" className="reject-button" disabled={rosterBusy} onClick={() => reviewReRegistration(registration.id, "REJECTED")}><X size={14} /> Tolak perubahan</button>
+              {(registrationOnly || registration.status === "PENDING" || registration.reRegistrationStatus === "PENDING") && <div className="ui-card-actions">
+                {registrationOnly && <IconButton icon={Eye} label={`Lihat detail ${registration.teamName || registration.participantName}`} variant="view" disabled={previewBusy} onClick={() => openPreview(registration.id)} />}
+                {registration.status === "PENDING" && <>
+                  <IconButton icon={Check} label={`Verifikasi ${registration.teamName || registration.participantName}`} variant="approve" onClick={() => reviewRegistration(registration.id, "APPROVED")} />
+                  <IconButton icon={X} label={`Tolak pendaftaran ${registration.teamName || registration.participantName}`} variant="danger" onClick={() => reviewRegistration(registration.id, "REJECTED")} />
+                </>}
+                {registration.reRegistrationStatus === "PENDING" && <>
+                  <IconButton icon={ShieldCheck} label={`Setujui daftar ulang ${registration.teamName || registration.participantName}`} variant="approve" disabled={rosterBusy} onClick={() => reviewReRegistration(registration.id, "APPROVED")} />
+                  <IconButton icon={X} label={`Tolak perubahan ${registration.teamName || registration.participantName}`} variant="danger" disabled={rosterBusy} onClick={() => reviewReRegistration(registration.id, "REJECTED")} />
+                </>}
               </div>}
               {registration.reRegistrationStatus === "APPROVED" && <span className="event-reregistration-approved"><ShieldCheck size={14} /> Daftar ulang disetujui</span>}
             </article>)}
@@ -502,7 +530,7 @@ export default function EventManagementSection({
           }
         }}>
           <section className="event-registration-preview-modal hud-card" role="dialog" aria-modal="true" aria-labelledby="registration-preview-title">
-            <header><div><span className="eyebrow">DATA PENDAFTAR</span><h2 id="registration-preview-title">{preview?.registration?.teamName || preview?.registration?.participantName || "Pratinjau peserta"}</h2></div><button type="button" className="event-draft-icon" aria-label="Tutup pratinjau" onClick={() => { setPreview(null); setPreviewError(""); }}><X size={18} /></button></header>
+            <header><div><span className="eyebrow">DATA PENDAFTAR</span><h2 id="registration-preview-title">{preview?.registration?.teamName || preview?.registration?.participantName || "Pratinjau peserta"}</h2></div><IconButton icon={X} label="Tutup pratinjau" variant="neutral" onClick={() => { setPreview(null); setPreviewError(""); }} /></header>
             {previewBusy ? <div className="event-roster-loading"><span className="loader-orbit" />Memuat data peserta...</div>
               : previewError ? <p className="form-alert form-alert-error" role="alert">{previewError}</p>
                 : preview && <RegistrationPreviewContent preview={preview} />}
@@ -530,9 +558,7 @@ export default function EventManagementSection({
               <><MapPin size={14} />{event.location || event.institution || "Lokasi belum ditentukan"}</>,
             ]}
             metrics={[{ label: "tim", value: event._count?.registrations ?? 0 }]}
-            actions={!hideRegistrationReview && <button type="button" className="button button-outline event-row-cta" onClick={() => openVerify(event.id)}>
-              <Users size={15} /> Data pendaftar <ChevronRight size={15} />
-            </button>}
+            actions={!hideRegistrationReview && <div className="ui-card-actions"><IconButton icon={Eye} label={`Lihat data pendaftar ${event.name}`} variant="view" onClick={() => openVerify(event.id)} /></div>}
           />)}
         </div> : <div className="event-empty-state"><CalendarDays size={22} /><p>Belum ada event dengan pendaftaran.</p></div>}
       </section>
@@ -557,7 +583,7 @@ export default function EventManagementSection({
               <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
               <><MapPin size={14} />{event.location || "Lokasi belum ditentukan"}</>,
             ]}
-            actions={<button type="button" className="button button-outline event-row-cta" onClick={() => openVerify(event.id)}>Periksa event <ChevronRight size={15} /></button>}
+            actions={<div className="ui-card-actions"><IconButton icon={Eye} label={`Periksa event ${event.name}`} variant="view" onClick={() => openVerify(event.id)} /></div>}
           />)}
         </div> : <div className="event-empty-state"><CalendarDays size={22} /><p>Belum ada event untuk diverifikasi.</p></div>}
       </section>
@@ -593,22 +619,10 @@ export default function EventManagementSection({
               <><MapPin size={14} />{event.location || "Lokasi belum ditentukan"}</>,
             ]}
             metrics={[{ label: "regu terdaftar", value: event._count?.registrations ?? 0 }]}
-            actions={<div className="event-row-action-stack">
-              <button className="button button-outline event-row-cta" type="button" onClick={() => openVerify(event.id)}>
-                Tinjau event
-              </button>
-              <button className="button button-outline event-row-cta" type="button" onClick={() => openEdit(event)}>Edit</button>
-              <button
-              type="button"
-              role="switch"
-              aria-checked={Boolean(event.isCompleted) || event.status === "COMPLETED"}
-              className={`event-completion-toggle event-row-cta${event.isCompleted || event.status === "COMPLETED" ? " is-complete" : ""}`}
-              disabled={!["APPROVED", "COMPLETED"].includes(event.status) || completionBusyId === event.id}
-              onClick={() => markEventCompleted(event)}
-            >
-              <span aria-hidden="true" />
-              {completionBusyId === event.id ? "Menyimpan..." : event.isCompleted || event.status === "COMPLETED" ? "Buka Kembali Event" : "Tandai Event Telah Terlaksana"}
-              </button>
+            actions={<div className="ui-card-actions">
+              <IconButton icon={Eye} label={`Tinjau event ${event.name}`} variant="view" onClick={() => openVerify(event.id)} />
+              <IconButton icon={Pencil} label={`Edit event ${event.name}`} variant="edit" onClick={() => openEdit(event)} />
+              {completionSwitch(event)}
             </div>}
           />
         ))}

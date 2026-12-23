@@ -4652,9 +4652,14 @@ html body .icon-button.icon-button {
 }
 
 :root:is(.dark, [data-theme="dark"]) .ui-icon-button--edit {
-  color: #c4b5fd;
-  background: rgb(139 92 246 / .14);
-  border-color: rgb(196 181 253 / .38);
+  color: #fcd34d;
+  background: rgb(245 158 11 / .14);
+  border-color: rgb(252 211 77 / .38);
+}
+
+:root:is(.dark, [data-theme="dark"]) .ui-icon-button--edit:hover:not(.is-disabled) {
+  background: rgb(245 158 11 / .22);
+  border-color: rgb(252 211 77 / .6);
 }
 
 :root:is(.dark, [data-theme="dark"]) .ui-icon-button--add,

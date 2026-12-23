@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import ResponsivePortalShell from '../../src/components/ResponsivePortalShell.jsx';
+import ActionButton from '../../src/components/ActionButton.jsx';
 import {
   getAdminMenus,
   getAdminMobileMenus,
@@ -27,13 +28,13 @@ function formatCurrency(value) {
   }).format(value);
 }
 
-function Metric({ label, value, icon: Icon, tone = '', caption = 'Data seluruh periode' }) {
+function Metric({ label, value, icon: Icon, tone = '', caption = '' }) {
   const formattedValue = typeof value === 'number' ? value.toLocaleString('id-ID') : value;
   return (
     <div className={`metric-card min-w-0 ${tone ? `metric-${tone}` : ''}${tone === 'yellow' ? ' !border-amber-400/50 dark:!border-amber-400/40' : ''}`}>
       <div className="metric-top"><span>{label}</span><Icon size={17} /></div>
       <strong className="!tabular-nums">{formattedValue}</strong>
-      <span className="metric-caption">{caption}</span>
+      {caption && <span className="metric-caption">{caption}</span>}
     </div>
   );
 }
@@ -73,9 +74,9 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
           {activeMenuId === 'dashboard' && menus.find(({ id }) => id === 'dashboard')?.tabs.length > 1 && (
             <nav className="member-dashboard-tabs admin-menu-tabs flex !flex-nowrap gap-2 overflow-x-auto pb-1" aria-label="Tab Dashboard">
               {menus.find(({ id }) => id === 'dashboard').tabs.map((tab) => (
-                <button key={tab.id} type="button" className={`!min-h-11 shrink-0 whitespace-nowrap rounded-full !px-4 sm:!min-h-10 ${activeSelection.tabId === tab.id ? 'is-active !border !border-amber-400 !bg-blue-700 !text-white' : 'border border-slate-300 bg-transparent text-slate-700 hover:border-amber-400/70 hover:bg-slate-100 dark:border-white/20 dark:text-slate-100 dark:hover:bg-white/10'}`} aria-current={activeSelection.tabId === tab.id ? 'page' : undefined} onClick={() => onSelect('dashboard', tab.id)}>
+                <ActionButton key={tab.id} type="button" size="sm" variant={activeSelection.tabId === tab.id ? 'primary' : 'secondary'} className="shrink-0 whitespace-nowrap !px-4" aria-current={activeSelection.tabId === tab.id ? 'page' : undefined} onClick={() => onSelect('dashboard', tab.id)}>
                   {tab.label}
-                </button>
+                </ActionButton>
               ))}
             </nav>
           )}

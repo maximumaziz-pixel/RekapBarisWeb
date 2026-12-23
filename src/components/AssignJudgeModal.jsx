@@ -352,7 +352,7 @@ export default function AssignJudgeModal({
     {open && (
       <DashboardConfigModal
         title="Penugasan Dewan Juri"
-        description="Atur event, akun juri, dan kategori yang menjadi tanggung jawabnya."
+        description="Atur event, juri, dan kategori tugas."
         icon={ClipboardList}
         tone="gold"
         iconAnimation="bounce"
@@ -391,7 +391,7 @@ export default function AssignJudgeModal({
 
           <fieldset className="assign-judge-field assign-judge-categories" disabled={!judgeId || saving}>
             <legend className="assign-judge-step"><ClipboardCheck size={15} /><b>3</b><span>Bagian Penilaian</span></legend>
-            <p>Pilih bagian penilaian yang menjadi tanggung jawab juri pada event ini.</p>
+            <p>Pilih bagian penilaian juri.</p>
             <div className="assign-judge-category-grid">
               {selectableCategories.map((category) => {
                 const checked = selectedCategories.includes(category.id);

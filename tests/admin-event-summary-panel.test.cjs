@@ -66,6 +66,13 @@ async function loadView() {
     if (name === "lucide-react") return require(name);
     if (name.endsWith("ActionButton.jsx")) return actionButtonModule.exports.default;
     if (name.endsWith("EventRowCard.jsx")) return eventRowCardModule.exports.default;
+    if (name.endsWith("IconButton.jsx")) {
+      return ({ icon: Icon, label }) => React.createElement(
+        "button",
+        { "aria-label": label, title: label },
+        Icon ? React.createElement(Icon, { size: 18 }) : null,
+      );
+    }
     if (name.endsWith("ranking-awards.js")) return rankingUtilities;
     if (name.endsWith("eventDates.js")) return dateUtilities;
     throw new Error(`Unexpected component dependency: ${name}`);
@@ -87,7 +94,7 @@ test("native event summary panel renders the event picker and its empty state", 
   assert.match(markup, /Ringkasan Per Event/);
   assert.match(markup, /Kejuaraan Baris/);
   assert.match(markup, /event-row-card/);
-  assert.match(markup, /Lihat ringkasan/);
+  assert.match(markup, /aria-label="Lihat ringkasan Kejuaraan Baris"/);
   assert.doesNotMatch(markup, /<img/);
 
   const emptyMarkup = renderToStaticMarkup(React.createElement(EventSummaryView, { events: [] }));

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, CalendarDays, CreditCard, MapPin, Ticket, Trophy, Users, Vote } from "lucide-react";
+import { ArrowLeft, CalendarDays, CreditCard, Eye, MapPin, Ticket, Trophy, Users, Vote } from "lucide-react";
 import { formatSchoolTeamName } from "../utils/ranking-awards.js";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 import EventRowCard from "./EventRowCard.jsx";
+import IconButton from "./IconButton.jsx";
 
 function money(value) {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value || 0);
@@ -46,7 +47,7 @@ export default function EventSummaryDashboard({ events = [], onLoadSummary }) {
 
   if (!selectedId) return (
     <section className="event-summary-section">
-      <header className="event-management-heading"><div><span className="eyebrow">RINGKASAN TERINTEGRASI</span><h2>Ringkasan Per Event</h2><p>Pilih event untuk melihat data peserta, hasil penilaian, tiket, dan e-voting dalam satu dashboard.</p></div></header>
+      <header className="event-management-heading"><div><span className="eyebrow">RINGKASAN EVENT</span><h2>Ringkasan Per Event</h2></div></header>
       {events.length ? <div className="event-row-list">{events.map((event) => {
         const availability = eventAvailability(event);
         return <EventRowCard
@@ -60,7 +61,7 @@ export default function EventSummaryDashboard({ events = [], onLoadSummary }) {
             <><MapPin size={14} />{event.location || event.institution || "Lokasi belum ditentukan"}</>,
           ]}
           metrics={[{ label: "tim terdaftar", value: event._count?.registrations ?? 0 }]}
-          actions={<button className="button button-primary event-row-cta" type="button" onClick={() => setSelectedId(event.id)}>Lihat ringkasan</button>}
+          actions={<div className="ui-card-actions"><IconButton icon={Eye} label={`Lihat ringkasan ${event.name}`} variant="view" onClick={() => setSelectedId(event.id)} /></div>}
         />;
       })}</div> : <div className="event-empty-state"><CalendarDays size={22} /><p>Belum ada event untuk diringkas.</p></div>}
     </section>

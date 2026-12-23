@@ -8831,9 +8831,14 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 }
 
 .ui-icon-button--edit {
-  color: #6d28d9;
-  background: #f5f3ff;
-  border-color: #ddd6fe;
+  color: #92400e;
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.ui-icon-button--edit:hover:not(.is-disabled) {
+  background: #fef3c7;
+  border-color: #f59e0b;
 }
 
 .ui-icon-button--add,
@@ -8899,10 +8904,354 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   margin-left: auto;
 }
 
+@media (max-width: 520px) {
+  .ui-account-row-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .ui-account-row-card > .ui-card-actions {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
+}
+
+.user-category-grid,
+.user-management-card-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.user-category-card {
+  display: flex;
+  width: 100%;
+  min-height: 64px;
+  align-items: center;
+  border-radius: 0;
+}
+
+.user-category-card .user-category-copy {
+  flex: 1 1 auto;
+}
+
+.user-category-card .user-pending-count {
+  position: static;
+  flex: 0 0 auto;
+}
+
+.user-management-all-card {
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  border-radius: 0;
+}
+
+.user-management-all-card > span {
+  flex: 0 0 auto;
+}
+
+.user-management-all-card strong {
+  align-self: auto;
+}
+
+.user-management-all-card small {
+  margin-left: auto;
+}
+
+.user-account-card.ui-account-row-card {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(190px, .9fr) minmax(0, 1.7fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 0;
+}
+
+.user-account-card-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+}
+
+.user-account-card-heading > div {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.user-account-card-details {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+
+.user-account-card-details > span:not(.verification-label) {
+  min-width: 0;
+  flex: 1 1 120px;
+}
+
+.user-account-card-actions.ui-card-actions {
+  justify-content: flex-end;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.catalog-admin-item,
+.registration-tier-card,
+.registration-participant-list,
+.registration-participant-card,
+.registration-roster-table-wrap,
+.participant-tier-card,
+.participant-config-row,
+.event-registration-tier-card,
+.merch-inventory-row {
+  border-radius: 0 !important;
+}
+
+.catalog-admin-item-actions.ui-card-actions {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.registration-tier-grid,
+.participant-tier-card-grid,
+.event-registration-tier-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.registration-tier-card {
+  display: flex;
+  min-height: 0;
+  align-items: center;
+  gap: 14px;
+  cursor: default;
+}
+
+.registration-tier-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 4px;
+}
+
+.registration-tier-copy strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.registration-tier-copy small {
+  color: #68758a;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.registration-tier-stat {
+  margin-left: auto;
+}
+
+.event-registration-tier-card,
+.participant-tier-card {
+  display: flex;
+  min-width: 0;
+  min-height: 64px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.event-registration-tier-card > span:first-child {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 4px;
+}
+
+.event-registration-tier-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.participant-tier-card {
+  cursor: default;
+}
+
+.participant-tier-card > span {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.registration-card-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: max-content;
+}
+
+.registration-card-actions > .ui-icon-button {
+  width: auto;
+  min-width: 40px;
+  flex: 0 0 auto;
+  padding: 0;
+}
+
+.registration-file-card {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  border-radius: 0;
+}
+
+.registration-file-actions.ui-card-actions {
+  grid-column: auto;
+}
+
+.registration-file-actions .ui-icon-button {
+  min-height: 40px;
+}
+
+.registration-file-actions.ui-card-actions > .ui-icon-button {
+  width: auto;
+  min-width: 40px;
+  padding: 0;
+}
+
+.event-verify-registration > .ui-card-actions,
+.registration-rereg-roster article > .ui-card-actions {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.registration-rereg-roster article > .ui-card-actions {
+  flex: 0 0 auto;
+}
+
+.catalog-admin-form .ui-toggle-switch.catalog-admin-active {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.merch-inventory-row {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+@media (max-width: 767px) {
+  .user-account-card.ui-account-row-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .user-account-card-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .user-account-card-actions.ui-card-actions,
+  .registration-card-actions,
+  .registration-file-actions.ui-card-actions {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+  }
+
+  .registration-participant-card {
+    grid-template-areas:
+      "number logo identity identity"
+      "number logo verification verification"
+      "number logo reregistration reregistration"
+      "actions actions actions actions";
+    grid-template-columns: 42px 44px minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .registration-card-actions {
+    min-width: 0;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+}
+
+@media (max-width: 520px) {
+  .user-category-card {
+    gap: 8px;
+    padding: 11px;
+  }
+
+  .user-category-total {
+    display: block;
+  }
+
+  .user-account-card-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .registration-tier-card {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .registration-tier-stat {
+    margin-left: 0;
+  }
+
+  .event-registration-tier-card {
+    flex-wrap: wrap;
+  }
+
+  .event-registration-tier-card > .ui-card-actions {
+    margin-left: auto;
+  }
+}
+
+@media (pointer: coarse) {
+  .registration-card-actions > .ui-icon-button,
+  .registration-file-actions.ui-card-actions > .ui-icon-button {
+    min-width: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ui-toggle-track,
   .ui-toggle-knob,
   .ui-icon-button {
     transition: none;
   }
+}
+
+.assign-judge-category {
+  border-radius: 0;
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-tier-copy strong {
+  color: var(--hud-text);
+}
+
+:root:is(.dark, [data-theme="dark"]) .registration-tier-copy small {
+  color: var(--hud-muted);
 }

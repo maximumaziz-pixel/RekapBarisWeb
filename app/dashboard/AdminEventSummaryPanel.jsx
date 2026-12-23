@@ -5,12 +5,14 @@ import {
   ArrowLeft,
   CalendarDays,
   CreditCard,
+  Eye,
   MapPin,
   Ticket,
   Trophy,
   Users,
   Vote,
 } from 'lucide-react';
+import IconButton from '../../src/components/IconButton.jsx';
 import ActionButton from '../../src/components/ActionButton.jsx';
 import EventRowCard from '../../src/components/EventRowCard.jsx';
 import { formatSchoolTeamName } from '../../src/utils/ranking-awards.js';
@@ -48,7 +50,7 @@ export function EventSummaryView({
   if (!selectedId) return (
     <section className="event-summary-section">
       <header className="event-management-heading flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div><span className="eyebrow">RINGKASAN TERINTEGRASI</span><h2>Ringkasan Per Event</h2><p>Pilih event untuk melihat data peserta, hasil penilaian, tiket, dan e-voting dalam satu dashboard.</p></div>
+        <div><span className="eyebrow">RINGKASAN EVENT</span><h2>Ringkasan Per Event</h2><p>Pilih event untuk melihat pendaftaran, nilai, tiket, dan voting.</p></div>
       </header>
       {events.length ? <div className="event-row-list">{events.map((event) => {
         const availability = eventSummaryAvailability(event);
@@ -63,7 +65,7 @@ export function EventSummaryView({
             <><MapPin size={14} />{event.location || event.institution || 'Lokasi belum ditentukan'}</>,
           ]}
           metrics={[{ label: 'tim terdaftar', value: event._count?.registrations ?? 0 }]}
-          actions={<ActionButton variant="primary" size="sm" className="event-row-cta" type="button" onClick={() => onSelectEvent(event.id)}>Lihat ringkasan</ActionButton>}
+          actions={<div className="ui-card-actions"><IconButton icon={Eye} label={`Lihat ringkasan ${event.name}`} variant="view" onClick={() => onSelectEvent(event.id)} /></div>}
         />;
       })}</div> : <div className="event-empty-state"><CalendarDays size={22} /><p>Belum ada event untuk diringkas.</p></div>}
     </section>
@@ -89,10 +91,10 @@ export function EventSummaryView({
             </header>
 
             <div className="event-summary-metrics !grid-cols-2 !gap-3 md:!grid-cols-2 md:!gap-4 lg:!grid-cols-4 lg:!gap-6">
-              <article className="event-summary-metric hud-card !rounded-2xl !border-slate-200/80 !p-4 dark:!border-white/10 md:!p-5 lg:!p-6"><span><Users size={17} /> Peserta</span><strong>{data.participants.length}</strong><small>{data.participants.filter((participant) => participant.status === 'APPROVED').length} disetujui · {data.participants.filter((participant) => participant.status === 'PENDING').length} menunggu</small></article>
-              <article className="event-summary-metric hud-card !rounded-2xl !border-slate-200/80 !p-4 dark:!border-white/10 md:!p-5 lg:!p-6"><span><Ticket size={17} /> Tiket terjual</span><strong>{ticketSales.quantity || 0}</strong><small>{ticketSales.settledTransactions || 0} transaksi lunas · {formatEventSummaryCurrency(ticketSales.revenue)}</small></article>
-              <article className="event-summary-metric hud-card !rounded-2xl !border-slate-200/80 !p-4 dark:!border-white/10 md:!p-5 lg:!p-6"><span><Vote size={17} /> Vote terjual</span><strong>{votingSales.quantity || 0}</strong><small>{votingSales.settledTransactions || 0} transaksi lunas · {formatEventSummaryCurrency(votingSales.revenue)}</small></article>
-              <article className="event-summary-metric hud-card !rounded-2xl !border-slate-200/80 !p-4 dark:!border-white/10 md:!p-5 lg:!p-6"><span><CreditCard size={17} /> Total pendapatan</span><strong>{formatEventSummaryCurrency((ticketSales.revenue || 0) + (votingSales.revenue || 0))}</strong><small>Tiket dan voting berstatus lunas</small></article>
+              <article className="event-summary-metric hud-card !rounded-none !border-slate-200/80 !p-4 dark:!border-white/10 md:!p-5 lg:!p-6"><span><Users size={17} /> Peserta</span><strong>{data.participants.length}</strong><small>{data.participants.filter((participant) => participant.status === 'APPROVED').length} disetujui · {data.participants.filter((participant) => participant.status === 'PENDING').length} menunggu</small></article>
+              <article className="event-summary-metric hud-card !rounded-none !border-slate-200/80 !p-4 dark:!border-white/10 md:!p-5 lg:!p-6"><span><Ticket size={17} /> Tiket terjual</span><strong>{ticketSales.quantity || 0}</strong><small>{ticketSales.settledTransactions || 0} transaksi lunas · {formatEventSummaryCurrency(ticketSales.revenue)}</small></article>
+              <article className="event-summary-metric hud-card !rounded-none !border-slate-200/80 !p-4 dark:!border-white/10 md:!p-5 lg:!p-6"><span><Vote size={17} /> Vote terjual</span><strong>{votingSales.quantity || 0}</strong><small>{votingSales.settledTransactions || 0} transaksi lunas · {formatEventSummaryCurrency(votingSales.revenue)}</small></article>
+              <article className="event-summary-metric hud-card !rounded-none !border-slate-200/80 !p-4 dark:!border-white/10 md:!p-5 lg:!p-6"><span><CreditCard size={17} /> Total pendapatan</span><strong>{formatEventSummaryCurrency((ticketSales.revenue || 0) + (votingSales.revenue || 0))}</strong><small>Tiket dan voting berstatus lunas</small></article>
             </div>
 
             <div className="event-summary-panels">

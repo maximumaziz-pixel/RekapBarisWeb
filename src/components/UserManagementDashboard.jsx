@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Building2, Check, Clock3, Eye, FileText, MessageCircle, ShieldCheck, Trash2, UserCheck, UserPlus, UserRound, Users, X } from "lucide-react";
+import IconButton from "./IconButton.jsx";
 
 const categories = [
   { id: "ADMIN", title: "Akun Admin", roles: ["ADMIN"], icon: ShieldCheck },
@@ -187,7 +188,7 @@ export default function UserManagementDashboard({ users = [], metrics = {}, pagi
         <div>
           <span className="eyebrow">MANAJEMEN AKUN</span>
           <h2 id="user-management-title">Verifikasi Pengguna</h2>
-          <p>Pilih kategori untuk menyaring akun. Angka badge menunjukkan pengajuan dengan status verifikasi belum selesai.</p>
+          <p>Pilih kategori untuk menyaring akun; badge menandai verifikasi yang belum selesai.</p>
         </div>
       </header>
 
@@ -293,7 +294,7 @@ export default function UserManagementDashboard({ users = [], metrics = {}, pagi
 
       <div className="user-management-card-grid">
         {pageUsers.map((user) => (
-          <article className="user-account-card hud-card" key={user.id}>
+          <article className="user-account-card hud-card ui-account-row-card" key={user.id}>
             <header className="user-account-card-heading">
               <span className="user-account-avatar"><UserRound size={22} /></span>
               <div><strong>{user.name || "Tanpa nama"}</strong><span>{roleLabels[user.role] || user.role}</span></div>
@@ -305,9 +306,9 @@ export default function UserManagementDashboard({ users = [], metrics = {}, pagi
               <span><small>Asal satuan / instansi</small><strong>{user.institution || "Belum diisi"}</strong></span>
               <span className={`verification-label ${user.isVerified ? "is-verified" : "is-unverified"}`}>{user.isVerified ? "Terverifikasi" : "Belum diverifikasi"}</span>
             </div>
-            <div className="user-account-card-actions">
-              <button type="button" className="preview-account-button" onClick={() => { setSelectedUser(user); setActionError(""); }} aria-label={`Cek data ${user.name || user.email || "akun"}`} title="Cek Data"><Eye size={16} /><span>Cek Data</span></button>
-              {canDeleteUsers && user.id !== currentUserId && deletableAccountRoles.has(user.role) && <button type="button" className="delete-account-button" disabled={Boolean(busyId)} onClick={() => { setDeletingUser(user); setActionError(""); }}><Trash2 size={14} /> Hapus</button>}
+            <div className="user-account-card-actions ui-card-actions">
+              <IconButton icon={Eye} label={`Cek data ${user.name || user.email || "akun"}`} variant="view" onClick={() => { setSelectedUser(user); setActionError(""); }} />
+              {canDeleteUsers && user.id !== currentUserId && deletableAccountRoles.has(user.role) && <IconButton icon={Trash2} label={`Hapus akun ${user.name || user.email || ""}`} variant="danger" disabled={Boolean(busyId)} onClick={() => { setDeletingUser(user); setActionError(""); }} />}
             </div>
           </article>
         ))}

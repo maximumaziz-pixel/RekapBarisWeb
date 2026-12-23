@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Check, ImagePlus, Package, RefreshCw, ShoppingBag, X } from "lucide-react";
+import { ImagePlus, Package, PackageCheck, RefreshCw, Save, ShoppingBag, X } from "lucide-react";
 import { startVisiblePolling } from "../utils/visible-polling.js";
+import IconButton from "./IconButton.jsx";
 
 export default function MerchandiseAdminSection({
   products = [],
@@ -42,7 +43,7 @@ export default function MerchandiseAdminSection({
   const totalStock = products.reduce((sum, product) => sum + (product.stock || 0), 0);
 
   return <section className="merch-admin-section">
-    <header className="event-management-heading"><div><span className="eyebrow">PRODUK KATALOG & PRE-ORDER</span><h2>Produk Fisik Katalog</h2><p>Kelola produk, pantau stok, dan setujui permintaan pre-order sebelum pembayaran resmi.</p></div></header>
+    <header className="event-management-heading"><div><span className="eyebrow">PRODUK KATALOG & PRE-ORDER</span><h2>Produk Fisik Katalog</h2><p>Kelola produk, stok, dan persetujuan pre-order.</p></div></header>
     <div className="merch-admin-grid">
       <article className="dashboard-panel merch-admin-create hud-card">
         <div className="panel-heading"><div><span className="eyebrow">KATALOG PRODUK</span><h3>Tambah Produk</h3></div><ShoppingBag size={18} /></div>
@@ -74,10 +75,10 @@ export default function MerchandiseAdminSection({
         <div className="merch-inventory-title"><strong>{product.name}</strong><span>{product.active ? "Aktif" : "Nonaktif"}</span></div>
         <form className="merch-stock-edit" onSubmit={(event) => { event.preventDefault(); onProductUpdate(product.id, { stock: Number(stockDrafts[product.id] ?? product.stock) }); }}>
           <label>Stok total<input type="number" min="0" max="100000" value={stockDrafts[product.id] ?? product.stock} onChange={(event) => setStockDrafts({ ...stockDrafts, [product.id]: event.target.value })} /></label>
-          <button className="button button-outline button-small" type="submit" disabled={busyId === `product-${product.id}`}>{busyId === `product-${product.id}` ? "Menyimpan..." : "Simpan"}</button>
+          <div className="ui-card-actions"><IconButton icon={Save} label={`Simpan stok ${product.name}`} variant="approve" type="submit" disabled={busyId === `product-${product.id}`} /></div>
         </form>
         {product.variants?.map((variant) => <form className="merch-variant-edit" key={variant.id} onSubmit={(event) => { event.preventDefault(); onVariantUpdate(variant.id, Number(variantDrafts[variant.id] ?? variant.stock)); }}>
-          <span>Varian {variant.size}</span><input aria-label={`Stok ${variant.size}`} type="number" min="0" max="100000" value={variantDrafts[variant.id] ?? variant.stock} onChange={(event) => setVariantDrafts({ ...variantDrafts, [variant.id]: event.target.value })} /><button className="text-link" type="submit" disabled={busyId === `variant-${variant.id}`}>Perbarui</button>
+          <span>Varian {variant.size}</span><input aria-label={`Stok ${variant.size}`} type="number" min="0" max="100000" value={variantDrafts[variant.id] ?? variant.stock} onChange={(event) => setVariantDrafts({ ...variantDrafts, [variant.id]: event.target.value })} /><div className="ui-card-actions"><IconButton icon={Save} label={`Simpan stok varian ${variant.size} ${product.name}`} variant="approve" type="submit" disabled={busyId === `variant-${variant.id}`} /></div>
         </form>)}
       </div>) : <p className="empty-inline">Belum ada stok untuk dikelola.</p>}
     </article>
@@ -92,7 +93,7 @@ export default function MerchandiseAdminSection({
           <td>{order.quantity}</td>
           <td><span className={`state-badge state-${order.status.toLowerCase()}`}>{order.status.replaceAll("_", " ")}</span></td>
           <td>{new Date(order.createdAt).toLocaleDateString("id-ID")}</td>
-          <td>{order.status === "PENDING" ? <div className="row-actions"><button className="approve-button" type="button" disabled={busyId === order.id} onClick={() => onOrderStatus(order.id, "APPROVED")}><Check size={14} /> Approve PO</button><button className="reject-button" type="button" disabled={busyId === order.id} onClick={() => onOrderStatus(order.id, "REJECTED")}><X size={14} /> Tolak</button></div> : <span className="empty-inline">{order.payment?.status || "—"}</span>}</td>
+          <td>{order.status === "PENDING" ? <div className="ui-card-actions"><IconButton icon={PackageCheck} label={`Setujui pre-order ${order.product?.name || "produk"}`} variant="approve" disabled={busyId === order.id} onClick={() => onOrderStatus(order.id, "APPROVED")} /><IconButton icon={X} label={`Tolak pre-order ${order.product?.name || "produk"}`} variant="danger" disabled={busyId === order.id} onClick={() => onOrderStatus(order.id, "REJECTED")} /></div> : <span className="empty-inline">{order.payment?.status || "—"}</span>}</td>
         </tr>)}
       </tbody></table></div> : <div className="event-empty-state"><ShoppingBag size={22} /><p>Belum ada pesanan PO masuk.</p></div>}
     </article>

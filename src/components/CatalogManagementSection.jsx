@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { ImagePlus, Plus, Save, Sparkles, Trash2 } from "lucide-react";
+import { ImagePlus, Pencil, Plus, Save, Sparkles, Trash2 } from "lucide-react";
+import IconButton from "./IconButton.jsx";
+import ToggleSwitch from "./ToggleSwitch.jsx";
 
 const emptyForm = {
   slug: "",
@@ -112,7 +114,7 @@ export default function CatalogManagementSection({ entries = [], onRequest, onRe
 
   return <section className="catalog-admin-section">
     <header className="event-management-heading">
-      <div><span className="eyebrow">KATALOG PUBLIK</span><h2>Kelola Kartu Katalog</h2><p>Atur kategori, tampilan, fitur, harga, urutan, dan status publik untuk layanan maupun paket.</p></div>
+      <div><span className="eyebrow">KATALOG PUBLIK</span><h2>Kelola Kartu Katalog</h2><p>Atur detail, harga, dan status layanan atau paket.</p></div>
     </header>
     {(error || notice) && <div className={`form-alert${error ? " form-alert-error" : ""}`} role={error ? "alert" : "status"}>{error || notice}</div>}
     <div className="catalog-admin-grid">
@@ -135,7 +137,7 @@ export default function CatalogManagementSection({ entries = [], onRequest, onRe
           <label>Badge<input maxLength="80" value={form.badge} onChange={(event) => setForm({ ...form, badge: event.target.value })} placeholder="Paling Populer" /></label>
           <label>Urutan tampil<input type="number" min="0" max="100000" value={form.sortOrder} onChange={(event) => setForm({ ...form, sortOrder: event.target.value })} /></label>
         </div>
-        <label className="catalog-admin-active"><input type="checkbox" checked={form.isActive} onChange={(event) => setForm({ ...form, isActive: event.target.checked })} />Tampilkan pada katalog publik dan beranda</label>
+        <ToggleSwitch className="catalog-admin-active" checked={form.isActive} disabled={busy} label="Tampilkan pada katalog publik dan beranda" onChange={(isActive) => setForm({ ...form, isActive })} />
         <div className="catalog-admin-actions">
           <button className="button button-primary" type="submit" disabled={busy}>{busy ? "Menyimpan..." : editingId ? "Simpan Perubahan" : "Tambah Kartu"} <Save size={15} /></button>
           {editingId && <button className="button button-outline" type="button" disabled={busy} onClick={reset}>Batal</button>}
@@ -147,9 +149,9 @@ export default function CatalogManagementSection({ entries = [], onRequest, onRe
         {entries.length ? <div className="catalog-admin-items">{entries.map((entry) => <div className="catalog-admin-item" key={entry.id}>
           <div className="catalog-admin-item-icon">{entry.imageUrl ? <img src={entry.imageUrl} alt="" loading="lazy" decoding="async" /> : <Sparkles size={18} />}</div>
           <div className="catalog-admin-item-copy"><strong>{entry.title}</strong><span>{entry.category} · {entry.priceText}</span><small>{entry.isActive ? "Aktif di katalog publik" : "Nonaktif"}</small></div>
-          <div className="catalog-admin-item-actions">
-            <button type="button" className="button button-outline button-small" disabled={busy} onClick={() => edit(entry)}>Edit</button>
-            <button type="button" className="icon-button" disabled={busy} aria-label={`Hapus ${entry.title}`} onClick={() => remove(entry)}><Trash2 size={15} /></button>
+          <div className="catalog-admin-item-actions ui-card-actions">
+            <IconButton icon={Pencil} label={`Edit ${entry.title}`} variant="edit" disabled={busy} onClick={() => edit(entry)} />
+            <IconButton icon={Trash2} label={`Hapus ${entry.title}`} variant="danger" disabled={busy} onClick={() => remove(entry)} />
           </div>
         </div>)}</div> : <p className="empty-inline">Belum ada kartu katalog.</p>}
         <button className="button button-outline button-small" type="button" disabled={busy} onClick={reset}><Plus size={14} /> Kartu baru</button>
