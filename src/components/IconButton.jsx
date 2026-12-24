@@ -72,7 +72,8 @@ export default function IconButton({
         href={href}
         className={classes}
         aria-label={label}
-        title={titleText || label}
+        title={label}
+        {...(titleText ? { title: titleText } : {})}
         aria-disabled={disabled || undefined}
         tabIndex={disabled ? -1 : undefined}
         onClick={handleClick}
@@ -87,7 +88,8 @@ export default function IconButton({
       type={type}
       className={classes}
       aria-label={label}
-      title={titleText || label}
+      title={label}
+      {...(titleText ? { title: titleText } : {})}
       aria-expanded={typeof ariaExpanded === "boolean" ? ariaExpanded : undefined}
       onClick={handleClick}
       disabled={disabled}
