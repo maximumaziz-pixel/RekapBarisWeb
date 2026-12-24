@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, MapPin, Plus, Settings2, Ticket, Trash2, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, ExternalLink, MapPin, Plus, Settings2, Ticket, Trash2, Users, X } from "lucide-react";
 import CompetitionParticipantCard from "./CompetitionParticipantCard.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 import EventRowCard from "./EventRowCard.jsx";
@@ -18,6 +18,15 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
   const [summary, setSummary] = useState(null);
   const [ticketsByRegistration, setTicketsByRegistration] = useState({});
   const [featureEnabled, setFeatureEnabled] = useState(true);
+  const [paymentMode, setPaymentMode] = useState("MIDTRANS");
+  const [qrisImageUrl, setQrisImageUrl] = useState("/qris/qris-voting.png");
+  const [qrisMerchantName, setQrisMerchantName] = useState("");
+  const [qrisInstructions, setQrisInstructions] = useState("");
+  const [manualStatusFilter, setManualStatusFilter] = useState("PENDING");
+  const [manualPayments, setManualPayments] = useState([]);
+  const [manualPaymentsLoading, setManualPaymentsLoading] = useState(false);
+  const [approvedQuantities, setApprovedQuantities] = useState({});
+  const [proofPreview, setProofPreview] = useState(null);
   const [showPriceSettings, setShowPriceSettings] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -46,6 +55,10 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
       setTierId("");
       setCategories(config.categories?.length ? config.categories : [initialCategory()]);
       setFeatureEnabled(config.enabled !== false);
+      setPaymentMode(config.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS");
+      setQrisImageUrl(config.qrisImageUrl || "/qris/qris-voting.png");
+      setQrisMerchantName(config.qrisMerchantName || "");
+      setQrisInstructions(config.qrisInstructions || "");
       setSummary(config.summary || null);
       setTicketsByRegistration(config.ticketsByRegistration || {});
     }).catch((loadError) => {
@@ -55,6 +68,26 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
     });
     return () => { active = false; };
   }, [eventId, onRequest]);
+
+  useEffect(() => {
+    if (!eventId) {
+      setManualPayments([]);
+      return undefined;
+    }
+    let active = true;
+    setManualPaymentsLoading(true);
+    onRequest(`/admin/ticketing/manual-payments?eventId=${encodeURIComponent(eventId)}&status=${encodeURIComponent(manualStatusFilter)}`)
+      .then(({ payments = [] }) => {
+        if (active) setManualPayments(payments);
+      })
+      .catch((loadError) => {
+        if (active) setError(loadError.message);
+      })
+      .finally(() => {
+        if (active) setManualPaymentsLoading(false);
+      });
+    return () => { active = false; };
+  }, [eventId, manualStatusFilter, onRequest]);
 
   const activeTier = tiers.find((tier) => tier.id === tierId);
   const selectedEvent = events.find((event) => event.id === eventId);
@@ -120,6 +153,44 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
       setNotice(enabled ? "E-Tiketing diaktifkan untuk event ini." : "E-Tiketing dinonaktifkan untuk event ini.");
     } catch (toggleError) {
       setError(toggleError.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const savePaymentSettings = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await onRequest(`/admin/events/${encodeURIComponent(eventId)}/ticket-config`, {
+        method: "PUT",
+        body: JSON.stringify({ paymentMode, qrisImageUrl, qrisMerchantName, qrisInstructions })
+      });
+      setPaymentMode(result.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS");
+      setNotice("Pengaturan pembayaran E-Tiketing tersimpan.");
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moderateManualPayment = async (payment, action, quantity) => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await onRequest(`/admin/ticketing/manual-payments/${encodeURIComponent(payment.id)}/${action}`, {
+        method: "POST",
+        body: JSON.stringify(action === "approve" && quantity !== undefined ? { quantity: Number(quantity) } : {})
+      });
+      const { payments = [] } = await onRequest(`/admin/ticketing/manual-payments?eventId=${encodeURIComponent(eventId)}&status=${encodeURIComponent(manualStatusFilter)}`);
+      setManualPayments(payments);
+      setNotice(action === "approve" ? "Transaksi disetujui dan e-tiket resmi telah diterbitkan." : "Transaksi ditolak/dianulir dan tiket terkait dinonaktifkan.");
+    } catch (actionError) {
+      setError(actionError.message);
     } finally {
       setBusy(false);
     }
@@ -215,6 +286,73 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
         <button className="button button-outline button-small" type="button" disabled={categories.length >= 10} onClick={addCategory}><Plus size={15} /> Tambah kategori tiket</button>
         <button className="button button-primary button-small" type="submit" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Harga Tiket"} <Check size={15} /></button>
       </form>}
+      {canManagePrice && <form className="ticket-category-editor ticket-payment-settings" onSubmit={savePaymentSettings}>
+        <div className="voting-payment-settings-heading">
+          <div><strong>Metode Pembayaran Tiket</strong><small>Pengaturan Midtrans tetap tersimpan dan dapat dipilih kembali kapan saja.</small></div>
+          <label>Mode Pembayaran
+            <select value={paymentMode} onChange={(event) => setPaymentMode(event.target.value)} disabled={busy}>
+              <option value="MIDTRANS">Midtrans</option>
+              <option value="QRIS_MANUAL">QRIS Manual</option>
+            </select>
+          </label>
+        </div>
+        {paymentMode === "QRIS_MANUAL" && <>
+          <div className="voting-qris-config-preview">
+            <img src={qrisImageUrl || "/qris/qris-voting.png"} alt="Preview barcode QRIS E-Tiketing" />
+            <div>
+              <label>Path gambar QRIS
+                <input value={qrisImageUrl} onChange={(event) => setQrisImageUrl(event.target.value)} pattern="\/qris\/[A-Za-z0-9._-]+" required />
+              </label>
+              <label>Nama merchant
+                <input maxLength={100} value={qrisMerchantName} onChange={(event) => setQrisMerchantName(event.target.value)} placeholder="GoPay Merchant" />
+              </label>
+              <label>Instruksi pembayaran singkat
+                <textarea maxLength={500} rows={2} value={qrisInstructions} onChange={(event) => setQrisInstructions(event.target.value)} placeholder="Transfer sesuai total lalu unggah bukti pembayaran." />
+              </label>
+            </div>
+          </div>
+          <p className="voting-qris-note"><ExternalLink size={14} /> Default barcode: <code>/qris/qris-voting.png</code></p>
+        </>}
+        <button className="button button-primary button-small" type="submit" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Metode Pembayaran"}</button>
+      </form>}
+      {canManagePrice && <section className="manual-voting-review manual-ticket-review">
+        <header>
+          <div><strong>Verifikasi QRIS Manual E-Tiketing</strong><small>E-tiket diterbitkan setelah transaksi disetujui. Anulir menonaktifkan seluruh tiket pada transaksi.</small></div>
+          <label>Status
+            <select value={manualStatusFilter} onChange={(event) => setManualStatusFilter(event.target.value)}>
+              <option value="PENDING">Menunggu</option>
+              <option value="SETTLED">Disetujui</option>
+              <option value="CANCELLED">Ditolak / Dianulir</option>
+              <option value="ALL">Semua</option>
+            </select>
+          </label>
+        </header>
+        {manualPaymentsLoading ? <p className="empty-inline">Memuat transaksi QRIS Manual...</p>
+          : manualPayments.length ? <div className="manual-voting-review-list">{manualPayments.map((payment) => (
+            <article className="manual-voting-review-item" key={payment.id}>
+              <button type="button" className="manual-voting-proof" onClick={() => setProofPreview({ src: payment.proofUrl, alt: `Bukti transfer ${payment.buyerName}` })} aria-label={`Perbesar bukti transfer ${payment.buyerName}`}>
+                <img src={payment.proofUrl} alt="" />
+              </button>
+              <div className="manual-voting-payment-info">
+                <strong>{payment.teamName}</strong><span>{payment.eventName} · {payment.categoryName}</span>
+                <small>{payment.buyerName} · {payment.buyerPhone || payment.buyerEmail || "Kontak tidak tersedia"}</small>
+                {payment.buyerPhone && payment.buyerEmail && <small>{payment.buyerEmail}</small>}
+                <small>{payment.requestedQuantity} tiket diajukan ({new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(payment.requestedAmount)}) · {payment.approvedQuantity} tiket di-ACC</small>
+                {payment.supportMessage && <small>Pesan: {payment.supportMessage}</small>}
+                <span className={`manual-voting-status is-${payment.status.toLowerCase()}`}>{payment.status === "PENDING" ? "Menunggu Verifikasi" : payment.status === "SETTLED" ? "Disetujui" : "Ditolak / Dianulir"}</span>
+              </div>
+              {payment.status === "PENDING" && <div className="manual-voting-actions">
+                <button type="button" className="button button-primary button-small" disabled={busy} onClick={() => void moderateManualPayment(payment, "approve")}>ACC Penuh</button>
+                <label>ACC sesuai mutasi
+                  <input aria-label={`Jumlah tiket ACC untuk ${payment.buyerName}`} type="number" min="1" max={payment.requestedQuantity} value={approvedQuantities[payment.id] ?? payment.requestedQuantity} onChange={(event) => setApprovedQuantities((current) => ({ ...current, [payment.id]: event.target.value }))} />
+                </label>
+                <button type="button" className="button button-outline button-small" disabled={busy} onClick={() => void moderateManualPayment(payment, "approve", approvedQuantities[payment.id] ?? payment.requestedQuantity)}>Setujui Jumlah</button>
+                <button type="button" className="button button-outline button-small manual-voting-reject" disabled={busy} onClick={() => void moderateManualPayment(payment, "reject")}>Tolak</button>
+              </div>}
+              {payment.status === "SETTLED" && <button type="button" className="button button-outline button-small manual-voting-reject" disabled={busy} onClick={() => void moderateManualPayment(payment, "reject")}>Tolak / Anulir</button>}
+            </article>
+          ))}</div> : <p className="empty-inline">Tidak ada transaksi QRIS Manual pada status ini.</p>}
+      </section>}
       {tierId && <section className="ticket-participant-list">
         <h3><Users size={15} /> Daftar peserta · {activeTier?.name || "Pilih tingkatan"} ({participants.length})</h3>
         {busy && !assignments.length ? <p className="empty-inline">Memuat daftar peserta...</p>
@@ -228,9 +366,15 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
             metricValue={ticketsByRegistration[participant.registrationId] || 0}
           />) : <p className="empty-inline">Belum ada peserta pada tingkatan ini.</p>}
       </section>}
-      {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
-      {notice && <div className="form-alert" role="status"><Check size={15} />{notice}</div>}
     </>}
     {!eventId && error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
+    {eventId && error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
+    {eventId && notice && <div className="form-alert" role="status"><Check size={15} />{notice}</div>}
+    {proofPreview && <div className="manual-voting-proof-overlay" role="presentation" onClick={() => setProofPreview(null)}>
+      <section role="dialog" aria-modal="true" aria-label="Bukti transfer QRIS tiket" onClick={(event) => event.stopPropagation()}>
+        <button type="button" aria-label="Tutup bukti" onClick={() => setProofPreview(null)}><X size={20} /></button>
+        <img src={proofPreview.src} alt={proofPreview.alt} />
+      </section>
+    </div>}
   </section>;
 }

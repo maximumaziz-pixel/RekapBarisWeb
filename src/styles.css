@@ -4431,6 +4431,16 @@ optgroup {
   .juri-sidebar nav button { justify-content: flex-start; }
   .participant-tier-card-grid { grid-template-columns: 1fr; }
 }
+.ticket-payment-settings { display: grid; gap: 14px; }
+.ticket-payment-settings .voting-qris-config-preview { width: 100%; }
+.manual-ticket-review { margin-top: 14px; }
+.manual-ticket-review .manual-voting-review-item { grid-template-columns: 92px minmax(0, 1fr) auto; }
+.manual-ticket-review .manual-voting-payment-info > strong { overflow-wrap: anywhere; }
+.public-ticketing-page .public-manual-qris-payment { width: 100%; }
+.public-ticketing-page .public-checkout-fields input[type="file"] { min-height: 42px; padding: 8px; }
+@media (max-width: 700px) {
+  .manual-ticket-review .manual-voting-review-item { grid-template-columns: 70px minmax(0, 1fr); }
+}
 
 .user-management-toolbar { display: flex; align-items: stretch; justify-content: space-between; gap: 14px; }
 .user-management-all-card { display: grid; grid-template-columns: 40px auto; align-items: center; gap: 3px 11px; min-width: 205px; padding: 12px 15px; color: var(--ink); text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; transition: border-color .18s ease, box-shadow .18s ease; }
@@ -6736,6 +6746,81 @@ table th {
   .public-ticketing-page .competition-participant-logo { grid-column: 2; grid-row: 1; }
   .public-ticketing-page .competition-participant-identity { grid-column: 3; grid-row: 1; }
 }
+
+  .voting-payment-settings,
+  .manual-voting-review { margin-top: 14px; }
+  .voting-payment-settings-heading,
+  .manual-voting-review > header { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 12px; width: 100%; }
+  .voting-payment-settings-heading > div,
+  .manual-voting-review > header > div { display: grid; gap: 4px; color: var(--ink); }
+  .voting-payment-settings-heading small,
+  .manual-voting-review > header small { color: var(--muted); font-size: 11px; font-weight: 500; }
+  .voting-payment-settings label,
+  .manual-voting-review > header label,
+  .manual-voting-actions label { display: grid; gap: 6px; color: var(--ink); font-size: 11px; font-weight: 700; }
+  .voting-payment-settings select,
+  .voting-payment-settings input,
+  .voting-payment-settings textarea,
+  .manual-voting-review select,
+  .manual-voting-actions input { min-height: 38px; min-width: 0; padding: 8px 10px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  .voting-payment-settings textarea { resize: vertical; }
+  .voting-qris-config-preview { display: grid; grid-template-columns: minmax(100px, 145px) minmax(0, 1fr); align-items: start; gap: 15px; width: 100%; }
+  .voting-qris-config-preview > img { width: 100%; aspect-ratio: 12 / 17; object-fit: contain; padding: 8px; background: #fff; border: 1px solid #dbe2ea; }
+  .voting-qris-config-preview > div { display: grid; gap: 9px; }
+  .voting-qris-config-preview label { width: 100%; }
+  .voting-qris-note { display: flex; align-items: center; gap: 5px; margin: 0; color: var(--muted); font-size: 11px; }
+  .manual-voting-review { display: grid; gap: 12px; padding: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); }
+  .manual-voting-review-list { display: grid; gap: 10px; }
+  .manual-voting-review-item { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px; border: 1px solid var(--line); }
+  .manual-voting-proof { width: 92px; height: 92px; padding: 0; overflow: hidden; background: #fff; border: 1px solid var(--line); cursor: zoom-in; }
+  .manual-voting-proof img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .manual-voting-payment-info { display: grid; min-width: 0; gap: 4px; }
+  .manual-voting-payment-info > strong { color: var(--ink); font-size: 14px; }
+  .manual-voting-payment-info > span,
+  .manual-voting-payment-info > small { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+  .manual-voting-status { justify-self: start; padding: 3px 7px; background: #f1f5f9; color: #475569 !important; font-weight: 700; }
+  .manual-voting-status.is-pending { background: #fff7df; color: #8a5b00 !important; }
+  .manual-voting-status.is-settled { background: #e8f7ef; color: #087443 !important; }
+  .manual-voting-status.is-cancelled { background: #fff0ef; color: #b42318 !important; }
+  .manual-voting-actions { display: grid; justify-items: stretch; gap: 7px; min-width: 150px; }
+  .manual-voting-actions label input { width: 100%; }
+  .manual-voting-reject { color: #b42318 !important; border-color: #e8a5a0 !important; }
+  .manual-voting-proof-overlay,
+  .public-qris-preview-overlay { position: fixed; z-index: 120; inset: 0; display: grid; place-items: center; padding: 16px; background: rgb(15 23 42 / .75); }
+  .manual-voting-proof-overlay > section,
+  .public-qris-preview-overlay > section { position: relative; display: grid; justify-items: center; gap: 12px; max-width: min(94vw, 900px); max-height: 94dvh; padding: 20px; overflow: auto; color: #172033; background: #fff; }
+  .manual-voting-proof-overlay > section > button,
+  .public-qris-preview-overlay > section > button { position: sticky; top: 0; justify-self: end; width: 40px; height: 40px; margin-bottom: -40px; color: #172033; background: #fff; border: 1px solid #d6deea; cursor: pointer; z-index: 1; }
+  .manual-voting-proof-overlay img { display: block; max-width: 100%; max-height: 82dvh; object-fit: contain; }
+  .public-manual-qris-payment { display: grid; justify-items: center; gap: 9px; margin-top: 14px; padding: 14px; color: #172033; background: #f8fafc; border: 1px solid #dbe2ea; }
+  .public-manual-qris-heading { width: 100%; }
+  .public-manual-qris-heading > div { display: grid; gap: 3px; text-align: center; }
+  .public-manual-qris-heading strong { font-size: 14px; }
+  .public-manual-qris-heading small,
+  .public-manual-qris-payment > p { color: #475569; font-size: 12px; text-align: center; }
+  .public-manual-qris-image-button { display: grid; justify-items: center; gap: 6px; padding: 8px; background: #fff; border: 1px solid #dbe2ea; cursor: zoom-in; }
+  .public-manual-qris-image-button img { display: block; width: 150px; height: auto; aspect-ratio: 12 / 17; object-fit: contain; }
+  .public-manual-qris-image-button span,
+  .public-qris-download { color: #315d8a; font-size: 11px; font-weight: 700; }
+  .public-manual-qris-payment > p { margin: 0; }
+  .public-manual-qris-payment ol { display: grid; gap: 4px; width: 100%; margin: 0; padding-left: 20px; color: #334155; font-size: 11px; }
+  .public-qris-preview-overlay > section { width: min(96vw, 620px); }
+  .public-qris-preview-overlay > section > strong { max-width: calc(100% - 48px); color: #172033; font-size: 16px; text-align: center; overflow-wrap: anywhere; }
+  .public-qris-preview-overlay > section > img { display: block; width: min(84vw, 390px); max-height: 70dvh; height: auto; aspect-ratio: 12 / 17; object-fit: contain; background: #fff; }
+  .public-qris-preview-overlay > section > a { color: #315d8a; font-size: 13px; font-weight: 700; }
+
+  @media (max-width: 700px) {
+    .manual-voting-review-item { grid-template-columns: 70px minmax(0, 1fr); align-items: start; }
+    .manual-voting-proof { width: 70px; height: 70px; }
+    .manual-voting-actions,
+    .manual-voting-review-item > .manual-voting-reject { grid-column: 1 / -1; }
+  }
+  @media (max-width: 420px) {
+    .voting-qris-config-preview { grid-template-columns: 1fr; }
+    .voting-qris-config-preview > img { width: min(100%, 180px); justify-self: center; }
+    .public-qris-preview-overlay > section { padding: 14px; }
+    .public-qris-preview-overlay > section > img { width: min(84vw, 320px); max-height: 70dvh; }
+  }
 
 /* ============================================================
    Homepage revamp: Event Aktif, Layanan & Paket, Kontak, Legal

@@ -34,6 +34,10 @@ export default function EVotingPage() {
   const [selectedParticipant, setSelectedParticipant] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [customer, setCustomer] = useState({ name: '', message: '' });
+  const [buyerPhone, setBuyerPhone] = useState('');
+  const [proofFile, setProofFile] = useState(null);
+  const [manualPaymentSubmitted, setManualPaymentSubmitted] = useState(false);
+  const [isQrisPreviewOpen, setIsQrisPreviewOpen] = useState(false);
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -43,6 +47,7 @@ export default function EVotingPage() {
   const [currentTime, setCurrentTime] = useState(Date.now());
   const spokenVoteIds = useRef(new Set());
   const processedRealtimeVoteIds = useRef(new Set());
+  const processedReversedVoteIds = useRef(new Set());
   const ownVoteIds = useRef(new Set());
 
   useEffect(() => {
@@ -105,6 +110,8 @@ export default function EVotingPage() {
   }, [events, eventSort, eventStatusFilter, search]);
 
   const total = (eventDetail?.votePrice || 0) * quantity;
+  const usesManualQris = eventDetail?.votingPaymentMode === 'QRIS_MANUAL';
+  const qrisImageUrl = eventDetail?.qrisImageUrl || '/qris/qris-voting.png';
   const votingTiers = (eventDetail?.tiers || []).filter((tier) => (
     eventDetail?.votingParticipants?.some((participant) => participant.tierId === tier.id)
   ));
@@ -130,6 +137,15 @@ export default function EVotingPage() {
       .filter((participant) => selectedTierId && participant.tierId === selectedTierId));
   }, [eventDetail, selectedTierId]);
   const hasVotingStandings = visibleParticipants.some((participant) => Number(participant.votes) > 0);
+
+  useEffect(() => {
+    if (!isQrisPreviewOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setIsQrisPreviewOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [isQrisPreviewOpen]);
 
   useEffect(() => {
     if (!selectedEventId || !selectedTierId) return undefined;
@@ -162,6 +178,19 @@ export default function EVotingPage() {
         });
       }
     };
+    const handleVoteReversed = (vote) => {
+      if (vote?.eventId !== selectedEventId || !vote.paymentId || !vote.registrationId) return;
+      if (processedReversedVoteIds.current.has(vote.paymentId)) return;
+      processedReversedVoteIds.current.add(vote.paymentId);
+      setEventDetail((current) => current && ({
+        ...current,
+        votingParticipants: current.votingParticipants.map((participant) => (
+          participant.id === vote.registrationId
+            ? { ...participant, votes: Math.max(0, (Number(participant.votes) || 0) - vote.quantity) }
+            : participant
+        )),
+      }));
+    };
     const handleSupportMessage = (message) => {
       if (message?.eventId !== selectedEventId || !message.paymentId) return;
       setEventDetail((current) => current && ({
@@ -173,10 +202,12 @@ export default function EVotingPage() {
       }));
     };
     socket.on('public-voting:vote', handleVote);
+    socket.on('public-voting:vote-reversed', handleVoteReversed);
     socket.on('public-support:message', handleSupportMessage);
 
     return () => {
       socket.off('public-voting:vote', handleVote);
+      socket.off('public-voting:vote-reversed', handleVoteReversed);
       socket.off('public-support:message', handleSupportMessage);
       socket.disconnect();
     };
@@ -206,8 +237,37 @@ export default function EVotingPage() {
       setError('Nama lengkap minimal 2 karakter.');
       return;
     }
+    if (usesManualQris) {
+      if (!buyerPhone.trim()) {
+        setError('Nomor WhatsApp wajib diisi untuk verifikasi pembayaran.');
+        return;
+      }
+      if (!proofFile) {
+        setError('Unggah bukti transaksi terlebih dahulu.');
+        return;
+      }
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(proofFile.type) || proofFile.size > 5 * 1024 * 1024) {
+        setError('Bukti transaksi harus berupa JPG, PNG, atau WebP maksimal 5 MB.');
+        return;
+      }
+    }
     setProcessing(true);
     try {
+      if (usesManualQris) {
+        const formData = new FormData();
+        formData.append('eventId', eventDetail.id);
+        formData.append('registrationId', selectedParticipant.id);
+        formData.append('tierId', selectedTierId);
+        formData.append('quantity', String(quantity));
+        formData.append('buyerName', customer.name.trim());
+        formData.append('buyerPhone', buyerPhone.trim());
+        formData.append('supportMessage', customer.message.trim());
+        formData.append('proof', proofFile);
+        const result = await requestPublicApi('/api/payments/vote/manual', { method: 'POST', body: formData });
+        setManualPaymentSubmitted(true);
+        setPaymentMessage(`Bukti pembayaran ${formatPublicPrice(result.amount)} berhasil dikirim. Admin sedang memverifikasi transaksi; vote baru dihitung setelah disetujui.`);
+        return;
+      }
       const checkout = await requestPublicApi('/api/payments/vote', {
         method: 'POST',
         body: JSON.stringify({
@@ -243,6 +303,10 @@ export default function EVotingPage() {
     setSelectedParticipant(participant);
     setQuantity(1);
     setCustomer((current) => ({ ...current, message: '' }));
+    setBuyerPhone('');
+    setProofFile(null);
+    setManualPaymentSubmitted(false);
+    setIsQrisPreviewOpen(false);
     setError('');
     setPaymentMessage('');
   }
@@ -400,25 +464,68 @@ export default function EVotingPage() {
                 </div>
                 <small>Harga per Vote: {formatPublicPrice(eventDetail.votePrice)}</small>
               </div>
+              {usesManualQris && <section className="public-manual-qris-payment">
+                <div className="public-manual-qris-heading">
+                  <div><strong>Pembayaran QRIS Manual</strong><small>{eventDetail.qrisMerchantName || 'Pindai barcode untuk membayar'}</small></div>
+                </div>
+                <button type="button" className="public-manual-qris-image-button" onClick={() => setIsQrisPreviewOpen(true)} aria-label="Perbesar barcode QRIS">
+                  <img src={qrisImageUrl} alt="Barcode pembayaran QRIS" />
+                  <span>Ketuk barcode untuk memperbesar</span>
+                </button>
+                <a className="public-qris-download" href={qrisImageUrl} download>Unduh barcode QRIS</a>
+                {eventDetail.qrisInstructions && <p>{eventDetail.qrisInstructions}</p>}
+                <ol>
+                  <li>Pindai QRIS dan transfer tepat sebesar total pembayaran.</li>
+                  <li>Isi nama pengirim dan nomor WhatsApp, lalu unggah bukti transaksi.</li>
+                  <li>Vote masuk setelah pembayaran diverifikasi admin.</li>
+                </ol>
+              </section>}
               <div className="public-checkout-fields">
                 <label>Nama Lengkap (Pembeli/Pendukung)
                   <input autoComplete="name" required minLength="2" maxLength="120" value={customer.name} onChange={(event) => setCustomer((current) => ({ ...current, name: event.target.value }))} placeholder="Masukkan nama Anda" className="hud-input" />
                 </label>
+                {usesManualQris && <>
+                  <label>Nomor WhatsApp
+                    <input type="tel" autoComplete="tel" required minLength="8" maxLength="30" value={buyerPhone} onChange={(event) => setBuyerPhone(event.target.value)} placeholder="08xxxxxxxxxx" className="hud-input" />
+                  </label>
+                  <label>Bukti transaksi (JPG, PNG, WebP · maks. 5 MB)
+                    <input type="file" required accept="image/jpeg,image/png,image/webp" disabled={manualPaymentSubmitted || processing} onChange={(event) => {
+                      const file = event.target.files?.[0] || null;
+                      if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)) {
+                        setProofFile(null);
+                        setError('Bukti transaksi harus berupa JPG, PNG, atau WebP maksimal 5 MB.');
+                        event.target.value = '';
+                        return;
+                      }
+                      setError('');
+                      setProofFile(file);
+                    }} />
+                    {proofFile && <small>{proofFile.name}</small>}
+                  </label>
+                </>}
                 <label>Pesan Dukungan
                   <textarea maxLength={280} value={customer.message} onChange={(event) => setCustomer((current) => ({ ...current, message: event.target.value }))} placeholder="Tulis pesan dukungan untuk pasukan" className="hud-input" rows={3} />
                 </label>
               </div>
               <div className="public-checkout-total"><span>Total Pembayaran:</span><strong>{formatPublicPrice(total)}</strong></div>
-              <p className="public-checkout-validation">Total akhir dihitung dan divalidasi Express dari harga vote event.</p>
+              <p className="public-checkout-validation">{usesManualQris ? 'Pastikan jumlah transfer sesuai total di atas. Admin akan memverifikasi bukti sebelum vote dihitung.' : 'Total akhir dihitung dan divalidasi Express dari harga vote event.'}</p>
               {error && <p role="alert" className="mt-4 rounded-md bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
               {paymentMessage && <p role="status" className="mt-4 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-700">{paymentMessage}</p>}
-              <button type="submit" disabled={processing || !eventDetail.votePrice || !selectedTierId} className="public-checkout-submit">
-                <CheckCircle2 size={18} />{processing ? 'Menyiapkan Pembayaran...' : 'Lanjutkan Pembayaran'}
+              <button type="submit" disabled={processing || manualPaymentSubmitted || !eventDetail.votePrice || !selectedTierId} className="public-checkout-submit">
+                <CheckCircle2 size={18} />{processing ? 'Mengirim Bukti...' : manualPaymentSubmitted ? 'Bukti Terkirim' : usesManualQris ? 'Kirim Bukti Pembayaran' : 'Lanjutkan Pembayaran'}
               </button>
             </form>
           </section>
         </div>
       )}
+      {isQrisPreviewOpen && <div className="public-qris-preview-overlay" role="presentation" onClick={() => setIsQrisPreviewOpen(false)}>
+        <section role="dialog" aria-modal="true" aria-label="Barcode QRIS ukuran besar" onClick={(event) => event.stopPropagation()}>
+          <button type="button" aria-label="Tutup barcode QRIS" onClick={() => setIsQrisPreviewOpen(false)}><X size={20} /></button>
+          <strong>{eventDetail?.qrisMerchantName || eventDetail?.name}</strong>
+          <img src={qrisImageUrl} alt="Barcode QRIS untuk pembayaran vote" />
+          <a href={qrisImageUrl} download>Unduh barcode</a>
+        </section>
+      </div>}
     </main>
   );
 }

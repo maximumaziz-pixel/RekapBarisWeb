@@ -35,6 +35,12 @@ export default function TicketingPage() {
   const [scheduleId, setScheduleId] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [customer, setCustomer] = useState({ name: '', message: '' });
+  const [buyerEmail, setBuyerEmail] = useState('');
+  const [buyerPhone, setBuyerPhone] = useState('');
+  const [proofFile, setProofFile] = useState(null);
+  const [manualPaymentSubmitted, setManualPaymentSubmitted] = useState(false);
+  const [manualPaymentReceipt, setManualPaymentReceipt] = useState(null);
+  const [isQrisPreviewOpen, setIsQrisPreviewOpen] = useState(false);
   const [ticketReceipt, setTicketReceipt] = useState([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -42,6 +48,7 @@ export default function TicketingPage() {
   const [error, setError] = useState('');
   const [pageError, setPageError] = useState('');
   const [paymentMessage, setPaymentMessage] = useState('');
+  const [checkingManualReceipt, setCheckingManualReceipt] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -101,12 +108,35 @@ export default function TicketingPage() {
         ].slice(0, 30),
       }));
     };
+    const handleTicketReversed = (message) => {
+      if (message?.eventId !== selectedEventId || !message.paymentId) return;
+      setEventDetail((current) => current && ({
+        ...current,
+        participants: current.participants.map((participant) => (
+          participant.id === message.registrationId
+            ? { ...participant, ticketsSold: Math.max(0, (Number(participant.ticketsSold) || 0) - message.quantity) }
+            : participant
+        )),
+        supportMessages: (current.supportMessages || []).filter((item) => item.id !== message.paymentId),
+      }));
+    };
     socket.on('public-support:message', handleSupportMessage);
+    socket.on('public-support:ticket-reversed', handleTicketReversed);
     return () => {
       socket.off('public-support:message', handleSupportMessage);
+      socket.off('public-support:ticket-reversed', handleTicketReversed);
       socket.disconnect();
     };
   }, [selectedEventId]);
+
+  useEffect(() => {
+    if (!isQrisPreviewOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setIsQrisPreviewOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [isQrisPreviewOpen]);
 
   const filteredEvents = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -140,6 +170,8 @@ export default function TicketingPage() {
     .filter((participant) => selectedTierId && participant.tierId === selectedTierId)
   ), [eventDetail, selectedTierId]);
   const total = (selectedTicket?.price || 0) * quantity;
+  const usesManualQris = eventDetail?.ticketingPaymentMode === 'QRIS_MANUAL';
+  const qrisImageUrl = eventDetail?.ticketingQrisImageUrl || '/qris/qris-voting.png';
 
   async function checkout(event) {
     event.preventDefault();
@@ -159,12 +191,51 @@ export default function TicketingPage() {
       setError('Jadwal tiket belum tersedia untuk event ini.');
       return;
     }
+    if (usesManualQris) {
+      if (!buyerEmail.trim() && !buyerPhone.trim()) {
+        setError('Isi minimal satu kontak: email atau nomor WhatsApp.');
+        return;
+      }
+      if (buyerPhone.trim() && !/^(?:\+?62|0)[0-9\s-]{7,18}$/.test(buyerPhone.trim())) {
+        setError('Masukkan nomor WhatsApp Indonesia yang valid.');
+        return;
+      }
+      if (!proofFile) {
+        setError('Unggah bukti transaksi terlebih dahulu.');
+        return;
+      }
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(proofFile.type) || proofFile.size > 5 * 1024 * 1024) {
+        setError('Bukti transaksi harus berupa JPG, PNG, atau WebP maksimal 5 MB.');
+        return;
+      }
+    }
     if (!selectedParticipant || !selectedTierId) {
       setError('Pilih peserta dan tingkatan yang ingin ditonton.');
       return;
     }
     setProcessing(true);
     try {
+      if (usesManualQris) {
+        const formData = new FormData();
+        formData.append('eventId', eventDetail.id);
+        formData.append('registrationId', selectedParticipant.id);
+        formData.append('tierId', selectedTierId);
+        formData.append('scheduleId', scheduleId);
+        formData.append('ticketCategoryId', selectedTicketId);
+        formData.append('quantity', String(quantity));
+        formData.append('buyerName', customer.name.trim());
+        formData.append('buyerEmail', buyerEmail.trim());
+        formData.append('buyerPhone', buyerPhone.trim());
+        formData.append('supportMessage', customer.message.trim());
+        formData.append('proof', proofFile);
+        const result = await requestPublicApi('/api/payments/ticket/manual', { method: 'POST', body: formData });
+        const receipt = { paymentId: result.paymentId, receiptToken: result.receiptToken };
+        setManualPaymentReceipt(receipt);
+        setManualPaymentSubmitted(true);
+        setPaymentMessage(`Bukti pembayaran ${formatPublicPrice(result.amount)} berhasil dikirim. Admin sedang memverifikasi transaksi. E-tiket akan aktif setelah disetujui.`);
+        void loadTicketReceipt(receipt.paymentId, receipt.receiptToken, true);
+        return;
+      }
       const checkoutResult = await requestPublicApi('/api/payments/ticket', {
         method: 'POST',
         body: JSON.stringify({
@@ -175,6 +246,8 @@ export default function TicketingPage() {
           ticketCategoryId: selectedTicketId,
           quantity,
           buyerName: customer.name.trim(),
+          buyerEmail: buyerEmail.trim(),
+          buyerPhone: buyerPhone.trim(),
           supportMessage: customer.message.trim(),
         }),
       });
@@ -198,16 +271,23 @@ export default function TicketingPage() {
     setSelectedParticipant(participant);
     setQuantity(1);
     setCustomer((current) => ({ ...current, message: '' }));
+    setBuyerEmail('');
+    setBuyerPhone('');
+    setProofFile(null);
+    setManualPaymentSubmitted(false);
+    setManualPaymentReceipt(null);
+    setIsQrisPreviewOpen(false);
     setError('');
     setPaymentMessage('');
     setTicketReceipt([]);
   }
 
-  async function loadTicketReceipt(paymentId, receiptToken) {
+  async function loadTicketReceipt(paymentId, receiptToken, manual = false) {
     if (!paymentId || !receiptToken) return;
 
     const receiptUrl = `/api/public/ticket-payments/${encodeURIComponent(paymentId)}/receipt`;
-    for (let attempt = 0; attempt < 20; attempt += 1) {
+    if (manual) setCheckingManualReceipt(true);
+    for (let attempt = 0; attempt < (manual ? 40 : 20); attempt += 1) {
       try {
         const { payment } = await requestPublicApi(receiptUrl, {
           method: 'POST',
@@ -216,19 +296,32 @@ export default function TicketingPage() {
         if (payment.status === 'SETTLED' && payment.tickets?.length) {
           setTicketReceipt(payment.tickets);
           setPaymentMessage('Pembayaran berhasil. Simpan kode dan QR e-tiket berikut untuk masuk ke event.');
+          if (manual) setCheckingManualReceipt(false);
           return;
         }
         if (['FAILED', 'EXPIRED', 'CANCELLED'].includes(payment.status)) {
-          setPaymentMessage('Pembayaran belum berhasil. Silakan coba kembali.');
+          setPaymentMessage(manual
+            ? 'Transaksi QRIS Manual ditolak/dianulir. Tidak ada e-tiket yang diterbitkan.'
+            : 'Pembayaran belum berhasil. Silakan coba kembali.');
+          if (manual) setManualPaymentSubmitted(false);
+          if (manual) setManualPaymentReceipt(null);
+          if (manual) setCheckingManualReceipt(false);
           return;
         }
       } catch {
-        setPaymentMessage('Pembayaran berhasil. E-tiket sedang disiapkan, silakan tunggu sebentar.');
+        if (!manual) setPaymentMessage('Pembayaran berhasil. E-tiket sedang disiapkan, silakan tunggu sebentar.');
       }
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (manual) await new Promise((resolve) => setTimeout(resolve, 3000));
+      else await new Promise((resolve) => setTimeout(resolve, 1500));
     }
 
+    if (manual) {
+      setPaymentMessage('Bukti sedang menunggu verifikasi admin. E-tiket aktif akan muncul di sini setelah transaksi disetujui.');
+      setCheckingManualReceipt(false);
+      return;
+    }
     setPaymentMessage('Pembayaran berhasil, tetapi e-tiket belum tersedia. Hubungi tim dukungan dengan bukti pembayaran Anda.');
+    setCheckingManualReceipt(false);
   }
 
   return (
@@ -399,12 +492,48 @@ export default function TicketingPage() {
                   <label>Nama Lengkap Pembeli
                     <input autoComplete="name" required minLength="2" maxLength="120" value={customer.name} onChange={(event) => setCustomer((current) => ({ ...current, name: event.target.value }))} placeholder="Masukkan nama lengkap Anda" className="hud-input" />
                   </label>
+                  <label>Email Pembeli{usesManualQris ? ' (isi email atau WhatsApp)' : ''}
+                    <input type="email" autoComplete="email" maxLength="254" required={usesManualQris && !buyerPhone.trim()} value={buyerEmail} onChange={(event) => setBuyerEmail(event.target.value)} placeholder="nama@email.com" className="hud-input" />
+                  </label>
+                  <label>Nomor WhatsApp{usesManualQris ? ' (isi email atau WhatsApp)' : ''}
+                    <input type="tel" autoComplete="tel" maxLength="30" required={usesManualQris && !buyerEmail.trim()} value={buyerPhone} onChange={(event) => setBuyerPhone(event.target.value)} placeholder="08xxxxxxxxxx" className="hud-input" />
+                  </label>
                   <label>Pesan Dukungan
                     <textarea maxLength={280} value={customer.message} onChange={(event) => setCustomer((current) => ({ ...current, message: event.target.value }))} placeholder="Tulis pesan dukungan untuk pasukan yang ditonton" className="hud-input" rows={3} />
                   </label>
+                  {usesManualQris && <label>Bukti transaksi (JPG, PNG, WebP · maks. 5 MB)
+                    <input type="file" accept="image/jpeg,image/png,image/webp" required disabled={manualPaymentSubmitted || processing} onChange={(event) => {
+                      const file = event.target.files?.[0] || null;
+                      if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)) {
+                        setProofFile(null);
+                        setError('Bukti transaksi harus berupa JPG, PNG, atau WebP maksimal 5 MB.');
+                        event.target.value = '';
+                        return;
+                      }
+                      setError('');
+                      setProofFile(file);
+                    }} />
+                    {proofFile && <small>{proofFile.name}</small>}
+                  </label>}
                 </div>
+              {usesManualQris && <section className="public-manual-qris-payment">
+                <div className="public-manual-qris-heading">
+                  <div><strong>Pembayaran QRIS Manual</strong><small>{eventDetail.ticketingQrisMerchantName || 'Pindai barcode untuk membayar'}</small></div>
+                </div>
+                <button type="button" className="public-manual-qris-image-button" onClick={() => setIsQrisPreviewOpen(true)} aria-label="Perbesar barcode QRIS">
+                  <img src={qrisImageUrl} alt="Barcode pembayaran QRIS tiket" />
+                  <span>Ketuk barcode untuk memperbesar</span>
+                </button>
+                <a className="public-qris-download" href={qrisImageUrl} download>Unduh barcode QRIS</a>
+                {eventDetail.ticketingQrisInstructions && <p>{eventDetail.ticketingQrisInstructions}</p>}
+                <ol>
+                  <li>Pindai QRIS dan transfer tepat sebesar total pembayaran.</li>
+                  <li>Isi nama dan minimal satu kontak, lalu unggah bukti transaksi.</li>
+                  <li>E-tiket resmi aktif setelah bukti disetujui admin.</li>
+                </ol>
+              </section>}
               <div className="public-checkout-total"><span>Total Pembayaran:</span><strong>{formatPublicPrice(total)}</strong></div>
-              <p className="public-checkout-validation">Total akhir dihitung dan divalidasi Express. QR e-tiket dapat disimpan dari dialog ini setelah pembayaran berhasil.</p>
+              <p className="public-checkout-validation">{usesManualQris ? 'Pastikan jumlah transfer sesuai total di atas. E-tiket tidak diterbitkan sebelum admin menyetujui bukti.' : 'Total akhir dihitung dan divalidasi Express. QR e-tiket dapat disimpan dari dialog ini setelah pembayaran berhasil.'}</p>
               {error && <p role="alert" className="mt-4 rounded-md bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
               {paymentMessage && <p role="status" className="mt-4 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-700">{paymentMessage}</p>}
               {ticketReceipt.length > 0 && <div className="public-ticket-receipt" aria-label="E-tiket Anda">
@@ -413,13 +542,24 @@ export default function TicketingPage() {
                   <div><strong>E-Tiket {index + 1}</strong><code>{ticket.ticketCode}</code><small>Berlaku 1 hari · {formatDateDdMmYyyy(ticket.validDate) || formatEventCompetitionDates(eventDetail)}</small></div>
                 </article>)}
               </div>}
-              <button type="submit" disabled={processing || !selectedTicket || selectedTicket.remaining === 0 || quantity > maxTicketQuantity || !scheduleId} className="public-checkout-submit">
-                <Ticket size={18} />{processing ? 'Menyiapkan Pembayaran...' : 'Lanjutkan Pembayaran'}
+              {manualPaymentSubmitted && !ticketReceipt.length && <button type="button" className="public-qris-download" disabled={checkingManualReceipt} onClick={() => {
+                if (manualPaymentReceipt) void loadTicketReceipt(manualPaymentReceipt.paymentId, manualPaymentReceipt.receiptToken, true);
+              }}>{checkingManualReceipt ? 'Memeriksa status tiket...' : 'Cek status / tiket'}</button>}
+              <button type="submit" disabled={processing || manualPaymentSubmitted || !selectedTicket || selectedTicket.remaining === 0 || quantity > maxTicketQuantity || !scheduleId} className="public-checkout-submit">
+                <Ticket size={18} />{processing ? 'Mengirim Bukti...' : manualPaymentSubmitted ? 'Bukti Terkirim' : usesManualQris ? 'Kirim Bukti Pembayaran' : 'Lanjutkan Pembayaran'}
               </button>
             </form>
           </section>
         </div>
       )}
+      {isQrisPreviewOpen && <div className="public-qris-preview-overlay" role="presentation" onClick={() => setIsQrisPreviewOpen(false)}>
+        <section role="dialog" aria-modal="true" aria-label="Barcode QRIS tiket ukuran besar" onClick={(event) => event.stopPropagation()}>
+          <button type="button" aria-label="Tutup barcode QRIS" onClick={() => setIsQrisPreviewOpen(false)}><X size={20} /></button>
+          <strong>{eventDetail?.ticketingQrisMerchantName || eventDetail?.name}</strong>
+          <img src={qrisImageUrl} alt="Barcode QRIS untuk pembayaran tiket" />
+          <a href={qrisImageUrl} download>Unduh barcode</a>
+        </section>
+      </div>}
     </main>
   );
 }

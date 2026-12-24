@@ -69,6 +69,7 @@ const {
 } = require("./event-dates.cjs");
 const { scoringSettingsSchema } = require("./scoring-settings-schema.cjs");
 const { isAccountActiveForSession } = require("./account-auth-policy.cjs");
+const { createTicketReceiptToken, isValidTicketReceiptToken } = require("./public-ticket-receipt.cjs");
 const {
   assertApprovedJudge,
   assertNoUnattributedScoreConflict,
@@ -2523,6 +2524,16 @@ function publicVotingEnabled(event, registrationCount, tiers) {
   });
 }
 
+function parseManualVoteMetadata(supportMessage) {
+  if (typeof supportMessage !== "string" || !supportMessage.startsWith("QRIS_MANUAL:")) return null;
+  try {
+    return JSON.parse(supportMessage.slice("QRIS_MANUAL:".length));
+  } catch (error) {
+    console.error("Could not parse manual voting payment metadata:", error.message);
+    return null;
+  }
+}
+
 function isVotingClosed(event, now = new Date()) {
   return isEventCompleted(event)
     || Boolean(event.votingClosedAt && now.getTime() >= new Date(event.votingClosedAt).getTime());
@@ -2620,7 +2631,8 @@ function getEventTicketCategories(event) {
       }));
   }
   return configuredCategories
-    ? configuredCategories
+    ? configuredCategories.map((category) => Object.fromEntries(Object.entries(category)
+      .filter(([key]) => !["paymentMode", "qrisImageUrl", "qrisMerchantName", "qrisInstructions"].includes(key))))
     : [{ id: "regular", name: "Reguler", price: event?.ticketPrice || 0, quota: 0 }];
 }
 
@@ -2735,6 +2747,12 @@ app.get("/api/events", publicLimiter, publicEventCache, asyncRoute(async (req, r
       isCompleted: Boolean(event.isCompleted) || event.status === "COMPLETED",
       ticketPrice: event.ticketPrice,
       votePrice: event.votePrice,
+      votingPaymentMode: event.votingConfiguration?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+      qrisImageUrl: typeof event.votingConfiguration?.qrisImageUrl === "string" && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(event.votingConfiguration.qrisImageUrl)
+        ? event.votingConfiguration.qrisImageUrl
+        : "/qris/qris-voting.png",
+      qrisMerchantName: typeof event.votingConfiguration?.qrisMerchantName === "string" ? event.votingConfiguration.qrisMerchantName : "",
+      qrisInstructions: typeof event.votingConfiguration?.qrisInstructions === "string" ? event.votingConfiguration.qrisInstructions : "",
       tiers: tiers.map((tier) => ({
         ...tier,
         competitionDate: formatDateDdMmYyyy(tier.competitionDate)
@@ -2753,7 +2771,14 @@ app.get("/api/events", publicLimiter, publicEventCache, asyncRoute(async (req, r
         return [tier.id, closedAt ? closedAt.toISOString() : null];
       })),
       ticketingEnabled: publicTicketingEnabled(event, event._count.registrations, tiers),
-      ticketingFeatureEnabled: event.ticketConfiguration?.[0]?.ticketingEnabled !== false
+      ticketingFeatureEnabled: event.ticketConfiguration?.[0]?.ticketingEnabled !== false,
+      ticketingPaymentMode: event.ticketConfiguration?.[0]?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+      ticketingQrisImageUrl: typeof event.ticketConfiguration?.[0]?.qrisImageUrl === "string"
+        && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(event.ticketConfiguration[0].qrisImageUrl)
+        ? event.ticketConfiguration[0].qrisImageUrl
+        : "/qris/qris-voting.png",
+      ticketingQrisMerchantName: typeof event.ticketConfiguration?.[0]?.qrisMerchantName === "string" ? event.ticketConfiguration[0].qrisMerchantName : "",
+      ticketingQrisInstructions: typeof event.ticketConfiguration?.[0]?.qrisInstructions === "string" ? event.ticketConfiguration[0].qrisInstructions : ""
     };
   }) });
 }));
@@ -2869,11 +2894,24 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
     isCompleted: Boolean(event.isCompleted) || event.status === "COMPLETED",
     ticketPrice: event.ticketPrice,
     votePrice: event.votePrice,
+    votingPaymentMode: event.votingConfiguration?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+    qrisImageUrl: typeof event.votingConfiguration?.qrisImageUrl === "string" && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(event.votingConfiguration.qrisImageUrl)
+      ? event.votingConfiguration.qrisImageUrl
+      : "/qris/qris-voting.png",
+    qrisMerchantName: typeof event.votingConfiguration?.qrisMerchantName === "string" ? event.votingConfiguration.qrisMerchantName : "",
+    qrisInstructions: typeof event.votingConfiguration?.qrisInstructions === "string" ? event.votingConfiguration.qrisInstructions : "",
     votingEnabled: publicVotingEnabled(event, approvedRegistrationCount, tiers)
       && tiers.some((tier) => !isTierVotingClosed(event, tier)),
     votingFeatureEnabled: event.votingConfiguration?.enabled !== false,
     ticketingEnabled: publicTicketingEnabled(event, approvedRegistrationCount, tiers),
     ticketingFeatureEnabled: event.ticketConfiguration?.[0]?.ticketingEnabled !== false,
+    ticketingPaymentMode: event.ticketConfiguration?.[0]?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+    ticketingQrisImageUrl: typeof event.ticketConfiguration?.[0]?.qrisImageUrl === "string"
+      && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(event.ticketConfiguration[0].qrisImageUrl)
+      ? event.ticketConfiguration[0].qrisImageUrl
+      : "/qris/qris-voting.png",
+    ticketingQrisMerchantName: typeof event.ticketConfiguration?.[0]?.qrisMerchantName === "string" ? event.ticketConfiguration[0].qrisMerchantName : "",
+    ticketingQrisInstructions: typeof event.ticketConfiguration?.[0]?.qrisInstructions === "string" ? event.ticketConfiguration[0].qrisInstructions : "",
     votingClosedAt: event.votingClosedAt,
     votingClosed: isVotingClosed(event)
       || (tiers.length > 0 && tiers.every((tier) => isTierVotingClosed(event, tier))),
@@ -2907,16 +2945,24 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
         : !nominatedIds || nominatedIds.has(participant.id);
     }),
     supportMessages: supportPayments
-      .filter((payment) => payment.supportMessage?.trim())
-      .map((payment) => ({
-        id: payment.id,
-        buyerName: payment.buyerName || "Pendukung",
-        message: payment.supportMessage,
-        participantName: payment.registration?.teamName || payment.registration?.participantName || "Pasukan pilihan",
-        registrationId: payment.registrationId,
-        type: payment.type,
-        createdAt: payment.createdAt
-      })),
+      .map((payment) => {
+        const metadata = parseManualVoteMetadata(payment.supportMessage);
+        const message = metadata?.paymentMode === "QRIS_MANUAL"
+          ? metadata.supportMessage
+          : metadata?.paymentMode === "QRIS_MANUAL_TICKET"
+            ? metadata.supportMessage
+            : payment.supportMessage;
+        return message?.trim() ? {
+          id: payment.id,
+          buyerName: payment.buyerName || "Pendukung",
+          message,
+          participantName: payment.registration?.teamName || payment.registration?.participantName || "Pasukan pilihan",
+          registrationId: payment.registrationId,
+          type: payment.type,
+          createdAt: payment.createdAt
+        } : null;
+      })
+      .filter(Boolean),
     ticketCategories: getEventTicketCategories(event)
       .filter((category) => category.active !== false)
       .map((category) => {
@@ -4056,6 +4102,45 @@ app.post("/api/merch/orders", requireAuth, asyncRoute(async (req, res) => {
   res.status(201).json({ order });
 }));
 
+async function createTicketRecords(tx, payment, quantity = payment.quantity) {
+  if (!payment.eventId || !payment.scheduleId || !payment.buyerName) {
+    throw apiError(500, "Detail pembeli atau jadwal tiket tidak lengkap untuk menerbitkan e-tiket.");
+  }
+  const eventSchedule = await tx.eventSchedule.findUnique({
+    where: { id: payment.scheduleId },
+    select: { startsAt: true }
+  });
+  if (!eventSchedule) throw apiError(500, "Jadwal tiket tidak ditemukan saat menerbitkan e-tiket.");
+  const { generateUniqueTicketCode } = await import("../src/utils/ticketCode.js");
+  const reservedCodes = new Set();
+  let ticketsRemaining = quantity;
+  const qrBaseUrl = process.env.PUBLIC_APP_URL || appUrl;
+  for (let attempt = 0; ticketsRemaining > 0 && attempt < 5; attempt += 1) {
+    const tickets = [];
+    for (let index = 0; index < ticketsRemaining; index += 1) {
+      const ticketCode = await generateUniqueTicketCode(tx, { reservedCodes });
+      tickets.push({
+        code: ticketCode,
+        ticketCode,
+        qrCodeUrl: new URL(`/api/tickets/${encodeURIComponent(ticketCode)}/qr`, qrBaseUrl).toString(),
+        paymentId: payment.id,
+        eventId: payment.eventId,
+        scheduleId: payment.scheduleId,
+        ticketCategory: payment.ticketCategory || null,
+        ticketCategoryId: payment.ticketCategoryId || null,
+        qrToken: crypto.randomUUID(),
+        validDate: eventSchedule.startsAt,
+        isUsed: false,
+        buyerName: payment.buyerName,
+        buyerPhone: payment.buyerPhone || null
+      });
+    }
+    const created = await tx.ticket.createMany({ data: tickets, skipDuplicates: true });
+    ticketsRemaining -= created.count;
+  }
+  if (ticketsRemaining > 0) throw apiError(503, "Kode tiket unik tidak tersedia saat ini. Silakan coba proses pembayaran kembali.");
+}
+
 async function createPayment(req, res, type) {
   const input = parse(z.object({
     quantity: z.number().int().min(1).max(10).default(1),
@@ -4102,8 +4187,14 @@ async function createPayment(req, res, type) {
     if (type === "VOTE" && event.votingConfiguration?.enabled === false) {
       throw apiError(409, "E-Voting event ini sedang dinonaktifkan oleh penyelenggara.");
     }
+    if (type === "VOTE" && event.votingConfiguration?.paymentMode === "QRIS_MANUAL") {
+      throw apiError(409, "Event ini menggunakan QRIS Manual. Kirim bukti pembayaran melalui formulir E-Voting.");
+    }
     if (type === "TICKET" && event.ticketConfiguration?.[0]?.ticketingEnabled === false) {
       throw apiError(409, "E-Tiketing event ini sedang dinonaktifkan oleh penyelenggara.");
+    }
+    if (type === "TICKET" && event.ticketConfiguration?.[0]?.paymentMode === "QRIS_MANUAL") {
+      throw apiError(409, "Event ini menggunakan QRIS Manual. Kirim bukti pembayaran melalui formulir E-Tiketing.");
     }
     if (type === "TICKET") {
       if (!input.registrationId || !input.tierId) throw apiError(400, "Peserta dan tingkatan yang akan ditonton wajib dipilih.");
@@ -4206,8 +4297,14 @@ async function createPayment(req, res, type) {
         if (type === "VOTE" && currentEvent.votingConfiguration?.enabled === false) {
           throw apiError(409, "E-Voting event ini sedang dinonaktifkan oleh penyelenggara.");
         }
+        if (type === "VOTE" && currentEvent.votingConfiguration?.paymentMode === "QRIS_MANUAL") {
+          throw apiError(409, "Event ini menggunakan QRIS Manual. Kirim bukti pembayaran melalui formulir E-Voting.");
+        }
         if (type === "TICKET" && currentEvent.ticketConfiguration?.[0]?.ticketingEnabled === false) {
           throw apiError(409, "E-Tiketing event ini sedang dinonaktifkan oleh penyelenggara.");
+        }
+        if (type === "TICKET" && currentEvent.ticketConfiguration?.[0]?.paymentMode === "QRIS_MANUAL") {
+          throw apiError(409, "Event ini menggunakan QRIS Manual. Kirim bukti pembayaran melalui formulir E-Tiketing.");
         }
         if (input.registrationId) {
           const currentRegistration = await tx.eventRegistration.findFirst({
@@ -4370,6 +4467,589 @@ async function createPayment(req, res, type) {
 app.post("/api/payments/ticket", publicCheckoutLimiter, asyncRoute((req, res) => createPayment(req, res, "TICKET")));
 app.post("/api/payments/vote", publicVotingLimiter, publicCheckoutLimiter, asyncRoute((req, res) => createPayment(req, res, "VOTE")));
 app.post("/api/payments/merch", requireAuth, asyncRoute((req, res) => createPayment(req, res, "MERCH")));
+
+const manualVoteProofUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 10, parts: 11 },
+  fileFilter: (req, file, callback) => {
+    const allowed = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype);
+    callback(allowed ? null : apiError(415, "Bukti pembayaran harus berupa JPG, PNG, atau WebP maksimal 5 MB."), allowed);
+  }
+});
+
+function parseManualVoteProof(req, res, next) {
+  if (Number(req.headers["content-length"] || 0) > 6 * 1024 * 1024) {
+    return next(apiError(413, "Ukuran permintaan bukti pembayaran maksimal 6 MB."));
+  }
+  manualVoteProofUpload.single("proof")(req, res, (error) => {
+    if (!error) return next();
+    if (error.status) return next(error);
+    if (error.code === "LIMIT_FILE_SIZE") return next(apiError(413, "Bukti pembayaran maksimal 5 MB."));
+    return next(apiError(400, "Formulir bukti pembayaran tidak valid."));
+  });
+}
+
+app.post("/api/payments/vote/manual", publicVotingLimiter, publicCheckoutLimiter, parseManualVoteProof, asyncRoute(async (req, res) => {
+  const input = parse(z.object({
+    eventId: z.string().trim().min(1),
+    registrationId: z.string().trim().min(1),
+    tierId: z.string().trim().min(1),
+    quantity: z.coerce.number().int().min(1).max(10),
+    buyerName: z.string().trim().min(2).max(120),
+    buyerPhone: z.string().trim().min(8).max(30),
+    supportMessage: z.string().trim().max(280).optional().default("")
+  }), req.body);
+  const proof = req.file;
+  if (!proof) throw apiError(400, "Unggah bukti transaksi terlebih dahulu.");
+  if (!validRegistrationFile(proof.buffer, proof.mimetype)) {
+    throw apiError(415, "Bukti transaksi tidak valid atau format gambar tidak sesuai.");
+  }
+  const buyerPhone = normalizeIndonesianCheckoutPhone(input.buyerPhone);
+  if (!buyerPhone) throw apiError(400, "Nomor WhatsApp Indonesia tidak valid.");
+
+  const event = await prisma.event.findUnique({
+    where: { id: input.eventId },
+    include: {
+      scoringFormat: { select: { configuration: true } },
+      votingTiers: { select: { tierId: true, votingClosedAt: true } }
+    }
+  });
+  if (!event || event.status !== "APPROVED" || isEventCompleted(event)) {
+    throw apiError(404, "Event tidak tersedia untuk transaksi.");
+  }
+  if (event.votingConfiguration?.paymentMode !== "QRIS_MANUAL") {
+    throw apiError(409, "Event ini tidak sedang menggunakan QRIS Manual.");
+  }
+  if (event.votingConfiguration?.enabled === false) throw apiError(409, "E-Voting event ini sedang dinonaktifkan.");
+  const tiers = getRegistrationTiers(event.scoringConfiguration || event.scoringFormat?.configuration || {});
+  const tier = tiers.find((candidate) => candidate.id === input.tierId);
+  if (!tier) throw apiError(400, "Tingkatan voting tidak tersedia.");
+  if (isTierVotingClosed(event, tier)) throw tierVotingClosedError(event, tier);
+  const registration = await prisma.eventRegistration.findFirst({
+    where: { id: input.registrationId, eventId: event.id, status: "APPROVED" },
+    select: { id: true, scoringTierId: true, grandFinalTierId: true, userId: true, teamName: true, participantName: true }
+  });
+  if (!registration) throw apiError(404, "Tim tidak tersedia untuk voting.");
+  const regularTier = tiers.find((candidate) => candidate.system !== "GRAND_FINAL") || tiers[0];
+  const assignedTierId = tier.system === "GRAND_FINAL"
+    ? registration.grandFinalTierId
+    : registration.scoringTierId || regularTier?.id;
+  if (assignedTierId !== tier.id) throw apiError(400, "Tim tidak terdaftar pada tingkatan yang dipilih.");
+  const nominations = event.votingConfiguration?.registrationIdsByTier?.[tier.id]
+    ?? event.votingConfiguration?.registrationIds;
+  if (Array.isArray(nominations) && !nominations.includes(registration.id)) {
+    throw apiError(400, "Tim ini belum menjadi nominasi E-Voting.");
+  }
+  if (registration.userId && registration.userId === req.user?.id) {
+    throw apiError(400, "Akun peserta tidak dapat membeli vote untuk timnya sendiri.");
+  }
+  const unitPrice = Number(event.votePrice);
+  if (!Number.isSafeInteger(unitPrice) || unitPrice < 1) throw apiError(400, "Harga per vote belum tersedia.");
+
+  const extension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[proof.mimetype];
+  const proofKey = `${crypto.randomUUID()}.${extension}`;
+  const proofDirectory = path.join(privateUploadPath, "manual-vote-proofs");
+  const proofPath = path.join(proofDirectory, proofKey);
+  await fs.mkdir(proofDirectory, { recursive: true });
+  await fs.writeFile(proofPath, proof.buffer, { flag: "wx", mode: 0o600 });
+  try {
+    const payment = await prisma.payment.create({
+      data: {
+        orderId: `qris_manual_${crypto.randomUUID()}`,
+        type: "VOTE",
+        status: "PENDING",
+        amount: unitPrice * input.quantity,
+        unitPrice,
+        quantity: input.quantity,
+        eventId: event.id,
+        registrationId: registration.id,
+        buyerName: input.buyerName,
+        buyerPhone,
+        itemName: `Vote ${event.name}`.slice(0, 120),
+        supportMessage: `QRIS_MANUAL:${JSON.stringify({
+          paymentMode: "QRIS_MANUAL",
+          proofKey,
+          tierId: tier.id,
+          tierName: tier.name,
+          requestedQuantity: input.quantity,
+          requestedAmount: unitPrice * input.quantity,
+          approvedQuantity: 0,
+          supportMessage: input.supportMessage
+        })}`
+      },
+      select: { id: true, amount: true, status: true }
+    });
+    res.status(201).json({ paymentId: payment.id, status: payment.status, amount: payment.amount });
+  } catch (error) {
+    await fs.rm(proofPath, { force: true }).catch((cleanupError) => {
+      console.error("Could not remove an unreferenced manual voting proof:", cleanupError.message);
+    });
+    throw error;
+  }
+}));
+
+async function requireManualVotingPaymentActor(req, eventId) {
+  if (isStaffRole(req.user?.role)) return;
+  if (!isOrganizerRole(req.user?.role)) throw apiError(403, "Akses khusus Admin atau penyelenggara event.");
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { organizerId: true } });
+  if (!event || event.organizerId !== req.user.id) throw apiError(403, "Anda tidak dapat mengelola transaksi event ini.");
+}
+
+app.get("/api/admin/voting/manual-payments", requireAuth, asyncRoute(async (req, res) => {
+  const isStaff = isStaffRole(req.user.role);
+  if (!isStaff && !isOrganizerRole(req.user.role)) throw apiError(403, "Akses khusus Admin atau penyelenggara event.");
+  const eventId = typeof req.query.eventId === "string" ? req.query.eventId : "";
+  const status = ["PENDING", "SETTLED", "CANCELLED", "ALL"].includes(req.query.status) ? req.query.status : "PENDING";
+  const payments = await prisma.payment.findMany({
+    where: {
+      type: "VOTE",
+      orderId: { startsWith: "qris_manual_" },
+      ...(eventId ? { eventId } : {}),
+      ...(status !== "ALL" ? { status } : { status: { in: ["PENDING", "SETTLED", "CANCELLED"] } }),
+      ...(!isStaff ? { event: { organizerId: req.user.id } } : {})
+    },
+    orderBy: { createdAt: "desc" },
+    take: 300,
+    include: {
+      event: { select: { id: true, name: true, organizerId: true } },
+      registration: { select: { id: true, teamName: true, participantName: true, user: { select: { institution: true } } } }
+    }
+  });
+  res.json({ payments: payments.map((payment) => {
+    const metadata = parseManualVoteMetadata(payment.supportMessage);
+    if (!metadata?.proofKey) return null;
+    return {
+      id: payment.id,
+      eventId: payment.eventId,
+      eventName: payment.event?.name || "Event",
+      registrationId: payment.registrationId,
+      teamName: payment.registration?.user?.institution || payment.registration?.teamName || payment.registration?.participantName || "Tim",
+      buyerName: payment.buyerName || "",
+      buyerPhone: payment.buyerPhone || "",
+      status: payment.status,
+      requestedQuantity: metadata.requestedQuantity || payment.quantity,
+      requestedAmount: metadata.requestedAmount || payment.amount,
+      approvedQuantity: metadata.approvedQuantity || 0,
+      proofUrl: `/api/admin/voting/manual-payments/${encodeURIComponent(payment.id)}/proof`,
+      supportMessage: metadata.supportMessage || "",
+      createdAt: payment.createdAt
+    };
+  }).filter(Boolean) });
+}));
+
+app.get("/api/admin/voting/manual-payments/:id/proof", requireAuth, asyncRoute(async (req, res) => {
+  const payment = await prisma.payment.findFirst({
+    where: { id: req.params.id, type: "VOTE", orderId: { startsWith: "qris_manual_" } },
+    include: { event: { select: { id: true, organizerId: true } } }
+  });
+  if (!payment?.eventId || !payment.event) throw apiError(404, "Bukti transaksi tidak ditemukan.");
+  await requireManualVotingPaymentActor(req, payment.eventId);
+  const metadata = parseManualVoteMetadata(payment.supportMessage);
+  const proofKey = metadata?.proofKey;
+  if (typeof proofKey !== "string" || !/^[a-f0-9-]+\.(jpg|png|webp)$/i.test(proofKey)) {
+    throw apiError(404, "Bukti transaksi tidak ditemukan.");
+  }
+  const mimeType = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[path.extname(proofKey).slice(1).toLowerCase()];
+  const proofPath = path.resolve(privateUploadPath, "manual-vote-proofs", proofKey);
+  res.type(mimeType);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.sendFile(proofPath, (error) => {
+    if (error && !res.headersSent) res.status(error.code === "ENOENT" ? 404 : 500).json({ error: error.code === "ENOENT" ? "Bukti transaksi tidak ditemukan." : "Bukti transaksi tidak dapat dibuka." });
+  });
+}));
+
+app.post("/api/admin/voting/manual-payments/:id/approve", requireAuth, asyncRoute(async (req, res) => {
+  const input = parse(z.object({ quantity: z.number().int().min(1).optional() }), req.body || {});
+  const payment = await prisma.payment.findFirst({
+    where: { id: req.params.id, type: "VOTE", orderId: { startsWith: "qris_manual_" } },
+    include: { event: { select: { id: true, organizerId: true } }, registration: { select: { teamName: true, participantName: true } } }
+  });
+  if (!payment?.eventId || !payment.event || !payment.registrationId) throw apiError(404, "Transaksi QRIS Manual tidak ditemukan.");
+  await requireManualVotingPaymentActor(req, payment.eventId);
+  const metadata = parseManualVoteMetadata(payment.supportMessage);
+  if (!metadata?.proofKey || payment.status !== "PENDING") throw apiError(409, "Transaksi sudah diproses atau bukan QRIS Manual.");
+  const quantity = input.quantity ?? metadata.requestedQuantity;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > metadata.requestedQuantity) {
+    throw apiError(400, "Jumlah vote yang disetujui harus 1 hingga jumlah yang diajukan.");
+  }
+  const nextMetadata = {
+    ...metadata,
+    approvedQuantity: quantity,
+    approvedAt: new Date().toISOString(),
+    approvedBy: req.user.id
+  };
+  const updated = await prisma.payment.updateMany({
+    where: { id: payment.id, status: "PENDING", type: "VOTE", orderId: { startsWith: "qris_manual_" } },
+    data: {
+      status: "SETTLED",
+      quantity,
+      amount: (payment.unitPrice || 0) * quantity,
+      settledAt: new Date(),
+      supportMessage: `QRIS_MANUAL:${JSON.stringify(nextMetadata)}`
+    }
+  });
+  if (updated.count !== 1) throw apiError(409, "Transaksi sudah diproses oleh pengguna lain.");
+  const participantName = payment.registration.teamName || payment.registration.participantName || "Pasukan";
+  io.to(`public-voting:${payment.eventId}`).emit("public-voting:vote", {
+    eventId: payment.eventId,
+    paymentId: payment.id,
+    registrationId: payment.registrationId,
+    participantName,
+    quantity
+  });
+  res.json({ status: "SETTLED", quantity });
+}));
+
+app.post("/api/admin/voting/manual-payments/:id/reject", requireAuth, asyncRoute(async (req, res) => {
+  const payment = await prisma.payment.findFirst({
+    where: { id: req.params.id, type: "VOTE", orderId: { startsWith: "qris_manual_" } },
+    include: { event: { select: { id: true, organizerId: true } } }
+  });
+  if (!payment?.eventId || !payment.event) throw apiError(404, "Transaksi QRIS Manual tidak ditemukan.");
+  await requireManualVotingPaymentActor(req, payment.eventId);
+  const metadata = parseManualVoteMetadata(payment.supportMessage);
+  if (!metadata?.proofKey || !["PENDING", "SETTLED"].includes(payment.status)) {
+    throw apiError(409, "Transaksi sudah ditolak/dianulir atau bukan QRIS Manual.");
+  }
+  const previousStatus = payment.status;
+  const nextMetadata = {
+    ...metadata,
+    ...(previousStatus === "SETTLED" ? { approvedQuantity: payment.quantity } : {}),
+    rejectedAt: new Date().toISOString(),
+    rejectedBy: req.user.id
+  };
+  const updated = await prisma.payment.updateMany({
+    where: { id: payment.id, status: previousStatus, type: "VOTE", orderId: { startsWith: "qris_manual_" } },
+    data: { status: "CANCELLED", supportMessage: `QRIS_MANUAL:${JSON.stringify(nextMetadata)}` }
+  });
+  if (updated.count !== 1) throw apiError(409, "Transaksi berubah saat diproses. Muat ulang daftar transaksi.");
+  if (previousStatus === "SETTLED") {
+    io.to(`public-voting:${payment.eventId}`).emit("public-voting:vote-reversed", {
+      eventId: payment.eventId,
+      paymentId: payment.id,
+      registrationId: payment.registrationId,
+      quantity: payment.quantity
+    });
+  }
+  res.json({ status: "CANCELLED", annulled: previousStatus === "SETTLED" });
+}));
+
+app.post("/api/payments/ticket/manual", publicCheckoutLimiter, parseManualVoteProof, asyncRoute(async (req, res) => {
+  const input = parse(z.object({
+    eventId: z.string().trim().min(1),
+    registrationId: z.string().trim().min(1),
+    tierId: z.string().trim().min(1),
+    scheduleId: z.string().trim().min(1),
+    ticketCategoryId: z.string().trim().min(1).max(80),
+    quantity: z.coerce.number().int().min(1).max(10),
+    buyerName: z.string().trim().min(2).max(120),
+    buyerEmail: z.string().trim().email().max(254).optional().or(z.literal("")),
+    buyerPhone: z.string().trim().min(8).max(30).optional().or(z.literal("")),
+    supportMessage: z.string().trim().max(280).optional().default("")
+  }), req.body);
+  const proof = req.file;
+  if (!proof) throw apiError(400, "Unggah bukti transaksi terlebih dahulu.");
+  if (!validRegistrationFile(proof.buffer, proof.mimetype)) {
+    throw apiError(415, "Bukti transaksi tidak valid atau format gambar tidak sesuai.");
+  }
+  const buyerPhone = input.buyerPhone ? normalizeIndonesianCheckoutPhone(input.buyerPhone) : "";
+  if (input.buyerPhone && !buyerPhone) throw apiError(400, "Nomor WhatsApp Indonesia tidak valid.");
+  const buyerEmail = input.buyerEmail || "";
+  if (!buyerEmail && !buyerPhone) throw apiError(400, "Isi minimal satu kontak: email atau nomor WhatsApp.");
+
+  const event = await prisma.event.findUnique({
+    where: { id: input.eventId },
+    include: {
+      scoringFormat: { select: { configuration: true } },
+      ticketCategories: { orderBy: [{ price: "asc" }, { name: "asc" }] }
+    }
+  });
+  if (!event || event.status !== "APPROVED" || isEventCompleted(event)) throw apiError(404, "Event tidak tersedia untuk transaksi.");
+  if (event.ticketConfiguration?.[0]?.paymentMode !== "QRIS_MANUAL") throw apiError(409, "Event ini tidak sedang menggunakan QRIS Manual.");
+  if (event.ticketConfiguration?.[0]?.ticketingEnabled === false) throw apiError(409, "E-Tiketing event ini sedang dinonaktifkan.");
+
+  const proofExtension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[proof.mimetype];
+  const proofKey = `${crypto.randomUUID()}.${proofExtension}`;
+  const proofDirectory = path.join(privateUploadPath, "manual-ticket-proofs");
+  const proofPath = path.join(proofDirectory, proofKey);
+  await fs.mkdir(proofDirectory, { recursive: true });
+  await fs.writeFile(proofPath, proof.buffer, { flag: "wx", mode: 0o600 });
+  try {
+    const payment = await prisma.$transaction(async (tx) => {
+      const currentEvent = await tx.event.findUnique({
+        where: { id: event.id },
+        include: {
+          scoringFormat: { select: { configuration: true } },
+          ticketCategories: { orderBy: [{ price: "asc" }, { name: "asc" }] }
+        }
+      });
+      if (!currentEvent || currentEvent.status !== "APPROVED" || isEventCompleted(currentEvent)) {
+        throw apiError(409, "Event tidak lagi menerima transaksi.");
+      }
+      if (currentEvent.ticketConfiguration?.[0]?.paymentMode !== "QRIS_MANUAL") {
+        throw apiError(409, "Mode pembayaran event berubah. Muat ulang halaman.");
+      }
+      if (currentEvent.ticketConfiguration?.[0]?.ticketingEnabled === false) {
+        throw apiError(409, "E-Tiketing event ini sedang dinonaktifkan.");
+      }
+      const tiers = getRegistrationTiers(currentEvent.scoringConfiguration || currentEvent.scoringFormat?.configuration || {});
+      const tier = tiers.find((candidate) => candidate.id === input.tierId);
+      if (!tier) throw apiError(400, "Tingkatan tiket tidak tersedia.");
+      const registration = await tx.eventRegistration.findFirst({
+        where: { id: input.registrationId, eventId: currentEvent.id, status: "APPROVED" },
+        select: { id: true, scoringTierId: true, grandFinalTierId: true, teamName: true, participantName: true }
+      });
+      const regularTier = tiers.find((candidate) => candidate.system !== "GRAND_FINAL") || tiers[0];
+      const assignedTierId = tier.system === "GRAND_FINAL"
+        ? registration?.grandFinalTierId
+        : registration?.scoringTierId || regularTier?.id;
+      if (!registration || assignedTierId !== tier.id) throw apiError(400, "Tim tidak terdaftar pada tingkatan yang dipilih.");
+      const schedule = await tx.eventSchedule.findFirst({
+        where: { id: input.scheduleId, eventId: currentEvent.id, active: true },
+        select: { id: true }
+      });
+      if (!schedule) throw apiError(400, "Jadwal tiket tidak tersedia untuk event ini.");
+      const categories = getEventTicketCategories(currentEvent);
+      const category = categories.find((candidate) => candidate.id === input.ticketCategoryId);
+      if (!category || category.active === false) throw apiError(400, "Kategori tiket tidak tersedia untuk penjualan.");
+      const unitPrice = Number(category.price);
+      if (!Number.isSafeInteger(unitPrice) || unitPrice < 1) throw apiError(400, "Harga tiket tidak tersedia.");
+      if (category.quota > 0) {
+        const reservations = await tx.payment.aggregate({
+          where: {
+            eventId: currentEvent.id,
+            type: "TICKET",
+            ticketCategory: category.id,
+            status: { in: ["PENDING", "PAID", "SETTLED"] }
+          },
+          _sum: { quantity: true }
+        });
+        if ((reservations._sum.quantity || 0) + input.quantity > category.quota) {
+          throw apiError(409, `Kuota tiket ${category.name} tidak mencukupi.`);
+        }
+      }
+      const categoryRecord = await tx.ticketCategory.upsert({
+        where: { eventId_categoryKey: { eventId: currentEvent.id, categoryKey: category.id } },
+        create: {
+          eventId: currentEvent.id,
+          categoryKey: category.id,
+          name: category.name,
+          price: unitPrice,
+          quota: category.quota || 0,
+          active: category.active !== false
+        },
+        update: {
+          name: category.name,
+          price: unitPrice,
+          quota: category.quota || 0,
+          active: category.active !== false
+        },
+        select: { id: true }
+      });
+      const amount = unitPrice * input.quantity;
+      return tx.payment.create({
+        data: {
+          orderId: `qris_manual_ticket_${crypto.randomUUID()}`,
+          type: "TICKET",
+          status: "PENDING",
+          amount,
+          unitPrice,
+          quantity: input.quantity,
+          eventId: currentEvent.id,
+          registrationId: registration.id,
+          scheduleId: schedule.id,
+          ticketCategory: category.id,
+          ticketCategoryId: categoryRecord.id,
+          buyerName: input.buyerName,
+          buyerEmail: buyerEmail || undefined,
+          buyerPhone: buyerPhone || undefined,
+          itemName: `Tiket ${category.name} ${currentEvent.name}`.slice(0, 120),
+          supportMessage: `QRIS_MANUAL:${JSON.stringify({
+            paymentMode: "QRIS_MANUAL_TICKET",
+            proofKey,
+            tierId: tier.id,
+            tierName: tier.name,
+            categoryId: category.id,
+            categoryName: category.name,
+            requestedQuantity: input.quantity,
+            requestedAmount: amount,
+            approvedQuantity: 0,
+            supportMessage: input.supportMessage
+          })}`
+        },
+        select: { id: true, amount: true, status: true }
+      });
+    }, { isolationLevel: "Serializable" });
+    res.status(201).json({
+      paymentId: payment.id,
+      receiptToken: createTicketReceiptToken(payment.id, jwtSecret),
+      status: payment.status,
+      amount: payment.amount
+    });
+  } catch (error) {
+    await fs.rm(proofPath, { force: true }).catch((cleanupError) => {
+      console.error("Could not remove an unreferenced manual ticket proof:", cleanupError.message);
+    });
+    if (error.code === "P2034") throw apiError(409, "Kuota atau kategori tiket sedang berubah. Muat ulang dan coba kembali.");
+    throw error;
+  }
+}));
+
+app.get("/api/admin/ticketing/manual-payments", requireAuth, asyncRoute(async (req, res) => {
+  const isStaff = isStaffRole(req.user.role);
+  if (!isStaff && !isOrganizerRole(req.user.role)) throw apiError(403, "Akses khusus Admin atau penyelenggara event.");
+  const eventId = typeof req.query.eventId === "string" ? req.query.eventId : "";
+  const status = ["PENDING", "SETTLED", "CANCELLED", "ALL"].includes(req.query.status) ? req.query.status : "PENDING";
+  const payments = await prisma.payment.findMany({
+    where: {
+      type: "TICKET",
+      orderId: { startsWith: "qris_manual_ticket_" },
+      ...(eventId ? { eventId } : {}),
+      ...(status !== "ALL" ? { status } : { status: { in: ["PENDING", "SETTLED", "CANCELLED"] } }),
+      ...(!isStaff ? { event: { organizerId: req.user.id } } : {})
+    },
+    orderBy: { createdAt: "desc" },
+    take: 300,
+    include: {
+      event: { select: { id: true, name: true, organizerId: true } },
+      registration: { select: { teamName: true, participantName: true, user: { select: { institution: true } } } }
+    }
+  });
+  res.json({ payments: payments.map((payment) => {
+    const metadata = parseManualVoteMetadata(payment.supportMessage);
+    if (metadata?.paymentMode !== "QRIS_MANUAL_TICKET" || !metadata.proofKey) return null;
+    return {
+      id: payment.id,
+      eventId: payment.eventId,
+      eventName: payment.event?.name || "Event",
+      categoryName: metadata.categoryName || payment.ticketCategory || "Tiket",
+      teamName: payment.registration?.user?.institution || payment.registration?.teamName || payment.registration?.participantName || "Tim",
+      buyerName: payment.buyerName || "",
+      buyerPhone: payment.buyerPhone || "",
+      buyerEmail: payment.buyerEmail || "",
+      status: payment.status,
+      requestedQuantity: metadata.requestedQuantity || payment.quantity,
+      requestedAmount: metadata.requestedAmount || payment.amount,
+      approvedQuantity: payment.status === "SETTLED" ? payment.quantity : 0,
+      proofUrl: `/api/admin/ticketing/manual-payments/${encodeURIComponent(payment.id)}/proof`,
+      supportMessage: metadata.supportMessage || "",
+      createdAt: payment.createdAt
+    };
+  }).filter(Boolean) });
+}));
+
+app.get("/api/admin/ticketing/manual-payments/:id/proof", requireAuth, asyncRoute(async (req, res) => {
+  const payment = await prisma.payment.findFirst({
+    where: { id: req.params.id, type: "TICKET", orderId: { startsWith: "qris_manual_ticket_" } },
+    include: { event: { select: { id: true, organizerId: true } } }
+  });
+  if (!payment?.eventId || !payment.event) throw apiError(404, "Bukti transaksi tidak ditemukan.");
+  await requireManualVotingPaymentActor(req, payment.eventId);
+  const metadata = parseManualVoteMetadata(payment.supportMessage);
+  const proofKey = metadata?.paymentMode === "QRIS_MANUAL_TICKET" ? metadata.proofKey : null;
+  if (typeof proofKey !== "string" || !/^[a-f0-9-]+\.(jpg|png|webp)$/i.test(proofKey)) {
+    throw apiError(404, "Bukti transaksi tidak ditemukan.");
+  }
+  const mimeType = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[path.extname(proofKey).slice(1).toLowerCase()];
+  const proofPath = path.resolve(privateUploadPath, "manual-ticket-proofs", proofKey);
+  res.type(mimeType);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.sendFile(proofPath, (error) => {
+    if (error && !res.headersSent) res.status(error.code === "ENOENT" ? 404 : 500).json({ error: error.code === "ENOENT" ? "Bukti transaksi tidak ditemukan." : "Bukti transaksi tidak dapat dibuka." });
+  });
+}));
+
+app.post("/api/admin/ticketing/manual-payments/:id/approve", requireAuth, asyncRoute(async (req, res) => {
+  const input = parse(z.object({ quantity: z.number().int().min(1).optional() }), req.body || {});
+  const payment = await prisma.payment.findFirst({
+    where: { id: req.params.id, type: "TICKET", orderId: { startsWith: "qris_manual_ticket_" } },
+    include: { event: { select: { id: true, organizerId: true } } }
+  });
+  if (!payment?.eventId || !payment.event) throw apiError(404, "Transaksi QRIS Manual tidak ditemukan.");
+  await requireManualVotingPaymentActor(req, payment.eventId);
+  const result = await prisma.$transaction(async (tx) => {
+    const current = await tx.payment.findUnique({ where: { id: payment.id } });
+    const metadata = parseManualVoteMetadata(current?.supportMessage);
+    if (!current || current.status !== "PENDING" || metadata?.paymentMode !== "QRIS_MANUAL_TICKET" || !metadata.proofKey) {
+      throw apiError(409, "Transaksi sudah diproses atau bukan QRIS Manual.");
+    }
+    const quantity = input.quantity ?? metadata.requestedQuantity;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > metadata.requestedQuantity) {
+      throw apiError(400, "Jumlah tiket yang disetujui harus 1 hingga jumlah yang diajukan.");
+    }
+    const now = new Date();
+    const nextMetadata = { ...metadata, approvedQuantity: quantity, approvedAt: now.toISOString(), approvedBy: req.user.id };
+    const updated = await tx.payment.updateMany({
+      where: { id: current.id, status: "PENDING", type: "TICKET", orderId: { startsWith: "qris_manual_ticket_" } },
+      data: {
+        status: "SETTLED",
+        quantity,
+        amount: (current.unitPrice || 0) * quantity,
+        settledAt: now,
+        supportMessage: `QRIS_MANUAL:${JSON.stringify(nextMetadata)}`
+      }
+    });
+    if (updated.count !== 1) throw apiError(409, "Transaksi sudah diproses oleh pengguna lain.");
+    await createTicketRecords(tx, { ...current, quantity });
+    return { quantity, eventId: current.eventId, registrationId: current.registrationId, paymentId: current.id, buyerName: current.buyerName, message: nextMetadata.supportMessage || "" };
+  }, { isolationLevel: "Serializable" });
+  if (result.eventId && result.registrationId) {
+    io.to(`public-voting:${result.eventId}`).emit("public-support:message", {
+      paymentId: result.paymentId,
+      eventId: result.eventId,
+      registrationId: result.registrationId,
+      participantName: "Penonton",
+      supporterName: result.buyerName || "Penonton",
+      supportMessage: result.message,
+      type: "TICKET",
+      quantity: result.quantity
+    });
+  }
+  sendWhatsAppNonBlocking("manual ticket approval", () => deliverPaymentWhatsApp(result.paymentId));
+  res.json({ status: "SETTLED", quantity: result.quantity });
+}));
+
+app.post("/api/admin/ticketing/manual-payments/:id/reject", requireAuth, asyncRoute(async (req, res) => {
+  const payment = await prisma.payment.findFirst({
+    where: { id: req.params.id, type: "TICKET", orderId: { startsWith: "qris_manual_ticket_" } },
+    include: { event: { select: { id: true, organizerId: true } } }
+  });
+  if (!payment?.eventId || !payment.event) throw apiError(404, "Transaksi QRIS Manual tidak ditemukan.");
+  await requireManualVotingPaymentActor(req, payment.eventId);
+  const result = await prisma.$transaction(async (tx) => {
+    const current = await tx.payment.findUnique({ where: { id: payment.id } });
+    const metadata = parseManualVoteMetadata(current?.supportMessage);
+    if (!current || !["PENDING", "SETTLED"].includes(current.status)
+      || metadata?.paymentMode !== "QRIS_MANUAL_TICKET" || !metadata.proofKey) {
+      throw apiError(409, "Transaksi sudah ditolak/dianulir atau bukan QRIS Manual.");
+    }
+    const previousStatus = current.status;
+    const nextMetadata = { ...metadata, ...(previousStatus === "SETTLED" ? { approvedQuantity: current.quantity } : {}), rejectedAt: new Date().toISOString(), rejectedBy: req.user.id };
+    const updated = await tx.payment.updateMany({
+      where: { id: current.id, status: previousStatus, type: "TICKET", orderId: { startsWith: "qris_manual_ticket_" } },
+      data: { status: "CANCELLED", supportMessage: `QRIS_MANUAL:${JSON.stringify(nextMetadata)}` }
+    });
+    if (updated.count !== 1) throw apiError(409, "Transaksi berubah saat diproses. Muat ulang daftar transaksi.");
+    if (previousStatus === "SETTLED") {
+      await tx.ticket.updateMany({
+        where: { paymentId: current.id, status: { in: ["VALID", "CHECKED_IN"] } },
+        data: { status: "CANCELLED" }
+      });
+    }
+    return { previousStatus, eventId: current.eventId, registrationId: current.registrationId, paymentId: current.id, quantity: current.quantity };
+  }, { isolationLevel: "Serializable" });
+  if (result.previousStatus === "SETTLED" && result.eventId && result.registrationId) {
+    io.to(`public-voting:${result.eventId}`).emit("public-support:ticket-reversed", {
+      paymentId: result.paymentId,
+      eventId: result.eventId,
+      registrationId: result.registrationId,
+      quantity: result.quantity
+    });
+  }
+  res.json({ status: "CANCELLED", annulled: result.previousStatus === "SETTLED" });
+}));
 
 app.get("/api/payments/:id", requireAuth, asyncRoute(async (req, res) => {
   const payment = await prisma.payment.findFirst({
@@ -4772,6 +5452,9 @@ app.post("/api/payments/midtrans/notification", asyncRoute(async (req, res) => {
   const notificationResult = await prisma.$transaction(async (tx) => {
     const payment = await tx.payment.findUnique({ where: { orderId: body.order_id } });
     if (!payment) return { paymentId: null, newlySettledVote: null, newlySettledSupportMessage: null };
+    if (payment.orderId.startsWith("qris_manual_")) {
+      return { paymentId: null, newlySettledVote: null, newlySettledSupportMessage: null };
+    }
     const amount = Number(body.gross_amount);
     if (!Number.isSafeInteger(amount) || amount !== payment.amount) {
       throw apiError(400, "Nilai pembayaran tidak sesuai dengan transaksi.");
@@ -4792,45 +5475,7 @@ app.post("/api/payments/midtrans/notification", asyncRoute(async (req, res) => {
       });
       if (claimed.count !== 1) return { paymentId: null, newlySettledVote: null, newlySettledSupportMessage: null };
       if (settled && payment.type === "TICKET") {
-        if (!payment.eventId || !payment.scheduleId || !payment.buyerName) {
-          throw apiError(500, "Detail pembeli atau jadwal tiket tidak lengkap untuk menerbitkan e-tiket.");
-        }
-        const eventSchedule = await tx.eventSchedule.findUnique({
-          where: { id: payment.scheduleId },
-          select: { startsAt: true }
-        });
-        if (!eventSchedule) throw apiError(500, "Jadwal tiket tidak ditemukan saat menerbitkan e-tiket.");
-        const { generateUniqueTicketCode } = await import("../src/utils/ticketCode.js");
-        const reservedCodes = new Set();
-        let ticketsRemaining = payment.quantity;
-        const qrBaseUrl = process.env.PUBLIC_APP_URL || appUrl;
-        const ticketValidDate = eventSchedule.startsAt;
-        for (let attempt = 0; ticketsRemaining > 0 && attempt < 5; attempt += 1) {
-          const tickets = [];
-          for (let index = 0; index < ticketsRemaining; index += 1) {
-            const ticketCode = await generateUniqueTicketCode(tx, { reservedCodes });
-            tickets.push({
-              code: ticketCode,
-              ticketCode,
-              qrCodeUrl: new URL(`/api/tickets/${encodeURIComponent(ticketCode)}/qr`, qrBaseUrl).toString(),
-              paymentId: payment.id,
-              eventId: payment.eventId,
-              scheduleId: payment.scheduleId,
-              ticketCategory: payment.ticketCategory || null,
-              ticketCategoryId: payment.ticketCategoryId || null,
-              qrToken: crypto.randomUUID(),
-              validDate: ticketValidDate,
-              isUsed: false,
-              buyerName: payment.buyerName,
-              buyerPhone: payment.buyerPhone || null,
-            });
-          }
-          const created = await tx.ticket.createMany({ data: tickets, skipDuplicates: true });
-          ticketsRemaining -= created.count;
-        }
-        if (ticketsRemaining > 0) {
-          throw apiError(503, "Kode tiket unik tidak tersedia saat ini. Silakan coba proses pembayaran kembali.");
-        }
+        await createTicketRecords(tx, payment);
       }
       if (settled && payment.type === "VOTE" && payment.eventId && payment.registrationId) {
         const registration = await tx.eventRegistration.findUnique({
@@ -7089,6 +7734,14 @@ app.get("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
     && !Array.isArray(event.votingConfiguration.registrationIdsByTier)
     ? event.votingConfiguration.registrationIdsByTier
     : {};
+  const manualPaymentSettings = {
+    paymentMode: event.votingConfiguration?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+    qrisImageUrl: typeof event.votingConfiguration?.qrisImageUrl === "string" && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(event.votingConfiguration.qrisImageUrl)
+      ? event.votingConfiguration.qrisImageUrl
+      : "/qris/qris-voting.png",
+    qrisMerchantName: typeof event.votingConfiguration?.qrisMerchantName === "string" ? event.votingConfiguration.qrisMerchantName : "",
+    qrisInstructions: typeof event.votingConfiguration?.qrisInstructions === "string" ? event.votingConfiguration.qrisInstructions : ""
+  };
   const voteSales = await prisma.payment.groupBy({
     by: ["registrationId"],
     where: { eventId: event.id, type: "VOTE", status: "SETTLED", registrationId: { not: null } },
@@ -7098,6 +7751,7 @@ app.get("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
   res.json({
     ...(req.user.role === "ADMIN" ? { pricePerVote: event.votePrice } : {}),
     enabled: event.votingConfiguration?.enabled !== false,
+    ...manualPaymentSettings,
     votingClosedAt: event.votingClosedAt,
     tierVotingClosedAt: {
       ...(event.votingConfiguration?.tierVotingClosedAt || {}),
@@ -7124,11 +7778,15 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
       tierId: z.string().min(1).optional(),
       registrationIds: z.array(z.string().min(1)).max(1000).optional(),
       votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable().optional(),
+      paymentMode: z.enum(["MIDTRANS", "QRIS_MANUAL"]).optional(),
+      qrisImageUrl: z.string().regex(/^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/).optional(),
+      qrisMerchantName: z.string().trim().max(100).optional(),
+      qrisInstructions: z.string().trim().max(500).optional(),
       tierVotingClosedAt: z.object({
         tierId: z.string().min(1).max(80),
         votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable()
       }).optional()
-    }).refine((value) => value.enabled !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined, {
+    }).refine((value) => value.enabled !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined || value.paymentMode !== undefined || value.qrisImageUrl !== undefined || value.qrisMerchantName !== undefined || value.qrisInstructions !== undefined, {
       message: "Perbarui nominasi atau jadwal penutupan E-Voting."
     }), req.body)
     : parse(z.object({
@@ -7137,11 +7795,15 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
       tierId: z.string().min(1).optional(),
       registrationIds: z.array(z.string().min(1)).max(1000).optional(),
       votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable().optional(),
+      paymentMode: z.enum(["MIDTRANS", "QRIS_MANUAL"]).optional(),
+      qrisImageUrl: z.string().regex(/^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/).optional(),
+      qrisMerchantName: z.string().trim().max(100).optional(),
+      qrisInstructions: z.string().trim().max(500).optional(),
       tierVotingClosedAt: z.object({
         tierId: z.string().min(1).max(80),
         votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable()
       }).optional()
-    }).refine((value) => value.enabled !== undefined || value.pricePerVote !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined, {
+    }).refine((value) => value.enabled !== undefined || value.pricePerVote !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined || value.paymentMode !== undefined || value.qrisImageUrl !== undefined || value.qrisMerchantName !== undefined || value.qrisInstructions !== undefined, {
       message: "Perbarui harga, pembagian nominasi, atau jadwal penutupan E-Voting."
     }).refine((value) => !value.tierId || value.registrationIds !== undefined, {
       message: "Pilih daftar nominasi untuk tingkatan yang diperbarui."
@@ -7177,6 +7839,16 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
     : {};
   if (input.enabled !== undefined) {
     updatedVotingConfiguration = { ...updatedVotingConfiguration, enabled: input.enabled };
+  }
+  if (input.paymentMode !== undefined || input.qrisImageUrl !== undefined
+    || input.qrisMerchantName !== undefined || input.qrisInstructions !== undefined) {
+    updatedVotingConfiguration = {
+      ...updatedVotingConfiguration,
+      ...(input.paymentMode !== undefined ? { paymentMode: input.paymentMode } : {}),
+      ...(input.qrisImageUrl !== undefined ? { qrisImageUrl: input.qrisImageUrl } : {}),
+      ...(input.qrisMerchantName !== undefined ? { qrisMerchantName: input.qrisMerchantName } : {}),
+      ...(input.qrisInstructions !== undefined ? { qrisInstructions: input.qrisInstructions } : {})
+    };
   }
   let votingClosureTier = null;
   let tierClosedAtValue = undefined;
@@ -7260,7 +7932,10 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
       data: {
         ...(!isOrganizer && input.pricePerVote !== undefined ? { votePrice: input.pricePerVote } : {}),
         ...(parsedVotingClosedAt !== undefined ? { votingClosedAt: parsedVotingClosedAt } : {}),
-        ...(input.enabled !== undefined || input.registrationIds !== undefined || input.tierVotingClosedAt !== undefined ? { votingConfiguration: updatedVotingConfiguration } : {})
+        ...(input.enabled !== undefined || input.registrationIds !== undefined || input.tierVotingClosedAt !== undefined
+          || input.paymentMode !== undefined || input.qrisImageUrl !== undefined
+          || input.qrisMerchantName !== undefined || input.qrisInstructions !== undefined
+          ? { votingConfiguration: updatedVotingConfiguration } : {})
       },
       select: { id: true, status: true, votePrice: true, votingClosedAt: true, votingConfiguration: true }
     });
@@ -7286,6 +7961,12 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
       registrationIds: updated.votingConfiguration?.registrationIds || [],
       registrationIdsByTier: updated.votingConfiguration?.registrationIdsByTier || {},
       enabled: updated.votingConfiguration?.enabled !== false,
+      paymentMode: updated.votingConfiguration?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+      qrisImageUrl: typeof updated.votingConfiguration?.qrisImageUrl === "string" && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(updated.votingConfiguration.qrisImageUrl)
+        ? updated.votingConfiguration.qrisImageUrl
+        : "/qris/qris-voting.png",
+      qrisMerchantName: updated.votingConfiguration?.qrisMerchantName || "",
+      qrisInstructions: updated.votingConfiguration?.qrisInstructions || "",
       votingClosedAt: updated.votingClosedAt,
       votingClosed: isVotingClosed(updated),
       votingStatus: isVotingClosed(updated) ? "CLOSED" : "OPEN"
@@ -7295,6 +7976,12 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
       registrationIds: updated.votingConfiguration?.registrationIds || [],
       registrationIdsByTier: updated.votingConfiguration?.registrationIdsByTier || {},
       enabled: updated.votingConfiguration?.enabled !== false,
+      paymentMode: updated.votingConfiguration?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+      qrisImageUrl: typeof updated.votingConfiguration?.qrisImageUrl === "string" && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(updated.votingConfiguration.qrisImageUrl)
+        ? updated.votingConfiguration.qrisImageUrl
+        : "/qris/qris-voting.png",
+      qrisMerchantName: updated.votingConfiguration?.qrisMerchantName || "",
+      qrisInstructions: updated.votingConfiguration?.qrisInstructions || "",
       votingClosedAt: updated.votingClosedAt,
       votingClosed: isVotingClosed(updated),
       votingStatus: isVotingClosed(updated) ? "CLOSED" : "OPEN"
@@ -7344,6 +8031,13 @@ app.get("/api/admin/events/:id/ticket-config", requireAuth, requireStaffOrOwnedE
   }));
   res.json({
     enabled: event.ticketConfiguration?.[0]?.ticketingEnabled !== false,
+    paymentMode: event.ticketConfiguration?.[0]?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+    qrisImageUrl: typeof event.ticketConfiguration?.[0]?.qrisImageUrl === "string"
+      && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(event.ticketConfiguration[0].qrisImageUrl)
+      ? event.ticketConfiguration[0].qrisImageUrl
+      : "/qris/qris-voting.png",
+    qrisMerchantName: typeof event.ticketConfiguration?.[0]?.qrisMerchantName === "string" ? event.ticketConfiguration[0].qrisMerchantName : "",
+    qrisInstructions: typeof event.ticketConfiguration?.[0]?.qrisInstructions === "string" ? event.ticketConfiguration[0].qrisInstructions : "",
     categories: req.user.role === "ADMIN" || isOrganizerRole(req.user.role)
       ? configuredCategories
       : categorySummary,
@@ -7360,6 +8054,10 @@ app.get("/api/admin/events/:id/ticket-config", requireAuth, requireStaffOrOwnedE
 app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedEvent, asyncRoute(async (req, res) => {
   const input = parse(z.object({
     enabled: z.boolean().optional(),
+    paymentMode: z.enum(["MIDTRANS", "QRIS_MANUAL"]).optional(),
+    qrisImageUrl: z.string().regex(/^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/).optional(),
+    qrisMerchantName: z.string().trim().max(100).optional(),
+    qrisInstructions: z.string().trim().max(500).optional(),
     categories: z.array(z.object({
       id: z.string().regex(/^[a-z0-9_-]{1,80}$/),
       name: z.string().trim().min(2).max(40),
@@ -7367,7 +8065,7 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedE
       quota: z.number().int().min(0).max(1000000),
       active: z.boolean().optional()
     })).min(1).max(10).optional()
-  }).refine((value) => value.enabled !== undefined || value.categories !== undefined, {
+  }).refine((value) => value.enabled !== undefined || value.categories !== undefined || value.paymentMode !== undefined || value.qrisImageUrl !== undefined || value.qrisMerchantName !== undefined || value.qrisInstructions !== undefined, {
     message: "Perbarui status E-Tiketing atau kategori tiket."
   }), req.body);
   const event = await prisma.event.findUnique({ where: { id: req.params.id }, select: { id: true } });
@@ -7441,7 +8139,17 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedE
           data: { active: false }
         });
       }
-      const ticketConfiguration = categories.map((category) => ({ ...category, ticketingEnabled: enabled }));
+      const currentSettings = current.ticketConfiguration?.[0] || {};
+      const ticketConfiguration = categories.map((category, index) => ({
+        ...category,
+        ticketingEnabled: enabled,
+        ...(index === 0 ? {
+          paymentMode: input.paymentMode ?? currentSettings.paymentMode ?? "MIDTRANS",
+          qrisImageUrl: input.qrisImageUrl ?? currentSettings.qrisImageUrl ?? "/qris/qris-voting.png",
+          qrisMerchantName: input.qrisMerchantName ?? currentSettings.qrisMerchantName ?? "",
+          qrisInstructions: input.qrisInstructions ?? currentSettings.qrisInstructions ?? ""
+        } : {})
+      }));
       return tx.event.update({
         where: { id: event.id },
         data: {
@@ -7462,7 +8170,11 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedE
   res.json({
     categories: updated.ticketConfiguration,
     ticketPrice: updated.ticketPrice,
-    enabled: updated.ticketConfiguration?.[0]?.ticketingEnabled !== false
+    enabled: updated.ticketConfiguration?.[0]?.ticketingEnabled !== false,
+    paymentMode: updated.ticketConfiguration?.[0]?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+    qrisImageUrl: updated.ticketConfiguration?.[0]?.qrisImageUrl || "/qris/qris-voting.png",
+    qrisMerchantName: updated.ticketConfiguration?.[0]?.qrisMerchantName || "",
+    qrisInstructions: updated.ticketConfiguration?.[0]?.qrisInstructions || ""
   });
 }));
 
