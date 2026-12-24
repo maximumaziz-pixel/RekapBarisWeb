@@ -40,6 +40,33 @@ test("scoring format preview respects an assigned item group", () => {
   assert.deepEqual(preview.categories[0].items, ["Langkah Tegap"]);
 });
 
+test("scoring format preview keeps items from unassigned groups visible after assigned items", () => {
+  const firstGroupItems = Array.from({ length: 21 }, (_, index) => `Item ${index + 1}`);
+  const remainingItems = [
+    "Penggunaan Unsur PBB",
+    "Sinergitas komandan dan pasukan",
+    "Ending celebration"
+  ];
+  const category = {
+    id: "cat-varfor",
+    name: "VARFOR",
+    items: [...firstGroupItems, ...remainingItems],
+    itemGroups: [
+      { id: "assigned-group", name: "Bagian Penugasan", items: firstGroupItems },
+      { id: "all-performance", name: "ALL PERFOMANCE VAFOR", items: remainingItems }
+    ]
+  };
+  const previews = buildScoringPreviewAssignments([category], [{
+    id: "assignment-1",
+    judge: { name: "Juri Satu" },
+    assignedCategories: ["scoring-assignment-group:cat-varfor:assigned-group"]
+  }]);
+
+  assert.deepEqual(previews[0].categories[0].items, firstGroupItems);
+  assert.equal(previews[1].isUnassigned, true);
+  assert.deepEqual(previews[1].categories[0].items, remainingItems);
+});
+
 test("scoring format preview falls back to the full format when assignments no longer match draft categories", () => {
   const [preview] = buildScoringPreviewAssignments(categories, [{
     id: "assignment-1",

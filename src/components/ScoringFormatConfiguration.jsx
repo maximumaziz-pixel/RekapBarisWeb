@@ -1247,7 +1247,7 @@ export default function ScoringFormatConfiguration({
         <div className="scoring-preview-juri-header">
           <img src="/branding/rekap-baris-symbol.png" alt="Rekap Baris" decoding="async" />
           <div className="scoring-preview-juri-identity"><small>{draft.settings.columnNames.headerTitle || "FORM PENILAIAN JURI"}</small><strong>{eventName}</strong><span>{activeTier?.name || "Tingkatan"}</span><span>Nama Peserta</span></div>
-          <div className="scoring-preview-juri-meta"><span><small>JURI</small><strong>{assignment.judgeName}</strong></span><span className="scoring-preview-number"><small>NOMOR TAMPIL</small><strong>10</strong></span></div>
+          <div className="scoring-preview-juri-meta"><span><small>{assignment.isUnassigned ? "STATUS PENUGASAN" : "JURI"}</small><strong>{assignment.judgeName}</strong></span><span className="scoring-preview-number"><small>NOMOR TAMPIL</small><strong>10</strong></span></div>
         </div>
         <JuriScoreTable
           categories={previewCategories}

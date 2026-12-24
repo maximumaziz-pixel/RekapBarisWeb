@@ -65,12 +65,19 @@ function JuriScoreTable({
       ? subtotalLabel(category)
       : subtotalLabel || `Subtotal ${cleanCategoryName(category.name)}`
   ), [cleanCategoryName, subtotalLabel]);
+  const categoryNumberOffsets = new Map();
+  let nextItemNumber = 0;
+  categories.forEach((category) => {
+    categoryNumberOffsets.set(category, nextItemNumber);
+    nextItemNumber += category.fields.length;
+  });
   if (cardLayout && !forceDesktopTable) {
     return <div className="juri-score-table-shell"><div className="juri-score-cards">
       {categories.map((category) => <section className="juri-score-category-card hud-card" key={category.id || category.name}>
         <h3>{cleanCategoryName(category.name)}</h3>
         <div className="juri-score-category-fields">
           {category.fields.map((field, index) => {
+            const itemNumber = categoryNumberOffsets.get(category) + index + 1;
             const currentValue = values[field.id] ?? "";
             const zeroSelected = String(currentValue) === "0";
             return <article
@@ -82,7 +89,7 @@ function JuriScoreTable({
               tabIndex={readOnly ? undefined : -1}
             >
               <div className="juri-score-aspect-heading">
-                <span>{index + 1}</span>
+                <span>{itemNumber}</span>
                 <div><strong title={field.name}>{field.name}</strong></div>
               </div>
               <div className="juri-score-aspect-options">
@@ -141,7 +148,7 @@ function JuriScoreTable({
       {category.fields.map((field, index) => <JuriScoreItemRow
         key={field.id}
         field={field}
-        index={index}
+        index={categoryNumberOffsets.get(category) + index}
         value={values[field.id] ?? ""}
         reason={reasons[field.id]}
         scoreColumnCount={scoreColumnCount}

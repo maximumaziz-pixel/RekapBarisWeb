@@ -73,13 +73,39 @@ export function buildScoringPreviewAssignments(categories, assignments) {
     };
   }).filter(Boolean);
 
-  if (views.length || !previewCategories.length) return views;
-  return [{
-    id: "format-preview",
-    judgeName: "Pratinjau format",
-    categories: previewCategories,
-    columnCount: previewColumnCount(previewCategories)
-  }];
+  if (!views.length) {
+    if (!previewCategories.length) return views;
+    return [{
+      id: "format-preview",
+      judgeName: "Pratinjau format",
+      categories: previewCategories,
+      columnCount: previewColumnCount(previewCategories)
+    }];
+  }
+
+  const assignedItems = new Set(views.flatMap((view) => view.categories.flatMap((category) => (
+    category.items.map((item) => `${category.id}\u0000${item}`)
+  ))));
+  const unassignedCategories = previewCategories.map((category) => ({
+    ...category,
+    items: category.items.filter((item) => !assignedItems.has(`${category.id}\u0000${item}`)),
+    itemGroups: category.itemGroups.map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !assignedItems.has(`${category.id}\u0000${item}`))
+    })).filter((group) => group.items.length)
+  })).filter((category) => category.items.length);
+
+  if (unassignedCategories.length) {
+    views.push({
+      id: "unassigned-format-preview",
+      judgeName: "Item belum ditugaskan",
+      isUnassigned: true,
+      categories: unassignedCategories,
+      columnCount: previewColumnCount(unassignedCategories)
+    });
+  }
+
+  return views;
 }
 
 export function buildScoringPreviewTable(categories, scoreLevels, requestedColumnCount) {
