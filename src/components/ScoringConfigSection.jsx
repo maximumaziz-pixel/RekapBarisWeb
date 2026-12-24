@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, CalendarDays, MapPin, SlidersHorizontal, ChevronLeft, ChevronRight, Save } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, MapPin, ChevronLeft, ChevronRight, Save } from "lucide-react";
 import ScoringModule from "./ScoringModule.jsx";
-import DashboardConfigModal from "./DashboardConfigModal.jsx";
 import EventRowCard from "./EventRowCard.jsx";
 import IconButton from "./IconButton.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
@@ -24,34 +23,17 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
   };
   const title = isRanking ? "Konfigurasi Peringkat" : "Konfigurasi Nilai";
 
-  if (eventId && selectedEvent) return <>
-    <DashboardConfigModal
-      title={`${title} • ${selectedEvent.name}`}
-      description="Perubahan pada setiap langkah disimpan ke event sebelum melanjutkan."
-      icon={SlidersHorizontal}
-      tone="blue"
-      size="extra-large"
-      compactHeader={!isRanking}
-      onClose={closeConfiguration}
-      headerContent={<div className="scoring-modal-step-indicator"><span>Langkah {wizardState.step} / {wizardState.total}</span><strong>— {wizardState.title}</strong></div>}
-      footer={<>
-        <button className="button button-outline" type="button" disabled={!wizardActionsRef.current || wizardState.step <= 1} onClick={() => wizardActionsRef.current?.previous?.()}>
-          <ChevronLeft size={16} /> Sebelumnya
-        </button>
-        <button className="button button-primary" type="button" disabled={!wizardActionsRef.current} onClick={async () => {
-          const actions = wizardActionsRef.current;
-          if (!actions) return;
-          if (actions.isLast) {
-            if (await actions.save()) closeConfiguration();
-            return;
-          }
-          await actions.advance();
-        }}>
-          {wizardState.step >= wizardState.total ? <><Save size={16} /> Selesai</> : <><Save size={16} /> Simpan &amp; Lanjut</>}
-          {wizardState.step < wizardState.total && <ChevronRight size={16} />}
-        </button>
-      </>}
-    >
+  if (eventId && selectedEvent) return <section className="scoring-config-fullscreen w-full">
+    <header className="scoring-config-fullscreen-header">
+      <button className="button button-outline scoring-config-back" type="button" onClick={closeConfiguration}>
+        <ArrowLeft size={17} /> Kembali ke daftar event
+      </button>
+      <div className="scoring-config-fullscreen-heading">
+        <h1>{title} • {selectedEvent.name}</h1>
+        <p>Langkah {wizardState.step} / {wizardState.total} — {wizardState.title}</p>
+      </div>
+    </header>
+    <div className="scoring-config-fullscreen-content">
       <ScoringModule
         key={`${isRanking ? "ranking" : "scoring"}-config-${eventId}-${initialCard}`}
         events={activeEvents}
@@ -69,8 +51,25 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
           onReturnDashboard?.();
         }}
       />
-    </DashboardConfigModal>
-  </>;
+    </div>
+    <footer className="scoring-config-fullscreen-footer">
+      <button className="button button-outline" type="button" disabled={!wizardActionsRef.current || wizardState.step <= 1} onClick={() => wizardActionsRef.current?.previous?.()}>
+        <ChevronLeft size={16} /> Sebelumnya
+      </button>
+      <button className="button button-primary" type="button" disabled={!wizardActionsRef.current} onClick={async () => {
+        const actions = wizardActionsRef.current;
+        if (!actions) return;
+        if (actions.isLast) {
+          if (await actions.save()) closeConfiguration();
+          return;
+        }
+        await actions.advance();
+      }}>
+        {wizardState.step >= wizardState.total ? <><Save size={16} /> Selesai</> : <><Save size={16} /> Simpan &amp; Lanjut</>}
+        {wizardState.step < wizardState.total && <ChevronRight size={16} />}
+      </button>
+    </footer>
+  </section>;
 
   return <section className={`scoring-config-section scoring-config-dashboard${isRanking ? " ranking-config-dashboard" : ""}`}>
     <header className="event-management-heading">

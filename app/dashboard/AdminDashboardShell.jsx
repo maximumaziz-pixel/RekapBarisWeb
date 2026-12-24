@@ -68,7 +68,7 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
       secondaryItems={secondaryItems}
       onProfile={onEditProfile}
       onLogout={onLogout}
-      pageContentClassName="!max-w-none"
+      pageContentClassName="!max-w-none admin-dashboard-page-content"
     >
         <div className="dashboard-content">
           {activeMenuId === 'dashboard' && menus.find(({ id }) => id === 'dashboard')?.tabs.length > 1 && (

@@ -120,8 +120,7 @@ export default function ReadOnlyJudgeAssessment({
       <div className="juri-score-cover-identity">
         <small>{assessment?.configuration?.settings?.columnNames?.headerTitle || "FORM PENILAIAN JURI"} · MODE LIHAT</small>
         <strong>{event?.name || "Event"}</strong>
-        <span>{assessment?.tier?.name || registration?.tierName || "Tingkat 1"}</span>
-        <span>{registration?.teamName || registration?.participantName || "Pasukan"}</span>
+        <span>{registration?.institution || registration?.teamName || registration?.participantName || "Nama sekolah belum tersedia"}</span>
         <span>Unsur {category.name}</span>
       </div>
       <div className="juri-score-cover-meta"><div><small>JURI</small><strong>{judgeLabel}</strong></div></div>

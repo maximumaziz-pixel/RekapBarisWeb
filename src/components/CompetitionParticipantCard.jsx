@@ -3,7 +3,6 @@ import { Award, Check, Shield, Ticket, Vote } from "lucide-react";
 export default function CompetitionParticipantCard({
   participant,
   rank,
-  tierName,
   metricLabel,
   metricValue,
   selected = false,
@@ -16,7 +15,7 @@ export default function CompetitionParticipantCard({
   actionType = "vote",
   children
 }) {
-  const teamName = participant.teamName || participant.participantName || participant.name || "Nama sekolah/tim belum tersedia";
+  const teamName = participant.institution || participant.teamName || participant.participantName || "Nama sekolah belum tersedia";
   const logoUrl = participant.logoUrl || participant.teamLogoUrl;
   const displayValue = displayNumber ? participant.number ?? participant.scoringNumber : rank;
   const formattedDisplayValue = displayValue == null ? "—" : String(displayValue).padStart(2, "0");
@@ -37,10 +36,7 @@ export default function CompetitionParticipantCard({
         : <Shield size={25} aria-hidden="true" />}
     </span>
     <div className="competition-participant-identity">
-      {tierName && <span className="competition-participant-tier">{tierName}</span>}
       <strong>{teamName}</strong>
-      {participant.teamName && participant.participantName && participant.teamName !== participant.participantName
-        && <small>{participant.participantName}</small>}
       {!displayNumber && <span>No. Tampil: {participant.number ?? participant.scoringNumber ?? "—"}</span>}
     </div>
     {metricLabel && <div className="competition-participant-metric">

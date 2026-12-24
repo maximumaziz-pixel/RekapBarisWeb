@@ -968,7 +968,7 @@ function App() {
 
       <main className={`main-content ${activeTab !== "dashboard" ? "public-main-content" : ""} ${transitioning ? "page-exit" : "page-enter"}`}>
           <>
-            {activeTab === "home" && <HomePage events={events} directoryEvents={visibleEvents} search={search} setSearch={setSearch} statusFilter={statusFilter} setStatusFilter={setStatusFilter} sortBy={sortBy} setSortBy={setSortBy} products={products} catalogEntries={catalogEntries} loading={loading} onSelect={openEvent} onRegister={() => startAuth("register")} onLogin={() => startAuth("login")} onExplore={() => document.getElementById("event")?.scrollIntoView({ behavior: "smooth" })} onOpenVoting={() => openTab("voting")} onOpenTicketing={() => openTab("tickets")} onOpenCatalog={() => openTab("merch")} onTerms={() => openTab("terms")} onPrivacy={() => openTab("privacy")} onRefund={() => openTab("refund")} />}
+            {activeTab === "home" && <HomePage products={products} catalogEntries={catalogEntries} onRegister={() => startAuth("register")} onExplore={() => (document.getElementById("katalog") || document.getElementById("tentang"))?.scrollIntoView({ behavior: "smooth" })} onOpenCatalog={() => openTab("merch")} onTerms={() => openTab("terms")} onPrivacy={() => openTab("privacy")} onRefund={() => openTab("refund")} />}
             {activeTab === "voting" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat E-Voting...</span></div>}><EVotingPage /></Suspense>}
             {activeTab === "tickets" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat E-Tiketing...</span></div>}><TicketingPage /></Suspense>}
             {activeTab === "payments" && <PublicRegistrationFlow
@@ -1107,53 +1107,14 @@ function App() {
 }
 
 export function HomePage({
-  events, directoryEvents, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy,
-  products, catalogEntries, contentErrors = {}, loading, onSelect, onRegister, onLogin, onExplore,
-  onOpenVoting, onOpenTicketing, onOpenCatalog, onTerms, onPrivacy, onRefund
+  products, catalogEntries, contentErrors = {}, onRegister, onExplore, onOpenCatalog, onTerms, onPrivacy, onRefund
 }) {
-  const votingEvents = events.filter((event) => event.votingEnabled);
-  const ticketingEvents = events.filter((event) => event.ticketingEnabled);
-
   return (
     <>
-      <HeroSection onOrganizeEvent={onRegister} onLogin={onLogin} onExplore={onExplore} />
+      <HeroSection onOrganizeEvent={onRegister} onRegister={onRegister} onExplore={onExplore} />
       <section className="trust-strip">
         <div className="section-wrap trust-inner"><span>DIRANCANG UNTUK KOMUNITAS</span><div><Users size={16} /> Penyelenggara</div><div><Trophy size={16} /> Peserta &amp; juri</div><div><CreditCard size={16} /> Penonton</div></div>
       </section>
-      <EventPage
-        id="event"
-        events={directoryEvents}
-        error={contentErrors.events}
-        loading={loading}
-        search={search}
-        setSearch={setSearch}
-        statusFilter={statusFilter}
-        setStatusFilter={setStatusFilter}
-        sortBy={sortBy}
-        setSortBy={setSortBy}
-        onSelect={onSelect}
-      />
-      <Suspense fallback={<section id="result" className="section-wrap home-feature-section home-anchor-section"><p>Memuat hasil perlombaan...</p></section>}>
-        <ResultsPage id="result" onHome={() => window.scrollTo({ top: 0, behavior: "smooth" })} />
-      </Suspense>
-      <HomeFeatureSection
-        id="e-voting"
-        title="E-Voting"
-        description="Pilih event untuk melihat E-Voting."
-        events={votingEvents}
-        error={contentErrors.events}
-        loading={loading}
-        onOpen={onOpenVoting}
-      />
-      <HomeFeatureSection
-        id="e-ticketing"
-        title="E-Ticketing"
-        description="Pilih event untuk melihat tiket."
-        events={ticketingEvents}
-        error={contentErrors.events}
-        loading={loading}
-        onOpen={onOpenTicketing}
-      />
       <HomeServicesSection
         entries={catalogEntries}
         products={products}
@@ -1166,35 +1127,6 @@ export function HomePage({
       <HomeContactSection onTerms={onTerms} onPrivacy={onPrivacy} onRefund={onRefund} onContact={onRegister} />
     </>
   );
-}
-
-function HomeFeatureSection({ id, title, description, events, error, loading, onOpen }) {
-  return <section id={id} className="section-wrap home-feature-section home-anchor-section home-scroll-reveal" aria-labelledby={`${id}-title`}>
-    <div className="section-heading">
-      <span className="eyebrow">REKAP BARIS / {title.toLocaleUpperCase("id-ID")}</span>
-      <h2 id={`${id}-title`}>{title}</h2>
-      <p>{description}</p>
-    </div>
-    {loading ? <p className="empty-inline">Memuat daftar event...</p>
-      : events.length
-        ? <>
-          <div className="public-event-card-grid">{events.slice(0, 6).map((event, index) => (
-            <EventDirectoryCard
-              key={event.id}
-              event={event}
-              index={index}
-              action={`Lihat ${title}`}
-              compact
-              onClick={onOpen}
-            />
-          ))}</div>
-          {events.length > 6 && <p className="home-feature-count">Menampilkan 6 dari {events.length} event.</p>}
-        </>
-        : <p className="empty-inline">{error
-          ? `Informasi event untuk ${title} belum dapat dimuat. Silakan coba kembali nanti.`
-          : `Belum ada event dengan fitur ${title} yang aktif.`}</p>}
-    <button className="button button-primary" type="button" onClick={onOpen}>Buka {title} <ArrowRight size={15} /></button>
-  </section>;
 }
 
 function EventPage({ id, events, error, loading, search, setSearch, statusFilter, setStatusFilter, sortBy, setSortBy, onSelect }) {

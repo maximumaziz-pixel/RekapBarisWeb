@@ -255,7 +255,7 @@ export default function ScoringModule({
     const params = new URLSearchParams(window.location.search);
     if (params.get("menu") !== "hasil-lomba" || params.get("tab") !== "leaderboard") return;
     const resultTab = params.get("resultTab");
-    if (resultTab && resultTab !== "overall" && !(scoring.rankings || []).some((ranking) => ranking.id === resultTab)) {
+    if (resultTab && !(scoring.rankings || []).some((ranking) => ranking.id === resultTab && Boolean(ranking.formulaType))) {
       setTab("overall");
     }
   }, [initialTab, scoring, syncQuery]);
@@ -264,7 +264,7 @@ export default function ScoringModule({
     if (!syncQuery || initialTab !== "overall") return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("menu") !== "hasil-lomba" || params.get("tab") !== "leaderboard") return;
-    if (tab !== "overall" && !(scoring?.rankings || []).some((ranking) => ranking.id === tab)) return;
+    if (tab !== "overall" && !(scoring?.rankings || []).some((ranking) => ranking.id === tab && Boolean(ranking.formulaType))) return;
     const nextResultTab = tab === "overall" ? "" : tab;
     if ((params.get("resultTab") || "") === nextResultTab) return;
     if (nextResultTab) params.set("resultTab", nextResultTab);
@@ -510,19 +510,16 @@ export default function ScoringModule({
     }
   }, [scoreSheetJudges, selectedParticipantId, selectedScoreJudgeId]);
   const dantonCategories = scoreCategories.filter((category) => rankingGroupOfCategory(category) === "danton");
-  const leaderboardTypes = (scoring?.rankings || []).filter((ranking) => (
-    ranking.id === "overall" || ranking.categoryId || ranking.formulaType
-  ));
-  const selectedLeaderboardType = scoring?.rankings?.find((item) => item.id === tab)
-    || (isAnnouncementView && tab === "manual" ? { id: "manual", name: "Input Manual" } : null)
-    || leaderboardTypes.find((item) => item.id === tab);
+  const leaderboardTypes = (scoring?.rankings || []).filter((ranking) => Boolean(ranking.formulaType));
+  const selectedLeaderboardType = leaderboardTypes.find((item) => item.id === tab)
+    || (isAnnouncementView && tab === "manual" ? { id: "manual", name: "Input Manual" } : null);
   const isResultTab = Boolean(selectedLeaderboardType);
   const resultTabLabel = selectedLeaderboardType?.name
     || (tab === announcementTab.id ? announcementTab.label : "");
   const leaderboardTypeCards = leaderboardTypes.map((ranking) => ({
     id: ranking.id,
     tabId: ranking.id,
-    categoryName: ranking.id === "overall" ? "TOTAL NILAI" : ranking.name
+    categoryName: ranking.name
   }));
   const resultCategoryIds = selectedLeaderboardType?.categoryIds;
   const resultCategories = mergeDantonCategories(scoreCategories.filter((category) => {
@@ -1932,7 +1929,9 @@ export default function ScoringModule({
         ? "Kategori dan tie-break mengikuti Konfigurasi Peringkat."
         : "Kategori, formula, dan tie-break mengikuti Konfigurasi Nilai."}</p>
         {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat kategori peringkat untuk tingkatan yang dipilih...</p> : !selectableLeaderboardTypes.length
-          ? <p className="empty-inline">{isAnnouncementView ? "Belum ada susunan kategori peringkat yang dikonfigurasi untuk tingkatan ini." : "Belum ada kategori atau jenis nilai yang dikonfigurasi untuk tingkatan ini."}</p>
+          ? <p className="empty-inline">{isAnnouncementView
+            ? "Belum ada susunan kategori peringkat yang dikonfigurasi untuk tingkatan ini."
+            : "Pengaturan penjumlahan nilai belum dikonfigurasi."}</p>
         : <div className="leaderboard-selection-grid leaderboard-type-grid">
           {isAnnouncementView && <article className="leaderboard-selection-card ui-account-row-card">
             <div className="leaderboard-selection-copy"><h4>Pengumuman Seluruh Kejuaraan</h4></div>

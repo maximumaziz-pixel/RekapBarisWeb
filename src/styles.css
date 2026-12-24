@@ -9320,3 +9320,60 @@ a[class*="back-link"] { border-radius: 9999px !important; }
     min-height: 44px;
   }
 }
+
+.scoring-config-fullscreen {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  color: var(--ink);
+}
+.scoring-config-fullscreen-header,
+.scoring-config-fullscreen-footer {
+  position: sticky;
+  z-index: 25;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgb(15 23 42 / .06);
+}
+.scoring-config-fullscreen-header { top: 44px; }
+.scoring-config-fullscreen-footer { bottom: 0; }
+.scoring-config-fullscreen-heading { display: grid; min-width: 0; gap: 4px; margin-left: auto; text-align: right; }
+.scoring-config-fullscreen-heading h1 { overflow: hidden; margin: 0; font-size: clamp(16px, 2vw, 21px); line-height: 1.25; text-overflow: ellipsis; }
+.scoring-config-fullscreen-heading p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.scoring-config-fullscreen .scoring-config-back,
+.scoring-config-fullscreen-footer .button { min-height: 44px; }
+.scoring-config-fullscreen-content { min-width: 0; width: 100%; }
+.scoring-config-fullscreen-content > .scoring-module { display: grid; min-width: 0; width: 100%; gap: 16px; }
+.scoring-config-fullscreen .scoring-module > .panel-title,
+.scoring-config-fullscreen .scoring-wizard-topbar,
+.scoring-config-fullscreen .scoring-wizard-step-heading,
+.scoring-config-fullscreen .scoring-wizard-footer { display: none; }
+.scoring-config-fullscreen .scoring-table-scroll,
+.scoring-config-fullscreen .scoring-sheet-section { max-width: 100%; }
+
+@media (max-width: 767px) {
+  .section-wrap { width: calc(100% - 20px); }
+  .public-site-shell { overflow-x: clip; }
+  .public-site-shell .topbar-inner { padding-inline: 8px; }
+  .public-site-shell .mobile-account-button,
+  .public-site-shell .top-actions .hud-theme-switcher--nav,
+  .public-site-shell .top-actions > .button { min-height: 44px; }
+  .public-site-shell .top-actions .hud-theme-switcher--nav { min-width: 44px; }
+  .public-site-shell .home-hero { padding-inline: 10px; }
+  .public-site-shell .results-stage-panel { gap: 12px; padding: 12px; box-shadow: none; }
+  .public-site-shell .service-card { padding: 12px; box-shadow: none; }
+  .scoring-config-fullscreen { gap: 10px; }
+  .scoring-config-fullscreen-header { top: 52px; align-items: stretch; flex-direction: column; gap: 8px; padding: 10px; }
+  .scoring-config-fullscreen-heading { margin-left: 0; text-align: left; }
+  .scoring-config-fullscreen-heading h1 { font-size: 16px; }
+  .scoring-config-fullscreen-heading p { font-size: 11px; }
+  .scoring-config-fullscreen-footer { position: sticky; bottom: var(--portal-mobile-bottom-nav-height, 0px); gap: 8px; padding: 8px; }
+  .scoring-config-fullscreen-footer .button { min-width: 0; flex: 1 1 0; padding-inline: 8px; font-size: 12px; }
+  .scoring-config-fullscreen-content > .scoring-module { gap: 10px; }
+}

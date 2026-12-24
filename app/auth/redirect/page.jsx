@@ -7,5 +7,5 @@ export default async function AuthRedirectPage() {
   if (user.role === 'DEWAN_JURI') redirect('/juri/dashboard');
   if (['PARTICIPANT', 'PESERTA'].includes(user.role)) redirect('/peserta/dashboard');
 
-  redirect('/');
+  redirect('/dashboard');
 }

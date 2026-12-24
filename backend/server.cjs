@@ -552,6 +552,7 @@ const identityDocumentUpload = multer({
 });
 
 function parseIdentityDocumentUpload(req, res, next) {
+  if (!req.is("multipart/form-data")) return next();
   if (Number(req.headers["content-length"] || 0) > 6 * 1024 * 1024) {
     return next(apiError(413, "Ukuran permintaan pendaftaran maksimal 6 MB."));
   }
@@ -568,8 +569,7 @@ app.post("/api/participant/register", registrationLimiter, parseIdentityDocument
   const phone = normalizeIndonesianCheckoutPhone(input.phone);
   if (!phone) throw apiError(400, "Nomor WhatsApp Indonesia tidak valid.");
   const identityDocument = req.file;
-  if (!identityDocument) throw apiError(400, "Berkas identitas wajib diunggah.");
-  if (!validRegistrationFile(identityDocument.buffer, identityDocument.mimetype)) {
+  if (identityDocument && !validRegistrationFile(identityDocument.buffer, identityDocument.mimetype)) {
     throw apiError(415, "Berkas identitas tidak valid atau formatnya tidak sesuai.");
   }
 
@@ -583,17 +583,21 @@ app.post("/api/participant/register", registrationLimiter, parseIdentityDocument
       : "Nomor WhatsApp sudah digunakan oleh akun lain.");
   }
 
-  const extension = {
-    "image/jpeg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-    "application/pdf": "pdf"
-  }[identityDocument.mimetype];
-  const directory = path.join(privateUploadPath, "identity-documents");
-  const identityDocumentKey = `${crypto.randomUUID()}.${extension}`;
-  const identityDocumentPath = path.join(directory, identityDocumentKey);
-  await fs.mkdir(directory, { recursive: true });
-  await fs.writeFile(identityDocumentPath, identityDocument.buffer, { flag: "wx", mode: 0o600 });
+  let identityDocumentKey = null;
+  let identityDocumentPath = null;
+  if (identityDocument) {
+    const extension = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+      "application/pdf": "pdf"
+    }[identityDocument.mimetype];
+    const directory = path.join(privateUploadPath, "identity-documents");
+    identityDocumentKey = `${crypto.randomUUID()}.${extension}`;
+    identityDocumentPath = path.join(directory, identityDocumentKey);
+    await fs.mkdir(directory, { recursive: true });
+    await fs.writeFile(identityDocumentPath, identityDocument.buffer, { flag: "wx", mode: 0o600 });
+  }
 
   try {
     const passwordHash = await hashPassword(input.password);
@@ -639,10 +643,12 @@ app.post("/api/participant/register", registrationLimiter, parseIdentityDocument
         : "Pendaftaran Dewan Juri berhasil dikirim dan menunggu persetujuan Admin."
     });
   } catch (error) {
-    try {
-      await fs.unlink(identityDocumentPath);
-    } catch (cleanupError) {
-      if (cleanupError.code !== "ENOENT") console.error("Could not remove unreferenced identity document:", cleanupError);
+    if (identityDocumentPath) {
+      try {
+        await fs.unlink(identityDocumentPath);
+      } catch (cleanupError) {
+        if (cleanupError.code !== "ENOENT") console.error("Could not remove unreferenced identity document:", cleanupError);
+      }
     }
     if (error.code === "P2002") throw apiError(409, "Email atau nomor WhatsApp sudah terdaftar.");
     throw error;
@@ -5145,10 +5151,7 @@ app.get("/api/results", publicResultsLimiter, publicResultCache, asyncRoute(asyn
           tierName: scoringEvent.activeTier.name,
           total: participant.rankingTotal
         }))
-    })).filter((ranking) => (
-      (ranking.categoryId || ranking.formulaType || ranking.id === "overall")
-      && ranking.participants.length > 0
-    ))
+    })).filter((ranking) => Boolean(ranking.formulaType) && ranking.participants.length > 0)
   });
 }));
 

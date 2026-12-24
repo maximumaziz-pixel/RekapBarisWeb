@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Eye, EyeOff, FileUp, Home, LoaderCircle, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CalendarCheck, Eye, EyeOff, Home, LoaderCircle, Scale, ShieldCheck, Trophy } from 'lucide-react';
 import ThemeSwitcher from '../../components/ThemeSwitcher';
 
 async function parseJsonSafe(response) {
@@ -15,22 +15,20 @@ async function parseJsonSafe(response) {
 }
 
 const accountTypes = [
-  { id: 'PARTICIPANT', label: 'Peserta', description: 'Mendaftar sebagai peserta lomba.' },
-  { id: 'ORGANIZER', label: 'Penyelenggara', description: 'Mengelola dan mengajukan event.' },
-  { id: 'DEWAN_JURI', label: 'Dewan Juri', description: 'Melakukan penilaian sebagai dewan juri event.' },
+  { id: 'PARTICIPANT', label: 'Peserta', description: 'Mendaftar sebagai peserta lomba.', icon: Trophy },
+  { id: 'ORGANIZER', label: 'Penyelenggara', description: 'Mengelola dan mengajukan event.', icon: CalendarCheck },
+  { id: 'DEWAN_JURI', label: 'Dewan Juri', description: 'Melakukan penilaian sebagai dewan juri event.', icon: Scale },
 ];
 
 export default function RegisterPage() {
   const [role, setRole] = useState('PARTICIPANT');
   const [form, setForm] = useState({ name: '', email: '', password: '', phone: '', institution: '', eventName: '' });
-  const [identityDocument, setIdentityDocument] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [returnTo, setReturnTo] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const successRef = useRef(null);
-  const identityDocumentRef = useRef(null);
   const passwordValid = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,128}$/.test(form.password);
 
   useEffect(() => {
@@ -51,17 +49,12 @@ export default function RegisterPage() {
     const formElement = event.currentTarget;
     setError('');
     setSuccess('');
-    if (!identityDocument) {
-      setError('Unggah berkas identitas atau kartu pelajar untuk proses verifikasi.');
-      return;
-    }
     if (!/^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,128}$/.test(form.password)) {
       setError('Password minimal 8 karakter dan harus mengandung huruf, angka, serta simbol.');
       return;
     }
     const data = new FormData();
     Object.entries({ ...form, role }).forEach(([key, value]) => data.set(key, value));
-    data.set('identityDocument', identityDocument);
 
     setSubmitting(true);
     try {
@@ -70,8 +63,6 @@ export default function RegisterPage() {
       if (!response.ok) throw new Error(result?.error || 'Pendaftaran gagal. Periksa data Anda.');
       setSuccess(result?.message || 'Pendaftaran berhasil. Akun Anda sedang dalam proses verifikasi oleh Admin.');
       setForm({ name: '', email: '', password: '', phone: '', institution: '', eventName: '' });
-      setIdentityDocument(null);
-      if (identityDocumentRef.current) identityDocumentRef.current.value = '';
       formElement.reset();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Pendaftaran tidak dapat diproses.');
@@ -85,7 +76,7 @@ export default function RegisterPage() {
       <aside className="auth-page-aside">
         <Link href="/" className="auth-page-logo"><img src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" /><span>REKAP BARIS</span></Link>
         <div><span className="auth-page-eyebrow">GABUNG BERSAMA KAMI</span><h1>Setiap Baris<br /><em>Punya Cerita.</em></h1><p>Buat akun Rekap Baris dan ikut bergerak membangun kompetisi yang tertata, transparan, dan seru.</p></div>
-        <div className="auth-page-trust"><ShieldCheck size={17} /> Identitas diverifikasi untuk menjaga kepercayaan</div>
+        <div className="auth-page-trust"><ShieldCheck size={17} /> Akun dikelola dengan persetujuan sesuai peran</div>
       </aside>
       <section className="auth-page-form-panel auth-register-form-panel">
         <div className="auth-page-heading-row">
@@ -102,7 +93,7 @@ export default function RegisterPage() {
         <form className="auth-page-form" onSubmit={submit}>
           <fieldset className="auth-role-picker">
             <legend>Daftar sebagai</legend>
-            <div className="!grid !grid-cols-1 gap-2.5 sm:!grid-cols-3">{accountTypes.map((type) => <button className={`min-h-11 rounded-2xl transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${role === type.id ? 'is-selected !border-amber-400 !bg-amber-400/15 dark:!bg-amber-400/15' : ''}`} type="button" key={type.id} aria-pressed={role === type.id} onClick={() => setRole(type.id)}><strong>{type.label}</strong><small>{type.description}</small></button>)}</div>
+            <div className="!grid !grid-cols-1 gap-2.5 sm:!grid-cols-3">{accountTypes.map(({ id, label, description, icon: Icon }) => <button className={`min-h-11 !rounded-none transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${role === id ? 'is-selected !border-amber-500 !bg-amber-400/20 !text-slate-900 dark:!border-amber-300 dark:!bg-amber-300/15 dark:!text-amber-100' : ''}`} type="button" key={id} aria-pressed={role === id} onClick={() => setRole(id)}><span className="auth-role-picker-label"><Icon size={18} aria-hidden="true" /><strong>{label}</strong></span><small>{description}</small></button>)}</div>
           </fieldset>
           <label>Nama Lengkap
             <input className="hud-input min-h-11" autoComplete="name" value={form.name} onChange={(event) => update('name', event.target.value)} required minLength={2} maxLength={120} />
@@ -136,25 +127,6 @@ export default function RegisterPage() {
               <input className="hud-input min-h-11" value={form.eventName} onChange={(event) => update('eventName', event.target.value)} required maxLength={150} />
             </label>
           </>}
-          <label className="auth-document-upload">Berkas Identitas / Kartu Pelajar
-            <span><FileUp size={19} /><strong>{identityDocument?.name || 'Pilih berkas untuk verifikasi'}</strong><small>JPG, PNG, WebP, atau PDF · Maksimal 5 MB</small></span>
-            <input ref={identityDocumentRef} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required onChange={(event) => {
-              const file = event.target.files?.[0] || null;
-              if (!file) {
-                setIdentityDocument(null);
-                return;
-              }
-              const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
-              if (!allowedTypes.includes(file.type) || file.size > 5 * 1024 * 1024) {
-                event.target.value = '';
-                setIdentityDocument(null);
-                setError('Pilih berkas identitas JPG, PNG, WebP, atau PDF dengan ukuran maksimal 5 MB.');
-                return;
-              }
-              setError('');
-              setIdentityDocument(file);
-            }} />
-          </label>
           <button className="auth-page-primary !rounded-full !min-h-11 sm:!min-h-12 !bg-gradient-to-b !from-amber-300 !via-amber-400 !to-amber-500 !text-slate-950 !border !border-amber-300/70 !font-bold hover:!from-amber-200 hover:!via-amber-300 hover:!to-amber-400 hover:!shadow-gold active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 disabled:!opacity-60" type="submit" disabled={submitting}>{submitting ? <><LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> Membuat akun...</> : <>Daftar &amp; Buat Akun<ArrowRight size={17} /></>}</button>
           <p className="auth-register-consent">
             {role === 'DEWAN_JURI'

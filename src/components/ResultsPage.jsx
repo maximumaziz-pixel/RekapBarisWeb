@@ -25,7 +25,7 @@ export default function ResultsPage({ onHome, id }) {
   const [events, setEvents] = useState([]);
   const [route, setRoute] = useState(readResultRoute);
   const [result, setResult] = useState(null);
-  const [activeRankingId, setActiveRankingId] = useState("overall");
+  const [activeRankingId, setActiveRankingId] = useState("");
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [loadingResults, setLoadingResults] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(null);
@@ -33,8 +33,7 @@ export default function ResultsPage({ onHome, id }) {
   const selectedEvent = events.find((event) => event.id === route.eventId);
   const selectedTier = selectedEvent?.tiers?.find((tier) => tier.id === route.tierId);
   const leaderboardRankings = (result?.rankings || [])
-    .filter((ranking) => ranking.participants?.length)
-    .sort((left, right) => Number(right.id === "overall") - Number(left.id === "overall"));
+    .filter((ranking) => Boolean(ranking.formulaType) && ranking.participants?.length);
   const activeRanking = leaderboardRankings.find((ranking) => ranking.id === activeRankingId)
     || leaderboardRankings[0];
   const stage = route.mode ? "result" : route.tierId ? "choices" : route.eventId ? "tiers" : "events";
@@ -52,7 +51,7 @@ export default function ResultsPage({ onHome, id }) {
     window.history[replace ? "replaceState" : "pushState"]({}, "", `/results${query ? `?${query}` : ""}`);
     setRoute(nextRoute);
     setResult(null);
-    setActiveRankingId("overall");
+    setActiveRankingId("");
     setError("");
   };
 
@@ -60,7 +59,7 @@ export default function ResultsPage({ onHome, id }) {
     const onPopState = () => {
       setRoute(readResultRoute());
       setResult(null);
-      setActiveRankingId("overall");
+      setActiveRankingId("");
       setError("");
     };
     window.addEventListener("popstate", onPopState);
@@ -231,7 +230,7 @@ export default function ResultsPage({ onHome, id }) {
               </div>
               : <div className="results-empty"><Trophy size={25} /><h2>Pengumuman belum tersedia</h2><p>Belum ada susunan hasil yang dapat diumumkan untuk tingkatan ini.</p></div>
             : !leaderboardRankings.length
-              ? <div className="results-empty"><Trophy size={25} /><h2>Hasil belum tersedia</h2><p>Belum ada hasil yang dapat ditampilkan untuk event dan tingkatan ini.</p></div>
+              ? <div className="results-empty"><Trophy size={25} /><h2>Leaderboard formula belum tersedia</h2><p>Pengaturan penjumlahan nilai belum dikonfigurasi atau belum ada hasil peserta untuk event dan tingkatan ini.</p></div>
               : <div className="public-result-print-area">
                 <div className="public-result-heading"><span>LEADERBOARD LIVE SCORE</span><h2>{selectedEvent?.name}</h2><p>{selectedTier?.name}</p></div>
                 <p className="results-live-status">Pembaruan otomatis setiap 15 detik{updatedAt ? ` · Terakhir diperbarui ${updatedAt.toLocaleTimeString("id-ID")}` : ""}</p>
@@ -242,11 +241,11 @@ export default function ResultsPage({ onHome, id }) {
                   className={activeRanking?.id === ranking.id ? "is-active" : ""}
                   aria-pressed={activeRanking?.id === ranking.id}
                   onClick={() => setActiveRankingId(ranking.id)}
-                >{ranking.id === "overall" ? "TOTAL NILAI" : ranking.name}</button>)}
+                >{ranking.name}</button>)}
               </nav>
               <section className="results-ranking-card hud-card">
                 <header><span><Trophy size={17} /></span><div><h2>{activeRanking.name}</h2><p>{activeRanking.comparisonLabel ? `Pembanding: ${activeRanking.comparisonLabel}` : "Peringkat berdasarkan hasil penilaian"}</p></div></header>
-                <LeaderboardCards tierName={selectedTier?.name} items={activeRanking.participants.map((participant) => ({
+                <LeaderboardCards items={activeRanking.participants.map((participant) => ({
                   ...participant,
                   score: participant.total
                 }))} />

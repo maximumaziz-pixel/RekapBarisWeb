@@ -497,7 +497,7 @@ export default function EventManagementSection({
               <span className="event-registration-team-logo">
                 {registration.teamLogoUrl ? <img src={registration.teamLogoUrl} alt={`Logo ${registration.teamName || registration.participantName}`} decoding="async" loading="lazy" /> : <ImagePlus size={23} aria-hidden="true" />}
               </span>
-              <div><span className="event-registration-tier-badge">{registration.tierName}</span><strong>{registration.teamName || registration.participantName}</strong><small>{registration.participantName} · {registration.rosterCount || 0} personil</small>
+              <div><strong>{registration.institution || registration.teamName || registration.participantName || "Nama sekolah belum tersedia"}</strong><small>{registration.participantName} · {registration.rosterCount || 0} personil</small>
                 <small>Biaya pendaftaran: {new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(registration.registrationFee || 0)}</small>
                 {registration.user?.email && <small>{registration.user.email}</small>}
                 {registration.user?.phone && <small>{registration.user.phone}</small>}

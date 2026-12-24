@@ -1,7 +1,7 @@
-import { ArrowDown, ArrowRight, CalendarPlus, LogIn, ShieldCheck } from 'lucide-react';
+import { ArrowDown, ArrowRight, CalendarPlus, ShieldCheck, UserRound } from 'lucide-react';
 import ActionButton from './ActionButton.jsx';
 
-export default function HeroSection({ onOrganizeEvent, onLogin, onExplore }) {
+export default function HeroSection({ onOrganizeEvent, onRegister, onExplore }) {
   return (
     <section id="home" className="home-hero home-anchor-section home-scroll-reveal" aria-labelledby="home-title">
       <div className="home-hero-pattern" aria-hidden="true" />
@@ -22,9 +22,9 @@ export default function HeroSection({ onOrganizeEvent, onLogin, onExplore }) {
             Selenggarakan Event Anda
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </ActionButton>
-          <ActionButton variant="secondary" size="lg" className="min-h-11 px-5" onClick={onLogin}>
-            <LogIn className="h-5 w-5" aria-hidden="true" />
-            Masuk
+          <ActionButton variant="secondary" size="lg" className="min-h-11 px-5" onClick={onRegister}>
+            <UserRound className="h-5 w-5" aria-hidden="true" />
+            Daftar
           </ActionButton>
         </div>
         <div className="home-hero-footnote"><ShieldCheck size={15} /> Aman, praktis, siap untuk momen besar Anda</div>

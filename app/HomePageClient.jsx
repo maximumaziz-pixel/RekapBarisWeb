@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { CalendarDays, House, LayoutDashboard, LogIn, Ticket, Trophy, UserRound, Vote } from 'lucide-react';
@@ -23,11 +23,11 @@ const WhatsAppFloat = dynamic(
 );
 
 const navigation = [
-  { id: 'home', label: 'Home', mobileLabel: 'Home', icon: House },
-  { id: 'event', label: 'Event', mobileLabel: 'Event', icon: CalendarDays },
-  { id: 'result', label: 'Result', mobileLabel: 'Result', icon: Trophy },
-  { id: 'e-voting', label: 'E-Voting', mobileLabel: 'E-Voting', icon: Vote },
-  { id: 'e-ticketing', label: 'E-Ticketing', mobileLabel: 'E-Tiket', icon: Ticket },
+  { id: 'home', href: '/', label: 'Home', mobileLabel: 'Home', icon: House },
+  { id: 'event', href: '/events', label: 'Event', mobileLabel: 'Event', icon: CalendarDays },
+  { id: 'result', href: '/results', label: 'Result', mobileLabel: 'Result', icon: Trophy },
+  { id: 'e-voting', href: '/e-voting', label: 'E-Voting', mobileLabel: 'E-Voting', icon: Vote },
+  { id: 'e-ticketing', href: '/ticketing', label: 'E-Ticketing', mobileLabel: 'E-Tiket', icon: Ticket },
 ];
 
 const authResultMessages = {
@@ -48,31 +48,22 @@ async function request(path) {
   return data;
 }
 
-function eventState(event) {
-  if (event.isCompleted || event.status === 'COMPLETED') return 'Selesai';
-  const now = Date.now();
-  if (event.endsAt && new Date(event.endsAt).getTime() < now) return 'Selesai';
-  if (event.startsAt && new Date(event.startsAt).getTime() <= now) return 'Berlangsung';
-  return 'Tersedia';
-}
-
 function dashboardPath(role) {
   if (['PARTICIPANT', 'PESERTA'].includes(role)) return '/peserta/dashboard';
   if (role === 'DEWAN_JURI') return '/juri/dashboard';
   return '/dashboard';
 }
 
+function isNavigationActive(pathname, href) {
+  return pathname === href || (href !== '/' && pathname.startsWith(`${href}/`));
+}
+
 export default function HomePageClient() {
   const router = useRouter();
-  const [events, setEvents] = useState([]);
+  const pathname = usePathname();
   const [products, setProducts] = useState([]);
   const [catalogEntries, setCatalogEntries] = useState([]);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('Semua');
-  const [sortBy, setSortBy] = useState('Default');
-  const [loading, setLoading] = useState(true);
   const [contentErrors, setContentErrors] = useState({});
-  const [activeSection, setActiveSection] = useState('home');
   const [user, setUser] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [accountError, setAccountError] = useState('');
@@ -107,21 +98,17 @@ export default function HomePageClient() {
   useEffect(() => {
     let active = true;
     const loadPublicContent = async () => {
-      const [eventsResult, productsResult, catalogResult] = await Promise.allSettled([
-        request('/api/events'),
+      const [productsResult, catalogResult] = await Promise.allSettled([
         request('/api/merch'),
         request('/api/catalog'),
       ]);
       if (!active) return;
-      if (eventsResult.status === 'fulfilled') setEvents(eventsResult.value.events || []);
       if (productsResult.status === 'fulfilled') setProducts(productsResult.value.products || []);
       if (catalogResult.status === 'fulfilled') setCatalogEntries(catalogResult.value.entries || []);
       setContentErrors({
-        events: eventsResult.status === 'rejected',
         products: productsResult.status === 'rejected',
         catalog: catalogResult.status === 'rejected',
       });
-      setLoading(false);
     };
     const loadAccount = async () => {
       try {
@@ -135,66 +122,6 @@ export default function HomePageClient() {
     loadAccount();
     return () => { active = false; };
   }, []);
-
-  useEffect(() => {
-    if (!('IntersectionObserver' in window)) return undefined;
-
-    const sectionIds = navigation.map(({ id }) => id);
-    const visibleRatios = new Map();
-    const observedSections = new Set();
-    const sectionObserver = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) visibleRatios.set(entry.target.id, entry.intersectionRatio);
-        else visibleRatios.delete(entry.target.id);
-      });
-      const current = [...visibleRatios.entries()].sort((left, right) => right[1] - left[1])[0];
-      if (current) setActiveSection(current[0]);
-    }, { rootMargin: '-64px 0px -55% 0px', threshold: [0, 0.1, 0.25, 0.5] });
-
-    const observeSections = () => {
-      sectionIds.forEach((id) => {
-        const section = document.getElementById(id);
-        if (section && !observedSections.has(section)) {
-          observedSections.add(section);
-          sectionObserver.observe(section);
-        }
-      });
-    };
-
-    observeSections();
-    const pageObserver = new MutationObserver(observeSections);
-    pageObserver.observe(document.querySelector('.public-site-shell') || document.body, { childList: true, subtree: true });
-
-    return () => {
-      pageObserver.disconnect();
-      sectionObserver.disconnect();
-    };
-  }, []);
-
-  const visibleEvents = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const filtered = events.filter((event) => {
-      const searchable = `${event.name || ''} ${event.institution || ''} ${event.location || ''}`.toLowerCase();
-      const matchesQuery = !query || searchable.includes(query);
-      const matchesStatus = statusFilter === 'Semua' || eventState(event) === statusFilter;
-      return matchesQuery && matchesStatus;
-    });
-    if (sortBy === 'Terbaru' || sortBy === 'Default') {
-      return filtered.sort((left, right) => new Date(right.startsAt || 0).getTime() - new Date(left.startsAt || 0).getTime());
-    }
-    if (sortBy === 'Populer') {
-      return filtered.sort((left, right) => (
-        (Number(right.votes) || 0) + (Number(right.participants) || 0)
-        - (Number(left.votes) || 0) - (Number(left.participants) || 0)
-      ));
-    }
-    if (sortBy === 'Terdekat') {
-      return filtered.sort((left, right) => (
-        new Date(left.startsAt || '2999-01-01').getTime() - new Date(right.startsAt || '2999-01-01').getTime()
-      ));
-    }
-    return filtered;
-  }, [events, search, sortBy, statusFilter]);
 
   const logout = async () => {
     setLoggingOut(true);
@@ -262,9 +189,12 @@ export default function HomePageClient() {
           <span className="!inline font-brand-nav text-sm font-bold tracking-tight text-slate-900 dark:text-white">RekapBaris</span>
         </Link>
         <nav className="desktop-nav" aria-label="Navigasi utama">
-          {navigation.map(({ id, label, icon: Icon }) => <a className={`nav-link${activeSection === id ? ' is-active' : ''}`} key={id} href={`#${id}`} aria-current={activeSection === id ? 'location' : undefined}>
-            <Icon size={18} strokeWidth={1.8} />{label}
-          </a>)}
+          {navigation.map(({ id, href, label, icon: Icon }) => {
+            const active = isNavigationActive(pathname, href);
+            return <Link className={`nav-link${active ? ' is-active' : ''}`} key={id} href={href} aria-current={active ? 'page' : undefined}>
+              <Icon size={18} strokeWidth={1.8} />{label}
+            </Link>;
+          })}
         </nav>
         <div className="top-actions">
           <ThemeSwitcher compact className="hud-theme-switcher--nav" />
@@ -287,7 +217,6 @@ export default function HomePageClient() {
             <button className="button button-outline button-small" type="button" onClick={logout} disabled={loggingOut}>{loggingOut ? 'Keluar...' : 'Keluar'}</button>
           </div> : <>
             <Link className="button button-quiet login-button" href="/login"><LogIn size={15} />Masuk</Link>
-            <Link className="button button-primary header-signup" href="/register"><UserRound size={15} />Daftar</Link>
           </>}
           <Link
             className="mobile-account-button min-h-9 items-center gap-1.5 rounded-full border border-brand-border px-3 text-xs font-semibold text-brand-text"
@@ -302,24 +231,11 @@ export default function HomePageClient() {
     </header>
     {authNotice && <div className="section-wrap form-alert" role="status">{authNotice}</div>}
     <SourceHomePage
-      events={events}
-      directoryEvents={visibleEvents}
-      search={search}
-      setSearch={setSearch}
-      statusFilter={statusFilter}
-      setStatusFilter={setStatusFilter}
-      sortBy={sortBy}
-      setSortBy={setSortBy}
       products={products}
       catalogEntries={catalogEntries}
       contentErrors={contentErrors}
-      loading={loading}
-      onSelect={(event) => router.push(`/events/${encodeURIComponent(event.id)}`)}
       onRegister={() => router.push('/register')}
-      onLogin={() => router.push('/login')}
-      onExplore={() => document.getElementById('event')?.scrollIntoView({ behavior: 'smooth' })}
-      onOpenVoting={() => router.push('/e-voting')}
-      onOpenTicketing={() => router.push('/ticketing')}
+      onExplore={() => (document.getElementById('katalog') || document.getElementById('tentang'))?.scrollIntoView({ behavior: 'smooth' })}
       onOpenCatalog={() => router.push('/merch')}
       onTerms={() => router.push('/terms')}
       onPrivacy={() => router.push('/privacy')}
@@ -334,9 +250,12 @@ export default function HomePageClient() {
       onSaved={(updatedUser) => setUser((current) => ({ ...current, ...updatedUser }))}
     />}
     <nav className="public-bottom-nav glass-nav pb-[env(safe-area-inset-bottom)]" aria-label="Navigasi utama">
-      {navigation.map(({ id, mobileLabel, icon: Icon }) => <a className={`public-bottom-nav-link${activeSection === id ? ' is-active' : ''}`} href={`#${id}`} aria-current={activeSection === id ? 'location' : undefined} key={id}>
-        <Icon size={19} strokeWidth={1.8} aria-hidden="true" /><span>{mobileLabel}</span>
-      </a>)}
+      {navigation.map(({ id, href, mobileLabel, icon: Icon }) => {
+        const active = isNavigationActive(pathname, href);
+        return <Link className={`public-bottom-nav-link${active ? ' is-active' : ''}`} href={href} aria-current={active ? 'page' : undefined} key={id}>
+          <Icon size={19} strokeWidth={1.8} aria-hidden="true" /><span>{mobileLabel}</span>
+        </Link>;
+      })}
     </nav>
   </div>;
 }
