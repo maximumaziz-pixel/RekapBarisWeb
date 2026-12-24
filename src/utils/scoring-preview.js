@@ -17,7 +17,7 @@ function isLegacyCategoryGroup(value) {
 
 function previewColumnCount(categories) {
   return Math.max(1, ...categories.flatMap((category) =>
-    category.items.map((item) => category.scoreScales[item]?.columnCount || 8)));
+    category.items.map((item) => category.scoreScales?.[item]?.columnCount || 8)));
 }
 
 function configuredInteger(value) {
@@ -36,6 +36,12 @@ export function categoryItemsForPreview(category) {
     : [];
   return [...new Set([...items, ...groupedItems]
     .filter((item) => typeof item === "string" && item.trim()))];
+}
+
+export function buildScoringItemNumbers(categories, firstNumber = 1) {
+  let nextNumber = firstNumber;
+  return categories.map((category) => (Array.isArray(category?.fields) ? category.fields : [])
+    .map(() => nextNumber++));
 }
 
 export function buildScoringPreviewAssignments(categories, assignments) {
@@ -100,6 +106,7 @@ export function buildScoringPreviewAssignments(categories, assignments) {
       id: "unassigned-format-preview",
       judgeName: "Item belum ditugaskan",
       isUnassigned: true,
+      firstItemNumber: assignedItems.size + 1,
       categories: unassignedCategories,
       columnCount: previewColumnCount(unassignedCategories)
     });

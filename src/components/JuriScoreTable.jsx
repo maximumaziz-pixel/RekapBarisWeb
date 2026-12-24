@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useMemo } from "react";
+import { buildScoringItemNumbers } from "../utils/scoring-preview.js";
 
 const JuriScoreItemRow = memo(function JuriScoreItemRow({
   field,
@@ -51,7 +52,8 @@ function JuriScoreTable({
   cardLayout = false,
   showSubtotals = false,
   subtotalLabel,
-  forceDesktopTable = false
+  forceDesktopTable = false,
+  firstItemNumber = 1
 }) {
   const cleanCategoryName = useCallback((name) => String(name || "").replace(/^unsur\s+/i, "").trim(), []);
   const formatter = useMemo(() => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }), []);
@@ -65,19 +67,14 @@ function JuriScoreTable({
       ? subtotalLabel(category)
       : subtotalLabel || `Subtotal ${cleanCategoryName(category.name)}`
   ), [cleanCategoryName, subtotalLabel]);
-  const categoryNumberOffsets = new Map();
-  let nextItemNumber = 0;
-  categories.forEach((category) => {
-    categoryNumberOffsets.set(category, nextItemNumber);
-    nextItemNumber += category.fields.length;
-  });
+  const itemNumbers = useMemo(() => buildScoringItemNumbers(categories, firstItemNumber), [categories, firstItemNumber]);
   if (cardLayout && !forceDesktopTable) {
     return <div className="juri-score-table-shell"><div className="juri-score-cards">
-      {categories.map((category) => <section className="juri-score-category-card hud-card" key={category.id || category.name}>
+      {categories.map((category, categoryIndex) => <section className="juri-score-category-card hud-card" key={category.id || category.name}>
         <h3>{cleanCategoryName(category.name)}</h3>
         <div className="juri-score-category-fields">
           {category.fields.map((field, index) => {
-            const itemNumber = categoryNumberOffsets.get(category) + index + 1;
+            const itemNumber = itemNumbers[categoryIndex][index];
             const currentValue = values[field.id] ?? "";
             const zeroSelected = String(currentValue) === "0";
             return <article
@@ -143,12 +140,12 @@ function JuriScoreTable({
         <th key={index} style={column.color ? { backgroundColor: column.color, color: "#172334" } : undefined}>{column.name}</th>
       ))}</tr>
     </thead>
-    <tbody>{categories.map((category) => <Fragment key={category.id || category.name}>
+    <tbody>{categories.map((category, categoryIndex) => <Fragment key={category.id || category.name}>
       <tr className="juri-score-category-row"><th colSpan={scoreColumnCount + 4}>{cleanCategoryName(category.name)}</th></tr>
       {category.fields.map((field, index) => <JuriScoreItemRow
         key={field.id}
         field={field}
-        index={categoryNumberOffsets.get(category) + index}
+        index={itemNumbers[categoryIndex][index] - 1}
         value={values[field.id] ?? ""}
         reason={reasons[field.id]}
         scoreColumnCount={scoreColumnCount}

@@ -1253,6 +1253,7 @@ export default function ScoringFormatConfiguration({
           categories={previewCategories}
           scoreColumnCount={scoreColumnCount}
           scoreColumnLabels={scoreColumnLabels}
+          firstItemNumber={assignment.firstItemNumber || 1}
           values={{}}
           reasons={{}}
           readOnly

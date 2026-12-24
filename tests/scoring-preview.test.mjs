@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildScoringItemNumbers,
   buildScoringPreviewAssignments,
   buildScoringPreviewTable,
   categoryItemsForPreview
@@ -65,6 +66,20 @@ test("scoring format preview keeps items from unassigned groups visible after as
   assert.deepEqual(previews[0].categories[0].items, firstGroupItems);
   assert.equal(previews[1].isUnassigned, true);
   assert.deepEqual(previews[1].categories[0].items, remainingItems);
+  assert.equal(previews[1].firstItemNumber, 22);
+});
+
+test("scoring item numbers continue across categories and page continuations", () => {
+  const categories = [
+    { fields: Array.from({ length: 21 }, (_, index) => ({ id: `field-${index + 1}` })) },
+    { fields: Array.from({ length: 3 }, (_, index) => ({ id: `continued-${index + 1}` })) }
+  ];
+
+  assert.deepEqual(buildScoringItemNumbers(categories), [
+    Array.from({ length: 21 }, (_, index) => index + 1),
+    [22, 23, 24]
+  ]);
+  assert.deepEqual(buildScoringItemNumbers([{ fields: categories[1].fields }], 22), [[22, 23, 24]]);
 });
 
 test("scoring format preview falls back to the full format when assignments no longer match draft categories", () => {
