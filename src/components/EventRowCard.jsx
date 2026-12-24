@@ -8,12 +8,14 @@ export default function EventRowCard({
   metrics = [],
   actions,
   footer,
+  posterUrl = '',
   className = '',
   id,
 }) {
   return (
     <article id={id} className={`event-row-card${className ? ` ${className}` : ''}`}>
       <div className="event-row-leading">
+        {posterUrl && <div className="event-row-poster"><img src={posterUrl} alt={`Poster ${title}`} decoding="async" loading="lazy" /></div>}
         {status && <span className={`event-row-status${statusTone ? ` is-${statusTone}` : ''}`}>{status}</span>}
         {category && <span className="event-row-category">{category}</span>}
       </div>

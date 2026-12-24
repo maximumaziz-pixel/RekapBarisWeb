@@ -8,8 +8,6 @@ import IconButton from '../../../src/components/IconButton.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import { startVisiblePolling } from '../../../src/utils/visible-polling.js';
 
-const statusLabel = { PENDING: 'Menunggu verifikasi', APPROVED: 'Terdaftar', REJECTED: 'Ditolak' };
-
 function assessmentHref(event, registration) {
   const params = new URLSearchParams({
     eventId: event.id,
@@ -95,7 +93,7 @@ export default function ParticipantDashboardPage() {
     <div className="participant-dashboard-content">
       <header className="participant-dashboard-title !flex !flex-wrap !items-center !justify-between !gap-3 !mb-5 !text-left">
         <div><span className="participant-eyebrow">PORTAL PESERTA</span><h1>Dashboard</h1></div>
-        <Link className="participant-button" href="/peserta/events">Jelajahi Event<ArrowRight size={14} /></Link>
+        <Link className="participant-button participant-button-gold" href="/peserta/events">Jelajahi Event<ArrowRight size={14} /></Link>
       </header>
       <div className="participant-joined-heading">
         <span><Trophy size={17} /></span>
@@ -103,48 +101,36 @@ export default function ParticipantDashboardPage() {
       </div>
       {events.length ? <div className="participant-joined-grid !grid-cols-1 !gap-3 md:!grid-cols-2 md:!gap-4 lg:!gap-6">
         {events.map(({ event, registrations }) => {
-          const approved = registrations.filter((registration) => registration.status === 'APPROVED');
-          const status = approved.length ? 'APPROVED' : registrations[0]?.status || 'PENDING';
-          const firstApproved = approved[0];
           return <article className="participant-joined-card event-card-consistent hud-card !rounded-2xl !border-slate-200/80 dark:!border-white/10" key={event.id}>
-            <div className="participant-joined-art !h-28 md:!h-40">
-              {event.posterUrl
-                ? <img src={event.posterUrl} alt={`Poster ${event.name}`} decoding="async" loading="lazy" />
-                : <div className="participant-joined-placeholder"><Trophy size={30} /><span>REKAP BARIS</span></div>}
-              <span className={`participant-status status-${status.toLowerCase()}`}>{statusLabel[status] || status}</span>
-              <span className="participant-joined-count">{registrations.length} tim</span>
-            </div>
             <div className="participant-joined-copy">
               <span className="participant-eyebrow">{event.institution || 'Event Paskibra'}</span>
               <h2>{event.name}</h2>
               <span><CalendarDays size={14} />{formatEventCompetitionDates(event)}</span>
               <span><MapPin size={14} />{event.location || 'Lokasi segera diumumkan'}</span>
               <div className="participant-joined-teams divide-y divide-slate-100 dark:divide-white/10">
-                {registrations.map((registration) => <span key={registration.id}>
-                  <Link href={assessmentHref(event, registration)}>{registration.teamName || registration.participantName}</Link>
-                  <small>{registration.scoringTierName || 'Tingkat belum ditentukan'}</small>
+                {registrations.map((registration) => <div className="participant-joined-team" key={registration.id}>
+                  <strong>{registration.institution || registration.teamName || registration.participantName || 'Nama sekolah belum tersedia'}</strong>
                   {registration.reRegistrationStatus === 'APPROVED' && <span className="participant-reregistration-qr">
                     <img src={`/api/participant/registrations/${encodeURIComponent(registration.id)}/qr`} alt={`QR daftar ulang ${registration.teamName || registration.participantName}`} decoding="async" loading="lazy" />
-                    <small>QR Daftar Ulang · Terverifikasi</small>
+                    <span><strong>QR Daftar Ulang</strong><small>Terverifikasi</small></span>
                   </span>}
-                </span>)}
+                  {registration.reRegistrationStatus !== 'APPROVED' && <span className="participant-joined-qr-pending">QR Daftar Ulang tersedia setelah verifikasi.</span>}
+                  {registration.status === 'APPROVED'
+                    ? <IconButton
+                      icon={Eye}
+                      label={`Lihat penilaian ${event.name} untuk ${registration.teamName || registration.participantName}`}
+                      href={assessmentHref(event, registration)}
+                      variant="view"
+                      className="participant-joined-score-button"
+                    />
+                    : <span className="participant-joined-action participant-joined-action-disabled" aria-disabled="true">
+                      Penilaian tersedia setelah pendaftaran disetujui
+                    </span>}
+                </div>)}
               </div>
-              <div className="participant-joined-actions">
-                <Link className="participant-joined-action participant-joined-action-primary" href={`/peserta/events?eventId=${encodeURIComponent(event.id)}`}>
-                  <Plus size={15} />Tambahkan Tim Baru
-                </Link>
-                {firstApproved
-                  ? <IconButton
-                    icon={Eye}
-                    label={`Lihat penilaian ${event.name} untuk ${firstApproved.teamName || firstApproved.participantName}`}
-                    href={assessmentHref(event, firstApproved)}
-                    variant="view"
-                    className="participant-joined-score-button"
-                  />
-                  : <span className="participant-joined-action participant-joined-action-disabled" aria-disabled="true">
-                    Nilai tersedia setelah pendaftaran disetujui
-                  </span>}
-              </div>
+              <Link className="participant-joined-action participant-joined-action-primary participant-joined-add-team" href={`/peserta/events?eventId=${encodeURIComponent(event.id)}`}>
+                <Plus size={15} />Tambahkan Tim Baru
+              </Link>
             </div>
           </article>;
         })}

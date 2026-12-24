@@ -1143,7 +1143,8 @@ app.get("/api/participant/assessment-history/:registrationId", requireAuth, asyn
     registration: {
       id: registration.id,
       participantName: registration.participantName,
-      teamName: registration.teamName
+      teamName: registration.teamName,
+      scoringNumber: registration.scoringNumber
     },
     assessment
   });
@@ -1333,6 +1334,7 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
       teamName: true,
       status: true,
       scoringTierId: true,
+      scoringNumber: true,
       registrationFee: true,
       receiptNumber: true,
       receiptIssuedAt: true,

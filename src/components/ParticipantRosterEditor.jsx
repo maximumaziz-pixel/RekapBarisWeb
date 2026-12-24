@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileText, Plus, Save, Trash2, Upload, UserRound } from "lucide-react";
 import IconButton from "./IconButton.jsx";
 import { compressImageFile } from "../utils/compress-image.js";
@@ -15,10 +15,8 @@ const positions = [
 
 export default function ParticipantRosterEditor({
   registrationId,
-  institutionName = "",
   teamLogoKey = "",
   supportingDocumentKey = "",
-  reRegistrationStatus = "",
   members = [],
   onSaved
 }) {
@@ -29,18 +27,41 @@ export default function ParticipantRosterEditor({
     gender: member.gender || "",
     position: member.position || "PASUKAN",
     photo: null,
+    photoPreview: "",
     updatedAt: member.updatedAt
   })));
   const [teamLogo, setTeamLogo] = useState(null);
   const [supportingDocument, setSupportingDocument] = useState(null);
-  const [submittedStatus, setSubmittedStatus] = useState(reRegistrationStatus);
+  const [savedTeamLogoKey, setSavedTeamLogoKey] = useState(teamLogoKey);
+  const [savedSupportingDocumentKey, setSavedSupportingDocumentKey] = useState(supportingDocumentKey);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const photoPreviewUrls = useRef(new Set());
+
+  useEffect(() => () => {
+    photoPreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
 
   const updateMember = (index, updates) => setRoster((current) => current.map((member, memberIndex) => (
     memberIndex === index ? { ...member, ...updates } : member
   )));
+
+  const updateMemberPhoto = (index, photo) => {
+    const previousPreview = roster[index]?.photoPreview;
+    if (previousPreview) {
+      URL.revokeObjectURL(previousPreview);
+      photoPreviewUrls.current.delete(previousPreview);
+    }
+    const photoPreview = photo ? URL.createObjectURL(photo) : "";
+    if (photoPreview) photoPreviewUrls.current.add(photoPreview);
+    updateMember(index, { photo, photoPreview });
+  };
+
+  const clearPhotoPreviews = () => {
+    photoPreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    photoPreviewUrls.current.clear();
+  };
 
   const saveRoster = async (event) => {
     event.preventDefault();
@@ -62,7 +83,7 @@ export default function ParticipantRosterEditor({
       setError("Foto wajib diunggah untuk personil baru.");
       return;
     }
-    if (!teamLogoKey && !teamLogo) {
+    if (!savedTeamLogoKey && !teamLogo) {
       setError("Logo atau foto pasukan wajib diunggah.");
       return;
     }
@@ -94,8 +115,10 @@ export default function ParticipantRosterEditor({
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Data personil tidak dapat disimpan.");
       setNotice(result.message || "Daftar personil berhasil disimpan.");
-      if (result.reRegistrationStatus) setSubmittedStatus(result.reRegistrationStatus);
+      if (result.teamLogoKey) setSavedTeamLogoKey(result.teamLogoKey);
+      if (result.supportingDocumentKey) setSavedSupportingDocumentKey(result.supportingDocumentKey);
       if (Array.isArray(result.rosterMembers)) {
+        clearPhotoPreviews();
         setRoster(result.rosterMembers.map((member) => ({
           id: member.id,
           name: member.name,
@@ -103,6 +126,7 @@ export default function ParticipantRosterEditor({
           gender: member.gender || "",
           position: member.position || "PASUKAN",
           photo: null,
+          photoPreview: "",
           updatedAt: member.updatedAt
         })));
       }
@@ -119,19 +143,14 @@ export default function ParticipantRosterEditor({
   return <form className="participant-roster-editor" onSubmit={saveRoster}>
     {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
     {notice && <div className="form-alert form-alert-success" role="status">{notice}</div>}
-    {submittedStatus && <div className={`participant-reregistration-status status-${submittedStatus.toLowerCase()}`} role="status">
-      Status daftar ulang: {submittedStatus === "PENDING" ? "menunggu persetujuan penyelenggara. Data saat ini tetap aktif sampai perubahan disetujui."
-        : submittedStatus === "APPROVED" ? "perubahan terakhir telah disetujui."
-          : "perubahan terakhir ditolak. Data saat ini tetap aktif; Anda dapat mengajukan perubahan baru."}
-    </div>}
     <section className="participant-roster-identity">
-      <div className="participant-roster-section-heading"><span>1</span><div><h3>Identitas &amp; Berkas Pasukan</h3><p>Berlaku untuk seluruh tim pada pendaftaran ini.</p></div></div>
+      <div className="participant-roster-section-heading"><span>1</span><div><h3>Upload Logo / Foto Pasukan</h3><p>Gunakan gambar yang jelas untuk identitas tim.</p></div></div>
       <div className="participant-roster-identity-grid">
         <div className="participant-roster-logo-preview">
           {teamLogo
             ? <span className="participant-roster-file-preview"><FileText size={22} />{teamLogo.name}</span>
-            : teamLogoKey
-              ? <img src={`/api/participant/registrations/${encodeURIComponent(registrationId)}/file/logo?v=${encodeURIComponent(teamLogoKey)}`} alt="Logo pasukan" decoding="async" loading="lazy" />
+            : savedTeamLogoKey
+              ? <img src={`/api/participant/registrations/${encodeURIComponent(registrationId)}/file/logo?v=${encodeURIComponent(savedTeamLogoKey)}`} alt="Logo pasukan" decoding="async" loading="lazy" />
               : <TrophyFallback />}
         </div>
         <label className="participant-roster-identity-field">Logo / foto pasukan <strong>*</strong>
@@ -146,12 +165,13 @@ export default function ParticipantRosterEditor({
             setTeamLogo(file);
             setError("");
           }} />
-          <small>{teamLogo?.name || (teamLogoKey ? "Logo tersimpan · pilih file untuk mengganti" : "JPG, PNG, atau WebP · maks. 3 MB")}</small>
+          <small>{teamLogo?.name || (savedTeamLogoKey ? "Logo tersimpan · pilih file untuk mengganti" : "JPG, PNG, atau WebP · maks. 3 MB")}</small>
         </label>
-        <label className="participant-roster-identity-field">Nama organisasi / sekolah
-          <input value={institutionName} readOnly placeholder="Lengkapi asal satuan di profil akun" />
-          <small>Diisi otomatis dari profil akun Anda.</small>
-        </label>
+      </div>
+    </section>
+    <section className="participant-roster-document-section">
+      <div className="participant-roster-section-heading"><span>2</span><div><h3>Upload Dokumen Pendukung</h3><p>Surat rekomendasi atau surat tugas, jika diperlukan.</p></div></div>
+      <div className="participant-roster-document-content">
         <label className="participant-roster-identity-field participant-roster-document">Dokumen pendukung <small>Opsional</small>
           <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => {
             const file = event.target.files?.[0] || null;
@@ -164,22 +184,26 @@ export default function ParticipantRosterEditor({
             setSupportingDocument(file);
             setError("");
           }} />
-          <small>{supportingDocument?.name || (supportingDocumentKey ? "Dokumen tersimpan · pilih file untuk mengganti" : "Surat rekomendasi / tugas · maks. 5 MB")}</small>
-          {supportingDocumentKey && <a href={`/api/participant/registrations/${encodeURIComponent(registrationId)}/file/document`} target="_blank" rel="noreferrer">Lihat dokumen tersimpan</a>}
+          <small>{supportingDocument?.name || (savedSupportingDocumentKey ? "Dokumen tersimpan · pilih file untuk mengganti" : "Surat rekomendasi / tugas · maks. 5 MB")}</small>
+          {savedSupportingDocumentKey && <a href={`/api/participant/registrations/${encodeURIComponent(registrationId)}/file/document`} target="_blank" rel="noreferrer">Lihat dokumen tersimpan</a>}
         </label>
       </div>
     </section>
     <section className="participant-roster-members">
-      <div className="participant-roster-heading"><div><span className="eyebrow">2 · DATA PERSONIL</span><h3>Daftar personil pasukan</h3><p>Isi nama, jenis kelamin, posisi, dan foto setiap anggota.</p></div><span>{roster.length}/{maxMembers} personil</span></div>
+      <div className="participant-roster-heading"><div><span className="eyebrow">3 · DATA PERSONIL</span><h3>Upload Data Personil</h3><p>Isi nama, jenis kelamin, posisi, dan foto setiap anggota.</p></div><span>{roster.length}/{maxMembers} personil</span></div>
     <div className="participant-roster-list">
-      {roster.map((member, index) => <div className="participant-roster-row" key={member.id || `new-${index}`}>
+      {roster.map((member, index) => <article className="participant-roster-row participant-roster-member-card" key={member.id || `new-${index}`}>
         <span className="participant-roster-avatar">
-          {member.photo
-            ? <span>{member.photo.name.slice(0, 3).toUpperCase()}</span>
+          {member.photoPreview
+            ? <img src={member.photoPreview} alt={`Foto ${member.name || `personil ${index + 1}`}`} />
             : member.id
               ? <img src={`/api/participant/roster/${encodeURIComponent(member.id)}/photo?v=${encodeURIComponent(member.updatedAt || "")}`} alt="" decoding="async" loading="lazy" />
               : <UserRound size={20} />}
         </span>
+        <div className="participant-roster-member-summary">
+          <strong>{member.name || `Personil ${index + 1}`}</strong>
+          <span>{positions.find(([value]) => value === member.position)?.[1] || "Pasukan"}</span>
+        </div>
         <div className="participant-roster-member-fields">
           <label>Nama personil<input required minLength="2" maxLength="120" value={member.name} onChange={(event) => updateMember(index, { name: event.target.value })} placeholder="Nama lengkap peserta" /></label>
           <label>NISN<input inputMode="numeric" maxLength="20" value={member.nisn} onChange={(event) => updateMember(index, { nisn: event.target.value.replace(/\D/g, "") })} placeholder="Nomor induk siswa nasional" /></label>
@@ -193,11 +217,11 @@ export default function ParticipantRosterEditor({
           const photo = event.target.files?.[0] || null;
           if (photo && photo.size > 2 * 1024 * 1024) {
             event.target.value = "";
-            updateMember(index, { photo: null });
+            updateMemberPhoto(index, null);
             setError("Ukuran setiap foto maksimal 2 MB.");
             return;
           }
-          updateMember(index, { photo });
+          updateMemberPhoto(index, photo);
           setError("");
         }} /><small>{member.photo?.name || (member.id ? "Foto tersimpan · klik untuk mengganti" : "JPEG, PNG, atau WebP · maks. 2 MB")}</small></label>
         </div>
@@ -208,9 +232,15 @@ export default function ParticipantRosterEditor({
           className="participant-roster-remove"
           type="button"
           disabled={busy}
-          onClick={() => setRoster((current) => current.filter((_, memberIndex) => memberIndex !== index))}
+          onClick={() => {
+            if (member.photoPreview) {
+              URL.revokeObjectURL(member.photoPreview);
+              photoPreviewUrls.current.delete(member.photoPreview);
+            }
+            setRoster((current) => current.filter((_, memberIndex) => memberIndex !== index));
+          }}
         />
-      </div>)}
+      </article>)}
       {!roster.length && <div className="participant-roster-empty">Belum ada data personil. Tambahkan peserta untuk mengisi daftar ulang.</div>}
     </div>
     <div className="participant-roster-actions">

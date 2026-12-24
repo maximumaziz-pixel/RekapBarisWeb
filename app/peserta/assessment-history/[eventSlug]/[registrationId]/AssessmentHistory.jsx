@@ -146,10 +146,6 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
     if (label.includes('kostum')) return Shirt;
     return Trophy;
   };
-  const formulaTermLabel = (term) => term.kind === 'category'
-    ? categories.find((category) => category.id === term.value)?.name || 'Unsur nilai'
-    : term.kind === 'penalty' ? 'Total pinalti' : term.label || term.value || 'Nilai';
-
   return <section className={`participant-page participant-assessment-page${embedded ? ' participant-assessment-embedded' : ''}`}>
     {!embedded && <Link className="participant-back-link" href="/peserta/dashboard"><ArrowLeft size={15} />Kembali ke Dashboard</Link>}
     {error && <div className="participant-alert" role="status">Pembaruan nilai belum dapat dimuat. Menampilkan data terakhir yang tersedia.</div>}
@@ -161,7 +157,7 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
     <section className="participant-performance-summary participant-assessment-summary hud-card">
       <div className="participant-performance-meta">
         <article className="hud-card"><span><Clock3 size={15} /> Waktu tampil</span><strong>{assessment.participant.performanceTime || 'Belum dicatat'}</strong></article>
-        <article className="participant-performance-display-number hud-card"><span><ClipboardList size={15} /> Nomor tampil</span><strong>{registration.scoringNumber || '—'}</strong></article>
+        <article className="participant-performance-display-number hud-card"><span><ClipboardList size={15} /> Nomor tampil</span><strong>{registration.scoringNumber ?? '—'}</strong></article>
       </div>
       <div className="participant-performance-progress hud-card">
         <strong className="participant-performance-gauge-title">Nilai Akhir</strong>
@@ -194,20 +190,6 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
       <article className="hud-card"><strong>{assessment.participant.scores.filter((score) => score.submitted > 0).length}</strong><span>Materi Dinilai</span></article>
       <article className="hud-card"><strong>{assessment.participant.scores.length}</strong><span>Total Materi</span></article>
     </div>
-    <section className="participant-assessment-context">
-      <div className="participant-assessment-formulas hud-card"><h4>Jenis Nilai & Rumus</h4>
-        {formulas.length ? formulas.map((formula) => <p key={formula.id || formula.type}><strong>{formula.type}</strong><span>{formula.terms?.length
-          ? formula.terms.map((term, index) => `${index ? ` ${term.operator || (term.kind === 'penalty' ? '−' : '+')} ` : ''}${formulaTermLabel(term)}`).join('')
-          : 'Belum ada komponen rumus yang diatur'}</span></p>)
-          : <p><strong>Rumus event</strong><span>Mengikuti konfigurasi nilai penyelenggara.</span></p>}
-      </div>
-      <div className="participant-assessment-performance hud-card"><h4>Penalti & Waktu Tampil</h4>
-        <p><span>Waktu tampil</span><strong>{assessment.participant.performanceTime || 'Belum dicatat'}</strong></p>
-        {penalties.length ? penalties.map((penalty) => <p key={penalty.id}><span>{penalty.name} × {penalty.quantity}</span><strong>−{number(penalty.total)}</strong></p>)
-          : <p><span>Pinalti</span><strong>Tidak ada</strong></p>}
-        <p className="participant-assessment-penalty-total"><span>Total pinalti</span><strong>−{number(assessment.participant.penaltyTotal || 0)}</strong></p>
-      </div>
-    </section>
     <section className="participant-ranking-card hud-card" aria-label="Peringkat sementara">
       <header className="participant-ranking-card-header">
         <span className="participant-ranking-card-icon"><Trophy size={19} /></span>

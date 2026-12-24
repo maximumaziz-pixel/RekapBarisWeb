@@ -1,11 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CalendarDays, ChevronDown, Download, FileText, MapPin, Users, X } from 'lucide-react';
-import ActionButton from '../../../src/components/ActionButton.jsx';
+import Link from 'next/link';
+import { ArrowRight, CalendarDays, Download, FileText, MapPin, Users, X } from 'lucide-react';
 import EventRowCard from '../../../src/components/EventRowCard.jsx';
 import IconButton from '../../../src/components/IconButton.jsx';
-import ParticipantRosterEditor from '../../../src/components/ParticipantRosterEditor.jsx';
 import ParticipantHistoryContent from '../../../src/components/ParticipantHistoryContent.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import { startVisiblePolling } from '../../../src/utils/visible-polling.js';
@@ -19,8 +18,6 @@ export default function ParticipantRegistrationsPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [receipt, setReceipt] = useState(null);
-  const [expanded, setExpanded] = useState({});
-  const [rosterReload, setRosterReload] = useState(0);
   const [activeTab, setActiveTab] = useState('active');
 
   useEffect(() => {
@@ -75,13 +72,6 @@ export default function ParticipantRegistrationsPage() {
       active = false;
       stopPolling();
     };
-  }, [rosterReload]);
-
-  useEffect(() => {
-    const registrationId = new URLSearchParams(window.location.search).get('registrationId');
-    if (!registrationId) return;
-    setExpanded((current) => ({ ...current, [registrationId]: true }));
-    window.setTimeout(() => document.getElementById(`registration-${registrationId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 250);
   }, []);
 
   return <section className="participant-page">
@@ -95,15 +85,12 @@ export default function ParticipantRegistrationsPage() {
     {loading ? <div className="participant-loading"><span className="loader-orbit" />Memuat riwayat pendaftaran...</div>
       : registrations.length ? <section className="participant-registration-list !gap-0 hud-card divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 shadow-sm dark:divide-white/10 dark:border-white/10">
         {registrations.map((item) => {
-          const payment = item.payments?.[0];
-          const isExpanded = Boolean(expanded[item.id]);
           return <EventRowCard
             key={item.id}
-            id={`registration-${item.id}`}
             className="participant-registration-card"
             status={statusLabel[item.status] || item.status}
             statusTone={item.status === 'APPROVED' ? 'active' : item.status === 'REJECTED' ? 'completed' : 'upcoming'}
-            category={item.scoringTierName || 'Pendaftaran event'}
+            category="Pendaftaran event"
             title={item.event.name}
             description={item.status === 'APPROVED' ? 'Pendaftaran lengkap — sampai jumpa di lokasi!' : statusLabel[item.status] || item.status}
             metadata={[
@@ -112,22 +99,11 @@ export default function ParticipantRegistrationsPage() {
               <><Users size={14} />{item.teamName || item.participantName}</>,
             ]}
             metrics={[{ label: 'personil', value: item.rosterMembers?.length || 0 }]}
-            actions={<IconButton
-              icon={ChevronDown}
-              label={`${isExpanded ? 'Tutup' : 'Buka'} detail tim ${item.teamName || item.participantName}`}
-              variant="view"
-              active={isExpanded}
-              className={`participant-registration-expand-button${isExpanded ? ' is-expanded' : ''}`}
-              type="button"
-              aria-expanded={isExpanded}
-              onClick={() => setExpanded((current) => ({ ...current, [item.id]: !isExpanded }))}
-            />}
             footer={<>
             <div className="participant-registration-actions">
-              <ActionButton variant="secondary" size="sm" className="min-h-12 !h-12 px-2 text-xs" type="button" aria-expanded={isExpanded} onClick={() => {
-                setExpanded((current) => ({ ...current, [item.id]: !isExpanded }));
-                document.getElementById(`registration-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              }}>Daftar Ulang &amp; Data Personil</ActionButton>
+              <Link className="participant-outline-button participant-registration-manage-link" href={`/peserta/registrations/${encodeURIComponent(item.id)}`}>
+                Daftar Ulang &amp; Data Personil <ArrowRight size={15} />
+              </Link>
               <IconButton
                 icon={FileText}
                 label={`Lihat bukti pendaftaran ${item.teamName || item.participantName}`}
@@ -138,49 +114,6 @@ export default function ParticipantRegistrationsPage() {
               />
               {item.status === 'APPROVED' && item.receiptNumber && <a className="participant-outline-button participant-registration-receipt-link" href={`/api/participant/registrations/${encodeURIComponent(item.id)}/receipt`}><Download size={15} />Unduh Kwitansi Resmi (PDF)</a>}
             </div>
-            {isExpanded && <div className="participant-registration-details">
-              <div><span>Nama peserta</span><strong>{item.participantName}</strong></div>
-              <div><span>Nama tim / pasukan</span><strong>{item.teamName || '—'}</strong></div>
-              <div><span>Instansi penyelenggara</span><strong>{item.event.institution || '—'}</strong></div>
-              <div><span>Kategori event</span><strong>{item.event.category || '—'}</strong></div>
-              <div><span>Tingkatan</span><strong>{item.scoringTierName}</strong></div>
-              <div><span>Tanggal mendaftar</span><strong>{new Date(item.createdAt).toLocaleDateString('id-ID', { dateStyle: 'long' })}</strong></div>
-              {payment && <div><span>Pembayaran</span><strong>{paymentLabel[payment.status] || payment.status} · {currency.format(payment.amount)}</strong></div>}
-              <div><span>Jumlah personil</span><strong>{item.rosterMembers?.length || 0}</strong></div>
-              {item.reRegistrationStatus === 'APPROVED' && item.reRegistrationQrToken && <div className="participant-reregistration-qr-card !rounded-none !border-0 !bg-transparent !shadow-none">
-                <span>QR Daftar Ulang · Terverifikasi</span>
-                <img src={`/api/participant/registrations/${encodeURIComponent(item.id)}/qr`} alt={`QR daftar ulang ${item.teamName || item.participantName}`} decoding="async" loading="lazy" />
-                <small>Tunjukkan QR ini kepada petugas saat daftar ulang.</small>
-              </div>}
-              {(item.teamLogoKey || item.supportingDocumentKey) && <div className="participant-registration-uploaded-files">
-                <span>Berkas pasukan</span>
-                <div>
-                  {item.teamLogoKey && <a href={`/api/participant/registrations/${encodeURIComponent(item.id)}/file/logo`} target="_blank" rel="noreferrer">Lihat logo / foto pasukan</a>}
-                  {item.supportingDocumentKey && <a href={`/api/participant/registrations/${encodeURIComponent(item.id)}/file/document`} target="_blank" rel="noreferrer">Lihat dokumen pendukung</a>}
-                </div>
-              </div>}
-              {!!item.rosterMembers?.length && <div className="participant-registration-uploaded-roster">
-                <span>Data personil dan foto</span>
-                <div>{item.rosterMembers.map((member) => <article key={member.id}>
-                  <img src={`/api/participant/roster/${encodeURIComponent(member.id)}/photo`} alt={`Foto ${member.name}`} decoding="async" loading="lazy" />
-                  <div><strong>{member.name}</strong><small>{member.position || 'Pasukan'}{member.nisn ? ` · NISN ${member.nisn}` : ''}</small></div>
-                </article>)}</div>
-              </div>}
-              {item.status === 'APPROVED'
-                ? <div className="participant-registration-roster">
-                  <ParticipantRosterEditor
-                    key={`${item.id}:${item.teamLogoKey || ''}:${item.supportingDocumentKey || ''}:${item.reRegistrationRequest?.status || ''}:${item.rosterMembers?.map((member) => `${member.id}:${member.updatedAt}`).join('|') || ''}`}
-                    registrationId={item.id}
-                    institutionName={item.user?.institution || ''}
-                    teamLogoKey={item.teamLogoKey || ''}
-                    supportingDocumentKey={item.supportingDocumentKey || ''}
-                    reRegistrationStatus={item.reRegistrationStatus || ''}
-                    members={item.rosterMembers || []}
-                    onSaved={() => setRosterReload((value) => value + 1)}
-                  />
-                </div>
-                : <div className="participant-registration-roster-note">Form daftar ulang dan data personil tersedia setelah pendaftaran disetujui panitia.</div>}
-            </div>}
             </>}
           />;
         })}

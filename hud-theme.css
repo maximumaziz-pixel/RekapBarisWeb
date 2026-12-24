@@ -192,7 +192,6 @@ th,
   .scoring-table-total,
   .scoring-score-choice,
   .admin-penalty-participant strong,
-  .participant-assessment-context strong,
   .vote-total strong,
   .metric-card strong,
   .juri-time-field input,
@@ -735,9 +734,7 @@ body .font-mono-label,
 .participant-assessment-title h1,
 .participant-score-details-heading h3,
 .participant-performance-gauge-title,
-.participant-score-type-card small,
-.participant-assessment-formulas h4,
-.participant-assessment-performance h4 {
+.participant-score-type-card small {
   color: var(--hud-text) !important;
   font-family: var(--font-display) !important;
   font-weight: 700;
@@ -962,7 +959,6 @@ body .font-mono-label,
 }
 
 .participant-score-details,
-.participant-assessment-context > div,
 .participant-ranking-category,
 .participant-assessment-title,
 .participant-registration-card,
@@ -1015,9 +1011,7 @@ body .font-mono-label,
 
 .participant-ranking-details,
 .participant-ranking-overall,
-.participant-ranking-criterion,
-.participant-assessment-performance p,
-.participant-assessment-context p {
+.participant-ranking-criterion {
   color: var(--hud-text);
   border-color: var(--hud-border) !important;
 }
@@ -1025,21 +1019,6 @@ body .font-mono-label,
 .participant-ranking-icon {
   color: var(--hud-primary) !important;
   background: var(--hud-glow) !important;
-}
-
-.participant-assessment-formulas h4,
-.participant-assessment-performance h4 {
-  font-size: 16px;
-}
-
-.participant-assessment-penalty-total strong {
-  color: #dc2626 !important;
-}
-
-:root.dark .participant-assessment-penalty-total strong,
-:root[data-theme="dark"] .participant-assessment-penalty-total strong {
-  color: #ef4444 !important;
-  text-shadow: 0 0 10px rgb(239 68 68 / .3);
 }
 
 .participant-registration-info h2,
@@ -2879,7 +2858,6 @@ body .font-mono-label,
 }
 
 .participant-performance-penalties,
-.participant-assessment-penalty-total,
 .hud-card-danger {
   border-color: rgb(220 38 38 / .55) !important;
   box-shadow: inset 0 0 18px rgb(220 38 38 / .08), 0 6px 22px rgb(220 38 38 / .16) !important;
@@ -4913,7 +4891,6 @@ html body .participant-app :is(
   .participant-score-category,
   .participant-score-type-card,
   .participant-assessment-title,
-  .participant-assessment-context > div,
   .participant-assessment-stats > article,
   .participant-ranking-card,
   .participant-ranking-hero,
@@ -5517,4 +5494,322 @@ html body .participant-app .participant-ranking-grid {
   }
   .auth-page-card { padding: 14px !important; }
   .scoring-config-fullscreen .hud-card { border-color: var(--hud-border); }
+}
+
+.participant-app .participant-dashboard-page .participant-joined-card {
+  display: block !important;
+  min-width: 0;
+  padding: 0 !important;
+}
+.participant-app .participant-dashboard-page .participant-joined-copy {
+  min-width: 0;
+  padding: clamp(12px, 2vw, 20px) !important;
+}
+.participant-app .participant-dashboard-page .participant-joined-teams {
+  gap: 8px;
+}
+.participant-app .participant-dashboard-page .participant-joined-team {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px 12px;
+  padding: 10px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.participant-app .participant-dashboard-page .participant-joined-team > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.participant-app .participant-dashboard-page .participant-reregistration-qr {
+  display: flex;
+  min-width: 0;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 11px;
+}
+.participant-app .participant-dashboard-page .participant-reregistration-qr img {
+  width: 84px;
+  height: 84px;
+  flex: 0 0 84px;
+  padding: 4px;
+}
+.participant-app .participant-dashboard-page .participant-reregistration-qr > span {
+  display: grid;
+  gap: 4px;
+}
+.participant-app .participant-dashboard-page .participant-reregistration-qr > span strong {
+  font-size: 12px;
+}
+.participant-app .participant-dashboard-page .participant-reregistration-qr > span small,
+.participant-app .participant-dashboard-page .participant-joined-qr-pending {
+  color: var(--muted);
+  font-size: 11px;
+}
+.participant-app .participant-dashboard-page .participant-joined-team > .participant-joined-score-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: 0;
+}
+.participant-app .participant-dashboard-page .participant-joined-add-team {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+}
+
+@media (max-width: 767px) {
+  .participant-app .participant-dashboard-page { overflow-x: clip; }
+  .participant-app .participant-dashboard-page .participant-dashboard-content { padding: 12px 8px 20px; }
+  .participant-app .participant-dashboard-page .participant-dashboard-title {
+    align-items: flex-start;
+    margin-bottom: 14px;
+  }
+  .participant-app .participant-dashboard-page .participant-joined-copy { gap: 8px; }
+  .participant-app .participant-dashboard-page .participant-joined-team { padding: 9px; }
+  html body .participant-app .participant-page .event-row-card.participant-event-directory-card:not(.participant-registration-card) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html body .participant-app .participant-page .event-row-card.participant-event-directory-card > .event-row-leading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-column: 1;
+    grid-row: auto;
+    align-self: stretch;
+  }
+  html body .participant-app .participant-page .event-row-card.participant-event-directory-card > .event-row-content,
+  html body .participant-app .participant-page .event-row-card.participant-event-directory-card > .event-row-actions {
+    grid-column: 1;
+    width: 100%;
+    max-width: 100%;
+  }
+  html body .participant-app .participant-page .event-row-card.participant-event-directory-card > .event-row-actions {
+    display: block;
+    justify-self: stretch;
+  }
+  html body .participant-app .participant-page .event-row-card.participant-event-directory-card .participant-event-action-row {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 8px;
+  }
+  html body .participant-app .participant-page .event-row-card.participant-event-directory-card .participant-event-registration-cta {
+    width: auto;
+    min-height: 40px;
+    flex: 0 1 auto;
+    padding-inline: 12px;
+  }
+  html body .participant-app .participant-page .event-row-card.participant-event-directory-card .event-row-poster {
+    aspect-ratio: 1.8 / 1;
+  }
+}
+
+@media (max-width: 767px) {
+  .participant-assessment-page,
+  .participant-assessment-embedded { width: 100%; min-width: 0; max-width: 100%; }
+  .participant-performance-summary {
+    min-width: 0;
+    gap: 10px !important;
+    padding: 0 !important;
+    overflow: hidden;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0;
+    box-shadow: none !important;
+    clip-path: none !important;
+  }
+  .participant-performance-progress {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    min-height: 0 !important;
+    justify-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    overflow: hidden;
+    padding: 12px !important;
+    background: var(--hud-surface) !important;
+    border: 1px solid var(--hud-border) !important;
+    border-radius: 12px;
+    box-shadow: none !important;
+    clip-path: none !important;
+  }
+  .participant-performance-gauge-title,
+  .participant-performance-percent {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  .participant-performance-gauge-title { justify-self: stretch; font-size: 18px; }
+  .participant-performance-percent { margin: 0; font-size: 12px; line-height: 1.45; }
+  .hud-radial-gauge {
+    width: min(220px, 100%);
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .hud-radial-gauge-svg { width: 100%; max-width: 100%; overflow: hidden; }
+  .participant-performance-penalties {
+    min-width: 0;
+    gap: 8px;
+    padding: 12px !important;
+    background: var(--hud-surface) !important;
+    border: 1px solid rgb(220 38 38 / .5) !important;
+    border-radius: 12px;
+    box-shadow: none !important;
+    clip-path: none !important;
+  }
+  .participant-performance-penalties > article {
+    min-width: 0;
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0;
+    box-shadow: none !important;
+    backdrop-filter: none;
+  }
+  .participant-performance-penalties > article > span { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+  .participant-performance-penalties > article > strong { font-size: 20px; }
+}
+
+html body .participant-app .participant-registration-detail-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+html body .participant-app .participant-registration-back-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 7px;
+  color: var(--hud-text);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+html body .participant-app .participant-registration-detail-heading {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 6px 0 14px;
+}
+
+html body .participant-app .participant-registration-detail-heading > div,
+html body .participant-app .participant-registration-detail-heading h1,
+html body .participant-app .participant-registration-detail-heading p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+html body .participant-app .participant-registration-detail-heading h1 {
+  margin: 4px 0;
+  font-size: clamp(20px, 4vw, 27px);
+  line-height: 1.25;
+}
+
+html body .participant-app .participant-registration-detail-heading p {
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: 12px;
+}
+
+html body .participant-app .participant-roster-editor > section {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 14px;
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-border);
+  border-radius: 12px;
+}
+
+html body .participant-app .participant-roster-document-content,
+html body .participant-app .participant-roster-member-card,
+html body .participant-app .participant-roster-member-fields {
+  min-width: 0;
+}
+
+html body .participant-app .participant-roster-document { grid-column: auto; }
+
+html body .participant-app .participant-roster-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+  border: 0;
+}
+
+html body .participant-app .participant-roster-editor .participant-roster-member-card {
+  grid-template-columns: 64px minmax(0, 1fr) 40px;
+  align-items: start;
+  gap: 9px 10px;
+  padding: 12px;
+  background: var(--hud-surface) !important;
+  border: 1px solid var(--hud-border);
+  border-radius: 12px;
+}
+
+html body .participant-app .participant-roster-member-card .participant-roster-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+}
+
+html body .participant-app .participant-roster-member-summary {
+  display: grid;
+  min-width: 0;
+  min-height: 64px;
+  align-content: center;
+  gap: 4px;
+}
+
+html body .participant-app .participant-roster-member-summary strong { color: var(--hud-text); font-size: 12px; overflow-wrap: anywhere; }
+html body .participant-app .participant-roster-member-summary span { color: var(--hud-muted); font-size: 11px; }
+
+html body .participant-app .participant-roster-editor .participant-roster-member-fields {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+}
+
+html body .participant-app .participant-roster-editor .participant-roster-member-fields > * { min-width: 0; }
+
+html body .participant-app .participant-roster-editor .participant-roster-member-fields > .participant-roster-choice,
+html body .participant-app .participant-roster-editor .participant-roster-member-fields > .participant-roster-upload {
+  grid-column: 1 / -1;
+}
+
+html body .participant-app .participant-roster-editor .participant-roster-member-fields input:not([type="file"]),
+html body .participant-app .participant-roster-editor .participant-roster-choice button,
+html body .participant-app .participant-roster-editor .participant-roster-upload > span {
+  min-height: 42px;
+}
+
+html body .participant-app .participant-roster-editor .participant-roster-member-card > .participant-roster-remove {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  align-self: start;
+  min-width: 40px;
+  min-height: 40px;
+}
+
+html body .participant-app .participant-roster-actions { flex-wrap: wrap; }
+html body .participant-app .participant-roster-actions > button { min-height: 44px; }
+html body .participant-app .participant-registration-manage-link { min-height: 44px; }
+
+@media (max-width: 600px) {
+  html body .participant-app .participant-registration-detail-heading { flex-direction: column; }
+  html body .participant-app .participant-roster-editor .participant-roster-member-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -1973,10 +1973,8 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
             ? <ParticipantRosterEditor
               key={`${registrationDetail.id}:${registrationDetail.teamLogoKey || ""}:${registrationDetail.supportingDocumentKey || ""}:${registrationDetail.rosterMembers?.map((member) => `${member.id}:${member.updatedAt}`).join("|") || ""}`}
               registrationId={registrationDetail.id}
-              institutionName={user.institution || ""}
               teamLogoKey={registrationDetail.teamLogoKey || ""}
               supportingDocumentKey={registrationDetail.supportingDocumentKey || ""}
-              reRegistrationStatus={registrationDetail.reRegistrationStatus || ""}
               members={registrationDetail.rosterMembers || []}
               onSaved={onRefresh}
             />
@@ -2180,7 +2178,7 @@ function ParticipantAssessment({ registration, onOpenJudge }) {
     <section className="participant-performance-summary hud-card">
       <div className="participant-performance-meta">
         <article className="hud-card"><span><Clock3 size={15} /> Waktu tampil</span><strong>{participant.performanceTime || "Belum dicatat"}</strong></article>
-        <article className="participant-performance-display-number hud-card"><span><ClipboardList size={15} /> Nomor tampil</span><strong>{registration.scoringNumber || "—"}</strong></article>
+        <article className="participant-performance-display-number hud-card"><span><ClipboardList size={15} /> Nomor tampil</span><strong>{registration.scoringNumber ?? "—"}</strong></article>
       </div>
       <div className="participant-performance-progress hud-card">
         <strong className="participant-performance-gauge-title">Nilai Akhir</strong>

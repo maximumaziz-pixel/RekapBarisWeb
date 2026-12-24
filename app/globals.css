@@ -1697,6 +1697,32 @@ a.bg-brand-blue:hover,
 .participant-registration-roster { grid-column: 1 / -1; margin-top: 6px; }
 .participant-registration-roster-note { grid-column: 1 / -1; padding: 11px; color: #7a8494; background: #f8fafc; border: 1px solid #e8ebf0; border-radius: 8px; font-size: 11px; }
 .participant-roster-editor { display: grid; gap: 11px; padding: 14px 0; background: transparent; border: 0; border-radius: 0; }
+.participant-registration-detail-page { width: 100%; min-width: 0; max-width: 100%; overflow-x: clip; }
+.participant-registration-back-link { display: inline-flex; min-height: 44px; align-items: center; gap: 7px; color: #34445d; text-decoration: none; font-size: 12px; font-weight: 700; }
+.participant-registration-detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; min-width: 0; margin: 6px 0 14px; }
+.participant-registration-detail-heading > div { min-width: 0; }
+.participant-registration-detail-heading h1 { margin: 4px 0; font-size: clamp(20px, 4vw, 27px); line-height: 1.25; overflow-wrap: anywhere; }
+.participant-registration-detail-heading p { margin: 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.participant-roster-editor > section { display: grid; min-width: 0; gap: 12px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.participant-roster-document-content { min-width: 0; }
+.participant-roster-document { grid-column: auto; }
+.participant-roster-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; min-width: 0; border: 0; }
+.participant-roster-member-card { grid-template-columns: 64px minmax(0, 1fr) 36px; align-items: start; gap: 9px 10px; min-width: 0; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.participant-roster-avatar { width: 64px; height: 64px; border-radius: 10px; }
+.participant-roster-member-summary { display: grid; min-width: 0; align-content: center; gap: 4px; min-height: 64px; }
+.participant-roster-member-summary strong { color: var(--ink); font-size: 12px; overflow-wrap: anywhere; }
+.participant-roster-member-summary span { color: var(--muted); font-size: 11px; }
+.participant-roster-member-fields { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; }
+.participant-roster-member-fields > * { min-width: 0; }
+.participant-roster-member-fields > .participant-roster-choice,
+.participant-roster-member-fields > .participant-roster-upload { grid-column: 1 / -1; }
+.participant-roster-member-fields input:not([type="file"]) { min-height: 42px; }
+.participant-roster-choice button { min-height: 40px; }
+.participant-roster-upload > span { min-height: 42px; }
+.participant-roster-member-card > .participant-roster-remove { grid-column: 3; grid-row: 1; justify-self: end; min-width: 40px; min-height: 40px; }
+.participant-roster-actions { flex-wrap: wrap; }
+.participant-roster-actions > button { min-height: 44px; }
+.participant-registration-manage-link { min-height: 44px; }
 .participant-roster-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .participant-roster-heading h3 { margin: 4px 0 0; color: #222c3c; font-size: 13.9px; }
 .participant-roster-heading > span { color: #687386; font-size: 11px; }
@@ -1748,11 +1774,8 @@ a.bg-brand-blue:hover,
 }
 @media (max-width: 600px) {
   .participant-history-team { align-items: flex-start; flex-direction: column; }
-  .participant-roster-row { grid-template-columns: 36px minmax(0, 1fr) 32px; }
-  .participant-roster-avatar { width: 34px; height: 34px; }
-  .participant-roster-row > label:nth-child(2) { grid-column: 2; }
-  .participant-roster-row > label:nth-child(3) { grid-column: 2; }
-  .participant-roster-row > .participant-team-remove { grid-column: 3; grid-row: 1; }
+  .participant-roster-member-fields { grid-template-columns: minmax(0, 1fr); }
+  .participant-registration-detail-heading { flex-direction: column; }
   .participant-judge-form-grid { grid-template-columns: minmax(0, 1fr) 52px 52px; }
   .participant-judge-form-grid > :last-child { grid-column: 1 / -1; }
   .participant-judge-form-header > :last-child { grid-column: auto; }
@@ -1896,14 +1919,6 @@ h6 {
   font-family: var(--font-numeric) !important;
 }
 
-.participant-assessment-context { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(240px, .85fr); gap: 12px; margin: 14px 0; }
-.participant-assessment-context > div { min-width: 0; padding: 14px; background: #fff; border: 1px solid #e8edf4; border-radius: 12px; }
-.participant-assessment-context h4 { margin: 0 0 10px; color: #23344e; font-size: 13px; }
-.participant-assessment-context p { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 7px 0; color: #64748b; border-top: 1px solid #eef1f5; font-size: 11px; }
-.participant-assessment-context p strong { flex: 0 0 auto; color: #26364f; }
-.participant-assessment-formulas p { align-items: flex-start; }
-.participant-assessment-formulas p span { text-align: right; }
-.participant-assessment-penalty-total { color: #334155 !important; font-weight: 750; }
 .participant-judge-form-caption { padding: 8px 0; color: #64748b; font-size: 11px; font-weight: 700; }
 
 .event-card-consistent .participant-event-poster,
@@ -1926,7 +1941,6 @@ h6 {
 }
 
 @media (max-width: 700px) {
-  .participant-assessment-context { grid-template-columns: 1fr; }
   .juri-score-cover { grid-template-columns: 42px minmax(0, 1fr); gap: 10px; }
   .juri-score-cover-logo { width: 40px; height: 40px; }
   .juri-score-cover-meta { grid-column: 2; justify-content: center; }
@@ -4006,4 +4020,15 @@ html body .scoring-config-icon-delete {
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+
+.participant-app .participant-button-gold {
+  color: #1f2937 !important;
+  background: #f4c246 !important;
+  border-color: #d4a72c !important;
+}
+.participant-app .participant-button-gold:hover:not(:disabled) {
+  color: #111827 !important;
+  background: #eab832 !important;
+  border-color: #bf8e17 !important;
 }

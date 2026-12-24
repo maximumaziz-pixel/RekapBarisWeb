@@ -167,10 +167,12 @@ export default function ParticipantEventsPage() {
             const availability = eventAvailability(event);
             return <EventRowCard
               key={event.id}
+              className="participant-event-directory-card"
               status={availability}
               statusTone={availability === 'Selesai' ? 'completed' : availability === 'Berlangsung' ? 'active' : 'upcoming'}
               category={event.category || event.institution || 'Event'}
               title={event.name}
+              posterUrl={event.posterUrl || ''}
               description={event.description}
               metadata={[
                 <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
@@ -190,7 +192,7 @@ export default function ParticipantEventsPage() {
                   setDetailsEvent(event);
                   }}
                 />
-                <ActionButton variant="primary" size="sm" className="event-row-cta" type="button" disabled={completed || event.registrationDetails?.availableQuota === 0} onClick={() => startRegistration(event)}>{completed ? 'Pendaftaran ditutup' : event.registrationDetails?.availableQuota === 0 ? 'Kuota Penuh' : event.registration ? 'Tambah Tim' : 'Daftar Event'}{!completed && <ArrowRight size={15} />}</ActionButton>
+                <ActionButton variant="primary" size="sm" className="event-row-cta participant-event-registration-cta" type="button" disabled={completed || event.registrationDetails?.availableQuota === 0} onClick={() => startRegistration(event)}>{completed ? 'Pendaftaran ditutup' : event.registrationDetails?.availableQuota === 0 ? 'Kuota Penuh' : event.registration ? 'Daftarkan Tim' : 'Daftar Event'}{!completed && <ArrowRight size={15} />}</ActionButton>
               </div>}
             />;
           })}</div>
@@ -253,7 +255,7 @@ export default function ParticipantEventsPage() {
             </section>
             {detailsNotice && <p className="participant-event-detail-notice" role="status">{detailsNotice}</p>}
             <button
-              className="participant-button"
+              className="participant-button participant-event-registration-cta"
               type="button"
               disabled={detailsEvent.isCompleted || detailsEvent.status === 'COMPLETED' || detailsEvent.registrationDetails?.availableQuota === 0}
               onClick={() => {
@@ -265,7 +267,7 @@ export default function ParticipantEventsPage() {
               ? 'Pendaftaran ditutup'
               : detailsEvent.registrationDetails?.availableQuota === 0
                 ? 'Kuota pendaftaran terpenuhi'
-                : detailsEvent.registration ? 'Tambahkan Tim' : 'Daftar event'}<ArrowRight size={16} /></button>
+                : detailsEvent.registration ? 'Daftarkan Tim' : 'Daftar Event'}<ArrowRight size={16} /></button>
           </section>
         </div>}
         {selected && <div className="participant-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setSelected(null); }}>
