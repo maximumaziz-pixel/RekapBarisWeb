@@ -843,19 +843,68 @@ body .font-mono-label,
 }
 
 .participant-performance-progress {
-  align-content: center;
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
+  min-width: 0;
   padding: 17px;
+  text-align: center;
+}
+
+.participant-performance-summary > * {
+  min-width: 0;
+}
+
+.participant-performance-progress {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.participant-performance-progress .hud-radial-gauge-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 1024px) {
+  .participant-performance-summary {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 }
 
 .participant-performance-gauge-title {
-  justify-self: start;
+  align-self: stretch;
+  width: 100%;
+  max-width: 100%;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+  text-align: center;
   font-size: 21px;
 }
 
 .participant-performance-progress .hud-radial-gauge {
   width: min(270px, 100%);
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 1 270px;
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+
+.participant-performance-progress .participant-performance-percent {
+  align-self: stretch;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+  text-align: center;
 }
 
 .participant-performance-penalties {
@@ -1164,10 +1213,6 @@ body .font-mono-label,
 }
 
 @media (max-width: 900px) {
-  .participant-performance-summary {
-    grid-template-columns: minmax(0, .85fr) minmax(220px, 1fr) minmax(0, .85fr) !important;
-  }
-
   .participant-score-type-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -5621,14 +5666,11 @@ html body .participant-app .participant-ranking-grid {
     clip-path: none !important;
   }
   .participant-performance-progress {
-    display: grid;
     width: 100%;
     min-width: 0;
     min-height: 0 !important;
-    justify-items: center;
     gap: 8px;
     box-sizing: border-box;
-    overflow: hidden;
     padding: 12px !important;
     background: var(--hud-surface) !important;
     border: 1px solid var(--hud-border) !important;
@@ -5638,22 +5680,26 @@ html body .participant-app .participant-ranking-grid {
   }
   .participant-performance-gauge-title,
   .participant-performance-percent {
+    align-self: stretch;
     width: 100%;
     max-width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    overflow-wrap: anywhere;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: normal;
     text-align: center;
   }
-  .participant-performance-gauge-title { justify-self: stretch; font-size: 18px; }
+  .participant-performance-gauge-title { font-size: 18px; }
   .participant-performance-percent { margin: 0; font-size: 12px; line-height: 1.45; }
   .hud-radial-gauge {
     width: min(220px, 100%);
     min-width: 0;
     max-width: 100%;
-    overflow: hidden;
+    margin-inline: auto;
+    box-sizing: border-box;
   }
-  .hud-radial-gauge-svg { width: 100%; max-width: 100%; overflow: hidden; }
+  .hud-radial-gauge-svg { width: 100%; max-width: 100%; }
   .participant-performance-penalties {
     min-width: 0;
     gap: 8px;

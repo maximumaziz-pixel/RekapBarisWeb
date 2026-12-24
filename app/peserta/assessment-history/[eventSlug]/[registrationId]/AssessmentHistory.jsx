@@ -160,12 +160,12 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
         <article className="participant-performance-display-number hud-card"><span><ClipboardList size={15} /> Nomor tampil</span><strong>{registration.scoringNumber ?? '—'}</strong></article>
       </div>
       <div className="participant-performance-progress hud-card">
-        <strong className="participant-performance-gauge-title">Nilai Akhir</strong>
         <HudRadialGauge
           score={number(rank?.total)}
           progress={percent || 0}
           percent={percent === null ? 'PERSENTASE BELUM ADA' : `${percent.toFixed(1)}%`}
         />
+        <strong className="participant-performance-gauge-title">Nilai Akhir</strong>
         <span className="participant-performance-percent">dari nilai maksimal {number(maxScore)}</span>
       </div>
       <div className="participant-performance-penalties hud-card hud-card-danger">
