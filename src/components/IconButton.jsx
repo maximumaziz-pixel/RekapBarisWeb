@@ -39,6 +39,7 @@ export default function IconButton({
   disabled = false,
   active = false,
   className = "",
+  title: titleText,
   "aria-expanded": ariaExpanded,
 }) {
   if (typeof label !== "string" || !label.trim()) {
@@ -71,7 +72,7 @@ export default function IconButton({
         href={href}
         className={classes}
         aria-label={label}
-        title={label}
+        title={titleText || label}
         aria-disabled={disabled || undefined}
         tabIndex={disabled ? -1 : undefined}
         onClick={handleClick}
@@ -86,7 +87,7 @@ export default function IconButton({
       type={type}
       className={classes}
       aria-label={label}
-      title={label}
+      title={titleText || label}
       aria-expanded={typeof ariaExpanded === "boolean" ? ariaExpanded : undefined}
       onClick={handleClick}
       disabled={disabled}

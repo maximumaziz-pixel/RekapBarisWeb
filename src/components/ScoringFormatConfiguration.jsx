@@ -795,6 +795,20 @@ export default function ScoringFormatConfiguration({
     ) || "");
   };
 
+  const removeFormula = (formula) => updateSettings((settings) => {
+    const formulas = settings.scoreFormula.formulas.filter((item) => item.id !== formula.id);
+    const hasFormulaOfType = formulas.some((item) => item.type === formula.type);
+    return {
+      scoreFormula: { ...settings.scoreFormula, formulas },
+      ...(!hasFormulaOfType ? {
+        tieBreakers: {
+          ...settings.tieBreakers,
+          entries: (settings.tieBreakers.entries || []).filter((entry) => entry.type !== formula.type)
+        }
+      } : {})
+    };
+  });
+
   const patchFormula = (formulaId, update) => updateSettings((settings) => ({
     scoreFormula: {
       ...settings.scoreFormula,
@@ -1142,6 +1156,15 @@ export default function ScoringFormatConfiguration({
           </div>
         </details>;
       })()}
+      <IconButton
+        icon={Trash2}
+        variant="danger"
+        className="scoring-config-icon-delete scoring-wizard-formula-remove"
+        label={`Hapus jenis nilai ${formula.type}`}
+        title="Hapus jenis nilai"
+        type="button"
+        onClick={() => removeFormula(formula)}
+      />
     </section>)}
     <div className="scoring-config-add-row">
       <select value={newType} onChange={(event) => setNewType(event.target.value)} aria-label="Pilih jenis nilai">
