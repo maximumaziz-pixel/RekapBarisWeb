@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, CalendarDays, Download, Eye, FileText, ImagePlus, MapPin, Pencil, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronRight, CalendarDays, Download, Eye, FileText, ImagePlus, MapPin, Pencil, Plus, ShieldCheck, Trash2, Users, X, XCircle } from "lucide-react";
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "../utils/eventDates.js";
 import DateInput from "./DateInput.jsx";
 import EventRowCard from "./EventRowCard.jsx";
@@ -80,6 +80,7 @@ export default function EventManagementSection({
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState("");
   const [completionBusyId, setCompletionBusyId] = useState("");
+  const [eventStatusBusyId, setEventStatusBusyId] = useState("");
   const [eventActionError, setEventActionError] = useState("");
   const selectedEvent = events.find((event) => event.id === verifyEventId);
   const sortByDateDesc = (left, right) => new Date(right.startsAt || right.createdAt || 0) - new Date(left.startsAt || left.createdAt || 0);
@@ -270,6 +271,21 @@ export default function EventManagementSection({
       setRosterError(message);
     } finally {
       setCompletionBusyId("");
+    }
+  };
+
+  const updateEventStatus = async (event, status) => {
+    setEventStatusBusyId(event.id);
+    setEventActionError("");
+    try {
+      if (typeof onEventStatus !== "function") {
+        throw new Error("Status event tidak dapat diperbarui.");
+      }
+      await onEventStatus(event.id, status);
+    } catch (error) {
+      setEventActionError(error instanceof Error ? error.message : "Status event tidak dapat diperbarui.");
+    } finally {
+      setEventStatusBusyId("");
     }
   };
 
@@ -619,7 +635,11 @@ export default function EventManagementSection({
               <><MapPin size={14} />{event.location || "Lokasi belum ditentukan"}</>,
             ]}
             metrics={[{ label: "regu terdaftar", value: event._count?.registrations ?? 0 }]}
-            actions={<div className="ui-card-actions">
+            actions={<div className="ui-card-actions event-management-event-actions">
+              {!organizerMode && !event.isCompleted && !["APPROVED", "COMPLETED"].includes(event.status) && <>
+                <IconButton icon={CheckCircle2} label={`Verifikasi / Setujui event ${event.name}`} variant="approve" disabled={eventStatusBusyId === event.id} onClick={() => updateEventStatus(event, "APPROVED")} />
+                <IconButton icon={XCircle} label={`Tolak event ${event.name}`} variant="danger" disabled={eventStatusBusyId === event.id} onClick={() => updateEventStatus(event, "REJECTED")} />
+              </>}
               <IconButton icon={Eye} label={`Tinjau event ${event.name}`} variant="view" onClick={() => openVerify(event.id)} />
               <IconButton icon={Pencil} label={`Edit event ${event.name}`} variant="edit" onClick={() => openEdit(event)} />
               {completionSwitch(event)}
