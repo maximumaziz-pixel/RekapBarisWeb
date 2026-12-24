@@ -7403,6 +7403,12 @@ a.contact-channel:hover { border-color: rgb(var(--brand-sky, 14 165 233)); }
 }
 .public-site-shell .nav-link.is-active::after { bottom: -14px; }
 .public-site-shell .top-actions { flex: 0 0 auto; gap: 8px; }
+.public-site-shell .login-button,
+.public-site-shell .mobile-account-button {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
 .public-site-shell .mobile-account-button,
 .public-site-shell .public-bottom-nav { display: none; }
 .public-site-shell .main-content { min-width: 0; background: #f8fafc; }
@@ -7528,6 +7534,7 @@ a.contact-channel:hover { border-color: rgb(var(--brand-sky, 14 165 233)); }
   .public-site-shell .topbar-inner { padding-inline: 32px; }
   .public-site-shell .topbar .brand img { width: 140px; }
   .public-site-shell .nav-link { gap: 7px; padding-inline: 9px; font-size: 13px; }
+  .public-site-shell .login-button { display: inline-flex; align-items: center; gap: 6px; }
   .public-site-shell .user-menu { display: flex; }
   .public-site-shell .mobile-account-button { display: none; }
   .public-site-shell .home-active-grid,
@@ -7535,6 +7542,11 @@ a.contact-channel:hover { border-color: rgb(var(--brand-sky, 14 165 233)); }
   .public-site-shell .home-product-grid,
   .public-site-shell .results-event-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
   .public-site-shell .about-values { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .public-site-shell .login-button { display: inline-flex; align-items: center; gap: 6px; }
+  .public-site-shell .mobile-account-button { display: none; }
 }
 
 @media (min-width: 1440px) {
