@@ -227,11 +227,11 @@ const publicResultsLimiter = rateLimit({
 function createPublicJsonCache(ttlMs, maxEntries = 100) {
   const entries = new Map();
   const pendingResponses = new Map();
-  return (req, res, next) => {
+  const middleware = (req, res, next) => {
     const key = req.originalUrl;
     const cached = entries.get(key);
     if (cached && cached.expiresAt > Date.now()) {
-      res.set("Cache-Control", "public, max-age=3, stale-while-revalidate=5");
+      res.set("Cache-Control", "public, max-age=0, s-maxage=3");
       return res.type("application/json").send(cached.body);
     }
     if (cached) entries.delete(key);
@@ -261,7 +261,7 @@ function createPublicJsonCache(ttlMs, maxEntries = 100) {
       if (res.statusCode < 400 && Buffer.byteLength(body) <= 512 * 1024) {
         entries.set(key, { body, expiresAt: Date.now() + ttlMs });
         while (entries.size > maxEntries) entries.delete(entries.keys().next().value);
-        res.set("Cache-Control", "public, max-age=3, stale-while-revalidate=5");
+        res.set("Cache-Control", "public, max-age=0, s-maxage=3");
       }
       releasePending(status, body);
       return sendJson(value);
@@ -278,6 +278,8 @@ function createPublicJsonCache(ttlMs, maxEntries = 100) {
     });
     next();
   };
+  middleware.invalidate = () => entries.clear();
+  return middleware;
 }
 const publicEventCache = createPublicJsonCache(3000, 100);
 const publicResultCache = createPublicJsonCache(5000, 100);
@@ -2636,6 +2638,27 @@ function getEventTicketCategories(event) {
     : [{ id: "regular", name: "Reguler", price: event?.ticketPrice || 0, quota: 0 }];
 }
 
+function getTicketingSettings(event) {
+  const configuration = event?.ticketConfiguration;
+  if (Array.isArray(configuration)) return configuration[0] || {};
+  return configuration && typeof configuration === "object" ? configuration : {};
+}
+
+function getVotingPaymentMode(event) {
+  return [event?.votingConfiguration?.paymentMode, event?.votingConfiguration?.votingPaymentMode]
+    .some((mode) => typeof mode === "string" && mode.toUpperCase() === "QRIS_MANUAL")
+    ? "QRIS_MANUAL"
+    : "MIDTRANS";
+}
+
+function getTicketingPaymentMode(event) {
+  const settings = getTicketingSettings(event);
+  return [settings.paymentMode, settings.ticketingPaymentMode]
+    .some((mode) => typeof mode === "string" && mode.toUpperCase() === "QRIS_MANUAL")
+    ? "QRIS_MANUAL"
+    : "MIDTRANS";
+}
+
 function publicTicketingEnabled(event, registrationCount, tiers) {
   if (event.ticketConfiguration?.[0]?.ticketingEnabled === false
     || isEventCompleted(event) || event.status !== "APPROVED") return false;
@@ -2747,7 +2770,7 @@ app.get("/api/events", publicLimiter, publicEventCache, asyncRoute(async (req, r
       isCompleted: Boolean(event.isCompleted) || event.status === "COMPLETED",
       ticketPrice: event.ticketPrice,
       votePrice: event.votePrice,
-      votingPaymentMode: event.votingConfiguration?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+      votingPaymentMode: getVotingPaymentMode(event),
       qrisImageUrl: typeof event.votingConfiguration?.qrisImageUrl === "string" && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(event.votingConfiguration.qrisImageUrl)
         ? event.votingConfiguration.qrisImageUrl
         : "/qris/qris-voting.png",
@@ -2772,13 +2795,13 @@ app.get("/api/events", publicLimiter, publicEventCache, asyncRoute(async (req, r
       })),
       ticketingEnabled: publicTicketingEnabled(event, event._count.registrations, tiers),
       ticketingFeatureEnabled: event.ticketConfiguration?.[0]?.ticketingEnabled !== false,
-      ticketingPaymentMode: event.ticketConfiguration?.[0]?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
-      ticketingQrisImageUrl: typeof event.ticketConfiguration?.[0]?.qrisImageUrl === "string"
-        && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(event.ticketConfiguration[0].qrisImageUrl)
-        ? event.ticketConfiguration[0].qrisImageUrl
+      ticketingPaymentMode: getTicketingPaymentMode(event),
+      ticketingQrisImageUrl: typeof getTicketingSettings(event).qrisImageUrl === "string"
+        && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(getTicketingSettings(event).qrisImageUrl)
+        ? getTicketingSettings(event).qrisImageUrl
         : "/qris/qris-voting.png",
-      ticketingQrisMerchantName: typeof event.ticketConfiguration?.[0]?.qrisMerchantName === "string" ? event.ticketConfiguration[0].qrisMerchantName : "",
-      ticketingQrisInstructions: typeof event.ticketConfiguration?.[0]?.qrisInstructions === "string" ? event.ticketConfiguration[0].qrisInstructions : ""
+      ticketingQrisMerchantName: typeof getTicketingSettings(event).qrisMerchantName === "string" ? getTicketingSettings(event).qrisMerchantName : "",
+      ticketingQrisInstructions: typeof getTicketingSettings(event).qrisInstructions === "string" ? getTicketingSettings(event).qrisInstructions : ""
     };
   }) });
 }));
@@ -2894,7 +2917,7 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
     isCompleted: Boolean(event.isCompleted) || event.status === "COMPLETED",
     ticketPrice: event.ticketPrice,
     votePrice: event.votePrice,
-    votingPaymentMode: event.votingConfiguration?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+    votingPaymentMode: getVotingPaymentMode(event),
     qrisImageUrl: typeof event.votingConfiguration?.qrisImageUrl === "string" && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(event.votingConfiguration.qrisImageUrl)
       ? event.votingConfiguration.qrisImageUrl
       : "/qris/qris-voting.png",
@@ -2905,13 +2928,13 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
     votingFeatureEnabled: event.votingConfiguration?.enabled !== false,
     ticketingEnabled: publicTicketingEnabled(event, approvedRegistrationCount, tiers),
     ticketingFeatureEnabled: event.ticketConfiguration?.[0]?.ticketingEnabled !== false,
-    ticketingPaymentMode: event.ticketConfiguration?.[0]?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
-    ticketingQrisImageUrl: typeof event.ticketConfiguration?.[0]?.qrisImageUrl === "string"
-      && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(event.ticketConfiguration[0].qrisImageUrl)
-      ? event.ticketConfiguration[0].qrisImageUrl
+    ticketingPaymentMode: getTicketingPaymentMode(event),
+    ticketingQrisImageUrl: typeof getTicketingSettings(event).qrisImageUrl === "string"
+      && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(getTicketingSettings(event).qrisImageUrl)
+      ? getTicketingSettings(event).qrisImageUrl
       : "/qris/qris-voting.png",
-    ticketingQrisMerchantName: typeof event.ticketConfiguration?.[0]?.qrisMerchantName === "string" ? event.ticketConfiguration[0].qrisMerchantName : "",
-    ticketingQrisInstructions: typeof event.ticketConfiguration?.[0]?.qrisInstructions === "string" ? event.ticketConfiguration[0].qrisInstructions : "",
+    ticketingQrisMerchantName: typeof getTicketingSettings(event).qrisMerchantName === "string" ? getTicketingSettings(event).qrisMerchantName : "",
+    ticketingQrisInstructions: typeof getTicketingSettings(event).qrisInstructions === "string" ? getTicketingSettings(event).qrisInstructions : "",
     votingClosedAt: event.votingClosedAt,
     votingClosed: isVotingClosed(event)
       || (tiers.length > 0 && tiers.every((tier) => isTierVotingClosed(event, tier))),
@@ -4187,13 +4210,13 @@ async function createPayment(req, res, type) {
     if (type === "VOTE" && event.votingConfiguration?.enabled === false) {
       throw apiError(409, "E-Voting event ini sedang dinonaktifkan oleh penyelenggara.");
     }
-    if (type === "VOTE" && event.votingConfiguration?.paymentMode === "QRIS_MANUAL") {
+    if (type === "VOTE" && getVotingPaymentMode(event) === "QRIS_MANUAL") {
       throw apiError(409, "Event ini menggunakan QRIS Manual. Kirim bukti pembayaran melalui formulir E-Voting.");
     }
     if (type === "TICKET" && event.ticketConfiguration?.[0]?.ticketingEnabled === false) {
       throw apiError(409, "E-Tiketing event ini sedang dinonaktifkan oleh penyelenggara.");
     }
-    if (type === "TICKET" && event.ticketConfiguration?.[0]?.paymentMode === "QRIS_MANUAL") {
+    if (type === "TICKET" && getTicketingPaymentMode(event) === "QRIS_MANUAL") {
       throw apiError(409, "Event ini menggunakan QRIS Manual. Kirim bukti pembayaran melalui formulir E-Tiketing.");
     }
     if (type === "TICKET") {
@@ -4297,13 +4320,13 @@ async function createPayment(req, res, type) {
         if (type === "VOTE" && currentEvent.votingConfiguration?.enabled === false) {
           throw apiError(409, "E-Voting event ini sedang dinonaktifkan oleh penyelenggara.");
         }
-        if (type === "VOTE" && currentEvent.votingConfiguration?.paymentMode === "QRIS_MANUAL") {
+        if (type === "VOTE" && getVotingPaymentMode(currentEvent) === "QRIS_MANUAL") {
           throw apiError(409, "Event ini menggunakan QRIS Manual. Kirim bukti pembayaran melalui formulir E-Voting.");
         }
         if (type === "TICKET" && currentEvent.ticketConfiguration?.[0]?.ticketingEnabled === false) {
           throw apiError(409, "E-Tiketing event ini sedang dinonaktifkan oleh penyelenggara.");
         }
-        if (type === "TICKET" && currentEvent.ticketConfiguration?.[0]?.paymentMode === "QRIS_MANUAL") {
+        if (type === "TICKET" && getTicketingPaymentMode(currentEvent) === "QRIS_MANUAL") {
           throw apiError(409, "Event ini menggunakan QRIS Manual. Kirim bukti pembayaran melalui formulir E-Tiketing.");
         }
         if (input.registrationId) {
@@ -4517,7 +4540,7 @@ app.post("/api/payments/vote/manual", publicVotingLimiter, publicCheckoutLimiter
   if (!event || event.status !== "APPROVED" || isEventCompleted(event)) {
     throw apiError(404, "Event tidak tersedia untuk transaksi.");
   }
-  if (event.votingConfiguration?.paymentMode !== "QRIS_MANUAL") {
+  if (getVotingPaymentMode(event) !== "QRIS_MANUAL") {
     throw apiError(409, "Event ini tidak sedang menggunakan QRIS Manual.");
   }
   if (event.votingConfiguration?.enabled === false) throw apiError(409, "E-Voting event ini sedang dinonaktifkan.");
@@ -4766,7 +4789,7 @@ app.post("/api/payments/ticket/manual", publicCheckoutLimiter, parseManualVotePr
     }
   });
   if (!event || event.status !== "APPROVED" || isEventCompleted(event)) throw apiError(404, "Event tidak tersedia untuk transaksi.");
-  if (event.ticketConfiguration?.[0]?.paymentMode !== "QRIS_MANUAL") throw apiError(409, "Event ini tidak sedang menggunakan QRIS Manual.");
+  if (getTicketingPaymentMode(event) !== "QRIS_MANUAL") throw apiError(409, "Event ini tidak sedang menggunakan QRIS Manual.");
   if (event.ticketConfiguration?.[0]?.ticketingEnabled === false) throw apiError(409, "E-Tiketing event ini sedang dinonaktifkan.");
 
   const proofExtension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[proof.mimetype];
@@ -4787,7 +4810,7 @@ app.post("/api/payments/ticket/manual", publicCheckoutLimiter, parseManualVotePr
       if (!currentEvent || currentEvent.status !== "APPROVED" || isEventCompleted(currentEvent)) {
         throw apiError(409, "Event tidak lagi menerima transaksi.");
       }
-      if (currentEvent.ticketConfiguration?.[0]?.paymentMode !== "QRIS_MANUAL") {
+      if (getTicketingPaymentMode(currentEvent) !== "QRIS_MANUAL") {
         throw apiError(409, "Mode pembayaran event berubah. Muat ulang halaman.");
       }
       if (currentEvent.ticketConfiguration?.[0]?.ticketingEnabled === false) {
@@ -7735,7 +7758,7 @@ app.get("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
     ? event.votingConfiguration.registrationIdsByTier
     : {};
   const manualPaymentSettings = {
-    paymentMode: event.votingConfiguration?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+    paymentMode: getVotingPaymentMode(event),
     qrisImageUrl: typeof event.votingConfiguration?.qrisImageUrl === "string" && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(event.votingConfiguration.qrisImageUrl)
       ? event.votingConfiguration.qrisImageUrl
       : "/qris/qris-voting.png",
@@ -7956,12 +7979,13 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
     }
     return updatedEvent;
   });
+  publicEventCache.invalidate();
   res.json(isOrganizer
     ? {
       registrationIds: updated.votingConfiguration?.registrationIds || [],
       registrationIdsByTier: updated.votingConfiguration?.registrationIdsByTier || {},
       enabled: updated.votingConfiguration?.enabled !== false,
-      paymentMode: updated.votingConfiguration?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+      paymentMode: getVotingPaymentMode(updated),
       qrisImageUrl: typeof updated.votingConfiguration?.qrisImageUrl === "string" && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(updated.votingConfiguration.qrisImageUrl)
         ? updated.votingConfiguration.qrisImageUrl
         : "/qris/qris-voting.png",
@@ -7976,7 +8000,7 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
       registrationIds: updated.votingConfiguration?.registrationIds || [],
       registrationIdsByTier: updated.votingConfiguration?.registrationIdsByTier || {},
       enabled: updated.votingConfiguration?.enabled !== false,
-      paymentMode: updated.votingConfiguration?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+      paymentMode: getVotingPaymentMode(updated),
       qrisImageUrl: typeof updated.votingConfiguration?.qrisImageUrl === "string" && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(updated.votingConfiguration.qrisImageUrl)
         ? updated.votingConfiguration.qrisImageUrl
         : "/qris/qris-voting.png",
@@ -8031,7 +8055,7 @@ app.get("/api/admin/events/:id/ticket-config", requireAuth, requireStaffOrOwnedE
   }));
   res.json({
     enabled: event.ticketConfiguration?.[0]?.ticketingEnabled !== false,
-    paymentMode: event.ticketConfiguration?.[0]?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+    paymentMode: getTicketingPaymentMode(event),
     qrisImageUrl: typeof event.ticketConfiguration?.[0]?.qrisImageUrl === "string"
       && /^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/.test(event.ticketConfiguration[0].qrisImageUrl)
       ? event.ticketConfiguration[0].qrisImageUrl
@@ -8167,11 +8191,12 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedE
     if (error.code === "P2034") throw apiError(409, "Kuota tiket sedang berubah karena transaksi lain. Silakan coba kembali.");
     throw error;
   }
+  publicEventCache.invalidate();
   res.json({
     categories: updated.ticketConfiguration,
     ticketPrice: updated.ticketPrice,
     enabled: updated.ticketConfiguration?.[0]?.ticketingEnabled !== false,
-    paymentMode: updated.ticketConfiguration?.[0]?.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS",
+    paymentMode: getTicketingPaymentMode(updated),
     qrisImageUrl: updated.ticketConfiguration?.[0]?.qrisImageUrl || "/qris/qris-voting.png",
     qrisMerchantName: updated.ticketConfiguration?.[0]?.qrisMerchantName || "",
     qrisInstructions: updated.ticketConfiguration?.[0]?.qrisInstructions || ""

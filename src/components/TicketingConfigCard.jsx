@@ -70,13 +70,10 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
   }, [eventId, onRequest]);
 
   useEffect(() => {
-    if (!eventId) {
-      setManualPayments([]);
-      return undefined;
-    }
     let active = true;
     setManualPaymentsLoading(true);
-    onRequest(`/admin/ticketing/manual-payments?eventId=${encodeURIComponent(eventId)}&status=${encodeURIComponent(manualStatusFilter)}`)
+    const eventFilter = eventId ? `&eventId=${encodeURIComponent(eventId)}` : "";
+    onRequest(`/admin/ticketing/manual-payments?status=${encodeURIComponent(manualStatusFilter)}${eventFilter}`)
       .then(({ payments = [] }) => {
         if (active) setManualPayments(payments);
       })
@@ -186,7 +183,8 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
         method: "POST",
         body: JSON.stringify(action === "approve" && quantity !== undefined ? { quantity: Number(quantity) } : {})
       });
-      const { payments = [] } = await onRequest(`/admin/ticketing/manual-payments?eventId=${encodeURIComponent(eventId)}&status=${encodeURIComponent(manualStatusFilter)}`);
+      const eventFilter = eventId ? `&eventId=${encodeURIComponent(eventId)}` : "";
+      const { payments = [] } = await onRequest(`/admin/ticketing/manual-payments?status=${encodeURIComponent(manualStatusFilter)}${eventFilter}`);
       setManualPayments(payments);
       setNotice(action === "approve" ? "Transaksi disetujui dan e-tiket resmi telah diterbitkan." : "Transaksi ditolak/dianulir dan tiket terkait dinonaktifkan.");
     } catch (actionError) {
@@ -210,6 +208,44 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
       />}
       {canManagePrice && <button className="button button-outline button-small dashboard-flow-settings" type="button" disabled={!eventId} onClick={() => setShowPriceSettings((visible) => !visible)}><Settings2 size={15} />Pengaturan E-Tiketing</button>}
     </header>
+    {canManagePrice && <section className="manual-voting-review manual-ticket-review">
+      <header>
+        <div><strong>Konfirmasi / Verifikasi Pembayaran E-Ticketing (QRIS Manual)</strong><small>E-tiket diterbitkan setelah transaksi disetujui. Anulir menonaktifkan seluruh tiket pada transaksi.</small></div>
+        <label>Status
+          <select value={manualStatusFilter} onChange={(event) => setManualStatusFilter(event.target.value)}>
+            <option value="PENDING">Menunggu</option>
+            <option value="SETTLED">Disetujui</option>
+            <option value="CANCELLED">Ditolak / Dianulir</option>
+            <option value="ALL">Semua</option>
+          </select>
+        </label>
+      </header>
+      {manualPaymentsLoading ? <p className="empty-inline">Memuat transaksi QRIS Manual...</p>
+        : manualPayments.length ? <div className="manual-voting-review-list">{manualPayments.map((payment) => (
+          <article className="manual-voting-review-item" key={payment.id}>
+            <button type="button" className="manual-voting-proof" onClick={() => setProofPreview({ src: payment.proofUrl, alt: `Bukti transfer ${payment.buyerName}` })} aria-label={`Perbesar bukti transfer ${payment.buyerName}`}>
+              <img src={payment.proofUrl} alt="" />
+            </button>
+            <div className="manual-voting-payment-info">
+              <strong>{payment.teamName}</strong><span>{payment.eventName} · {payment.categoryName}</span>
+              <small>{payment.buyerName} · {payment.buyerPhone || payment.buyerEmail || "Kontak tidak tersedia"}</small>
+              {payment.buyerPhone && payment.buyerEmail && <small>{payment.buyerEmail}</small>}
+              <small>{payment.requestedQuantity} tiket diajukan ({new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(payment.requestedAmount)}) · {payment.approvedQuantity} tiket di-ACC</small>
+              {payment.supportMessage && <small>Pesan: {payment.supportMessage}</small>}
+              <span className={`manual-voting-status is-${payment.status.toLowerCase()}`}>{payment.status === "PENDING" ? "Menunggu Verifikasi" : payment.status === "SETTLED" ? "Disetujui" : "Ditolak / Dianulir"}</span>
+            </div>
+            {payment.status === "PENDING" && <div className="manual-voting-actions">
+              <button type="button" className="button button-primary button-small" disabled={busy} onClick={() => void moderateManualPayment(payment, "approve")}>ACC Penuh</button>
+              <label>ACC sesuai mutasi
+                <input aria-label={`Jumlah tiket ACC untuk ${payment.buyerName}`} type="number" min="1" max={payment.requestedQuantity} value={approvedQuantities[payment.id] ?? payment.requestedQuantity} onChange={(event) => setApprovedQuantities((current) => ({ ...current, [payment.id]: event.target.value }))} />
+              </label>
+              <button type="button" className="button button-outline button-small" disabled={busy} onClick={() => void moderateManualPayment(payment, "approve", approvedQuantities[payment.id] ?? payment.requestedQuantity)}>Setujui Jumlah</button>
+              <button type="button" className="button button-outline button-small manual-voting-reject" disabled={busy} onClick={() => void moderateManualPayment(payment, "reject")}>Tolak</button>
+            </div>}
+            {payment.status === "SETTLED" && <button type="button" className="button button-outline button-small manual-voting-reject" disabled={busy} onClick={() => void moderateManualPayment(payment, "reject")}>Tolak / Anulir</button>}
+          </article>
+        ))}</div> : <p className="empty-inline">Tidak ada transaksi QRIS Manual pada status ini.</p>}
+    </section>}
     <div className="event-flow-picker">
       <span className="eyebrow">1 · PILIH EVENT</span>
       {!eventId ? <>
@@ -315,44 +351,6 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
         </>}
         <button className="button button-primary button-small" type="submit" disabled={busy}>{busy ? "Menyimpan..." : "Simpan Metode Pembayaran"}</button>
       </form>}
-      {canManagePrice && <section className="manual-voting-review manual-ticket-review">
-        <header>
-          <div><strong>Verifikasi QRIS Manual E-Tiketing</strong><small>E-tiket diterbitkan setelah transaksi disetujui. Anulir menonaktifkan seluruh tiket pada transaksi.</small></div>
-          <label>Status
-            <select value={manualStatusFilter} onChange={(event) => setManualStatusFilter(event.target.value)}>
-              <option value="PENDING">Menunggu</option>
-              <option value="SETTLED">Disetujui</option>
-              <option value="CANCELLED">Ditolak / Dianulir</option>
-              <option value="ALL">Semua</option>
-            </select>
-          </label>
-        </header>
-        {manualPaymentsLoading ? <p className="empty-inline">Memuat transaksi QRIS Manual...</p>
-          : manualPayments.length ? <div className="manual-voting-review-list">{manualPayments.map((payment) => (
-            <article className="manual-voting-review-item" key={payment.id}>
-              <button type="button" className="manual-voting-proof" onClick={() => setProofPreview({ src: payment.proofUrl, alt: `Bukti transfer ${payment.buyerName}` })} aria-label={`Perbesar bukti transfer ${payment.buyerName}`}>
-                <img src={payment.proofUrl} alt="" />
-              </button>
-              <div className="manual-voting-payment-info">
-                <strong>{payment.teamName}</strong><span>{payment.eventName} · {payment.categoryName}</span>
-                <small>{payment.buyerName} · {payment.buyerPhone || payment.buyerEmail || "Kontak tidak tersedia"}</small>
-                {payment.buyerPhone && payment.buyerEmail && <small>{payment.buyerEmail}</small>}
-                <small>{payment.requestedQuantity} tiket diajukan ({new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(payment.requestedAmount)}) · {payment.approvedQuantity} tiket di-ACC</small>
-                {payment.supportMessage && <small>Pesan: {payment.supportMessage}</small>}
-                <span className={`manual-voting-status is-${payment.status.toLowerCase()}`}>{payment.status === "PENDING" ? "Menunggu Verifikasi" : payment.status === "SETTLED" ? "Disetujui" : "Ditolak / Dianulir"}</span>
-              </div>
-              {payment.status === "PENDING" && <div className="manual-voting-actions">
-                <button type="button" className="button button-primary button-small" disabled={busy} onClick={() => void moderateManualPayment(payment, "approve")}>ACC Penuh</button>
-                <label>ACC sesuai mutasi
-                  <input aria-label={`Jumlah tiket ACC untuk ${payment.buyerName}`} type="number" min="1" max={payment.requestedQuantity} value={approvedQuantities[payment.id] ?? payment.requestedQuantity} onChange={(event) => setApprovedQuantities((current) => ({ ...current, [payment.id]: event.target.value }))} />
-                </label>
-                <button type="button" className="button button-outline button-small" disabled={busy} onClick={() => void moderateManualPayment(payment, "approve", approvedQuantities[payment.id] ?? payment.requestedQuantity)}>Setujui Jumlah</button>
-                <button type="button" className="button button-outline button-small manual-voting-reject" disabled={busy} onClick={() => void moderateManualPayment(payment, "reject")}>Tolak</button>
-              </div>}
-              {payment.status === "SETTLED" && <button type="button" className="button button-outline button-small manual-voting-reject" disabled={busy} onClick={() => void moderateManualPayment(payment, "reject")}>Tolak / Anulir</button>}
-            </article>
-          ))}</div> : <p className="empty-inline">Tidak ada transaksi QRIS Manual pada status ini.</p>}
-      </section>}
       {tierId && <section className="ticket-participant-list">
         <h3><Users size={15} /> Daftar peserta · {activeTier?.name || "Pilih tingkatan"} ({participants.length})</h3>
         {busy && !assignments.length ? <p className="empty-inline">Memuat daftar peserta...</p>
@@ -369,7 +367,7 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
     </>}
     {!eventId && error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
     {eventId && error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
-    {eventId && notice && <div className="form-alert" role="status"><Check size={15} />{notice}</div>}
+    {notice && <div className="form-alert" role="status"><Check size={15} />{notice}</div>}
     {proofPreview && <div className="manual-voting-proof-overlay" role="presentation" onClick={() => setProofPreview(null)}>
       <section role="dialog" aria-modal="true" aria-label="Bukti transfer QRIS tiket" onClick={(event) => event.stopPropagation()}>
         <button type="button" aria-label="Tutup bukti" onClick={() => setProofPreview(null)}><X size={20} /></button>

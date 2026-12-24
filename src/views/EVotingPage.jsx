@@ -110,7 +110,10 @@ export default function EVotingPage() {
   }, [events, eventSort, eventStatusFilter, search]);
 
   const total = (eventDetail?.votePrice || 0) * quantity;
-  const usesManualQris = eventDetail?.votingPaymentMode === 'QRIS_MANUAL';
+  const usesManualQris = [
+    eventDetail?.votingPaymentMode,
+    eventDetail?.votingConfiguration?.paymentMode,
+  ].some((mode) => typeof mode === 'string' && mode.toUpperCase() === 'QRIS_MANUAL');
   const qrisImageUrl = eventDetail?.qrisImageUrl || '/qris/qris-voting.png';
   const votingTiers = (eventDetail?.tiers || []).filter((tier) => (
     eventDetail?.votingParticipants?.some((participant) => participant.tierId === tier.id)
