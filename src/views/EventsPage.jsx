@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
+import ThemeSwitcher from '../../components/ThemeSwitcher';
 
 function getEventStatus(event) {
   if (event.isCompleted || event.status === 'COMPLETED') return 'Selesai';
@@ -69,7 +70,10 @@ export default function EventsPage() {
       <section className="relative overflow-hidden border-b border-brand-border bg-brand-blue text-white public-hud-hero">
         <div className="bg-batik-pattern absolute inset-0 opacity-20" aria-hidden="true" />
         <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-          <Link className="public-home-return mb-6" href="/"><ArrowLeft size={17} />Kembali ke Home</Link>
+          <div className="public-home-navigation public-events-home-navigation">
+            <Link className="public-home-return" href="/" aria-label="Kembali ke Home"><ArrowLeft size={17} /><span className="public-home-return-label">Kembali ke Home</span></Link>
+            <ThemeSwitcher compact className="hud-theme-switcher--nav" />
+          </div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-gold">Portal Kompetisi Rekap Baris</p>
           <h1 className="mt-3 max-w-3xl text-3xl font-bold leading-tight font-display sm:text-5xl">Daftar Event & Kompetisi</h1>
           <p className="mt-4 max-w-2xl text-sm leading-7 text-white/75 sm:text-base">

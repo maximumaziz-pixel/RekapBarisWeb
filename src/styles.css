@@ -9407,14 +9407,18 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 
 .public-home-return {
   display: inline-flex;
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  visibility: visible !important;
   min-height: 44px;
   align-items: center;
   justify-content: center;
   gap: 8px;
   padding: 9px 13px;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  color: var(--hud-text) !important;
+  background: var(--hud-surface-solid) !important;
+  border: 1px solid var(--hud-border) !important;
   border-radius: 8px;
   font-size: 12px;
   font-weight: 750;
@@ -9423,16 +9427,36 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   white-space: nowrap;
 }
 
-.public-home-return:hover { border-color: rgb(var(--brand-gold)); }
+.public-home-return:hover,
+.public-home-return:focus-visible { border-color: var(--hud-primary) !important; }
+.public-home-return:focus-visible { outline: 3px solid var(--hud-glow); outline-offset: 2px; }
+.public-home-navigation {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.public-home-navigation:not(.public-page-heading-actions) { width: 100%; }
+.public-events-home-navigation { margin-bottom: 20px; }
 .public-events-page .public-home-return {
-  color: #fff;
-  background: rgb(255 255 255 / .1);
-  border-color: rgb(255 255 255 / .32);
+  color: #fff !important;
+  background: rgb(15 23 42 / .38) !important;
+  border-color: rgb(255 255 255 / .48) !important;
 }
 .public-page-heading-top { flex-wrap: wrap; }
 .public-page-heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.results-home-return { margin-bottom: 12px; }
 .results-breadcrumb .public-home-return { margin: 0; }
+
+@media (max-width: 420px) {
+  .public-home-return { gap: 6px; padding-inline: 10px; }
+  .public-home-return-label { font-size: 0; }
+  .public-home-return-label::after { content: "Home"; font-size: 12px; }
+  .public-home-navigation { gap: 6px; }
+}
 
 .public-event-poster-card,
 .event-directory-poster-card {

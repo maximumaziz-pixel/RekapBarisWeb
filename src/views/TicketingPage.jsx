@@ -239,8 +239,8 @@ export default function TicketingPage() {
         <header className="public-page-heading">
           <div className="public-page-heading-top">
             <p className="public-brand-line">REKAP BARIS / E-TICKETING</p>
-            <div className="public-page-heading-actions">
-              <Link className="public-home-return" href="/"><ArrowLeft size={17} />Kembali ke Home</Link>
+            <div className="public-page-heading-actions public-home-navigation">
+              <Link className="public-home-return" href="/" aria-label="Kembali ke Home"><ArrowLeft size={17} /><span className="public-home-return-label">Kembali ke Home</span></Link>
               <span className="public-directory-badge"><i /> DIREKTORI EVENT</span>
               <ThemeSwitcher compact className="hud-theme-switcher--nav" />
             </div>

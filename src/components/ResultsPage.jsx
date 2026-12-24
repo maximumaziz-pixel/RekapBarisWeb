@@ -5,6 +5,7 @@ import { formatSchoolTeamName, rankingIdForAwardScoreType } from "../utils/ranki
 import LeaderboardCards from "./LeaderboardCards.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 import { startVisiblePolling } from "../utils/visible-polling.js";
+import ThemeSwitcher from "../../components/ThemeSwitcher";
 
 async function request(path) {
   const response = await fetch(`/api${path}`);
@@ -144,7 +145,10 @@ export default function ResultsPage({ onHome, id }) {
   });
 
   return <section id={id} className={`results-page section-wrap public-results-page${id ? " home-anchor-section home-scroll-reveal" : ""}`}>
-    {!id && <Link className="public-home-return results-home-return" href="/"><ArrowLeft size={17} />Kembali ke Home</Link>}
+    {!id && <div className="public-home-navigation results-home-navigation">
+      <Link className="public-home-return" href="/" aria-label="Kembali ke Home"><ArrowLeft size={17} /><span className="public-home-return-label">Kembali ke Home</span></Link>
+      <ThemeSwitcher compact className="hud-theme-switcher--nav" />
+    </div>}
     <header className="results-heading">
       <span className="eyebrow"><Award size={15} /> HASIL PERLOMBAAN</span>
       <h1>{stage === "events" ? "Result" : stage === "tiers" ? "Pilih Tingkatan" : stage === "choices" ? "Pilihan Hasil" : isAnnouncement ? "Pengumuman Perlombaan" : "Leaderboard (Live Score)"}</h1>
