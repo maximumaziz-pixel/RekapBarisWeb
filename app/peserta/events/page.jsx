@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CalendarDays, MapPin, Plus, Trash2, Users, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, Clipboard, Copy, Eye, MapPin, Plus, Trash2, Users, X } from 'lucide-react';
 import ActionButton from '../../../src/components/ActionButton.jsx';
 import EventRowCard from '../../../src/components/EventRowCard.jsx';
+import IconButton from '../../../src/components/IconButton.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import { compressImageFile } from '../../../src/utils/compress-image.js';
 
@@ -178,10 +179,17 @@ export default function ParticipantEventsPage() {
               ].filter(Boolean)}
               metrics={[{ label: 'pasukan terdaftar', value: event.participantCount ?? 0 }]}
               actions={<div className="participant-event-action-row">
-                <ActionButton variant="secondary" size="sm" className="event-row-cta" type="button" onClick={() => {
+                <IconButton
+                  icon={Eye}
+                  label={`Lihat detail ${event.name}`}
+                  variant="view"
+                  className="participant-event-detail-button"
+                  type="button"
+                  onClick={() => {
                   setDetailsNotice('');
                   setDetailsEvent(event);
-                }}>Detail</ActionButton>
+                  }}
+                />
                 <ActionButton variant="primary" size="sm" className="event-row-cta" type="button" disabled={completed || event.registrationDetails?.availableQuota === 0} onClick={() => startRegistration(event)}>{completed ? 'Pendaftaran ditutup' : event.registrationDetails?.availableQuota === 0 ? 'Kuota Penuh' : event.registration ? 'Tambah Tim' : 'Daftar Event'}{!completed && <ArrowRight size={15} />}</ActionButton>
               </div>}
             />;
@@ -191,7 +199,7 @@ export default function ParticipantEventsPage() {
           if (event.target === event.currentTarget) setDetailsEvent(null);
         }}>
           <section className="participant-modal participant-event-detail-modal hud-card" role="dialog" aria-modal="true" aria-labelledby="participant-event-detail-title">
-            <button className="participant-modal-close" type="button" aria-label="Tutup detail event" onClick={() => setDetailsEvent(null)}><X size={18} /></button>
+            <button className="participant-modal-close" type="button" aria-label="Tutup detail event" title="Tutup detail event" onClick={() => setDetailsEvent(null)}><X size={18} /></button>
             <span className="participant-eyebrow">{detailsEvent.category || detailsEvent.institution || 'EVENT LOMBA'}</span>
             <h2 id="participant-event-detail-title">{detailsEvent.name}</h2>
             {detailsEvent.posterUrl && <img className="participant-event-detail-poster" src={detailsEvent.posterUrl} alt={`Poster ${detailsEvent.name}`} decoding="async" />}
@@ -218,14 +226,28 @@ export default function ParticipantEventsPage() {
                 Kontak panitia: {detailsEvent.registrationDetails.contactPersonName || 'Panitia'}
                 {detailsEvent.registrationDetails.contactPersonPhone && <>
                   {` · ${detailsEvent.registrationDetails.contactPersonPhone}`}
-                  <button className="participant-event-detail-copy" type="button" onClick={() => copyEventDetail(detailsEvent.registrationDetails.contactPersonPhone, 'Nomor kontak person')}>Salin nomor</button>
+                  <IconButton
+                    icon={Copy}
+                    label="Salin nomor kontak person"
+                    variant="neutral"
+                    className="participant-event-detail-copy"
+                    type="button"
+                    onClick={() => copyEventDetail(detailsEvent.registrationDetails.contactPersonPhone, 'Nomor kontak person')}
+                  />
                 </>}
               </p>}
               {(detailsEvent.registrationDetails?.bankName || detailsEvent.registrationDetails?.bankAccountNumber) && <p>
                 Rekening pembayaran: {detailsEvent.registrationDetails.bankName || 'Bank'}
                 {detailsEvent.registrationDetails.bankAccountNumber && <>
                   {` · ${detailsEvent.registrationDetails.bankAccountNumber}`}
-                  <button className="participant-event-detail-copy" type="button" onClick={() => copyEventDetail(detailsEvent.registrationDetails.bankAccountNumber, 'Nomor rekening')}>Salin rekening</button>
+                  <IconButton
+                    icon={Clipboard}
+                    label="Salin nomor rekening"
+                    variant="neutral"
+                    className="participant-event-detail-copy"
+                    type="button"
+                    onClick={() => copyEventDetail(detailsEvent.registrationDetails.bankAccountNumber, 'Nomor rekening')}
+                  />
                 </>}
               </p>}
             </section>
@@ -248,18 +270,26 @@ export default function ParticipantEventsPage() {
         </div>}
         {selected && <div className="participant-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setSelected(null); }}>
       <form className="participant-modal participant-registration-modal hud-card" onSubmit={submitRegistration}>
-        <button className="participant-modal-close" type="button" aria-label="Tutup formulir" onClick={() => setSelected(null)}><X size={18} /></button>
-        <span className="participant-eyebrow">PENDAFTARAN PESERTA</span><h2>{selected.name}</h2><p>Data akun digunakan sebagai penanggung jawab pendaftaran pasukan.</p>
+        <button className="participant-modal-close" type="button" aria-label="Tutup formulir" title="Tutup formulir" onClick={() => setSelected(null)}><X size={18} /></button>
+        <span className="participant-eyebrow">PENDAFTARAN PESERTA</span><h2>{selected.name}</h2>
+        <p>Data akun menjadi penanggung jawab pendaftaran pasukan.</p>
         {error && <div className="participant-alert" role="alert">{error}</div>}
         <div className="participant-registration-team-list">
           {teams.map((team, index) => <div className="participant-registration-team" key={team.id}>
             <label>Nama Pasukan / Sekolah {teams.length > 1 ? `(${index + 1})` : ''}<input className="hud-input" value={team.teamName} onChange={(event) => setTeams((current) => current.map((item) => item.id === team.id ? { ...item, teamName: event.target.value } : item))} required minLength={2} maxLength={120} placeholder="Masukkan nama pasukan atau sekolah" /></label>
             <label>Tingkatan Yang Didaftarkan<select className="hud-input" value={team.tierId} onChange={(event) => setTeams((current) => current.map((item) => item.id === team.id ? { ...item, tierId: event.target.value } : item))} required>{(selected.tiers || [{ id: 'default', name: 'Tingkat 1', registrationFee: 0 }]).map((tier) => <option key={tier.id} value={tier.id}>{tier.name} · {currency.format(tier.registrationFee || 0)}</option>)}</select></label>
-            {teams.length > 1 && <button className="participant-team-remove" type="button" aria-label={`Hapus pasukan ${index + 1}`} onClick={() => setTeams((current) => current.filter((item) => item.id !== team.id))}><Trash2 size={15} /></button>}
+            {teams.length > 1 && <IconButton
+              icon={Trash2}
+              label={`Hapus pasukan ${team.teamName || index + 1}`}
+              variant="danger"
+              className="participant-team-remove"
+              type="button"
+              onClick={() => setTeams((current) => current.filter((item) => item.id !== team.id))}
+            />}
           </div>)}
           {teams.length < 10 && <button className="participant-team-add" type="button" onClick={() => setTeams((current) => [...current, createTeam(`${Date.now()}-${current.length + 1}`, selected.tiers || [])])}><Plus size={14} />Tambahkan pasukan lain</button>}
           <small>Tambahkan pasukan jika mendaftarkan lebih dari satu tim.</small>
-          <p className="participant-registration-follow-up">Logo/foto pasukan, dokumen pendukung, dan data personil dilengkapi pada menu Daftar Ulang setelah pendaftaran disetujui.</p>
+          <p className="participant-registration-follow-up">Lengkapi logo, dokumen, dan personil di menu Daftar Ulang setelah pendaftaran disetujui.</p>
         </div>
         {selected.registrationDetails?.rulesUrl && <a className="participant-registration-rules" href={selected.registrationDetails.rulesUrl} target="_blank" rel="noreferrer">Buka petunjuk teknis event</a>}
         <div className="participant-registration-total"><span>Total biaya pendaftaran</span><strong>{currency.format(totalFee)}</strong></div>

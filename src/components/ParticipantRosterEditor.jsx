@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FileText, Plus, Save, Trash2, Upload, UserRound } from "lucide-react";
+import IconButton from "./IconButton.jsx";
 import { compressImageFile } from "../utils/compress-image.js";
 
 const maxMembers = 30;
@@ -200,7 +201,15 @@ export default function ParticipantRosterEditor({
           setError("");
         }} /><small>{member.photo?.name || (member.id ? "Foto tersimpan · klik untuk mengganti" : "JPEG, PNG, atau WebP · maks. 2 MB")}</small></label>
         </div>
-        <button className="participant-roster-remove" type="button" aria-label={`Hapus personil ${index + 1}`} onClick={() => setRoster((current) => current.filter((_, memberIndex) => memberIndex !== index))}><Trash2 size={15} /></button>
+        <IconButton
+          icon={Trash2}
+          label={`Hapus personil ${member.name || index + 1}`}
+          variant="danger"
+          className="participant-roster-remove"
+          type="button"
+          disabled={busy}
+          onClick={() => setRoster((current) => current.filter((_, memberIndex) => memberIndex !== index))}
+        />
       </div>)}
       {!roster.length && <div className="participant-roster-empty">Belum ada data personil. Tambahkan peserta untuk mengisi daftar ulang.</div>}
     </div>

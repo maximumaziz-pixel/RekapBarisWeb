@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { io } from 'socket.io-client';
-import { ArrowRight, CalendarDays, MapPin, Plus, Trophy } from 'lucide-react';
+import { ArrowRight, CalendarDays, Eye, MapPin, Plus, Trophy } from 'lucide-react';
+import IconButton from '../../../src/components/IconButton.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import { startVisiblePolling } from '../../../src/utils/visible-polling.js';
 
@@ -133,9 +134,13 @@ export default function ParticipantDashboardPage() {
                   <Plus size={15} />Tambahkan Tim Baru
                 </Link>
                 {firstApproved
-                  ? <Link className="participant-joined-action participant-joined-action-secondary" href={assessmentHref(event, firstApproved)}>
-                    Lihat Penilaian · Tingkatan yang Diikuti<ArrowRight size={15} />
-                  </Link>
+                  ? <IconButton
+                    icon={Eye}
+                    label={`Lihat penilaian ${event.name} untuk ${firstApproved.teamName || firstApproved.participantName}`}
+                    href={assessmentHref(event, firstApproved)}
+                    variant="view"
+                    className="participant-joined-score-button"
+                  />
                   : <span className="participant-joined-action participant-joined-action-disabled" aria-disabled="true">
                     Nilai tersedia setelah pendaftaran disetujui
                   </span>}

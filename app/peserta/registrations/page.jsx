@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { CalendarDays, ChevronDown, Download, FileText, MapPin, Users, X } from 'lucide-react';
 import ActionButton from '../../../src/components/ActionButton.jsx';
 import EventRowCard from '../../../src/components/EventRowCard.jsx';
+import IconButton from '../../../src/components/IconButton.jsx';
 import ParticipantRosterEditor from '../../../src/components/ParticipantRosterEditor.jsx';
 import ParticipantHistoryContent from '../../../src/components/ParticipantHistoryContent.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
@@ -84,7 +85,7 @@ export default function ParticipantRegistrationsPage() {
   }, []);
 
   return <section className="participant-page">
-    <div className="participant-page-heading"><div><span className="participant-eyebrow">PENDAFTARAN PESERTA</span><h1>Pendaftaran Saya</h1><p>Informasi event dan status pendaftaran pasukan Anda.</p></div></div>
+    <div className="participant-page-heading"><div><span className="participant-eyebrow">PENDAFTARAN PESERTA</span><h1>Pendaftaran Saya</h1></div></div>
     <nav className="member-dashboard-tabs admin-menu-tabs" aria-label="Tim dan riwayat peserta">
       <button type="button" className={activeTab === 'active' ? 'is-active' : ''} aria-current={activeTab === 'active' ? 'page' : undefined} onClick={() => selectTab('active')}>Aktif &amp; Roster</button>
       <button type="button" className={activeTab === 'history' ? 'is-active' : ''} aria-current={activeTab === 'history' ? 'page' : undefined} onClick={() => selectTab('history')}>Riwayat Nilai &amp; Transaksi</button>
@@ -111,17 +112,30 @@ export default function ParticipantRegistrationsPage() {
               <><Users size={14} />{item.teamName || item.participantName}</>,
             ]}
             metrics={[{ label: 'personil', value: item.rosterMembers?.length || 0 }]}
-            actions={<ActionButton variant="secondary" size="sm" className="event-row-cta" type="button" aria-expanded={isExpanded} onClick={() => setExpanded((current) => ({ ...current, [item.id]: !isExpanded }))}>
-              <ChevronDown size={15} />{isExpanded ? 'Tutup Detail' : 'Detail Tim'}
-            </ActionButton>}
+            actions={<IconButton
+              icon={ChevronDown}
+              label={`${isExpanded ? 'Tutup' : 'Buka'} detail tim ${item.teamName || item.participantName}`}
+              variant="view"
+              active={isExpanded}
+              className={`participant-registration-expand-button${isExpanded ? ' is-expanded' : ''}`}
+              type="button"
+              onClick={() => setExpanded((current) => ({ ...current, [item.id]: !isExpanded }))}
+            />}
             footer={<>
             <div className="participant-registration-actions">
               <ActionButton variant="secondary" size="sm" className="min-h-12 !h-12 px-2 text-xs" type="button" aria-expanded={isExpanded} onClick={() => {
                 setExpanded((current) => ({ ...current, [item.id]: !isExpanded }));
                 document.getElementById(`registration-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }}>Daftar Ulang &amp; Data Personil</ActionButton>
-              <ActionButton variant="secondary" size="sm" className="min-h-12 !h-12 px-2 text-xs" type="button" onClick={() => setReceipt(item)}><Download size={15} />Bukti Pendaftaran</ActionButton>
-              {item.status === 'APPROVED' && item.receiptNumber && <a className="participant-outline-button" href={`/api/participant/registrations/${encodeURIComponent(item.id)}/receipt`}><Download size={15} />Unduh Kwitansi Resmi (PDF)</a>}
+              <IconButton
+                icon={FileText}
+                label={`Lihat bukti pendaftaran ${item.teamName || item.participantName}`}
+                variant="view"
+                className="participant-registration-receipt-button"
+                type="button"
+                onClick={() => setReceipt(item)}
+              />
+              {item.status === 'APPROVED' && item.receiptNumber && <a className="participant-outline-button participant-registration-receipt-link" href={`/api/participant/registrations/${encodeURIComponent(item.id)}/receipt`}><Download size={15} />Unduh Kwitansi Resmi (PDF)</a>}
             </div>
             {isExpanded && <div className="participant-registration-details">
               <div><span>Nama peserta</span><strong>{item.participantName}</strong></div>
@@ -172,7 +186,7 @@ export default function ParticipantRegistrationsPage() {
       </section> : <div className="participant-panel participant-empty hud-card rounded-2xl border border-slate-200/80 p-4 dark:border-white/10 md:p-5 lg:p-6"><FileText size={22} /><p>Belum ada pendaftaran event.</p></div>}
     {receipt && <div className="participant-modal-backdrop receipt-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setReceipt(null); }}>
       <section className="participant-modal participant-receipt" aria-labelledby="registration-receipt-title">
-        <button className="participant-modal-close receipt-screen-only" type="button" aria-label="Tutup bukti pendaftaran" onClick={() => setReceipt(null)}><X size={18} /></button>
+        <button className="participant-modal-close receipt-screen-only" type="button" aria-label="Tutup bukti pendaftaran" title="Tutup bukti pendaftaran" onClick={() => setReceipt(null)}><X size={18} /></button>
         <span className="participant-eyebrow">BUKTI PENDAFTARAN REKAP BARIS</span>
         <h2 id="registration-receipt-title">{receipt.event.name}</h2>
         <p>Dokumen bukti pendaftaran pasukan. Gunakan dialog cetak untuk menyimpan sebagai PDF.</p>

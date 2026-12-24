@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown, CreditCard, MapPin, Receipt, Ticket, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, ChevronDown, CreditCard, Eye, MapPin, Receipt, Ticket, Trophy, Users } from 'lucide-react';
+import IconButton from './IconButton.jsx';
 import AssessmentHistory from '../../app/peserta/assessment-history/[eventSlug]/[registrationId]/AssessmentHistory.jsx';
 import { formatDateDdMmYyyy, formatEventCompetitionDates } from '../utils/eventDates.js';
 
@@ -71,7 +72,7 @@ function OrderHistory() {
           <span>Tanggal: {formatDateDdMmYyyy(order.createdAt) || '—'}</span>
           <span>Jumlah: {order.amount === null ? 'Menunggu tagihan' : currency.format(order.amount || 0)}</span>
           <span>Resi: <strong>{order.orderId || order.id}</strong></span>
-          {order.receiptUrl && <a className="participant-outline-button" href={order.receiptUrl}>Bukti / detail pendaftaran</a>}
+          {order.receiptUrl && <a className="participant-outline-button participant-order-receipt-link" href={order.receiptUrl}>Bukti / detail pendaftaran</a>}
         </div>
         {!!tickets.length && <div className="participant-order-tickets">
           {tickets.map((ticket) => <div key={ticket.ticketCode}>
@@ -304,12 +305,24 @@ export default function ParticipantHistoryContent() {
               {isOpen && <div className="participant-history-teams">{tier.teams.map((registration) => <div className="participant-history-team" key={registration.id}>
                 <div><strong>{registration.teamName || registration.participantName}</strong><span className={`participant-status status-${registration.status.toLowerCase()}`}>{statusNames[registration.status] || registration.status}</span></div>
                 {registration.status === 'APPROVED'
-                  ? <Link className="participant-button participant-button-small" href={historyHref(registration)}>Lihat Rekap Nilai<Trophy size={14} /></Link>
+                  ? <IconButton
+                    icon={Eye}
+                    label={`Lihat rekap nilai ${registration.teamName || registration.participantName}`}
+                    href={historyHref(registration)}
+                    variant="view"
+                    className="participant-history-view-score-button"
+                  />
                   : <span className="participant-history-pending">Rekap nilai tersedia setelah pendaftaran disetujui.</span>}
               </div>)}</div>}
             </section>;
           })}
-          {firstApproved && <Link className="participant-history-open-event" href={historyHref(firstApproved)}>Buka halaman nilai event<ArrowRight size={15} /></Link>}
+          {firstApproved && <IconButton
+            icon={ArrowRight}
+            label={`Buka rekap nilai event ${event.name}`}
+            href={historyHref(firstApproved)}
+            variant="view"
+            className="participant-history-open-event"
+          />}
         </article>;
       })}</div>}
     </>}
