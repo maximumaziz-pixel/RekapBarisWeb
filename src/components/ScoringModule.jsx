@@ -632,41 +632,47 @@ export default function ScoringModule({
     }
   };
 
-  const applyTierFormat = async (sourceTierId, targetTierId) => {
-    const sourceTier = scoring?.tiers?.find((tier) => tier.id === sourceTierId);
-    if (!eventId || !sourceTier?.configuration || !targetTierId) {
-      throw new Error("Pilih tingkatan sumber dan tujuan yang valid.");
+  const copyTierConfiguration = async (source, targetTier) => {
+    if (!eventId || !source?.configuration || !targetTier?.id) {
+      throw new Error("Pilih konfigurasi sumber dan tingkatan tujuan yang valid.");
     }
-
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      let sourceFormatId = sourceTier.formatId;
-      if (!sourceFormatId) {
-        const saved = await request("/admin/scoring-formats", {
-          method: "POST",
-          body: JSON.stringify({
-            name: `Salinan ${sourceTier.name} - ${scoring.event.name}`,
-            configuration: sourceTier.configuration
-          })
-        });
-        sourceFormatId = saved.format.id;
-        setFormats((current) => [saved.format, ...current.filter((format) => format.id !== saved.format.id)]);
+      let copiedConfiguration = structuredClone(source.configuration);
+      if (source.eventId !== eventId) {
+        const stripJudgeAssignments = (value) => {
+          if (Array.isArray(value)) return value.map(stripJudgeAssignments);
+          if (!value || typeof value !== "object") return value;
+          return Object.fromEntries(Object.entries(value)
+            .filter(([key]) => !["assignedJudges", "judgeAssignments", "judgeIds", "judgeId", "judges"].includes(key))
+            .map(([key, nestedValue]) => [key, stripJudgeAssignments(nestedValue)]));
+        };
+        copiedConfiguration = stripJudgeAssignments(copiedConfiguration);
       }
-
+      const saved = await request("/admin/scoring-formats", {
+        method: "POST",
+        body: JSON.stringify({
+          name: `Salinan ${source.tierName} - ${source.eventName}`.slice(0, 100),
+          configuration: copiedConfiguration
+        })
+      });
+      setFormats((current) => [saved.format, ...current.filter((format) => format.id !== saved.format.id)]);
       await request("/admin/scoring-formats/apply", {
         method: "POST",
         body: JSON.stringify({
           eventId,
-          formatId: sourceFormatId,
-          tierId: targetTierId,
+          formatId: saved.format.id,
+          tierId: targetTier.id,
           preserveTierPerformanceTime: true
         })
       });
       await load({ preserveDrafts: true });
-      const targetTier = scoring.tiers.find((tier) => tier.id === targetTierId);
-      setNotice(`Format penilaian berhasil diterapkan ke ${targetTier?.name || "tingkatan tujuan"}.`);
+      setNotice(`Konfigurasi nilai berhasil disalin dari ${source.eventName} • ${source.tierName}.`);
+    } catch (copyError) {
+      setError(copyError.message);
+      throw copyError;
     } finally {
       setBusy(false);
     }
@@ -2021,6 +2027,7 @@ export default function ScoringModule({
         formats={formats}
         tiers={tierDrafts}
         sourceTiers={scoring.tiers || []}
+        events={events}
         activeTier={activeTier}
         eventId={eventId}
         formatId={formatId}
@@ -2028,7 +2035,7 @@ export default function ScoringModule({
         onDeleteFormat={deleteFormat}
         onSave={saveFormat}
         onApply={applyFormat}
-        onApplyTierFormat={applyTierFormat}
+        onCopyTierConfiguration={copyTierConfiguration}
         participants={participants}
         onAddParticipant={addManualParticipant}
         busy={busy}

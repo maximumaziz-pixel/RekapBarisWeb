@@ -1,6 +1,6 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, Check, ChevronRight, Pencil, Plus, Save, Trash2
+  ArrowLeft, ArrowRight, Check, ChevronRight, Copy, Pencil, Plus, Save, Trash2
 } from "lucide-react";
 import AssignJudgeModal from "./AssignJudgeModal.jsx";
 import JuriScoreTable from "./JuriScoreTable.jsx";
@@ -151,6 +151,12 @@ function guessRankingGroup(name = "") {
 
 function defaultScale() {
   return { minScore: 12, columnCount: 8, increment: 3 };
+}
+
+function isConfiguredConfiguration(configuration) {
+  const categories = configuration?.categories;
+  return Array.isArray(categories) && categories.length > 0
+    && categories.every((category) => Array.isArray(category.items) && category.items.length > 0);
 }
 
 function normalizeConfiguration(configuration) {
@@ -347,8 +353,8 @@ async function request(path, options = {}) {
 }
 
 export default function ScoringFormatConfiguration({
-  configuration, formats = [], tiers = [], sourceTiers = [], activeTier, eventId, eventName = "", formatId,
-  onFormatChange, onSave, onApplyTierFormat, busy = false,
+  configuration, formats = [], tiers = [], sourceTiers = [], events = [], activeTier, eventId, eventName = "", formatId,
+  onFormatChange, onSave, busy = false, onCopyTierConfiguration,
   announcementOnly = false, saveActionRef, onSaveActionReady, onConfigurationSaved, onTiersChange, onTierSelect,
   onSaveTiers, tierBusy = false, onReturnEventList, onReturnDashboard, wizardActionsRef, onWizardStateChange
 }) {
@@ -363,8 +369,7 @@ export default function ScoringFormatConfiguration({
   const [editingScoreLevel, setEditingScoreLevel] = useState(null);
   const [editingTable, setEditingTable] = useState(false);
   const [selectedTierId, setSelectedTierId] = useState(activeTier?.id || "");
-  const [copySourceTierId, setCopySourceTierId] = useState("");
-  const [copyTargetTierId, setCopyTargetTierId] = useState("");
+  const [copySourceByTarget, setCopySourceByTarget] = useState({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const initializedScope = useRef("");
@@ -378,20 +383,65 @@ export default function ScoringFormatConfiguration({
   const activeStageGroup = activeStageCategory?.itemGroups.find((group) => group.id === stage.groupId);
   const previewAssignmentViews = useMemo(() =>
     buildScoringPreviewAssignments(categories, previewAssignments), [categories, previewAssignments]);
-  const configuredTiers = useMemo(() => sourceTiers.filter((tier) => {
-    const categories = tier.configuration?.categories;
-    return Array.isArray(categories) && categories.length > 0
-      && categories.every((category) => Array.isArray(category.items) && category.items.length > 0);
-  }), [sourceTiers]);
-  const unconfiguredTiers = useMemo(() => sourceTiers.filter((tier) =>
-    !configuredTiers.some((configuredTier) => configuredTier.id === tier.id)
-  ), [sourceTiers, configuredTiers]);
-  const selectedCopySourceId = configuredTiers.some((tier) => tier.id === copySourceTierId)
-    ? copySourceTierId
-    : configuredTiers[0]?.id || "";
-  const selectedCopyTargetId = unconfiguredTiers.some((tier) => tier.id === copyTargetTierId)
-    ? copyTargetTierId
-    : unconfiguredTiers.find((tier) => tier.id === activeTier?.id)?.id || unconfiguredTiers[0]?.id || "";
+  const configuredTiers = useMemo(() => sourceTiers.filter((tier) =>
+    isConfiguredConfiguration(tier.configuration)
+  ), [sourceTiers]);
+  const copySources = useMemo(() => {
+    const currentEventSources = configuredTiers.map((tier) => ({
+      id: `${eventId}:${tier.id}`,
+      eventId,
+      eventName,
+      tierId: tier.id,
+      tierName: tier.name,
+      configuration: tier.configuration,
+      isCurrentEvent: true
+    }));
+    const otherEventSources = events
+      .filter((event) => event.id !== eventId)
+      .flatMap((event) => {
+        const configurations = [
+          event.scoringConfiguration,
+          event.scoringFormat?.configuration,
+          event.scoringFormatData
+        ].filter((configuration) => configuration && typeof configuration === "object");
+        const configuredEventTiers = configurations.flatMap((configuration) =>
+          Array.isArray(configuration.tiers)
+            ? configuration.tiers.flatMap((tier) => (
+              isConfiguredConfiguration(tier.configuration)
+                ? [{
+                  id: `${event.id}:${tier.id}`,
+                  eventId: event.id,
+                  eventName: event.name || "Event",
+                  tierId: tier.id,
+                  tierName: tier.name || "Tingkatan",
+                  configuration: tier.configuration,
+                  isCurrentEvent: false
+                }]
+                : []
+            ))
+            : []
+        );
+        if (configuredEventTiers.length) {
+          return [...new Map(configuredEventTiers.map((source) => [source.id, source])).values()];
+        }
+        const configuration = configurations.find(isConfiguredConfiguration);
+        if (!configuration) return [];
+        const tier = configuration.eventDetails?.registrationTiers?.[0]
+          || event.tiers?.[0]
+          || {};
+        const tierId = tier.id || event.scoringFormatId || "default";
+        return [{
+          id: `${event.id}:${tierId}`,
+          eventId: event.id,
+          eventName: event.name || "Event",
+          tierId,
+          tierName: tier.name || "Tingkat 1",
+          configuration,
+          isCurrentEvent: false
+        }];
+      });
+    return [...currentEventSources, ...otherEventSources];
+  }, [configuredTiers, eventId, eventName, events]);
   const availableFormulaTypes = DEFAULT_FORMULA_TYPES;
   const formulaTypes = useMemo(() => [...new Set([
     ...availableFormulaTypes,
@@ -644,19 +694,22 @@ export default function ScoringFormatConfiguration({
     setSelectedTierId(nextTierId);
   };
 
-  const applyTierConfiguration = async () => {
-    const sourceTier = configuredTiers.find((tier) => tier.id === selectedCopySourceId);
-    const targetTier = unconfiguredTiers.find((tier) => tier.id === selectedCopyTargetId);
-    if (!sourceTier || !targetTier) {
-      setError("Pilih tingkatan sumber yang sudah diatur dan tingkatan tujuan yang belum diatur.");
+  const copyTierConfiguration = async (source, target) => {
+    if (!source || !target) return;
+    const targetIsConfigured = configuredTiers.some((tier) => tier.id === target.id);
+    if (targetIsConfigured && !window.confirm(`Tingkatan ${target.name} sudah memiliki konfigurasi. Timpa dengan salinan dari ${source.eventName} • ${source.tierName}?`)) {
       return;
     }
     setError("");
+    setNotice("");
     try {
-      await onApplyTierFormat?.(sourceTier.id, targetTier.id);
-      setCopyTargetTierId("");
-    } catch (applyError) {
-      setError(applyError instanceof Error ? applyError.message : "Format gagal diterapkan ke tingkatan tujuan.");
+      await onCopyTierConfiguration?.(source, target);
+      localStorage.removeItem(`scoring-config-draft:${eventId || "new"}:${target.id || "default"}`);
+      if (activeTier?.id === target.id) setDraft(normalizeConfiguration(source.configuration));
+      setNotice(`Konfigurasi nilai berhasil disalin dari ${source.eventName} • ${source.tierName}.`);
+      setCopySourceByTarget((current) => ({ ...current, [target.id]: "" }));
+    } catch (copyError) {
+      setError(copyError instanceof Error ? copyError.message : "Konfigurasi nilai gagal disalin.");
     }
   };
 
@@ -954,8 +1007,11 @@ export default function ScoringFormatConfiguration({
 
   let content = null;
   if (stage?.type === "tiers") content = <div className="scoring-wizard-panel">
-    <div className="scoring-config-tier-head"><span>Nama tingkatan</span><span>Waktu tampil maksimal (MM:SS)</span><span>Format</span></div>
-    <div className="scoring-config-tier-rows">{tiers.map((tier, index) => <div className={`scoring-config-tier-row ui-account-row-card${selectedTierId === tier.id ? " is-selected" : ""}`} key={tier.id}>
+    <div className="scoring-config-tier-head"><span>Nama tingkatan</span><span>Waktu tampil maksimal (MM:SS)</span><span>Format &amp; salin konfigurasi</span></div>
+    <div className="scoring-config-tier-rows">{tiers.map((tier, index) => {
+      const tierCopySources = copySources.filter((source) => source.id !== `${eventId}:${tier.id}`);
+      const selectedSource = tierCopySources.find((source) => source.id === copySourceByTarget[tier.id]);
+      return <div className={`scoring-config-tier-row ui-account-row-card${selectedTierId === tier.id ? " is-selected" : ""}`} key={tier.id}>
       <label className="scoring-config-field">Tingkatan {index + 1}
         <select value={tier.id} disabled={tierBusy} onChange={(event) => setSelectedTierId(event.target.value)}>
           {tiers.map((option) => <option key={option.id} value={option.id}>{option.name}{option.system === "GRAND_FINAL" ? " · Grand Final" : ""}</option>)}
@@ -977,34 +1033,34 @@ export default function ScoringFormatConfiguration({
             onClick={() => selectTier(tier.id)}
           />
         </div>
+        <div className="scoring-config-copy-control">
+          <label className="scoring-config-field" htmlFor={`copy-scoring-source-${tier.id}`}>Salin konfigurasi dari
+            <select id={`copy-scoring-source-${tier.id}`} value={copySourceByTarget[tier.id] || ""}
+              disabled={!tierCopySources.length || busy || tierBusy}
+              onChange={(event) => setCopySourceByTarget((current) => ({ ...current, [tier.id]: event.target.value }))}>
+              <option value="">Pilih sumber konfigurasi</option>
+              {tierCopySources.some((source) => source.isCurrentEvent) && <optgroup label="Event ini">
+                {tierCopySources.filter((source) => source.isCurrentEvent).map((source) =>
+                  <option key={source.id} value={source.id}>{source.tierName}</option>)}
+              </optgroup>}
+              {tierCopySources.some((source) => !source.isCurrentEvent) && <optgroup label="Event lain">
+                {tierCopySources.filter((source) => !source.isCurrentEvent).map((source) =>
+                  <option key={source.id} value={source.id}>{source.eventName} • {source.tierName}</option>)}
+              </optgroup>}
+            </select>
+          </label>
+          <button className="button button-outline button-small scoring-config-copy-button" type="button"
+            disabled={!selectedSource || busy || tierBusy}
+            onClick={() => copyTierConfiguration(selectedSource, tier)}>
+            <Copy size={15} aria-hidden="true" /> Salin
+          </button>
+        </div>
         <span className={`scoring-config-status${configuredTiers.some((item) => item.id === tier.id) ? " is-configured" : ""}`}>
           {configuredTiers.some((item) => item.id === tier.id) ? "Sudah diatur" : "Belum diatur"}
         </span>
       </div>
-    </div>)}</div>
-    {tiers.length > 1 && <div className="scoring-config-copy-tier">
-      <label className="scoring-config-field" htmlFor="copy-scoring-source">Sumber format
-        <select id="copy-scoring-source" value={selectedCopySourceId}
-          disabled={!configuredTiers.length || busy} onChange={(event) => setCopySourceTierId(event.target.value)}>
-          {configuredTiers.length
-            ? configuredTiers.map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)
-            : <option value="">Belum ada tingkatan dengan format selesai</option>}
-        </select>
-      </label>
-      <label className="scoring-config-field" htmlFor="copy-scoring-target">Salin format ke
-        <select id="copy-scoring-target" value={selectedCopyTargetId}
-          disabled={!unconfiguredTiers.length || busy} onChange={(event) => setCopyTargetTierId(event.target.value)}>
-          {unconfiguredTiers.length
-            ? unconfiguredTiers.map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)
-            : <option value="">Semua tingkatan sudah diatur</option>}
-        </select>
-      </label>
-      <div className="ui-card-actions">
-        <IconButton className="scoring-tier-apply-icon" icon={Check} variant="approve" label="Terapkan salinan format" disabled={!selectedCopySourceId || !selectedCopyTargetId || busy}
-          onClick={applyTierConfiguration} />
-      </div>
-      <p>Sumber hanya menampilkan tingkatan dengan format selesai; tujuan hanya menampilkan tingkatan yang belum diatur.</p>
-    </div>}
+      </div>;
+    })}</div>
   </div>;
   if (stage?.type === "categories") content = <div className="scoring-wizard-panel">
     <div className="scoring-wizard-list">{categories.map((category, index) => <div className="scoring-config-edit-row" key={category.id}>
