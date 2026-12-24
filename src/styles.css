@@ -9285,6 +9285,55 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   font-size: 11px;
 }
 
+.leaderboard-selection-copy > .score-tier-management-toolbar {
+  grid-column: 1 / -1;
+}
+
+.score-tier-management-toolbar {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+
+.score-tier-toggle-list {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+}
+
+.score-tier-toggle-list .ui-toggle-switch {
+  flex: 0 1 auto;
+  gap: 6px;
+}
+
+.score-tier-toggle-list .ui-toggle-label {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.score-tier-management-toolbar .admin-score-tier-actions {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  overflow: visible;
+}
+
+.participant-score-details-closed {
+  padding: 14px 16px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .leaderboard-selection-card > .ui-card-actions,
 .leaderboard-selection-card > .admin-score-tier-actions {
   flex: 0 0 auto;
@@ -9312,6 +9361,34 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 
 .dashboard-flow-heading > .feature-enable-toggle {
   margin-left: auto;
+}
+
+@media (min-width: 1200px) {
+  .score-tier-management-toolbar,
+  .score-tier-toggle-list,
+  .score-tier-management-toolbar .admin-score-tier-actions {
+    flex-wrap: nowrap;
+  }
+}
+
+@media (max-width: 767px) {
+  .score-tier-management-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .score-tier-toggle-list {
+    width: 100%;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .score-tier-management-toolbar .admin-score-tier-actions {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
 }
 
 @media (pointer: coarse) {

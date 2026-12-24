@@ -737,6 +737,29 @@ export default function ScoringModule({
     }
   };
 
+  const toggleTierFeature = async (tier, setting) => {
+    const enabled = tier[setting] === false;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const { tier: updatedTier } = await request(`/admin/scoring/${eventId}/publication`, {
+        method: "PATCH",
+        body: JSON.stringify({ tierId: tier.id, [setting]: enabled })
+      });
+      setScoring((current) => current ? {
+        ...current,
+        tiers: (current.tiers || []).map((item) => item.id === updatedTier.id ? updatedTier : item),
+        activeTier: current.activeTier?.id === updatedTier.id ? updatedTier : current.activeTier
+      } : current);
+      setNotice(`${setting === "voiceNoteEnabled" ? "Voice Note Juri" : "Rincian Nilai Peserta"} ${enabled ? "diaktifkan" : "dinonaktifkan"} untuk ${tier.name}.`);
+    } catch (featureError) {
+      setError(`Pengaturan tingkatan gagal disimpan: ${featureError.message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const saveTiers = async () => {
     if (!eventId || !tierDrafts.length || tierDrafts.some((tier) => !tier.name.trim())) {
       setError("Buat minimal satu tingkatan dan isi semua namanya.");
@@ -1561,49 +1584,58 @@ export default function ScoringModule({
             <div className="leaderboard-selection-copy">
               <span className="leaderboard-selection-icon"><ClipboardList size={21} /></span>
               <h4>{tier.name}{tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}</h4>
-              <div className={`score-tier-lock-state${tier.scoresLocked === true ? " is-locked" : ""}`}>
-                <span>{canManageTierLocks
-                  ? tier.scoresLocked === true ? "Terkunci (Final)" : "Nilai dapat diubah"
-                  : tier.scoresLocked === true ? "Terkunci final oleh Admin" : "Rekap penalti/waktu dapat diubah"}</span>
-                {canManageTierLocks && <ToggleSwitch
-                  checked={tier.scoresLocked === true}
-                  disabled={tierLockBusyId === tier.id}
-                  label="Kunci nilai"
-                  ariaLabel={tier.scoresLocked === true ? `Buka kunci nilai ${tier.name}` : `Kunci nilai ${tier.name}`}
-                  onChange={() => void toggleTierLock(tier)}
-                />}
+              <div className="score-tier-management-toolbar">
+                <div className="score-tier-toggle-list">
+                  {canManageTierLocks && <ToggleSwitch
+                    checked={tier.scoresLocked === true}
+                    disabled={tierLockBusyId === tier.id}
+                    label="Kunci Nilai"
+                    ariaLabel={tier.scoresLocked === true ? `Buka kunci nilai ${tier.name}` : `Kunci nilai ${tier.name}`}
+                    onChange={() => void toggleTierLock(tier)}
+                  />}
+                  {isAdmin && <ToggleSwitch
+                    checked={tier.participantRankingPublished === true}
+                    disabled={rankingPublicationBusyId === tier.id}
+                    label="Peringkat Peserta"
+                    ariaLabel={tier.participantRankingPublished === true
+                      ? `Tutup peringkat peserta ${tier.name}`
+                      : `Buka peringkat peserta ${tier.name}`}
+                    onChange={() => void toggleParticipantRanking(tier)}
+                  />}
+                  {canManageTierLocks && <>
+                    <ToggleSwitch
+                      checked={tier.voiceNoteEnabled !== false}
+                      disabled={busy}
+                      label="Voice Note Juri"
+                      ariaLabel={`${tier.voiceNoteEnabled === false ? "Aktifkan" : "Nonaktifkan"} Voice Note Juri ${tier.name}`}
+                      onChange={() => void toggleTierFeature(tier, "voiceNoteEnabled")}
+                    />
+                    <ToggleSwitch
+                      checked={tier.participantScoreDetailsEnabled !== false}
+                      disabled={busy}
+                      label="Rincian Nilai Peserta"
+                      ariaLabel={`${tier.participantScoreDetailsEnabled === false ? "Buka" : "Tutup"} rincian nilai peserta ${tier.name}`}
+                      onChange={() => void toggleTierFeature(tier, "participantScoreDetailsEnabled")}
+                    />
+                  </>}
+                </div>
+                <div className="admin-score-tier-actions ui-card-actions">
+                  <IconButton
+                    icon={judgeScoresReadOnly ? Eye : Pencil}
+                    variant={judgeScoresReadOnly ? "view" : "edit"}
+                    label={judgeScoresReadOnly ? "Lihat nilai dan rekap waktu/penalti" : "Input nilai dan penalti"}
+                    onClick={() => { setTierId(tier.id); setSelectedParticipantId(""); setTab("recap"); setScoreEditorStage("roster"); }}
+                  />
+                  <IconButton icon={ClipboardList} variant="view" label="Lihat data keseluruhan" onClick={() => { setTierId(tier.id); setTab("master"); setScoreEditorStage("master"); }} />
+                  <IconButton icon={UsersRound} variant="view" label="Lihat data per juri" onClick={() => { setTierId(tier.id); setTab("master"); setScoreEditorStage("judge-selection"); }} />
+                  <IconButton icon={FileText} variant="view" label="Lihat nilai setiap peserta" onClick={() => {
+                    setTierId(tier.id);
+                    setSelectedParticipantId("");
+                    setScoreParticipantSearch("");
+                    setScoreEditorStage("participants");
+                  }} />
+                </div>
               </div>
-              <div className="participant-ranking-toggle">
-                <span className={`participant-ranking-toggle-badge${tier.participantRankingPublished === true ? " is-open" : ""}`}>
-                  Peringkat peserta: {tier.participantRankingPublished === true ? "Terbuka" : "Tertutup"}
-                </span>
-                {isAdmin && <ToggleSwitch
-                  checked={tier.participantRankingPublished === true}
-                  disabled={rankingPublicationBusyId === tier.id}
-                  label="Peringkat peserta"
-                  ariaLabel={tier.participantRankingPublished === true
-                    ? `Tutup peringkat peserta ${tier.name}`
-                    : `Buka peringkat peserta ${tier.name}`}
-                  onChange={() => void toggleParticipantRanking(tier)}
-                />}
-                <small>Rincian nilai juri tetap terlihat saat peringkat tertutup.</small>
-              </div>
-            </div>
-            <div className="admin-score-tier-actions ui-card-actions">
-              <IconButton
-                icon={judgeScoresReadOnly ? Eye : Pencil}
-                variant={judgeScoresReadOnly ? "view" : "edit"}
-                label={judgeScoresReadOnly ? "Lihat nilai dan rekap waktu/penalti" : "Input nilai dan penalti"}
-                onClick={() => { setTierId(tier.id); setSelectedParticipantId(""); setTab("recap"); setScoreEditorStage("roster"); }}
-              />
-              <IconButton icon={ClipboardList} variant="view" label="Lihat data keseluruhan" onClick={() => { setTierId(tier.id); setTab("master"); setScoreEditorStage("master"); }} />
-              <IconButton icon={UsersRound} variant="view" label="Lihat data per juri" onClick={() => { setTierId(tier.id); setTab("master"); setScoreEditorStage("judge-selection"); }} />
-              <IconButton icon={FileText} variant="view" label="Lihat nilai setiap peserta" onClick={() => {
-                setTierId(tier.id);
-                setSelectedParticipantId("");
-                setScoreParticipantSearch("");
-                setScoreEditorStage("participants");
-              }} />
             </div>
           </article>)}
         </div>}

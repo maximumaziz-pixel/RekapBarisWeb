@@ -1138,6 +1138,41 @@ app.get("/api/participant/assessment-history/:registrationId", requireAuth, asyn
   const scoringEvent = event;
   const summary = scoringSummary(scoringEvent);
   const assessment = scoringHistoryForParticipant(summary, registration.id, event.scoringConfiguration, tier);
+  const participantScoreDetailsEnabled = event.activeTier.participantScoreDetailsEnabled !== false;
+  const maxScore = assessment.participant.scores.reduce((sum, item) => (
+    sum + item.maxScore * item.expected * item.weight
+  ), 0);
+  assessment.participantScoreDetailsEnabled = participantScoreDetailsEnabled;
+  assessment.maxScore = maxScore;
+  if (!participantScoreDetailsEnabled) {
+    assessment.participant = {
+      ...assessment.participant,
+      scores: [],
+      categoryTotals: []
+    };
+    assessment.categories = [];
+    assessment.fields = [];
+    assessment.judges = [];
+    assessment.sections = [];
+    const hideConfigurationDetails = (source) => ({
+      ...source,
+      categories: [],
+      settings: {
+        ...source.settings,
+        scoreFormula: {
+          ...source.settings?.scoreFormula,
+          formulas: []
+        }
+      }
+    });
+    assessment.configuration = {
+      ...hideConfigurationDetails(assessment.configuration),
+      tiers: assessment.configuration?.tiers?.map((configuredTier) => ({
+        ...configuredTier,
+        configuration: hideConfigurationDetails(configuredTier.configuration || {})
+      }))
+    };
+  }
   res.json({
     event: { id: registration.event.id, name: registration.event.name, posterUrl: registration.event.posterUrl },
     registration: {
@@ -2047,6 +2082,7 @@ async function getJuriScoringContext(req, eventId, participantId) {
         ? config.settings.columnNames.headerTitle
         : "FORM PENILAIAN JURI",
       scoresLocked: submission ? submission.locked : event.activeTier?.scoresLocked === true,
+      voiceNoteEnabled: event.activeTier.voiceNoteEnabled !== false,
       submissionLocked: submission?.locked ?? null,
       submittedAt: submission?.submittedAt?.toISOString() || null
     },
@@ -2257,6 +2293,9 @@ async function submitJuriScoring(req, res, eventId, participantId) {
   const context = await getJuriScoringContext(req, eventId, participantId);
   if (context.event.activeTier?.scoresLocked === true && context.submission?.locked !== false) {
     throw apiError(423, `Nilai tingkat ${context.event.activeTier.name} sedang terkunci final.`);
+  }
+  if (req.file && context.event.activeTier.voiceNoteEnabled === false) {
+    throw apiError(403, `Voice Note Juri dinonaktifkan untuk tingkat ${context.event.activeTier.name}.`);
   }
   const expectedFields = new Map(context.fields.map((field) => [field.id, field]));
   const submittedIds = new Set();
@@ -4981,7 +5020,11 @@ async function getScoringEvent(eventId, requestedTierId, scoreReadOptions = null
       ? savedConfiguration.tiers
       : [{ id: "default", name: "Tingkat 1", formatId: event.scoringFormatId || null, configuration: savedConfiguration }],
     savedConfiguration
-  );
+  ).map((tier) => ({
+    ...tier,
+    voiceNoteEnabled: tier.voiceNoteEnabled !== false,
+    participantScoreDetailsEnabled: tier.participantScoreDetailsEnabled !== false
+  }));
   const activeTier = (requestedTierId
     ? configuredTiers.find((tier) => [tier.id, tier.name].some((value) => (
       normalizeScoringTierKey(value) === normalizeScoringTierKey(requestedTierId)
@@ -5161,9 +5204,16 @@ app.patch("/api/admin/scoring/:eventId/publication", requireAuth, requireStaffOr
  const input = parse(z.object({
    tierId: z.string().trim().min(1).max(80),
    leaderboardPublic: z.boolean().optional(),
-   announcementPublished: z.boolean().optional()
- }).refine((value) => value.leaderboardPublic !== undefined || value.announcementPublished !== undefined, {
-   message: "Pilih status publikasi yang akan diubah."
+   announcementPublished: z.boolean().optional(),
+   voiceNoteEnabled: z.boolean().optional(),
+   participantScoreDetailsEnabled: z.boolean().optional()
+ }).refine((value) => (
+   value.leaderboardPublic !== undefined
+   || value.announcementPublished !== undefined
+   || value.voiceNoteEnabled !== undefined
+   || value.participantScoreDetailsEnabled !== undefined
+ ), {
+  message: "Pilih pengaturan tingkatan yang akan diubah."
  }), req.body);
  const event = await prisma.event.findUnique({
    where: { id: req.params.eventId },
@@ -5182,7 +5232,9 @@ app.patch("/api/admin/scoring/:eventId/publication", requireAuth, requireStaffOr
  const updatedTier = {
    ...selectedTier,
    ...(input.leaderboardPublic !== undefined ? { leaderboardPublic: input.leaderboardPublic } : {}),
-   ...(input.announcementPublished !== undefined ? { announcementPublished: input.announcementPublished } : {})
+   ...(input.announcementPublished !== undefined ? { announcementPublished: input.announcementPublished } : {}),
+   ...(input.voiceNoteEnabled !== undefined ? { voiceNoteEnabled: input.voiceNoteEnabled } : {}),
+   ...(input.participantScoreDetailsEnabled !== undefined ? { participantScoreDetailsEnabled: input.participantScoreDetailsEnabled } : {})
  };
  const updatedConfiguration = {
    ...configuration,
@@ -5192,6 +5244,7 @@ app.patch("/api/admin/scoring/:eventId/publication", requireAuth, requireStaffOr
    where: { id: event.id },
    data: { scoringConfiguration: updatedConfiguration }
  });
+ emitScoringConfigurationUpdate(event.id, updatedTier.id);
  res.json({ tier: updatedTier });
 }));
 

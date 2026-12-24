@@ -108,7 +108,8 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
   const formulas = configuration.settings?.scoreFormula?.formulas || [];
   const penalties = assessment.participant.penalties || [];
   const rank = assessment.overall;
-  const maxScore = assessment.participant.scores.reduce((sum, item) => (
+  const participantScoreDetailsEnabled = assessment.participantScoreDetailsEnabled !== false;
+  const maxScore = assessment.maxScore ?? assessment.participant.scores.reduce((sum, item) => (
     sum + item.maxScore * item.expected * item.weight
   ), 0);
   const percent = maxScore > 0 && rank?.total != null ? Math.min(100, (rank.total / maxScore) * 100) : null;
@@ -175,21 +176,23 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
           : <small>Tidak ada pinalti tercatat.</small>}
       </div>
     </section>
-    <section className="participant-score-type-grid" aria-label="Ringkasan jenis nilai">
-      {formulas.length ? formulas.map((formula) => {
+    {participantScoreDetailsEnabled ? <>
+      <section className="participant-score-type-grid" aria-label="Ringkasan jenis nilai">
+        {formulas.length ? formulas.map((formula) => {
         const FormulaIcon = formulaIcon(formula.type);
         return <article className="participant-score-type-card hud-card" key={formula.id || formula.type}>
           <span className="participant-score-type-icon"><FormulaIcon size={17} /></span><div><small>{formula.type}</small><strong>{number(formulaScore(formula))}</strong></div>
         </article>;
-      }) : <article className="participant-score-type-card hud-card">
-        <span className="participant-score-type-icon"><Trophy size={17} /></span><div><small>Nilai Akhir</small><strong>{number(rank?.total)}</strong></div>
-      </article>}
-    </section>
-    <div className="participant-assessment-stats">
-      <article className="hud-card"><strong>{judges.length}</strong><span>Juri Menilai</span></article>
-      <article className="hud-card"><strong>{assessment.participant.scores.filter((score) => score.submitted > 0).length}</strong><span>Materi Dinilai</span></article>
-      <article className="hud-card"><strong>{assessment.participant.scores.length}</strong><span>Total Materi</span></article>
-    </div>
+        }) : <article className="participant-score-type-card hud-card">
+          <span className="participant-score-type-icon"><Trophy size={17} /></span><div><small>Nilai Akhir</small><strong>{number(rank?.total)}</strong></div>
+        </article>}
+      </section>
+      <div className="participant-assessment-stats">
+        <article className="hud-card"><strong>{judges.length}</strong><span>Juri Menilai</span></article>
+        <article className="hud-card"><strong>{assessment.participant.scores.filter((score) => score.submitted > 0).length}</strong><span>Materi Dinilai</span></article>
+        <article className="hud-card"><strong>{assessment.participant.scores.length}</strong><span>Total Materi</span></article>
+      </div>
+    </> : <div className="participant-score-details-closed" role="status">Rincian nilai belum dibuka oleh panitia.</div>}
     <section className="participant-ranking-card hud-card" aria-label="Peringkat sementara">
       <header className="participant-ranking-card-header">
         <span className="participant-ranking-card-icon"><Trophy size={19} /></span>
@@ -221,9 +224,9 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
             </div>
           </section>}
         </>
-        : <p className="participant-ranking-closed">Peringkat sementara sedang ditutup oleh panitia. Rincian nilai juri tetap dapat Anda lihat di atas.</p>}
+        : <p className="participant-ranking-closed">Peringkat sementara sedang ditutup oleh panitia.{participantScoreDetailsEnabled ? ' Rincian nilai juri tetap dapat Anda lihat di atas.' : ''}</p>}
     </section>
-    <div className="participant-ranking-list">
+    {participantScoreDetailsEnabled && <div className="participant-ranking-list">
       {categories.map((category) => {
         const criteria = assessment.participant.scores.filter((score) => score.categoryId === category.id);
         const total = assessment.participant.categoryTotals.find((item) => item.id === category.id)?.total;
@@ -295,7 +298,7 @@ export default function AssessmentHistory({ registrationId, embedded = false }) 
         </section>;
       })}
       {!categories.length && <div className="participant-panel participant-empty">Format penilaian event ini belum tersedia.</div>}
-    </div>
+    </div>}
     <section className="participant-voice-notes hud-card" aria-labelledby="participant-voice-notes-title">
       <header><span><Mic size={17} /></span><div><h2 id="participant-voice-notes-title">Koreksian Voice Note Dewan Juri</h2><p>Rekaman dikelompokkan berdasarkan juri dan tersedia selama 7 hari.</p></div></header>
       {voiceNotesError && <p className="participant-voice-notes-error" role="status">{voiceNotesError}</p>}

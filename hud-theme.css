@@ -5770,6 +5770,16 @@ html body .participant-app .participant-registration-detail-heading p {
   font-size: 12px;
 }
 
+html body .participant-app .participant-score-details-closed {
+  padding: 14px 16px;
+  color: var(--hud-muted);
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-border);
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 html body .participant-app .participant-roster-editor > section {
   display: grid;
   min-width: 0;
