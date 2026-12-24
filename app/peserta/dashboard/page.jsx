@@ -34,6 +34,7 @@ function groupByEvent(registrations) {
 export default function ParticipantDashboardPage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [selectedQrRegistration, setSelectedQrRegistration] = useState(null);
   const loadRef = useRef(() => {});
   useEffect(() => {
     let active = true;
@@ -83,6 +84,15 @@ export default function ParticipantDashboardPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!selectedQrRegistration) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setSelectedQrRegistration(null);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [selectedQrRegistration]);
+
   const events = useMemo(() => groupByEvent(data?.registrations || []), [data]);
 
   if (error && !data) return <div className="participant-page participant-dashboard-page"><div className="participant-alert" role="alert">{error}</div></div>;
@@ -111,8 +121,16 @@ export default function ParticipantDashboardPage() {
                 {registrations.map((registration) => <div className="participant-joined-team" key={registration.id}>
                   <strong>{registration.institution || registration.teamName || registration.participantName || 'Nama sekolah belum tersedia'}</strong>
                   {registration.reRegistrationStatus === 'APPROVED' && <span className="participant-reregistration-qr">
-                    <img src={`/api/participant/registrations/${encodeURIComponent(registration.id)}/qr`} alt={`QR daftar ulang ${registration.teamName || registration.participantName}`} decoding="async" loading="lazy" />
+                    <button
+                      className="participant-qr-trigger"
+                      type="button"
+                      aria-label="Perbesar QR Daftar Ulang"
+                      onClick={() => setSelectedQrRegistration(registration)}
+                    >
+                      <img src={`/api/participant/registrations/${encodeURIComponent(registration.id)}/qr`} alt="" decoding="async" loading="lazy" />
+                    </button>
                     <span><strong>QR Daftar Ulang</strong><small>Terverifikasi</small></span>
+                    <small className="participant-qr-hint">Ketuk untuk memperbesar</small>
                   </span>}
                   {registration.reRegistrationStatus !== 'APPROVED' && <span className="participant-joined-qr-pending">QR Daftar Ulang tersedia setelah verifikasi.</span>}
                   {registration.status === 'APPROVED'
@@ -141,5 +159,23 @@ export default function ParticipantDashboardPage() {
         <Link className="participant-button" href="/peserta/events">Jelajahi Daftar Event<ArrowRight size={14} /></Link>
       </div>}
     </div>
+    {selectedQrRegistration && <div
+      className="participant-qr-lightbox"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) setSelectedQrRegistration(null);
+      }}
+    >
+      <section className="participant-qr-lightbox-card" role="dialog" aria-modal="true" aria-labelledby="participant-qr-lightbox-title">
+        <h2 id="participant-qr-lightbox-title">{selectedQrRegistration.institution || selectedQrRegistration.teamName || selectedQrRegistration.participantName || 'Nama sekolah belum tersedia'}</h2>
+        <p>QR Daftar Ulang</p>
+        <img
+          className="participant-qr-lightbox-image"
+          src={`/api/participant/registrations/${encodeURIComponent(selectedQrRegistration.id)}/qr`}
+          alt={`QR Daftar Ulang ${selectedQrRegistration.institution || selectedQrRegistration.teamName || selectedQrRegistration.participantName || ''}`}
+        />
+        <button className="participant-qr-lightbox-close" type="button" onClick={() => setSelectedQrRegistration(null)}>Tutup</button>
+      </section>
+    </div>}
   </section>;
 }

@@ -9391,6 +9391,307 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   }
 }
 
+.public-home-return {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 13px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.public-home-return:hover { border-color: rgb(var(--brand-gold)); }
+.public-events-page .public-home-return {
+  color: #fff;
+  background: rgb(255 255 255 / .1);
+  border-color: rgb(255 255 255 / .32);
+}
+.public-page-heading-top { flex-wrap: wrap; }
+.public-page-heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.results-home-return { margin-bottom: 12px; }
+.results-breadcrumb .public-home-return { margin: 0; }
+
+.public-event-poster-card,
+.event-directory-poster-card {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 9px;
+  overflow: hidden;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.public-event-poster-image,
+.event-directory-poster {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.public-event-poster-image > img,
+.event-directory-poster > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.event-directory-poster.is-placeholder { display: grid; place-items: center; }
+.event-directory-poster.is-placeholder .public-event-poster-fallback { width: 100%; height: 100%; }
+
+.public-event-poster-action,
+.event-directory-poster-action {
+  display: inline-flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  color: #fff;
+  background: rgb(var(--brand-blue));
+  border: 1px solid rgb(var(--brand-blue));
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.public-event-poster-action:hover,
+.event-directory-poster-action:hover:not(:disabled) { filter: brightness(1.08); }
+.event-directory-poster-action:disabled { cursor: not-allowed; opacity: .55; }
+
+.participant-event-poster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px;
+}
+
+.participant-event-poster-card {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 8px;
+}
+
+.participant-event-poster {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.participant-event-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.participant-event-poster.is-placeholder img {
+  padding: 24%;
+  object-fit: contain;
+}
+
+.participant-event-poster-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.participant-event-poster-actions > :is(button, a) {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 9px;
+  font-size: 11px;
+  text-align: center;
+}
+
+.participant-event-poster-actions .participant-event-registration-cta { width: 100%; }
+
+.participant-qr-trigger {
+  display: block;
+  width: 126px;
+  height: 126px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.participant-qr-trigger:focus-visible,
+.participant-qr-lightbox-close:focus-visible {
+  outline: 3px solid #d2a844;
+  outline-offset: 3px;
+}
+
+.participant-qr-trigger img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.participant-app .participant-dashboard-page .participant-reregistration-qr {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: start;
+  align-items: center;
+}
+
+.participant-app .participant-dashboard-page .participant-reregistration-qr .participant-qr-trigger > img {
+  width: 100%;
+  height: 100%;
+  flex: initial;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.participant-app .participant-dashboard-page .participant-reregistration-qr > .participant-qr-hint {
+  grid-column: 1 / -1;
+}
+
+.participant-qr-hint { color: var(--muted); font-size: 10px; }
+.participant-qr-lightbox {
+  position: fixed;
+  z-index: 2100;
+  inset: 0;
+  display: grid;
+  overflow-y: auto;
+  padding: 16px;
+  place-items: center;
+  background: rgb(8 17 31 / .72);
+}
+
+.participant-qr-lightbox-card {
+  display: grid;
+  width: min(100%, 500px);
+  justify-items: center;
+  gap: 10px;
+  padding: clamp(14px, 4vw, 24px);
+  color: #111827;
+  background: #fff;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / .3);
+  text-align: center;
+}
+
+.participant-qr-lightbox-card h2 {
+  max-width: 100%;
+  margin: 0;
+  color: #111827;
+  font-size: clamp(17px, 4vw, 21px);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.participant-qr-lightbox-card p { margin: 0; color: #4b5563; font-size: 13px; font-weight: 700; }
+.participant-qr-lightbox-image {
+  display: block;
+  width: min(80vw, 420px);
+  min-width: 260px;
+  max-width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #fff;
+}
+
+.participant-qr-lightbox-close {
+  min-width: 120px;
+  min-height: 44px;
+  padding: 9px 18px;
+  color: #fff;
+  background: #173e72;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+@media (max-width: 360px) {
+  .participant-qr-lightbox-image { min-width: 0; width: min(80vw, 300px); }
+  .participant-event-poster-actions { grid-template-columns: 1fr; }
+}
+
+.registration-participant-card {
+  grid-template-areas: "number logo identity verification upload reregistration actions";
+  grid-template-columns: 58px 52px minmax(130px, 1.1fr) minmax(125px, .9fr) minmax(145px, 1fr) minmax(130px, .9fr) minmax(150px, .9fr);
+}
+
+.registration-upload-column { grid-area: upload; }
+
+.registration-status-column .registration-status-badge {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.qr-scanner-tabs { width: 100%; }
+.qr-scanner-tabs button {
+  min-width: min(100%, 150px);
+  min-height: 44px;
+  flex: 1 1 150px;
+  font-size: 12px;
+}
+
+@media (max-width: 1100px) {
+  .registration-participant-card {
+    grid-template-areas:
+      "number logo identity identity"
+      "verification verification verification verification"
+      "upload upload upload upload"
+      "reregistration reregistration reregistration reregistration"
+      "actions actions actions actions";
+    grid-template-columns: 56px 56px minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .registration-status-column {
+    width: 100%;
+    padding: 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 560px) {
+  .registration-participant-card {
+    grid-template-columns: 42px 46px minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .registration-status-column .registration-status-badge {
+    font-size: 10px;
+  }
+
+  .registration-list-controls select {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (pointer: coarse) {
   .admin-score-tier-actions > .ui-icon-button,
   .score-event-row-controls > .ui-card-actions > .ui-icon-button,

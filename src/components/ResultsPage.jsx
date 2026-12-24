@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Award, ArrowLeft, CalendarDays, Download, MapPin, Trophy, Users } from "lucide-react";
 import { formatSchoolTeamName, rankingIdForAwardScoreType } from "../utils/ranking-awards.js";
 import LeaderboardCards from "./LeaderboardCards.jsx";
@@ -143,13 +144,14 @@ export default function ResultsPage({ onHome, id }) {
   });
 
   return <section id={id} className={`results-page section-wrap public-results-page${id ? " home-anchor-section home-scroll-reveal" : ""}`}>
+    {!id && <Link className="public-home-return results-home-return" href="/"><ArrowLeft size={17} />Kembali ke Home</Link>}
     <header className="results-heading">
       <span className="eyebrow"><Award size={15} /> HASIL PERLOMBAAN</span>
       <h1>{stage === "events" ? "Result" : stage === "tiers" ? "Pilih Tingkatan" : stage === "choices" ? "Pilihan Hasil" : isAnnouncement ? "Pengumuman Perlombaan" : "Leaderboard (Live Score)"}</h1>
       <p>{stage === "events" ? "Pilih event untuk melihat tingkatan dan hasil perlombaannya." : selectedEvent?.name || "Hasil perlombaan"}</p>
     </header>
     <nav className="results-breadcrumb" aria-label="Lokasi halaman">
-      <button type="button" onClick={onHome}>Home</button><span>›</span>
+      {id && <><button type="button" onClick={onHome}>Home</button><span>›</span></>}
       <button type="button" onClick={goToEvents}>Result</button>
       {selectedEvent && <><span>›</span><button type="button" onClick={() => navigate({ eventId: route.eventId })}>{selectedEvent.name}</button></>}
       {selectedTier && <><span>›</span><span>{selectedTier.name}</span></>}

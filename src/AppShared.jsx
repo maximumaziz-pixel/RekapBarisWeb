@@ -1145,7 +1145,7 @@ function EventPage({ id, events, error, loading, search, setSearch, statusFilter
         <div className="event-directory-groups">
           {[["Event Belum Terlaksana", pendingEvents], ["Event Sudah Terlaksana", completedEvents]].map(([title, group]) => group.length > 0 && <section key={title} className="event-directory-group">
             <h2>{title}</h2>
-            <div className="event-grid public-event-card-grid">{group.map((event, index) => <EventDirectoryCard key={event.id} event={event} index={index} onClick={() => onSelect(event)} action={event.isCompleted || event.status === "COMPLETED" ? "Lihat hasil" : "Lihat detail"} statusLabel={eventState(event)} />)}</div>
+            <div className="event-grid public-event-card-grid">{group.map((event, index) => <EventDirectoryCard key={event.id} event={event} index={index} onClick={() => onSelect(event)} action={event.isCompleted || event.status === "COMPLETED" ? "Lihat hasil" : "Lihat detail"} />)}</div>
           </section>)}
         </div>
       ) : <EmptyState
@@ -1885,7 +1885,7 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
         {events.length
           ? <div className="event-grid participant-event-catalog-grid">{events.map((event, index) => {
             const completed = event.isCompleted || event.status === "COMPLETED";
-            return <EventDirectoryCard key={event.id} event={event} index={index} action={completed ? "Lihat hasil" : "Lihat detail / daftar"} statusLabel={eventState(event)} onClick={() => onSelectEvent?.(event)} />;
+            return <EventDirectoryCard key={event.id} event={event} index={index} action={completed ? "Lihat hasil" : "Lihat detail / daftar"} onClick={() => onSelectEvent?.(event)} />;
           })}</div>
           : <EmptyState icon={CalendarDays} title="Belum ada event tersedia" text="Event yang lolos verifikasi akan ditampilkan di sini." />}
       </section>}

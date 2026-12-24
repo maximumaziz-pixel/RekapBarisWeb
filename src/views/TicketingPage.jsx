@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { io } from 'socket.io-client';
-import { Award, CalendarDays, CheckCircle2, ChevronRight, MapPin, Minus, Plus, School, Search, Ticket, Users, X } from 'lucide-react';
+import { Award, ArrowLeft, CalendarDays, CheckCircle2, ChevronRight, MapPin, Minus, Plus, School, Search, Ticket, Users, X } from 'lucide-react';
 import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi } from '../utils/publicCheckout.js';
 import { formatDateDdMmYyyy, formatEventCompetitionDates } from '../utils/eventDates.js';
 import { orderTicketParticipants } from '../utils/publicVotingLive.js';
@@ -239,6 +240,7 @@ export default function TicketingPage() {
           <div className="public-page-heading-top">
             <p className="public-brand-line">REKAP BARIS / E-TICKETING</p>
             <div className="public-page-heading-actions">
+              <Link className="public-home-return" href="/"><ArrowLeft size={17} />Kembali ke Home</Link>
               <span className="public-directory-badge"><i /> DIREKTORI EVENT</span>
               <ThemeSwitcher compact className="hud-theme-switcher--nav" />
             </div>
@@ -290,14 +292,12 @@ export default function TicketingPage() {
             <div className="voting-event-choices event-grid public-event-card-grid">
               {loadingEvents && <p className="public-empty-state">Memuat daftar event...</p>}
               {!loadingEvents && filteredEvents.map((event, index) => {
-                const status = getEventStatus(event);
                 const disabled = event.ticketingEnabled !== true || event.isCompleted || event.status === 'COMPLETED' || event.ticketingFeatureEnabled === false;
                 return <EventDirectoryCard
                   key={event.id}
                   event={event}
                   index={index}
                   action="Beli Tiket"
-                  statusLabel={event.ticketingFeatureEnabled === false ? 'E-Tiketing Nonaktif' : status.label}
                   disabled={disabled}
                   onClick={() => { setSelectedEventId(event.id); setSelectedTierId(''); setSelectedParticipant(null); setError(''); setPaymentMessage(''); setPageError(''); }}
                 />;

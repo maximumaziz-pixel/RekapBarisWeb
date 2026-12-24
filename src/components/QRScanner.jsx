@@ -155,11 +155,11 @@ export default function QRScanner({ onRequest, allowedTypes = ["registration", "
   return <section className="dashboard-config-card qr-scanner-panel">
     <header className="dashboard-config-heading">
       <span className="dashboard-config-icon"><ScanLine size={19} /></span>
-      <div><span className="eyebrow">PEMINDAIAN QR</span><h2>QR Scanner</h2><p>Validasi daftar ulang peserta atau tiket.</p></div>
+      <div><span className="eyebrow">PEMINDAIAN QR</span><h2>QR Scanner</h2><p>{tab === "registration" ? "Mode Daftar Ulang: pindai QR tim yang berkasnya telah disetujui." : "Mode Ticketing: pindai QR tiket penonton untuk check-in."}</p></div>
     </header>
     <div className="qr-scanner-tabs" role="tablist" aria-label="Jenis QR yang dipindai">
-      {allowedTypes.includes("registration") && <button type="button" role="tab" aria-selected={tab === "registration"} className={tab === "registration" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("registration"); setToken(""); setSearchQuery(""); setMatches([]); setResult(null); setError(""); }}>Scan Daftar Ulang Peserta</button>}
-      {allowedTypes.includes("ticket") && <button type="button" role="tab" aria-selected={tab === "ticket"} className={tab === "ticket" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("ticket"); setToken(""); setSearchQuery(""); setMatches([]); setResult(null); setError(""); }}>Scan Penukaran Tiket</button>}
+      {allowedTypes.includes("ticket") && <button type="button" role="tab" aria-selected={tab === "ticket"} className={tab === "ticket" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("ticket"); setToken(""); setSearchQuery(""); setMatches([]); setResult(null); setError(""); }}>Ticketing</button>}
+      {allowedTypes.includes("registration") && <button type="button" role="tab" aria-selected={tab === "registration"} className={tab === "registration" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("registration"); setToken(""); setSearchQuery(""); setMatches([]); setResult(null); setError(""); }}>Daftar Ulang</button>}
     </div>
     <div className="qr-scanner-camera">
       <video ref={videoRef} className={scanning ? "is-active" : ""} muted playsInline aria-label="Tampilan kamera untuk pemindaian QR" />
@@ -209,8 +209,10 @@ export default function QRScanner({ onRequest, allowedTypes = ["registration", "
     {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
     {result && <div className={`qr-scan-result${result.valid ? " is-valid" : result.status === "already-used" ? " is-already-used" : result.status === "expired" ? " is-expired" : " is-invalid"}`} role="status">
       {result.valid ? <CheckCircle2 size={20} /> : <XCircle size={20} />}
-      <div><strong>{result.valid ? "Valid" : result.status === "already-used" ? "Sudah digunakan" : result.status === "expired" ? "Kedaluwarsa / belum berlaku" : "Tidak terdaftar atau tidak valid"}</strong><p>{result.message}</p>
-        {result.details && <small>{result.details.teamName || result.details.buyerName || "Peserta"} · {result.details.event?.name || "Event"}</small>}
+      <div><strong>{result.valid ? tab === "registration" ? "Daftar ulang berhasil" : "Ticketing valid" : result.status === "already-used" ? "Sudah digunakan" : result.status === "expired" ? "Kedaluwarsa / belum berlaku" : "Tidak terdaftar atau tidak valid"}</strong><p>{result.message}</p>
+        {result.details && <small>{tab === "registration"
+          ? [result.details.institution, result.details.teamName].filter(Boolean).join(" · ") || "Nama tim belum tersedia"
+          : result.details.buyerName || "Penonton"} · {result.details.event?.name || "Event"}</small>}
       </div>
       <div className="ui-card-actions">
         <IconButton icon={X} variant="neutral" label="Tutup hasil" onClick={() => setResult(null)} />

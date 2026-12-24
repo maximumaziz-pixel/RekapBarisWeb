@@ -17,10 +17,10 @@ const registrationStatusText = (status) => status === "APPROVED"
   ? "Sudah Terverifikasi"
   : status === "REJECTED" ? "Ditolak" : "Menunggu Verifikasi";
 
-const reregistrationStatusText = (status) => status === "APPROVED"
-  ? "Sudah Daftar Ulang"
-  : status === "REJECTED" ? "Pengajuan Ditolak"
-    : status === "PENDING" ? "Menunggu Persetujuan" : "Belum Daftar Ulang";
+const uploadStatusText = (status) => status === "APPROVED"
+  ? "Sudah Upload Berkas · Disetujui"
+  : status === "REJECTED" ? "Ditolak"
+    : status === "PENDING" ? "Menunggu" : "Belum Upload";
 
 function downloadFile(url, filename) {
   const link = document.createElement("a");
@@ -72,6 +72,7 @@ export default function RegistrationManagement({
   const [tiers, setTiers] = useState([]);
   const [query, setQuery] = useState("");
   const [verificationFilter, setVerificationFilter] = useState("ALL");
+  const [uploadFilter, setUploadFilter] = useState("ALL");
   const [reregistrationFilter, setReregistrationFilter] = useState("ALL");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -141,14 +142,17 @@ export default function RegistrationManagement({
         || (verificationFilter === "VERIFIED" && registration.status === "APPROVED")
         || (verificationFilter === "PENDING" && registration.status === "PENDING")
         || (verificationFilter === "REJECTED" && registration.status === "REJECTED");
+      const matchesUpload = uploadFilter === "ALL"
+        || (uploadFilter === "APPROVED" && registration.reRegistrationStatus === "APPROVED")
+        || (uploadFilter === "PENDING" && registration.reRegistrationStatus === "PENDING")
+        || (uploadFilter === "REJECTED" && registration.reRegistrationStatus === "REJECTED")
+        || (uploadFilter === "NOT_UPLOADED" && !registration.reRegistrationStatus);
       const matchesReregistration = reregistrationFilter === "ALL"
-        || (reregistrationFilter === "DONE" && registration.reRegistrationStatus === "APPROVED")
-        || (reregistrationFilter === "PENDING" && registration.reRegistrationStatus === "PENDING")
-        || (reregistrationFilter === "NOT_DONE" && registration.reRegistrationStatus !== "APPROVED"
-          && registration.reRegistrationStatus !== "PENDING");
-      return matchesQuery && matchesVerification && matchesReregistration;
+        || (reregistrationFilter === "DONE" && Boolean(registration.reRegistrationScannedAt))
+        || (reregistrationFilter === "NOT_DONE" && !registration.reRegistrationScannedAt);
+      return matchesQuery && matchesVerification && matchesUpload && matchesReregistration;
     });
-  }, [tierRegistrations, query, verificationFilter, reregistrationFilter]);
+  }, [tierRegistrations, query, verificationFilter, uploadFilter, reregistrationFilter]);
 
   const openPreview = async (registration) => {
     setPreview(null);
@@ -205,14 +209,15 @@ export default function RegistrationManagement({
   const rejectReregistration = (registrationId) => updateReregistration(registrationId, "REJECTED");
 
   const exportCsv = () => {
-    const header = ["Nomor Tampil", "Nama Sekolah", "Nama Tim", "Tingkatan", "Status Verifikasi", "Status Daftar Ulang"];
+    const header = ["Nomor Tampil", "Nama Sekolah", "Nama Tim", "Tingkatan", "Status Verifikasi", "Status Upload Berkas", "Status Daftar Ulang"];
     const rows = visibleRegistrations.map((registration, index) => [
       registration.scoringNumber || index + 1,
       registration.user?.institution || "",
       registration.teamName || registration.participantName,
       selectedTier?.name || registration.tierName || "",
       registrationStatusText(registration.status),
-      reregistrationStatusText(registration.reRegistrationStatus)
+      uploadStatusText(registration.reRegistrationStatus),
+      registration.reRegistrationScannedAt ? "Sudah Daftar Ulang" : "Belum Daftar Ulang"
     ]);
     const csv = [header, ...rows].map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
@@ -294,8 +299,11 @@ export default function RegistrationManagement({
           <select className="!min-h-12 min-w-0 md:!min-h-11 sm:min-w-[160px] sm:flex-1" aria-label="Filter status verifikasi" value={verificationFilter} onChange={(event) => setVerificationFilter(event.target.value)}>
             <option value="ALL">Status Verifikasi: Semua</option><option value="VERIFIED">Sudah Terverifikasi</option><option value="PENDING">Menunggu Verifikasi</option><option value="REJECTED">Ditolak</option>
           </select>
+          <select className="!min-h-12 min-w-0 md:!min-h-11 sm:min-w-[160px] sm:flex-1" aria-label="Filter status upload berkas" value={uploadFilter} onChange={(event) => setUploadFilter(event.target.value)}>
+            <option value="ALL">Status Upload Berkas: Semua</option><option value="APPROVED">Disetujui</option><option value="PENDING">Menunggu</option><option value="REJECTED">Ditolak</option><option value="NOT_UPLOADED">Belum Upload</option>
+          </select>
           <select className="!min-h-12 min-w-0 md:!min-h-11 sm:min-w-[160px] sm:flex-1" aria-label="Filter status daftar ulang" value={reregistrationFilter} onChange={(event) => setReregistrationFilter(event.target.value)}>
-            <option value="ALL">Status Daftar Ulang: Semua</option><option value="DONE">Sudah Daftar Ulang</option><option value="PENDING">Menunggu Persetujuan</option><option value="NOT_DONE">Belum Daftar Ulang</option>
+            <option value="ALL">Status Daftar Ulang: Semua</option><option value="DONE">Sudah Daftar Ulang · QR Terpindai</option><option value="NOT_DONE">Belum Daftar Ulang · QR Belum Dipindai</option>
           </select>
           <ActionButton variant="accent" size="sm" className="shrink-0 whitespace-nowrap" onClick={exportCsv}><Download size={16} /> Unduh CSV</ActionButton>
           <ActionButton variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" disabled={busy} onClick={refreshRegistrations}><RefreshCw size={16} className={busy ? "is-spinning" : ""} /> Muat ulang</ActionButton>
@@ -305,16 +313,17 @@ export default function RegistrationManagement({
       {!busy && visibleRegistrations.length
         ? <div className="registration-participant-list !gap-0 !overflow-hidden !rounded-none !border !border-slate-200/80 dark:!border-white/10 [&_.registration-participant-card]:!rounded-none [&_.registration-participant-card]:!border-0 [&_.registration-participant-card]:!border-b [&_.registration-participant-card]:!border-slate-100 [&_.registration-participant-card]:!shadow-none dark:[&_.registration-participant-card]:!border-white/10 [&_.registration-participant-card:last-child]:!border-b-0">{visibleRegistrations.map((registration) => {
           const number = registration.scoringNumber || tierRegistrations.indexOf(registration) + 1;
-          const school = registration.user?.institution || "Nama sekolah belum tersedia";
+          const school = registration.user?.institution || registration.teamName || registration.participantName || "Nama sekolah belum tersedia";
           const reregApproved = registration.reRegistrationStatus === "APPROVED";
           return <article className="registration-participant-card" key={registration.id}>
             <div className="registration-display-number"><strong>{String(number).padStart(2, "0")}</strong><small>Nomor Tampil</small></div>
             <div className="registration-team-logo">{registration.teamLogoUrl ? <img src={registration.teamLogoUrl} alt={`Logo ${registration.teamName || school}`} loading="lazy" decoding="async" /> : <Users size={26} />}</div>
-            <div className="registration-team-identity"><div className="flex min-w-0 items-start justify-between gap-2"><strong className="line-clamp-2">{school}</strong><span className={`registration-status-badge inline-flex shrink-0 md:hidden ${registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{registrationStatusText(registration.status)}</span></div><span className="line-clamp-2">{registration.teamName || registration.participantName}</span><span className="registration-tier-date-badge"><CalendarDays size={12} />{selectedTier?.competitionDate || "Tanggal belum ditentukan"}</span></div>
-            <div className="registration-status-column registration-verification-column"><span className="hidden md:inline">Status Verifikasi</span><strong className={`registration-status-badge hidden md:inline-flex ${registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{registration.status === "APPROVED" ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{registrationStatusText(registration.status)}</strong>
+            <div className="registration-team-identity"><strong className="line-clamp-2">{school}</strong><span className="line-clamp-2">{registration.teamName || registration.participantName}</span><span className="registration-tier-date-badge"><CalendarDays size={12} />{selectedTier?.competitionDate || "Tanggal belum ditentukan"}</span></div>
+            <div className="registration-status-column registration-verification-column"><span>Status Verifikasi</span><strong className={`registration-status-badge ${registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{registration.status === "APPROVED" ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{registrationStatusText(registration.status)}</strong>
               {registration.status === "APPROVED" && registration.updatedAt && <small>Terdaftar {dateLabel(registration.createdAt)}</small>}
             </div>
-            <div className="registration-status-column registration-reregistration-column"><span>Daftar Ulang</span><strong className={`registration-status-badge ${reregApproved ? "is-approved" : registration.reRegistrationStatus === "REJECTED" ? "is-rejected" : "is-pending"}`}>{reregApproved ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{reregistrationStatusText(registration.reRegistrationStatus)}</strong></div>
+            <div className="registration-status-column registration-upload-column"><span>Status Upload Berkas</span><strong className={`registration-status-badge ${reregApproved ? "is-approved" : registration.reRegistrationStatus === "REJECTED" ? "is-rejected" : "is-pending"}`}>{reregApproved ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{uploadStatusText(registration.reRegistrationStatus)}</strong></div>
+            <div className="registration-status-column registration-reregistration-column"><span>Status Daftar Ulang</span><strong className={`registration-status-badge ${registration.reRegistrationScannedAt ? "is-approved" : "is-pending"}`}>{registration.reRegistrationScannedAt ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{registration.reRegistrationScannedAt ? "Sudah Daftar Ulang" : "Belum Daftar Ulang"}</strong>{registration.reRegistrationScannedAt && <small>Dipindai {dateLabel(registration.reRegistrationScannedAt)}</small>}</div>
             <div className="registration-card-actions ui-card-actions">
               {registration.status !== "APPROVED" && <IconButton icon={Check} label={`Verifikasi ${registration.teamName || registration.participantName}`} variant="approve" disabled={busy} onClick={() => updateRegistration(registration.id, "APPROVED")} />}
               {registration.status === "PENDING" && <IconButton icon={X} label={`Tolak pendaftaran ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => updateRegistration(registration.id, "REJECTED")} />}
@@ -370,7 +379,7 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
             <div><dt>Tanggal Perlombaan</dt><dd>{registration.competitionDate || "—"}</dd></div>
             <div><dt>Pelatih/Official</dt><dd>{registration.coachName || supportingPeople}{registration.contactWhatsApp ? ` (${registration.contactWhatsApp})` : participant.phone ? ` (${participant.phone})` : ""}</dd></div>
             <div><dt>Status</dt><dd className={registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}>{registrationStatusText(registration.status)}</dd></div>
-            <div><dt>Daftar Ulang</dt><dd>{reregistrationStatusText(displayedReregistrationStatus)}</dd></div>
+            <div><dt>Status Upload Berkas</dt><dd>{uploadStatusText(displayedReregistrationStatus)}</dd></div>
             <div><dt>Nama penanggung jawab</dt><dd>{registration.participantName || "—"}</dd></div>
             <div><dt>Email / WhatsApp</dt><dd>{participant.email || "—"}{participant.phone ? ` / ${participant.phone}` : ""}</dd></div>
             <div><dt>Nomor Tampil</dt><dd>{registration.scoringNumber || "Belum ditentukan"}</dd></div>
@@ -410,7 +419,7 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
         </section>
 
         {reRegistrationRequest && <section className="registration-detail-block">
-          <div className="registration-rereg-title"><h3>Data Daftar Ulang yang Diajukan</h3><span className={`registration-status-badge ${reRegistrationRequest.status === "APPROVED" ? "is-approved" : reRegistrationRequest.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{reRegistrationRequest.status === "PENDING" ? "Menunggu Persetujuan" : reRegistrationRequest.status === "REJECTED" ? "Pengajuan Ditolak" : reregistrationStatusText(reRegistrationRequest.status)}</span></div>
+          <div className="registration-rereg-title"><h3>Data Daftar Ulang yang Diajukan</h3><span className={`registration-status-badge ${reRegistrationRequest.status === "APPROVED" ? "is-approved" : reRegistrationRequest.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{uploadStatusText(reRegistrationRequest.status)}</span></div>
           {reRegistrationRequest.updatedAt && <p className="registration-update-date">Terakhir diperbarui {new Date(reRegistrationRequest.updatedAt).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })}</p>}
           {reRegistrationRequest.rosterMembers?.length
             ? <div className="registration-rereg-roster">{reRegistrationRequest.rosterMembers.map((member, index) => <article key={member.id || index}>
@@ -423,7 +432,7 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
             : <p className="registration-no-data">Data personil daftar ulang tidak tersedia.</p>}
         </section>}
       </div>
-      <footer className="registration-modal-footer"><span>Status Daftar Ulang: <strong>{reregistrationStatusText(displayedReregistrationStatus)}</strong></span>
+      <footer className="registration-modal-footer"><span>Status Upload Berkas: <strong>{uploadStatusText(displayedReregistrationStatus)}</strong></span>
         <button type="button" className="registration-secondary-button" onClick={onClose}>Tutup</button>
         {!reregApproved && <button type="button" className="registration-approve-button" disabled={busy} onClick={() => onApproveReregistration(registration.id)}><CheckCircle2 size={16} />Approve Daftar Ulang Sekarang</button>}
         {reRegistrationRequest?.status === "PENDING" && <button type="button" className="registration-secondary-button !text-rose-700 dark:!text-rose-300" disabled={busy} onClick={() => onRejectReregistration(registration.id)}><X size={16} />Tolak Daftar Ulang</button>}

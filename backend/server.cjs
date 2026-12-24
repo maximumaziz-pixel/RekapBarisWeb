@@ -4541,7 +4541,7 @@ app.post("/api/scan/re-registration", requireAuth, asyncRoute(async (req, res) =
   }
   res.json({
     valid: true,
-    message: "QR daftar ulang valid dan berhasil dipindai.",
+    message: `Daftar ulang berhasil untuk ${registration.user?.institution || registration.teamName || registration.participantName} pada event ${registration.event.name}.`,
     registration: {
       id: registration.id,
       teamName: registration.teamName || registration.participantName,
@@ -6916,6 +6916,7 @@ app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req
       teamLogoKey: true,
       status: true,
       reregisteredAt: true,
+      reRegistrationScannedAt: true,
       createdAt: true,
       user: { select: { name: true, email: true, phone: true, institution: true, eventName: true } },
       rosterMembers: { select: { id: true } },
@@ -6943,7 +6944,8 @@ app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req
     hasPaymentProof: Boolean(paymentProofKey),
     teamLogoUrl: teamLogoKey ? `/api/admin/registrations/${encodeURIComponent(registration.id)}/files/${encodeURIComponent(teamLogoKey)}` : "",
     rosterCount: rosterMembers.length,
-    reRegistrationStatus: registration.reregisteredAt ? "APPROVED" : reRegistrationRequest?.status || null
+    reRegistrationStatus: registration.reregisteredAt ? "APPROVED" : reRegistrationRequest?.status || null,
+    reRegistrationScannedAt: registration.reRegistrationScannedAt
   })) });
 }));
 
