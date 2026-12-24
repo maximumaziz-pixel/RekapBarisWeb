@@ -101,6 +101,7 @@ export default function AssignJudgeModal({
   const [selectedCategories, setSelectedCategories] = useState([]);
   const [assignmentRows, setAssignmentRows] = useState([]);
   const [openCategoryDropdown, setOpenCategoryDropdown] = useState("");
+  const [categoryDropdownOpensUp, setCategoryDropdownOpensUp] = useState(false);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [loadingAssignment, setLoadingAssignment] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -276,7 +277,7 @@ export default function AssignJudgeModal({
       {!loadingAssignment && !judges.length && <p>Belum ada akun Dewan Juri aktif dan terverifikasi.</p>}
       {judges.length > 0 && <>
         <div className="assign-judge-inline-head"><span><UsersRound size={15} /> Daftar Juri</span><span><ListIcon /> Bagian Penilaian</span></div>
-        {assignmentRows.map((row) => <div className="assign-judge-inline-row" key={row.id}>
+        {assignmentRows.map((row) => <div className={`assign-judge-inline-row${openCategoryDropdown === row.id ? " has-open-category-dropdown" : ""}`} key={row.id}>
           <label className="scoring-config-field"><span className="visually-hidden">Pilih juri</span>
             <span className="assign-judge-inline-select"><UserRound size={16} aria-hidden="true" />
               <select value={row.judgeId} disabled={saving} onChange={(event) => setAssignmentRows((current) => current.map((item) =>
@@ -295,29 +296,41 @@ export default function AssignJudgeModal({
               aria-expanded={openCategoryDropdown === row.id}
               aria-label="Pilih bagian penilaian"
               disabled={saving}
-              onClick={() => setOpenCategoryDropdown((current) => current === row.id ? "" : row.id)}
+              onClick={(event) => {
+                if (openCategoryDropdown === row.id) {
+                  setOpenCategoryDropdown("");
+                  return;
+                }
+                const triggerBounds = event.currentTarget.getBoundingClientRect();
+                const spaceBelow = window.innerHeight - triggerBounds.bottom - 84;
+                const spaceAbove = triggerBounds.top - 60;
+                setCategoryDropdownOpensUp(spaceBelow < 360 && spaceAbove > spaceBelow);
+                setOpenCategoryDropdown(row.id);
+              }}
             >
               <span>{row.categories?.length
                 ? selectableCategories.filter((category) => row.categories.includes(category.id)).map((category) => category.label).join(", ")
                 : "Pilih bagian penilaian"}</span>
               <ChevronDown size={16} aria-hidden="true" />
             </button>
-            {openCategoryDropdown === row.id && <div className="assign-judge-multiselect-options" role="group" aria-label="Bagian penilaian">
-              {selectableCategories.map((category) => <label key={category.id}>
-                <input
-                  type="checkbox"
-                  checked={row.categories?.includes(category.id) || false}
-                  disabled={saving}
-                  onChange={() => setAssignmentRows((current) => current.map((item) => item.id !== row.id ? item : ({
-                    ...item,
-                    categories: item.categories?.includes(category.id)
-                      ? item.categories.filter((value) => value !== category.id)
-                      : [...(item.categories || []), category.id]
-                  })))}
-                />
-                <category.icon size={15} aria-hidden="true" />
-                <span>{category.label}</span>
-              </label>)}
+            {openCategoryDropdown === row.id && <div className={`assign-judge-multiselect-options${categoryDropdownOpensUp ? " is-open-up" : ""}`} role="group" aria-label="Bagian penilaian">
+              <div className="assign-judge-multiselect-list">
+                {selectableCategories.map((category) => <label key={category.id}>
+                  <input
+                    type="checkbox"
+                    checked={row.categories?.includes(category.id) || false}
+                    disabled={saving}
+                    onChange={() => setAssignmentRows((current) => current.map((item) => item.id !== row.id ? item : ({
+                      ...item,
+                      categories: item.categories?.includes(category.id)
+                        ? item.categories.filter((value) => value !== category.id)
+                        : [...(item.categories || []), category.id]
+                    })))}
+                  />
+                  <category.icon size={15} aria-hidden="true" />
+                  <span>{category.label}</span>
+                </label>)}
+              </div>
               <button
                 className="button button-primary button-small assign-judge-category-confirm"
                 type="button"

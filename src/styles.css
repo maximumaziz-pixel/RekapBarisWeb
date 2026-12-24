@@ -4065,19 +4065,33 @@ optgroup {
 
 .assign-judge-multiselect-options {
   position: absolute;
-  z-index: 20;
+  z-index: 50;
   top: calc(100% + 5px);
   right: 0;
   left: 0;
-  display: grid;
-  gap: 3px;
-  max-height: 220px;
-  overflow-y: auto;
+  display: flex;
+  max-height: calc(100vh - 112px);
+  max-height: calc(100dvh - 112px);
+  flex-direction: column;
   padding: 6px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 9px;
   box-shadow: 0 12px 28px rgb(15 40 65 / .16);
+}
+
+.assign-judge-multiselect-options.is-open-up {
+  top: auto;
+  bottom: calc(100% + 5px);
+}
+
+.assign-judge-multiselect-list {
+  min-height: 0;
+  max-height: 280px;
+  max-height: min(280px, calc(100vh - 204px));
+  max-height: min(280px, calc(100dvh - 204px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .assign-judge-multiselect-options label {
@@ -4100,6 +4114,31 @@ optgroup {
   width: 15px;
   height: 15px;
   accent-color: var(--green);
+}
+
+.assign-judge-inline-row.has-open-category-dropdown {
+  position: relative;
+  z-index: 40;
+}
+
+.assign-judge-category-confirm {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  flex: 0 0 auto;
+  margin-top: 5px;
+  background: var(--green);
+  box-shadow: 0 -5px 10px var(--surface);
+}
+
+.scoring-config-fullscreen-content,
+.scoring-config-fullscreen-content > .scoring-module,
+.scoring-module,
+.scoring-wizard,
+.scoring-wizard-step,
+.scoring-wizard-panel,
+.assign-judge-inline {
+  overflow: visible;
 }
 
 .dark .scoring-config-tier-row.is-selected,
