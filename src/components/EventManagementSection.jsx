@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, CalendarDays, Download, Eye, FileText, MapPin, Pencil, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, CalendarDays, Download, Eye, FileText, ImagePlus, MapPin, Pencil, Plus, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "../utils/eventDates.js";
 import DateInput from "./DateInput.jsx";
 import EventRowCard from "./EventRowCard.jsx";

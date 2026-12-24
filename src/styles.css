@@ -9108,7 +9108,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 }
 
 .registration-card-actions > .ui-icon-button {
-  width: auto;
+  width: 40px;
   min-width: 40px;
   flex: 0 0 auto;
   padding: 0;
@@ -9128,7 +9128,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 }
 
 .registration-file-actions.ui-card-actions > .ui-icon-button {
-  width: auto;
+  width: 40px;
   min-width: 40px;
   padding: 0;
 }
@@ -9231,7 +9231,10 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 @media (pointer: coarse) {
   .registration-card-actions > .ui-icon-button,
   .registration-file-actions.ui-card-actions > .ui-icon-button {
+    width: 44px;
+    height: 44px;
     min-width: 44px;
+    min-height: 44px;
   }
 }
 

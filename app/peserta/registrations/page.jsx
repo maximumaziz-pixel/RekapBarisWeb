@@ -119,6 +119,7 @@ export default function ParticipantRegistrationsPage() {
               active={isExpanded}
               className={`participant-registration-expand-button${isExpanded ? ' is-expanded' : ''}`}
               type="button"
+              aria-expanded={isExpanded}
               onClick={() => setExpanded((current) => ({ ...current, [item.id]: !isExpanded }))}
             />}
             footer={<>

@@ -39,6 +39,7 @@ export default function IconButton({
   disabled = false,
   active = false,
   className = "",
+  "aria-expanded": ariaExpanded,
 }) {
   if (typeof label !== "string" || !label.trim()) {
     throw new Error("IconButton requires a non-empty label.");
@@ -86,6 +87,7 @@ export default function IconButton({
       className={classes}
       aria-label={label}
       title={label}
+      aria-expanded={typeof ariaExpanded === "boolean" ? ariaExpanded : undefined}
       onClick={handleClick}
       disabled={disabled}
     >

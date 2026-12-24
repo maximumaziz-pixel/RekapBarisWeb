@@ -5474,6 +5474,10 @@ html body .participant-app .participant-ranking-grid {
     flex-basis: 100%;
   }
 
+  html body .participant-app .participant-dashboard-page .participant-joined-actions > .participant-joined-score-button {
+    margin-left: auto;
+  }
+
   html body .participant-app .participant-history-page.participant-history-selection .participant-history-team-option {
     min-width: 100%;
     flex-basis: 100%;
