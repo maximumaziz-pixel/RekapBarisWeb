@@ -170,11 +170,11 @@ export default function TicketingPage() {
     .filter((participant) => selectedTierId && participant.tierId === selectedTierId)
   ), [eventDetail, selectedTierId]);
   const total = (selectedTicket?.price || 0) * quantity;
-  const usesManualQris = [
-    eventDetail?.ticketingPaymentMode,
-    eventDetail?.ticketingConfiguration?.paymentMode,
-    eventDetail?.ticketingConfiguration?.[0]?.paymentMode,
-  ].some((mode) => typeof mode === 'string' && mode.toUpperCase() === 'QRIS_MANUAL');
+  const ticketingPaymentMode = eventDetail?.ticketingPaymentMode
+    ?? eventDetail?.ticketingConfiguration?.paymentMode
+    ?? eventDetail?.ticketingConfiguration?.[0]?.paymentMode
+    ?? eventDetail?.ticketingConfiguration?.ticketingPaymentMode;
+  const usesManualQris = ticketingPaymentMode !== 'MIDTRANS';
   const qrisImageUrl = eventDetail?.ticketingQrisImageUrl || '/qris/qris-voting.png';
 
   async function checkout(event) {

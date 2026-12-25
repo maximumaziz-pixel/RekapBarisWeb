@@ -460,9 +460,13 @@ const passwordSchema = z.string().refine(isStrongPassword, {
 });
 
 async function requireMidtrans() {
-  if (!process.env.MIDTRANS_SERVER_KEY || !process.env.MIDTRANS_CLIENT_KEY) {
+  if (!isMidtransConfigured()) {
     throw apiError(503, "Pembayaran belum dikonfigurasi. Silakan hubungi penyelenggara.");
   }
+}
+
+function isMidtransConfigured() {
+  return Boolean(process.env.MIDTRANS_SERVER_KEY && process.env.MIDTRANS_CLIENT_KEY);
 }
 
 const loginIpLimiter = rateLimit({
@@ -2645,16 +2649,20 @@ function getTicketingSettings(event) {
 }
 
 function getVotingPaymentMode(event) {
-  return [event?.votingConfiguration?.paymentMode, event?.votingConfiguration?.votingPaymentMode]
-    .some((mode) => typeof mode === "string" && mode.toUpperCase() === "QRIS_MANUAL")
+  const modes = [event?.votingConfiguration?.paymentMode, event?.votingConfiguration?.votingPaymentMode];
+  return modes.some((mode) => typeof mode === "string" && mode.toUpperCase() === "QRIS_MANUAL")
+    || !modes.some((mode) => typeof mode === "string" && mode.toUpperCase() === "MIDTRANS")
+    || !isMidtransConfigured()
     ? "QRIS_MANUAL"
     : "MIDTRANS";
 }
 
 function getTicketingPaymentMode(event) {
   const settings = getTicketingSettings(event);
-  return [settings.paymentMode, settings.ticketingPaymentMode]
-    .some((mode) => typeof mode === "string" && mode.toUpperCase() === "QRIS_MANUAL")
+  const modes = [settings.paymentMode, settings.ticketingPaymentMode];
+  return modes.some((mode) => typeof mode === "string" && mode.toUpperCase() === "QRIS_MANUAL")
+    || !modes.some((mode) => typeof mode === "string" && mode.toUpperCase() === "MIDTRANS")
+    || !isMidtransConfigured()
     ? "QRIS_MANUAL"
     : "MIDTRANS";
 }
@@ -8168,7 +8176,7 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedE
         ...category,
         ticketingEnabled: enabled,
         ...(index === 0 ? {
-          paymentMode: input.paymentMode ?? currentSettings.paymentMode ?? "MIDTRANS",
+          paymentMode: input.paymentMode ?? currentSettings.paymentMode ?? "QRIS_MANUAL",
           qrisImageUrl: input.qrisImageUrl ?? currentSettings.qrisImageUrl ?? "/qris/qris-voting.png",
           qrisMerchantName: input.qrisMerchantName ?? currentSettings.qrisMerchantName ?? "",
           qrisInstructions: input.qrisInstructions ?? currentSettings.qrisInstructions ?? ""

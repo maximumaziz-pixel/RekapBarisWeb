@@ -26,7 +26,7 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
   const [currentTime, setCurrentTime] = useState(Date.now());
   const [price, setPrice] = useState("1000");
   const [featureEnabled, setFeatureEnabled] = useState(true);
-  const [paymentMode, setPaymentMode] = useState("MIDTRANS");
+  const [paymentMode, setPaymentMode] = useState("QRIS_MANUAL");
   const [qrisImageUrl, setQrisImageUrl] = useState("/qris/qris-voting.png");
   const [qrisMerchantName, setQrisMerchantName] = useState("");
   const [qrisInstructions, setQrisInstructions] = useState("");
@@ -73,7 +73,7 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
       setAssignments(roster);
       setVotesByRegistration(config.votesByRegistration || {});
       setFeatureEnabled(config.enabled !== false);
-      setPaymentMode(config.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS");
+      setPaymentMode(config.paymentMode === "MIDTRANS" ? "MIDTRANS" : "QRIS_MANUAL");
       setQrisImageUrl(config.qrisImageUrl || "/qris/qris-voting.png");
       setQrisMerchantName(config.qrisMerchantName || "");
       setQrisInstructions(config.qrisInstructions || "");

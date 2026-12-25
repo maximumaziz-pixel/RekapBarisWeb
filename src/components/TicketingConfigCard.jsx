@@ -18,7 +18,7 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
   const [summary, setSummary] = useState(null);
   const [ticketsByRegistration, setTicketsByRegistration] = useState({});
   const [featureEnabled, setFeatureEnabled] = useState(true);
-  const [paymentMode, setPaymentMode] = useState("MIDTRANS");
+  const [paymentMode, setPaymentMode] = useState("QRIS_MANUAL");
   const [qrisImageUrl, setQrisImageUrl] = useState("/qris/qris-voting.png");
   const [qrisMerchantName, setQrisMerchantName] = useState("");
   const [qrisInstructions, setQrisInstructions] = useState("");
@@ -55,7 +55,7 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
       setTierId("");
       setCategories(config.categories?.length ? config.categories : [initialCategory()]);
       setFeatureEnabled(config.enabled !== false);
-      setPaymentMode(config.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS");
+      setPaymentMode(config.paymentMode === "MIDTRANS" ? "MIDTRANS" : "QRIS_MANUAL");
       setQrisImageUrl(config.qrisImageUrl || "/qris/qris-voting.png");
       setQrisMerchantName(config.qrisMerchantName || "");
       setQrisInstructions(config.qrisInstructions || "");
@@ -165,7 +165,7 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
         method: "PUT",
         body: JSON.stringify({ paymentMode, qrisImageUrl, qrisMerchantName, qrisInstructions })
       });
-      setPaymentMode(result.paymentMode === "QRIS_MANUAL" ? "QRIS_MANUAL" : "MIDTRANS");
+      setPaymentMode(result.paymentMode === "MIDTRANS" ? "MIDTRANS" : "QRIS_MANUAL");
       setNotice("Pengaturan pembayaran E-Tiketing tersimpan.");
     } catch (saveError) {
       setError(saveError.message);
