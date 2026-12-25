@@ -19,7 +19,7 @@ function registerStatusRoute(app, dependencies) {
   new Function(
     "app", "requireAuth", "asyncRoute", "parse", "z", "apiError", "isStaffRole",
     "isOrganizerRole", "hasEventStaffPermission", "crypto", "notifyRegistrationStatusNonBlocking",
-    "prisma", declaration
+    "prisma", "console", declaration
   )(
     app,
     (req, _res, next) => { req.user = { id: "admin-1", role: "ADMIN" }; next(); },
@@ -36,7 +36,8 @@ function registerStatusRoute(app, dependencies) {
     async () => false,
     crypto,
     () => {},
-    dependencies.prisma
+    dependencies.prisma,
+    dependencies.console || console
   );
 }
 
@@ -91,4 +92,27 @@ test("registration verification selects the timestamp used to issue a receipt nu
   ]);
   const body = await response.json();
   assert.match(body.registration.receiptNumber, /\/000004$/);
+});
+
+test("registration verification logs unexpected transaction errors before returning a server error", async (t) => {
+  const failure = new Error("unexpected database failure");
+  const logged = [];
+  const app = express();
+  app.use(express.json());
+  registerStatusRoute(app, {
+    prisma: { $transaction: async () => { throw failure; } },
+    console: { error: (...args) => logged.push(args) }
+  });
+  app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
+  const server = app.listen(0);
+  t.after(() => server.close());
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/admin/registrations/registration-1/status`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ status: "APPROVED" })
+  });
+
+  assert.equal(response.status, 500);
+  assert.deepEqual(logged, [["[admin registration status]", failure]]);
 });

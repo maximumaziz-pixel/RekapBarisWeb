@@ -8855,6 +8855,7 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
       });
     }, { isolationLevel: "Serializable" });
   } catch (error) {
+    console.error("[admin registration status]", error);
     if (error.code === "P2034") throw apiError(409, "Kuota event sedang diperbarui oleh proses lain. Muat ulang pendaftar lalu coba kembali.");
     throw error;
   }
