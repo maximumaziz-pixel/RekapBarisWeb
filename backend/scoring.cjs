@@ -287,17 +287,18 @@ function scoringSummary(event) {
       )
     };
   });
-  const formulaRankings = (Array.isArray(configuration?.settings?.scoreFormula?.formulas)
+  const configuredFormulas = (Array.isArray(configuration?.settings?.scoreFormula?.formulas)
     ? configuration.settings.scoreFormula.formulas
     : [])
-    .filter((formula) => formula.type && formula.type !== finalFormula?.type
-      && !["nilai akhir", "total nilai", "keseluruhan"].includes(String(formula.type).trim().toLocaleLowerCase("id-ID"))
-      && Array.isArray(formula.terms) && formula.terms.length > 0)
+    .filter((formula) => typeof formula.type === "string" && formula.type.trim())
+    .sort((left, right) => Number(right.type === finalFormula?.type) - Number(left.type === finalFormula?.type));
+  const formulaRankings = configuredFormulas
     .map((formula) => {
-      const categoryIds = [...new Set(formula.terms
+      const categoryIds = [...new Set((Array.isArray(formula.terms) ? formula.terms : [])
         .filter((term) => term.kind === "category" && typeof term.value === "string")
         .map((term) => term.value))];
-      const scoreForFormula = (participant) => formula.terms.reduce((sum, term) => {
+      const isFinalFormula = formula.type === finalFormula?.type;
+      const scoreForFormula = (participant) => (Array.isArray(formula.terms) ? formula.terms : []).reduce((sum, term) => {
         const value = term.kind === "penalty" && term.value === "total"
           ? participant.penaltyTotal
           : term.kind === "category"
@@ -305,21 +306,26 @@ function scoringSummary(event) {
             : 0;
         return sum + (term.operator === "-" || term.kind === "penalty" ? -value : value);
       }, 0);
-      const formulaTieBreaker = configuredTieBreaker(formula.type, undefined);
+      const formulaTieBreaker = configuredTieBreaker(
+        formula.type,
+        isFinalFormula ? tieBreakers.overall : undefined
+      );
       return {
-        id: `formula:${formula.type}`,
+        id: isFinalFormula ? "overall" : `formula:${formula.type}`,
         name: formula.type,
         formulaType: formula.type,
         categoryIds,
         enabled: true,
         comparisonLabel: comparisonLabelFor(formulaTieBreaker),
         comparisonTypes: (Array.isArray(formulaTieBreaker) ? formulaTieBreaker : [formulaTieBreaker]).map((item) => item?.type || "score"),
-        participants: rankByValue(
-          participants,
-          scoreForFormula,
-          (participant) => participant.complete,
-          formulaTieBreaker
-        )
+        participants: isFinalFormula
+          ? rankedParticipants
+          : rankByValue(
+            participants,
+            scoreForFormula,
+            (participant) => participant.complete,
+            formulaTieBreaker
+          )
       };
     });
   const rankings = [...rankGroups.map((group) => {
@@ -343,7 +349,7 @@ function scoringSummary(event) {
       },
       tieBreaker
     )
-  }; }), ...categoryRankings, ...formulaRankings, {
+  }; }), ...categoryRankings, ...formulaRankings, ...(finalFormula ? [] : [{
     id: "overall",
     name: "NILAI AKHIR KESELURUHAN",
     categoryIds: Array.isArray(finalFormula?.terms)
@@ -353,7 +359,7 @@ function scoringSummary(event) {
     comparisonLabel: comparisonLabelFor(tieBreakers.overall),
     comparisonTypes: [tieBreakers.overall?.type || "score"],
     participants: rankedParticipants
-  }];
+  }])];
   return {
     participants: rankedParticipants,
     masterParticipants,

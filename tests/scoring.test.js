@@ -331,6 +331,31 @@ test("overall standings remain available without the publication approval flag",
   assert.equal(rankings.find((ranking) => ranking.id === "overall").enabled, true);
 });
 
+test("configured Nilai Akhir is included first in formula rankings with its configured label", () => {
+  const event = eventFixture();
+  event.scoringConfiguration.settings.scoreFormula = {
+    formulas: [
+      {
+        type: "PBB Terbaik",
+        terms: [{ kind: "category", value: "pbb-category", operator: "+" }]
+      },
+      {
+        type: "Nilai Akhir",
+        terms: [
+          { kind: "category", value: "pbb-category", operator: "+" },
+          { kind: "category", value: "costume-category", operator: "+" }
+        ]
+      }
+    ]
+  };
+
+  const formulaRankings = scoringSummary(event).rankings.filter((ranking) => ranking.formulaType);
+  assert.deepEqual(formulaRankings.map((ranking) => ranking.name), ["Nilai Akhir", "PBB Terbaik"]);
+  assert.equal(formulaRankings[0].id, "overall");
+  assert.equal(formulaRankings[0].formulaType, "Nilai Akhir");
+  assert.equal(formulaRankings[1].id, "formula:PBB Terbaik");
+});
+
 test("configured categories and formulas produce independent ranked scoreboards", () => {
   const event = eventFixture();
   event.scoringConfiguration.penalties = [{ id: "line", name: "Injak garis", value: 25 }];

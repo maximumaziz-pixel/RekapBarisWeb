@@ -5931,7 +5931,7 @@ app.get("/api/results", publicResultsLimiter, publicResultCache, asyncRoute(asyn
           tierName: scoringEvent.activeTier.name,
           total: participant.rankingTotal
         }))
-    })).filter((ranking) => Boolean(ranking.formulaType) && ranking.participants.length > 0)
+    })).filter((ranking) => Boolean(ranking.formulaType))
   });
 }));
 

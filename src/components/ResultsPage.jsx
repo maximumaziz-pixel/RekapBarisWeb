@@ -35,7 +35,7 @@ export default function ResultsPage({ onHome, id }) {
   const selectedEvent = events.find((event) => event.id === route.eventId);
   const selectedTier = selectedEvent?.tiers?.find((tier) => tier.id === route.tierId);
   const leaderboardRankings = (result?.rankings || [])
-    .filter((ranking) => Boolean(ranking.formulaType) && ranking.participants?.length);
+    .filter((ranking) => Boolean(ranking.formulaType));
   const activeRanking = leaderboardRankings.find((ranking) => ranking.id === activeRankingId)
     || leaderboardRankings[0];
   const stage = route.mode ? "result" : route.tierId ? "choices" : route.eventId ? "tiers" : "events";
