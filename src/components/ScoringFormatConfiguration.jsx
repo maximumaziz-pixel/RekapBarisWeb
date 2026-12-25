@@ -42,6 +42,7 @@ const BufferedInput = memo(function BufferedInput({
   as: Element = "input",
   value,
   onValueChange,
+  sanitizeValue,
   onBlur,
   ...props
 }) {
@@ -80,7 +81,7 @@ const BufferedInput = memo(function BufferedInput({
     {...props}
     value={buffer}
     onChange={(event) => {
-      const nextValue = event.target.value;
+      const nextValue = sanitizeValue ? sanitizeValue(event.target.value) : event.target.value;
       bufferRef.current = nextValue;
       setBuffer(nextValue);
       if (timerRef.current) window.clearTimeout(timerRef.current);
@@ -1303,7 +1304,7 @@ export default function ScoringFormatConfiguration({
       const preview = Array.from({ length: Math.min(scale.columnCount, 16) }, (_, index) => scale.minScore + index * scale.increment);
       const location = activeStageGroup.subSections?.find((subSection) => subSection.items.includes(item));
       return <div className="scoring-config-item-row" key={`${activeStageCategory.id}:${item}`}>
-        <label className="scoring-config-field"><span className="visually-hidden">Item penilaian</span>
+        <label className="scoring-config-field scoring-config-item-name"><span className="scoring-config-mobile-label">Item penilaian</span>
           <BufferedInput value={item} maxLength="120" onValueChange={(name) => {
             updateCategory(activeStageCategory.id, (category) => ({
               ...category,
@@ -1320,29 +1321,31 @@ export default function ScoringFormatConfiguration({
               weights: { ...Object.fromEntries(Object.entries(category.weights).filter(([key]) => key !== item)), [name]: category.weights[item] }
             }));
           }} /></label>
-        <label className="scoring-config-field">Bagian
+        <label className="scoring-config-field scoring-config-item-section"><span className="scoring-config-mobile-label">Bagian</span>
           <select value={activeStageGroup.id} onChange={(event) => moveItem(item, event.target.value)}>
             {activeStageCategory.itemGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
           </select>
         </label>
-        <label className="scoring-config-field">Sub Bagian (Opsional)
+        <label className="scoring-config-field scoring-config-item-subsection"><span className="scoring-config-mobile-label">Sub Bagian (Opsional)</span>
           <select value={location?.id || ""} onChange={(event) => moveItem(item, activeStageGroup.id, event.target.value)}>
             <option value="">Tanpa Sub Bagian</option>
             {(activeStageGroup.subSections || []).map((subSection) => <option key={subSection.id} value={subSection.id}>{subSection.name}</option>)}
           </select>
         </label>
-        <label className="scoring-config-field"><span className="visually-hidden">Jumlah kolom</span>
-          <BufferedInput type="number" min="1" max="101" step="1" value={scale.columnCount} onValueChange={(value) => updateCategory(activeStageCategory.id, (category) => ({
+        <div className="scoring-config-scale-fields">
+          <label className="scoring-config-field"><span className="scoring-config-mobile-label">Jumlah kolom</span>
+            <BufferedInput className="scoring-config-compact-number" type="text" inputMode="numeric" pattern="[0-9]*" sanitizeValue={(value) => value.replace(/\D/g, "")} value={scale.columnCount} onValueChange={(value) => updateCategory(activeStageCategory.id, (category) => ({
             ...category, scoreScales: { ...category.scoreScales, [item]: { ...(category.scoreScales[item] || defaultScale()), columnCount: Number(value) || 1 } }
-          }))} /></label>
-        <label className="scoring-config-field"><span className="visually-hidden">Range angka antar kolom</span>
-          <BufferedInput type="number" min="1" max="100000" step="1" value={scale.increment} onValueChange={(value) => updateCategory(activeStageCategory.id, (category) => ({
+            }))} /></label>
+          <label className="scoring-config-field"><span className="scoring-config-mobile-label">Range angka antar kolom</span>
+            <BufferedInput className="scoring-config-compact-number" type="text" inputMode="numeric" pattern="[0-9]*" sanitizeValue={(value) => value.replace(/\D/g, "")} value={scale.increment} onValueChange={(value) => updateCategory(activeStageCategory.id, (category) => ({
             ...category, scoreScales: { ...category.scoreScales, [item]: { ...(category.scoreScales[item] || defaultScale()), increment: Number(value) || 1 } }
-          }))} /></label>
-        <label className="scoring-config-field"><span className="visually-hidden">Nilai terendah</span>
-          <BufferedInput type="number" min="0" max="100000" step="1" value={scale.minScore} onValueChange={(value) => updateCategory(activeStageCategory.id, (category) => ({
+            }))} /></label>
+          <label className="scoring-config-field"><span className="scoring-config-mobile-label">Nilai terendah</span>
+            <BufferedInput className="scoring-config-compact-number" type="text" inputMode="numeric" pattern="[0-9]*" sanitizeValue={(value) => value.replace(/\D/g, "")} value={scale.minScore} onValueChange={(value) => updateCategory(activeStageCategory.id, (category) => ({
             ...category, scoreScales: { ...category.scoreScales, [item]: { ...(category.scoreScales[item] || defaultScale()), minScore: Number(value) || 0 } }
-          }))} /></label>
+            }))} /></label>
+        </div>
         <div className="scoring-config-score-preview" aria-label={`Preview nilai untuk ${item}`}>{preview.map((value, index) => <span key={index}>{value}</span>)}</div>
         <div className="ui-card-actions">
           <IconButton icon={Trash2} variant="danger" label={`Hapus item ${item}`} onClick={() => removeItem(item)} />

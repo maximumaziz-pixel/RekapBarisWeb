@@ -3022,9 +3022,19 @@ textarea:focus-visible {
 .scoring-config-subsections > small { color: var(--muted); font-size: 11px; }
 .scoring-config-subsection-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .scoring-config-penalty-row { grid-template-columns: minmax(0, 1fr) minmax(130px, .5fr) auto; }
-.scoring-config-item-head, .scoring-config-item-row { grid-template-columns: minmax(130px, 1.1fr) minmax(110px, .8fr) minmax(120px, .9fr) minmax(80px, .5fr) minmax(100px, .65fr) minmax(95px, .55fr) minmax(180px, 1.2fr) auto; }
-.scoring-config-item-head { display: grid; gap: 8px; color: var(--muted); font-size: 11px; font-weight: 700; }
-.scoring-config-item-row .scoring-config-field input { min-width: 0; }
+.scoring-config-item-head, .scoring-config-item-row { grid-template-columns: minmax(170px, 1.3fr) minmax(125px, .95fr) minmax(145px, 1.1fr) 60px 60px 60px minmax(145px, 1.1fr) 36px; gap: 7px; }
+.scoring-config-item-head { display: grid; align-items: center; color: var(--muted); font-size: 11px; font-weight: 700; }
+.scoring-config-item-head > span { min-width: 0; }
+.scoring-config-item-row { min-width: 0; }
+.scoring-config-item-row > .scoring-config-field { display: flex; align-items: center; min-width: 0; }
+.scoring-config-item-row > .scoring-config-field > input,
+.scoring-config-item-row > .scoring-config-field > select { width: 100%; height: 40px; min-height: 40px; padding: 0 7px; }
+.scoring-config-mobile-label { display: none; }
+.scoring-config-scale-fields { display: contents; }
+.scoring-config-scale-fields > .scoring-config-field { display: flex; align-items: center; min-width: 0; }
+.scoring-config-item-row .scoring-config-scale-fields > .scoring-config-field > .scoring-config-compact-number { width: 60px; height: 40px; min-height: 40px; padding: 0 4px; text-align: center; }
+.scoring-config-item-row > .scoring-config-score-preview { min-width: 0; align-items: center; }
+.scoring-config-item-row > .ui-card-actions { display: flex; align-items: center; justify-content: center; }
 .scoring-config-score-preview { display: flex; flex-wrap: wrap; gap: 4px; }
 .scoring-config-score-preview span { padding: 5px 7px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 5px; font-size: 11px; }
 .scoring-wizard-formula-row { display: grid; grid-template-columns: minmax(140px, .8fr) minmax(0, 1.2fr) auto; align-items: center; gap: 9px; padding: 12px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 0; }
@@ -3060,8 +3070,26 @@ textarea:focus-visible {
   .scoring-config-tier-row { grid-template-columns: minmax(0, 1fr) minmax(100px, .8fr); }
   .scoring-config-tier-format { grid-column: 1 / -1; }
   .scoring-config-item-head { display: none; }
-  .scoring-config-item-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .scoring-config-score-preview { grid-column: 1 / -1; }
+  .scoring-config-item-row { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "item item" "section subsection" "scale scale" "preview preview" "actions actions"; align-items: start; }
+  .scoring-config-item-row > .scoring-config-field { display: grid; gap: 5px; align-content: start; }
+  .scoring-config-item-name { grid-area: item; }
+  .scoring-config-item-section { grid-area: section; }
+  .scoring-config-item-subsection { grid-area: subsection; }
+  .scoring-config-scale-fields { display: grid; grid-area: scale; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .scoring-config-scale-fields > .scoring-config-field { display: grid; gap: 5px; }
+  .scoring-config-item-row .scoring-config-scale-fields > .scoring-config-field > .scoring-config-compact-number { width: 100%; }
+  .scoring-config-mobile-label { display: block; min-height: 28px; color: var(--muted); font-size: 11px; line-height: 1.25; }
+  .scoring-config-item-row > .scoring-config-score-preview { grid-area: preview; }
+  .scoring-config-item-row > .ui-card-actions { grid-area: actions; justify-content: flex-end; }
+}
+@media (min-width: 701px) and (max-width: 1100px) {
+  .scoring-config-item-head, .scoring-config-item-row { grid-template-columns: minmax(95px, 1.2fr) minmax(80px, .9fr) minmax(95px, 1fr) 48px 48px 48px minmax(95px, 1fr) 32px; gap: 5px; }
+  .scoring-config-item-row { padding: 7px; }
+  .scoring-config-item-row > .scoring-config-field > input,
+  .scoring-config-item-row > .scoring-config-field > select { padding-inline: 5px; font-size: 11px; }
+  .scoring-config-item-row .scoring-config-scale-fields > .scoring-config-field > .scoring-config-compact-number { width: 48px; }
+  .scoring-config-score-preview { gap: 2px; }
+  .scoring-config-score-preview span { padding: 4px; font-size: 10px; }
 }
 @media (max-width: 480px) {
   .dashboard-config-modal-header:has(.scoring-config-minimize) { grid-template-columns: 38px minmax(0, 1fr) 34px 34px; }
