@@ -120,7 +120,7 @@ export default function ParticipantDashboardPage() {
               <div className="participant-joined-teams divide-y divide-slate-100 dark:divide-white/10">
                 {registrations.map((registration) => <div className="participant-joined-team" key={registration.id}>
                   <strong>{registration.institution || registration.teamName || registration.participantName || 'Nama sekolah belum tersedia'}</strong>
-                  {registration.reRegistrationStatus === 'APPROVED' && <span className="participant-reregistration-qr">
+                  {registration.checkInQrReady === true && <span className="participant-reregistration-qr">
                     <button
                       className="participant-qr-trigger"
                       type="button"
@@ -132,7 +132,16 @@ export default function ParticipantDashboardPage() {
                     <span><strong>QR Daftar Ulang</strong><small>Terverifikasi</small></span>
                     <small className="participant-qr-hint">Ketuk untuk memperbesar</small>
                   </span>}
-                  {registration.reRegistrationStatus !== 'APPROVED' && <span className="participant-joined-qr-pending">QR Daftar Ulang tersedia setelah verifikasi.</span>}
+                  {registration.status !== 'APPROVED' && <span className="participant-joined-qr-pending">QR Daftar Ulang tersedia setelah pendaftaran disetujui.</span>}
+                  {registration.status === 'APPROVED' && registration.documentsComplete !== true && <div className="participant-joined-documents-incomplete">
+                    <strong>Berkas Belum Lengkap</strong>
+                    <small>Masih kurang: {(registration.missingRequirements || ['Logo / Foto Pasukan', 'Data Personil']).join(', ')}.</small>
+                    <Link href={`/peserta/registrations/${encodeURIComponent(registration.id)}`}>Lengkapi Berkas<ArrowRight size={14} /></Link>
+                  </div>}
+                  {registration.status === 'APPROVED' && registration.documentsComplete === true && registration.checkInQrReady !== true && <div className="participant-joined-qr-pending">
+                    Berkas sudah lengkap. QR Daftar Ulang akan tersedia setelah diverifikasi.
+                    <Link href={`/peserta/registrations/${encodeURIComponent(registration.id)}`}>Lihat Status Daftar Ulang<ArrowRight size={14} /></Link>
+                  </div>}
                   {registration.status === 'APPROVED'
                     ? <IconButton
                       icon={Eye}

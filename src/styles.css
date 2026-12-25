@@ -6010,6 +6010,14 @@ table th {
 .participant-reregistration-qr-card { grid-column: 1 / -1; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
 .participant-reregistration-qr-card > span { font-weight: 800; }
 .participant-reregistration-qr-card > small { color: var(--muted); }
+.participant-joined-documents-incomplete,
+.participant-joined-qr-pending { display: grid; min-width: 0; justify-items: start; gap: 6px; padding: 10px 12px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.participant-joined-documents-incomplete > strong { color: #a33a36; font-size: 12px; }
+.participant-joined-documents-incomplete > small { color: var(--muted); }
+.participant-joined-documents-incomplete > a,
+.participant-joined-qr-pending > a { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 6px; padding: 6px 10px; color: #fff; background: #2458d3; border: 1px solid #2458d3; font-size: 11px; font-weight: 700; text-decoration: none; }
+.participant-joined-documents-incomplete > a:focus-visible,
+.participant-joined-qr-pending > a:focus-visible { outline: 3px solid rgb(37 99 235 / 35%); outline-offset: 2px; }
 .member-ticket-receipt { display: flex; align-items: center; gap: 12px; }
 .member-ticket-receipt > img { width: 100px; height: 100px; object-fit: contain; background: #fff; }
 .member-ticket-receipt > div { display: grid; gap: 4px; }

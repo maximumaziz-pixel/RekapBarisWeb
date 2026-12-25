@@ -19,6 +19,7 @@ const { Prisma, PrismaClient } = require("@prisma/client");
 const { PDFDocument, rgb, StandardFonts } = require("pdf-lib");
 const { createPrismaAdapter } = require("./prisma-adapter.cjs");
 const { createReadRetryExtension } = require("./prisma-retry.cjs");
+const { participantRegistrationReadiness } = require("./participant-qr-readiness.cjs");
 const { z } = require("zod");
 const QRCode = require("qrcode");
 const { loginAttemptKey } = require("./auth-rate-limit.cjs");
@@ -1205,9 +1206,21 @@ app.get("/api/participant/registrations/:registrationId/qr", requireAuth, asyncR
   requireParticipantProfile(req);
   const registration = await prisma.eventRegistration.findFirst({
     where: { id: req.params.registrationId, userId: req.user.id },
-    select: { reRegistrationQrToken: true, reregisteredAt: true }
+    select: {
+      status: true,
+      teamLogoKey: true,
+      reRegistrationQrToken: true,
+      reregisteredAt: true,
+      rosterMembers: { select: { name: true, gender: true, position: true, photoKey: true } }
+    }
   });
-  if (!registration?.reRegistrationQrToken || !registration.reregisteredAt) {
+  const readiness = registration && participantRegistrationReadiness({
+    registrationStatus: registration.status,
+    reRegistrationStatus: registration.reregisteredAt ? "APPROVED" : null,
+    teamLogoKey: registration.teamLogoKey,
+    rosterMembers: registration.rosterMembers
+  });
+  if (!readiness?.checkInQrReady || !registration.reRegistrationQrToken) {
     throw apiError(404, "QR daftar ulang belum tersedia atau belum terverifikasi.");
   }
   const image = await QRCode.toBuffer(registration.reRegistrationQrToken, {
@@ -1408,7 +1421,7 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
       },
       rosterMembers: {
         select: {
-          id: true, name: true, nisn: true, gender: true, position: true, createdAt: true, updatedAt: true
+          id: true, name: true, nisn: true, gender: true, position: true, photoKey: true, createdAt: true, updatedAt: true
         },
         orderBy: { createdAt: "asc" }
       },
@@ -1428,11 +1441,22 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
       ...item,
       competitionDate: formatDateDdMmYyyy(item.competitionDate)
     }));
+    const reRegistrationStatus = registration.reregisteredAt
+      ? "APPROVED"
+      : registration.reRegistrationRequest?.status || null;
+    const readiness = participantRegistrationReadiness({
+      registrationStatus: registration.status,
+      reRegistrationStatus,
+      teamLogoKey: registration.teamLogoKey,
+      rosterMembers: registration.rosterMembers
+    });
+    const rosterMembers = registration.rosterMembers.map(({ photoKey, ...member }) => member);
     return {
       ...registration,
-      reRegistrationStatus: registration.reregisteredAt
-        ? "APPROVED"
-        : registration.reRegistrationRequest?.status || null,
+      rosterMembers,
+      reRegistrationQrToken: readiness.checkInQrReady ? registration.reRegistrationQrToken : null,
+      ...readiness,
+      reRegistrationStatus,
       event: {
         id: event.id,
         name: event.name,
@@ -1650,9 +1674,10 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
           paymentProofKey: true,
           teamLogoKey: true,
           supportingDocumentKey: true,
+          reRegistrationQrToken: true,
           createdAt: true,
           rosterMembers: {
-            select: { id: true, name: true, gender: true, position: true, createdAt: true, updatedAt: true },
+            select: { id: true, name: true, gender: true, position: true, photoKey: true, createdAt: true, updatedAt: true },
             orderBy: { createdAt: "asc" }
           },
           reRegistrationRequest: { select: { status: true } },
@@ -1719,15 +1744,27 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
     const participantRegistrations = registrations.map((registration) => {
       const { scoringConfiguration, scoringFormat, ...event } = registration.event;
       const { paymentProofKey, reRegistrationRequest, ...registrationData } = registration;
+      const reRegistrationStatus = registration.reregisteredAt ? "APPROVED" : reRegistrationRequest?.status || "";
+      const readiness = participantRegistrationReadiness({
+        registrationStatus: registration.status,
+        reRegistrationStatus,
+        teamLogoKey: registration.teamLogoKey,
+        rosterMembers: registration.rosterMembers
+      });
+      const { reRegistrationQrToken: registrationQrToken, ...participantRegistrationData } = registrationData;
+      const rosterMembers = registration.rosterMembers.map(({ photoKey, ...member }) => member);
       const configuredTiers = getRegistrationTiers(scoringConfiguration || scoringFormat?.configuration || {});
       const tier = configuredTiers.find((item) => item.id === registration.scoringTierId);
       const settings = (scoringConfiguration || scoringFormat?.configuration)?.settings;
       const announcement = settings?.announcement;
       return {
-        ...registrationData,
+        ...participantRegistrationData,
+        rosterMembers,
+        reRegistrationQrToken: readiness.checkInQrReady ? registrationQrToken : null,
+        ...readiness,
         tierName: tier?.name || "Tingkat 1",
         tierSystem: tier?.system || "REGULAR",
-        reRegistrationStatus: registration.reregisteredAt ? "APPROVED" : reRegistrationRequest?.status || "",
+        reRegistrationStatus,
         hasPaymentProof: Boolean(paymentProofKey),
         assessment: assessmentByRegistration.get(registration.id) || null,
         event: {
@@ -5209,15 +5246,24 @@ app.post("/api/scan/search", requireAuth, asyncRoute(async (req, res) => {
       orderBy: { createdAt: "desc" },
       take: 10,
       select: {
+        status: true,
         teamName: true,
         participantName: true,
+        teamLogoKey: true,
         reRegistrationQrToken: true,
         reRegistrationScannedAt: true,
+        rosterMembers: { select: { name: true, gender: true, position: true, photoKey: true } },
         event: { select: { name: true } }
       }
     });
+    const readyRegistrations = registrations.filter((registration) => participantRegistrationReadiness({
+      registrationStatus: registration.status,
+      reRegistrationStatus: "APPROVED",
+      teamLogoKey: registration.teamLogoKey,
+      rosterMembers: registration.rosterMembers
+    }).checkInQrReady);
     return res.json({
-      matches: registrations.map((registration) => ({
+      matches: readyRegistrations.map((registration) => ({
         token: registration.reRegistrationQrToken,
         code: registration.reRegistrationQrToken,
         name: registration.teamName || registration.participantName,
@@ -5274,14 +5320,23 @@ app.post("/api/scan/re-registration", requireAuth, asyncRoute(async (req, res) =
       id: true,
       teamName: true,
       participantName: true,
+      status: true,
+      teamLogoKey: true,
       reregisteredAt: true,
       reRegistrationQrToken: true,
       reRegistrationScannedAt: true,
+      rosterMembers: { select: { name: true, gender: true, position: true, photoKey: true } },
       event: { select: { id: true, name: true, organizerId: true } },
       user: { select: { institution: true, name: true } }
     }
   });
-  if (!registration || !registration.reregisteredAt) {
+  const readiness = registration && participantRegistrationReadiness({
+    registrationStatus: registration.status,
+    reRegistrationStatus: registration.reregisteredAt ? "APPROVED" : null,
+    teamLogoKey: registration.teamLogoKey,
+    rosterMembers: registration.rosterMembers
+  });
+  if (!readiness?.checkInQrReady || !registration.reregisteredAt) {
     throw apiError(404, "QR daftar ulang tidak valid atau belum diverifikasi.");
   }
   if (isOrganizerRole(req.user.role) && registration.event.organizerId !== req.user.id) {
@@ -8493,7 +8548,7 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
     where: { id: req.params.id },
     include: {
       event: { select: { organizerId: true } },
-      rosterMembers: { select: { photoKey: true } },
+      rosterMembers: { select: { name: true, gender: true, position: true, photoKey: true } },
       reRegistrationRequest: true
     }
   });
@@ -8507,6 +8562,18 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
   if (!request || request.status !== "PENDING") {
     if (input.status !== "APPROVED") {
       throw apiError(409, "Tidak ada pengajuan daftar ulang yang dapat ditolak.");
+    }
+    const readiness = participantRegistrationReadiness({
+      registrationStatus: existing.status,
+      reRegistrationStatus: "APPROVED",
+      teamLogoKey: existing.teamLogoKey,
+      rosterMembers: existing.rosterMembers
+    });
+    if (!readiness.checkInQrReady) {
+      if (existing.status !== "APPROVED") {
+        throw apiError(409, "Pendaftaran event harus disetujui sebelum QR daftar ulang diterbitkan.");
+      }
+      throw apiError(409, `Berkas daftar ulang belum lengkap: ${readiness.missingRequirements.join(", ")}.`);
     }
     const updated = await prisma.eventRegistration.update({
       where: { id: existing.id },
