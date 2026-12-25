@@ -1,4 +1,5 @@
 import {
+  ClipboardCheck,
   CalendarDays,
   ScanLine,
   Ticket,
@@ -53,6 +54,7 @@ export const ORGANIZER_MENU_ITEMS = [
     tabs: [
       { id: "voting-config", label: "E-Voting", section: "voting-config", icon: Vote },
       { id: "ticketing-config", label: "E-Tiketing", section: "ticketing-config", icon: Ticket },
+      { id: "manual-payment-verification", label: "Verifikasi Vote & Tiket", section: "manual-payment-verification", icon: ClipboardCheck },
     ],
   },
   {
@@ -77,6 +79,7 @@ export const ORGANIZER_MENU_ALIASES = {
   leaderboard: { menu: "hasil", tab: "leaderboard" },
   "voting-config": { menu: "voting-tiket", tab: "voting-config" },
   "ticketing-config": { menu: "voting-tiket", tab: "ticketing-config" },
+  "manual-payment-verification": { menu: "voting-tiket", tab: "manual-payment-verification" },
   scanner: { menu: "qr-scanner", tab: "scan" },
 };
 

@@ -24,6 +24,7 @@ test("all legacy organizer links resolve to a configured menu tab", () => {
     "dashboard",
     "events",
     "leaderboard",
+    "manual-payment-verification",
     "participant-config",
     "registrations",
     "scanner",

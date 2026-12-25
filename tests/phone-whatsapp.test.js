@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { normalizePhone, normalizeIndonesianCheckoutPhone, phoneLookupCandidates, whatsappRecipient } = require("../backend/phone.cjs");
 const {
   buildAccountRejectionMessage,
+  buildManualPaymentNotificationMessage,
   buildResetMessage,
   buildTicketConfirmationMessage,
   buildVoteConfirmationMessage,
@@ -70,6 +71,39 @@ test("vote confirmation includes event, selected team, and vote quantity", () =>
   assert.match(message, /Pasukan Garuda/);
   assert.match(message, /5/);
   assert.match(message, /berhasil/i);
+});
+
+test("manual payment notification covers pending vote and ticket details", () => {
+  const voteMessage = buildManualPaymentNotificationMessage({
+    type: "VOTE",
+    eventName: "Event Nasional",
+    teamName: "Pasukan Garuda",
+    buyerName: "Pendukung",
+    buyerContact: "6281234567890",
+    quantity: 4,
+    amount: 20000,
+    supportMessage: "Semangat!"
+  });
+  assert.match(voteMessage, /Vote Baru Masuk \(Menunggu Verifikasi\)/);
+  assert.match(voteMessage, /Pasukan Garuda/);
+  assert.match(voteMessage, /4/);
+  assert.match(voteMessage, /Rp20\.000/);
+  assert.match(voteMessage, /Semangat!/);
+  assert.match(voteMessage, /Voting & Tiket → Verifikasi/);
+
+  const ticketMessage = buildManualPaymentNotificationMessage({
+    type: "TICKET",
+    eventName: "Event Nasional",
+    categoryName: "Tribun",
+    buyerName: "Pembeli",
+    buyerContact: "pembeli@example.test",
+    quantity: 2,
+    amount: 50000
+  });
+  assert.match(ticketMessage, /Pesanan Tiket Baru \(Menunggu Verifikasi\)/);
+  assert.match(ticketMessage, /Kategori tiket: Tribun/);
+  assert.match(ticketMessage, /pembeli@example\.test/);
+  assert.match(ticketMessage, /Rp50\.000/);
 });
 
 test("Fonnte is disabled until a server-side API token is configured", () => {

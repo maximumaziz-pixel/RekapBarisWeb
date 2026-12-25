@@ -29,6 +29,7 @@ const { normalizePhone, normalizeIndonesianCheckoutPhone, phoneLookupCandidates,
 const {
   getFonnteConfig,
   sendAccountRejectionWhatsApp,
+  sendManualPaymentNotificationWhatsApp,
   sendOrderStatusWhatsApp,
   sendPasswordResetWhatsApp,
   sendRegistrationStatusWhatsApp,
@@ -467,6 +468,14 @@ async function requireMidtrans() {
 
 function isMidtransConfigured() {
   return Boolean(process.env.MIDTRANS_SERVER_KEY && process.env.MIDTRANS_CLIENT_KEY);
+}
+
+function normalizeAdminNotificationPhone(value) {
+  if (value === undefined) return undefined;
+  if (value === "") return "";
+  const phone = normalizeIndonesianCheckoutPhone(value);
+  if (!phone) throw apiError(400, "Nomor WA Admin Notifikasi harus berupa nomor Indonesia yang valid.");
+  return phone;
 }
 
 const loginIpLimiter = rateLimit({
@@ -2638,7 +2647,7 @@ function getEventTicketCategories(event) {
   }
   return configuredCategories
     ? configuredCategories.map((category) => Object.fromEntries(Object.entries(category)
-      .filter(([key]) => !["paymentMode", "qrisImageUrl", "qrisMerchantName", "qrisInstructions"].includes(key))))
+      .filter(([key]) => !["paymentMode", "qrisImageUrl", "qrisMerchantName", "qrisInstructions", "adminNotificationPhone"].includes(key))))
     : [{ id: "regular", name: "Reguler", price: event?.ticketPrice || 0, quota: 0 }];
 }
 
@@ -4558,7 +4567,15 @@ app.post("/api/payments/vote/manual", publicVotingLimiter, publicCheckoutLimiter
   if (isTierVotingClosed(event, tier)) throw tierVotingClosedError(event, tier);
   const registration = await prisma.eventRegistration.findFirst({
     where: { id: input.registrationId, eventId: event.id, status: "APPROVED" },
-    select: { id: true, scoringTierId: true, grandFinalTierId: true, userId: true, teamName: true, participantName: true }
+    select: {
+      id: true,
+      scoringTierId: true,
+      grandFinalTierId: true,
+      userId: true,
+      teamName: true,
+      participantName: true,
+      user: { select: { institution: true } }
+    }
   });
   if (!registration) throw apiError(404, "Tim tidak tersedia untuk voting.");
   const regularTier = tiers.find((candidate) => candidate.system !== "GRAND_FINAL") || tiers[0];
@@ -4610,6 +4627,20 @@ app.post("/api/payments/vote/manual", publicVotingLimiter, publicCheckoutLimiter
       },
       select: { id: true, amount: true, status: true }
     });
+    const adminPhone = normalizeIndonesianCheckoutPhone(event.votingConfiguration?.adminNotificationPhone || "");
+    if (adminPhone) {
+      sendWhatsAppNonBlocking("manual voting pending", () => sendManualPaymentNotificationWhatsApp({
+        phone: adminPhone,
+        type: "VOTE",
+        eventName: event.name,
+        teamName: registration.user?.institution || registration.teamName || registration.participantName,
+        buyerName: input.buyerName,
+        buyerContact: buyerPhone,
+        quantity: input.quantity,
+        amount: payment.amount,
+        supportMessage: input.supportMessage
+      }));
+    }
     res.status(201).json({ paymentId: payment.id, status: payment.status, amount: payment.amount });
   } catch (error) {
     await fs.rm(proofPath, { force: true }).catch((cleanupError) => {
@@ -4646,9 +4677,20 @@ app.get("/api/admin/voting/manual-payments", requireAuth, asyncRoute(async (req,
       registration: { select: { id: true, teamName: true, participantName: true, user: { select: { institution: true } } } }
     }
   });
+  const registrationIds = [...new Set(payments.map((payment) => payment.registrationId).filter(Boolean))];
+  const voteTotals = registrationIds.length ? await prisma.payment.groupBy({
+    by: ["registrationId"],
+    where: { ...(eventId ? { eventId } : {}), registrationId: { in: registrationIds }, type: "VOTE", status: "SETTLED" },
+    _sum: { quantity: true }
+  }) : [];
+  const votesByRegistration = new Map(voteTotals.map((row) => [row.registrationId, row._sum.quantity || 0]));
   res.json({ payments: payments.map((payment) => {
     const metadata = parseManualVoteMetadata(payment.supportMessage);
     if (!metadata?.proofKey) return null;
+    const requestedQuantity = metadata.requestedQuantity || payment.quantity;
+    const approvedQuantity = payment.status === "SETTLED" ? (metadata.approvedQuantity || payment.quantity) : 0;
+    const currentVotes = votesByRegistration.get(payment.registrationId) || 0;
+    const votesBefore = Math.max(0, currentVotes - approvedQuantity);
     return {
       id: payment.id,
       eventId: payment.eventId,
@@ -4658,9 +4700,11 @@ app.get("/api/admin/voting/manual-payments", requireAuth, asyncRoute(async (req,
       buyerName: payment.buyerName || "",
       buyerPhone: payment.buyerPhone || "",
       status: payment.status,
-      requestedQuantity: metadata.requestedQuantity || payment.quantity,
+      requestedQuantity,
       requestedAmount: metadata.requestedAmount || payment.amount,
-      approvedQuantity: metadata.approvedQuantity || 0,
+      approvedQuantity,
+      votesBefore,
+      votesAfterApproval: votesBefore + (payment.status === "SETTLED" ? approvedQuantity : requestedQuantity),
       proofUrl: `/api/admin/voting/manual-payments/${encodeURIComponent(payment.id)}/proof`,
       supportMessage: metadata.supportMessage || "",
       createdAt: payment.createdAt
@@ -4805,6 +4849,7 @@ app.post("/api/payments/ticket/manual", publicCheckoutLimiter, parseManualVotePr
   const proofDirectory = path.join(privateUploadPath, "manual-ticket-proofs");
   const proofPath = path.join(proofDirectory, proofKey);
   await fs.mkdir(proofDirectory, { recursive: true });
+  let notificationCategoryName = "";
   await fs.writeFile(proofPath, proof.buffer, { flag: "wx", mode: 0o600 });
   try {
     const payment = await prisma.$transaction(async (tx) => {
@@ -4844,6 +4889,7 @@ app.post("/api/payments/ticket/manual", publicCheckoutLimiter, parseManualVotePr
       const categories = getEventTicketCategories(currentEvent);
       const category = categories.find((candidate) => candidate.id === input.ticketCategoryId);
       if (!category || category.active === false) throw apiError(400, "Kategori tiket tidak tersedia untuk penjualan.");
+      notificationCategoryName = category.name;
       const unitPrice = Number(category.price);
       if (!Number.isSafeInteger(unitPrice) || unitPrice < 1) throw apiError(400, "Harga tiket tidak tersedia.");
       if (category.quota > 0) {
@@ -4912,6 +4958,19 @@ app.post("/api/payments/ticket/manual", publicCheckoutLimiter, parseManualVotePr
         select: { id: true, amount: true, status: true }
       });
     }, { isolationLevel: "Serializable" });
+    const adminPhone = normalizeIndonesianCheckoutPhone(getTicketingSettings(event).adminNotificationPhone || "");
+    if (adminPhone) {
+      sendWhatsAppNonBlocking("manual ticket pending", () => sendManualPaymentNotificationWhatsApp({
+        phone: adminPhone,
+        type: "TICKET",
+        eventName: event.name,
+        categoryName: notificationCategoryName,
+        buyerName: input.buyerName,
+        buyerContact: buyerPhone || buyerEmail,
+        quantity: input.quantity,
+        amount: payment.amount
+      }));
+    }
     res.status(201).json({
       paymentId: payment.id,
       receiptToken: createTicketReceiptToken(payment.id, jwtSecret),
@@ -7771,7 +7830,10 @@ app.get("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
       ? event.votingConfiguration.qrisImageUrl
       : "/qris/qris-voting.png",
     qrisMerchantName: typeof event.votingConfiguration?.qrisMerchantName === "string" ? event.votingConfiguration.qrisMerchantName : "",
-    qrisInstructions: typeof event.votingConfiguration?.qrisInstructions === "string" ? event.votingConfiguration.qrisInstructions : ""
+    qrisInstructions: typeof event.votingConfiguration?.qrisInstructions === "string" ? event.votingConfiguration.qrisInstructions : "",
+    adminNotificationPhone: typeof event.votingConfiguration?.adminNotificationPhone === "string"
+      ? normalizeIndonesianCheckoutPhone(event.votingConfiguration.adminNotificationPhone) || ""
+      : ""
   };
   const voteSales = await prisma.payment.groupBy({
     by: ["registrationId"],
@@ -7813,11 +7875,12 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
       qrisImageUrl: z.string().regex(/^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/).optional(),
       qrisMerchantName: z.string().trim().max(100).optional(),
       qrisInstructions: z.string().trim().max(500).optional(),
+      adminNotificationPhone: z.string().trim().max(30).optional(),
       tierVotingClosedAt: z.object({
         tierId: z.string().min(1).max(80),
         votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable()
       }).optional()
-    }).refine((value) => value.enabled !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined || value.paymentMode !== undefined || value.qrisImageUrl !== undefined || value.qrisMerchantName !== undefined || value.qrisInstructions !== undefined, {
+    }).refine((value) => value.enabled !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined || value.paymentMode !== undefined || value.qrisImageUrl !== undefined || value.qrisMerchantName !== undefined || value.qrisInstructions !== undefined || value.adminNotificationPhone !== undefined, {
       message: "Perbarui nominasi atau jadwal penutupan E-Voting."
     }), req.body)
     : parse(z.object({
@@ -7830,11 +7893,12 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
       qrisImageUrl: z.string().regex(/^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/).optional(),
       qrisMerchantName: z.string().trim().max(100).optional(),
       qrisInstructions: z.string().trim().max(500).optional(),
+      adminNotificationPhone: z.string().trim().max(30).optional(),
       tierVotingClosedAt: z.object({
         tierId: z.string().min(1).max(80),
         votingClosedAt: z.string().trim().regex(/^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/).nullable()
       }).optional()
-    }).refine((value) => value.enabled !== undefined || value.pricePerVote !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined || value.paymentMode !== undefined || value.qrisImageUrl !== undefined || value.qrisMerchantName !== undefined || value.qrisInstructions !== undefined, {
+    }).refine((value) => value.enabled !== undefined || value.pricePerVote !== undefined || value.registrationIds !== undefined || value.votingClosedAt !== undefined || value.tierVotingClosedAt !== undefined || value.paymentMode !== undefined || value.qrisImageUrl !== undefined || value.qrisMerchantName !== undefined || value.qrisInstructions !== undefined || value.adminNotificationPhone !== undefined, {
       message: "Perbarui harga, pembagian nominasi, atau jadwal penutupan E-Voting."
     }).refine((value) => !value.tierId || value.registrationIds !== undefined, {
       message: "Pilih daftar nominasi untuk tingkatan yang diperbarui."
@@ -7853,6 +7917,7 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
     }
   });
   if (!event) throw apiError(404, "Event tidak ditemukan.");
+  const normalizedAdminNotificationPhone = normalizeAdminNotificationPhone(input.adminNotificationPhone);
   const parsedVotingClosedAt = input.votingClosedAt === undefined
     ? undefined
     : input.votingClosedAt === null
@@ -7872,13 +7937,15 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
     updatedVotingConfiguration = { ...updatedVotingConfiguration, enabled: input.enabled };
   }
   if (input.paymentMode !== undefined || input.qrisImageUrl !== undefined
-    || input.qrisMerchantName !== undefined || input.qrisInstructions !== undefined) {
+    || input.qrisMerchantName !== undefined || input.qrisInstructions !== undefined
+    || normalizedAdminNotificationPhone !== undefined) {
     updatedVotingConfiguration = {
       ...updatedVotingConfiguration,
       ...(input.paymentMode !== undefined ? { paymentMode: input.paymentMode } : {}),
       ...(input.qrisImageUrl !== undefined ? { qrisImageUrl: input.qrisImageUrl } : {}),
       ...(input.qrisMerchantName !== undefined ? { qrisMerchantName: input.qrisMerchantName } : {}),
-      ...(input.qrisInstructions !== undefined ? { qrisInstructions: input.qrisInstructions } : {})
+      ...(input.qrisInstructions !== undefined ? { qrisInstructions: input.qrisInstructions } : {}),
+      ...(normalizedAdminNotificationPhone !== undefined ? { adminNotificationPhone: normalizedAdminNotificationPhone } : {})
     };
   }
   let votingClosureTier = null;
@@ -7966,6 +8033,7 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
         ...(input.enabled !== undefined || input.registrationIds !== undefined || input.tierVotingClosedAt !== undefined
           || input.paymentMode !== undefined || input.qrisImageUrl !== undefined
           || input.qrisMerchantName !== undefined || input.qrisInstructions !== undefined
+          || normalizedAdminNotificationPhone !== undefined
           ? { votingConfiguration: updatedVotingConfiguration } : {})
       },
       select: { id: true, status: true, votePrice: true, votingClosedAt: true, votingConfiguration: true }
@@ -7999,6 +8067,7 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
         : "/qris/qris-voting.png",
       qrisMerchantName: updated.votingConfiguration?.qrisMerchantName || "",
       qrisInstructions: updated.votingConfiguration?.qrisInstructions || "",
+      adminNotificationPhone: updated.votingConfiguration?.adminNotificationPhone || "",
       votingClosedAt: updated.votingClosedAt,
       votingClosed: isVotingClosed(updated),
       votingStatus: isVotingClosed(updated) ? "CLOSED" : "OPEN"
@@ -8014,6 +8083,7 @@ app.put("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
         : "/qris/qris-voting.png",
       qrisMerchantName: updated.votingConfiguration?.qrisMerchantName || "",
       qrisInstructions: updated.votingConfiguration?.qrisInstructions || "",
+      adminNotificationPhone: updated.votingConfiguration?.adminNotificationPhone || "",
       votingClosedAt: updated.votingClosedAt,
       votingClosed: isVotingClosed(updated),
       votingStatus: isVotingClosed(updated) ? "CLOSED" : "OPEN"
@@ -8070,6 +8140,7 @@ app.get("/api/admin/events/:id/ticket-config", requireAuth, requireStaffOrOwnedE
       : "/qris/qris-voting.png",
     qrisMerchantName: typeof event.ticketConfiguration?.[0]?.qrisMerchantName === "string" ? event.ticketConfiguration[0].qrisMerchantName : "",
     qrisInstructions: typeof event.ticketConfiguration?.[0]?.qrisInstructions === "string" ? event.ticketConfiguration[0].qrisInstructions : "",
+    adminNotificationPhone: normalizeIndonesianCheckoutPhone(getTicketingSettings(event).adminNotificationPhone || "") || "",
     categories: req.user.role === "ADMIN" || isOrganizerRole(req.user.role)
       ? configuredCategories
       : categorySummary,
@@ -8090,6 +8161,7 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedE
     qrisImageUrl: z.string().regex(/^\/qris\/(?!.*\.\.)[A-Za-z0-9._-]{1,180}$/).optional(),
     qrisMerchantName: z.string().trim().max(100).optional(),
     qrisInstructions: z.string().trim().max(500).optional(),
+    adminNotificationPhone: z.string().trim().max(30).optional(),
     categories: z.array(z.object({
       id: z.string().regex(/^[a-z0-9_-]{1,80}$/),
       name: z.string().trim().min(2).max(40),
@@ -8097,11 +8169,12 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedE
       quota: z.number().int().min(0).max(1000000),
       active: z.boolean().optional()
     })).min(1).max(10).optional()
-  }).refine((value) => value.enabled !== undefined || value.categories !== undefined || value.paymentMode !== undefined || value.qrisImageUrl !== undefined || value.qrisMerchantName !== undefined || value.qrisInstructions !== undefined, {
+  }).refine((value) => value.enabled !== undefined || value.categories !== undefined || value.paymentMode !== undefined || value.qrisImageUrl !== undefined || value.qrisMerchantName !== undefined || value.qrisInstructions !== undefined || value.adminNotificationPhone !== undefined, {
     message: "Perbarui status E-Tiketing atau kategori tiket."
   }), req.body);
   const event = await prisma.event.findUnique({ where: { id: req.params.id }, select: { id: true } });
   if (!event) throw apiError(404, "Event tidak ditemukan.");
+  const normalizedAdminNotificationPhone = normalizeAdminNotificationPhone(input.adminNotificationPhone);
   if (input.categories && new Set(input.categories.map((category) => category.id)).size !== input.categories.length) {
     throw apiError(400, "ID kategori tiket tidak boleh berulang.");
   }
@@ -8179,7 +8252,8 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedE
           paymentMode: input.paymentMode ?? currentSettings.paymentMode ?? "QRIS_MANUAL",
           qrisImageUrl: input.qrisImageUrl ?? currentSettings.qrisImageUrl ?? "/qris/qris-voting.png",
           qrisMerchantName: input.qrisMerchantName ?? currentSettings.qrisMerchantName ?? "",
-          qrisInstructions: input.qrisInstructions ?? currentSettings.qrisInstructions ?? ""
+          qrisInstructions: input.qrisInstructions ?? currentSettings.qrisInstructions ?? "",
+          adminNotificationPhone: normalizedAdminNotificationPhone ?? currentSettings.adminNotificationPhone ?? ""
         } : {})
       }));
       return tx.event.update({
@@ -8207,7 +8281,8 @@ app.put("/api/admin/events/:id/ticket-config", requireAuth, requireAdminOrOwnedE
     paymentMode: getTicketingPaymentMode(updated),
     qrisImageUrl: updated.ticketConfiguration?.[0]?.qrisImageUrl || "/qris/qris-voting.png",
     qrisMerchantName: updated.ticketConfiguration?.[0]?.qrisMerchantName || "",
-    qrisInstructions: updated.ticketConfiguration?.[0]?.qrisInstructions || ""
+    qrisInstructions: updated.ticketConfiguration?.[0]?.qrisInstructions || "",
+    adminNotificationPhone: normalizeIndonesianCheckoutPhone(getTicketingSettings(updated).adminNotificationPhone || "") || ""
   });
 }));
 

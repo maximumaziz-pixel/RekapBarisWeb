@@ -51,6 +51,35 @@ function buildVoteConfirmationMessage({ buyerName, eventName, participantName, q
   ].join("\n");
 }
 
+function buildManualPaymentNotificationMessage({
+  type,
+  eventName,
+  teamName,
+  categoryName,
+  buyerName,
+  buyerContact,
+  quantity,
+  amount,
+  supportMessage
+}) {
+  const isVote = type === "VOTE";
+  return [
+    isVote ? "Vote Baru Masuk (Menunggu Verifikasi)" : "Pesanan Tiket Baru (Menunggu Verifikasi)",
+    "",
+    `Event: ${safeMessageText(eventName, "Event")}`,
+    isVote
+      ? `Tim/Sekolah: ${safeMessageText(teamName, "Tim")}`
+      : `Kategori tiket: ${safeMessageText(categoryName, "Tiket")}`,
+    `Nama: ${safeMessageText(buyerName, "Pembeli")}`,
+    `WA/Email: ${safeMessageText(buyerContact, "Tidak tersedia")}`,
+    `Jumlah ${isVote ? "vote" : "tiket"}: ${Number(quantity) || 0}`,
+    `Nominal: Rp${Number(amount || 0).toLocaleString("id-ID")}`,
+    ...(isVote && supportMessage ? [`Pesan dukungan: ${safeMessageText(supportMessage)}`] : []),
+    "",
+    "Silakan cek menu Voting & Tiket → Verifikasi untuk meninjau bukti pembayaran."
+  ].join("\n");
+}
+
 function buildOrderStatusMessage({ name, item, orderId, status, amount }) {
   return [
     `Halo ${safeMessageText(name, "Pengguna")}, status transaksi Rekap Baris Anda diperbarui.`,
@@ -120,6 +149,13 @@ async function sendOrderStatusWhatsApp({ phone, ...details }) {
   await sendFonnteMessage({ phone, message: buildOrderStatusMessage(details) });
 }
 
+async function sendManualPaymentNotificationWhatsApp({ phone, ...details }) {
+  await sendFonnteMessage({
+    phone,
+    message: buildManualPaymentNotificationMessage(details)
+  });
+}
+
 async function sendRegistrationStatusWhatsApp({ phone, ...details }) {
   await sendFonnteMessage({ phone, message: buildRegistrationStatusMessage(details) });
 }
@@ -170,6 +206,7 @@ async function sendAccountRejectionWhatsApp({ phone, name, reason }) {
 module.exports = {
   buildAccountRejectionMessage,
   buildOrderStatusMessage,
+  buildManualPaymentNotificationMessage,
   buildRegistrationStatusMessage,
   buildResetMessage,
   buildTicketConfirmationMessage,
@@ -177,6 +214,7 @@ module.exports = {
   getFonnteConfig,
   sendAccountRejectionWhatsApp,
   sendOrderStatusWhatsApp,
+  sendManualPaymentNotificationWhatsApp,
   sendPasswordResetWhatsApp,
   sendRegistrationStatusWhatsApp,
   sendTicketConfirmationWhatsApp,

@@ -60,6 +60,7 @@ const EventSummaryDashboard = lazy(() => import("./components/EventSummaryDashbo
 const ScoringConfigSection = lazy(() => import("./components/ScoringConfigSection.jsx"));
 const VotingConfigCard = lazy(() => import("./components/VotingConfigCard.jsx"));
 const TicketingConfigCard = lazy(() => import("./components/TicketingConfigCard.jsx"));
+const ManualPaymentVerificationCard = lazy(() => import("./components/ManualPaymentVerificationCard.jsx"));
 const MerchandiseAdminSection = lazy(() => import("./components/MerchandiseAdminSection.jsx"));
 const CatalogManagementSection = lazy(() => import("./components/CatalogManagementSection.jsx"));
 const ScoringModule = lazy(() => import("./components/ScoringModule.jsx"));
@@ -1453,6 +1454,12 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
             <TicketingConfigCard events={data.events} onRequest={api} organizerMode />
           </Suspense>
         </>}
+        {organizerSection === "manual-payment-verification" && <>
+          <PanelTitle kicker="VOTING & TIKET" title="Verifikasi QRIS Manual" text="Tinjau bukti pembayaran, sesuaikan jumlah sesuai mutasi, lalu setujui atau anulir transaksi." />
+          <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat verifikasi transaksi...</span></div>}>
+            <ManualPaymentVerificationCard onRequest={api} />
+          </Suspense>
+        </>}
         {organizerSection === "scanner" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={api} /></Suspense>}
         {organizerSection === "create" && <OrganizerEventForm eventForm={eventForm} setEventForm={setEventForm} onEventCreate={onEventCreate} busyId={busyId} />}
         {organizerSection === "profile" && <article className="dashboard-panel organizer-dashboard-panel organizer-profile-panel">
@@ -2669,6 +2676,11 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
         </> : section === "ticketing-config" ? <>
           <PanelTitle kicker="PENGATURAN PLATFORM" title="Konfigurasi E-Tiketing" text="Pilih event dan tingkatan untuk melihat daftar peserta dan penjualan. Pengaturan harga serta kuota hanya tersedia untuk Admin." />
           <TicketingConfigCard events={data.events} onRequest={onRequest} canSetPrice={user?.role === "ADMIN"} />
+        </> : section === "manual-payment-verification" ? <>
+          <PanelTitle kicker="VOTING & TIKET" title="Verifikasi QRIS Manual" text="Tinjau bukti pembayaran, sesuaikan jumlah sesuai mutasi, lalu setujui atau anulir transaksi." />
+          <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat verifikasi transaksi...</span></div>}>
+            <ManualPaymentVerificationCard onRequest={onRequest} />
+          </Suspense>
         </> : section === "scanner" ? <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={onRequest} /></Suspense> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" isAdmin={user?.role === "ADMIN"} canUnlockSubmissions={user?.role === "ADMIN"} syncQuery={syncAdminQuery} /> : section === "users" ? <UserManagementDashboard
           users={data.users}
           metrics={data.userMetrics}

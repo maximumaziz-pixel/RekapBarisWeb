@@ -1,5 +1,6 @@
 import {
   BadgeCheck,
+  ClipboardCheck,
   CalendarDays,
   CreditCard,
   LayoutDashboard,
@@ -71,6 +72,7 @@ export const ADMIN_MENU_ITEMS = [
     tabs: [
       { id: "voting-config", label: "E-Voting", section: "voting-config", icon: Vote },
       { id: "ticketing-config", label: "E-Ticketing", section: "ticketing-config", icon: Ticket },
+      { id: "manual-payment-verification", label: "Verifikasi Vote & Tiket", section: "manual-payment-verification", icon: ClipboardCheck },
       { id: "payments", label: "Rekap Transaksi", section: "payments", icon: CreditCard, adminOnly: true },
     ],
   },
@@ -114,6 +116,7 @@ export const ADMIN_MENU_ALIASES = {
   announcement: { menu: "hasil-lomba", tab: "announcement" },
   "voting-config": { menu: "voting-tiket", tab: "voting-config" },
   "ticketing-config": { menu: "voting-tiket", tab: "ticketing-config" },
+  "manual-payment-verification": { menu: "voting-tiket", tab: "manual-payment-verification" },
   payments: { menu: "voting-tiket", tab: "payments" },
   scanner: { menu: "qr-scanner", tab: "scan" },
   users: { menu: "akun", tab: "users" },

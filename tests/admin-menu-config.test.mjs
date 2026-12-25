@@ -16,6 +16,7 @@ test("Admin menu has nine canonical entries and preserves all legacy section ali
     "event-summary",
     "events",
     "leaderboard",
+    "manual-payment-verification",
     "merch",
     "overview",
     "participant-config",
@@ -47,6 +48,8 @@ test("payments tab is available only to ADMIN, including legacy direct links", (
   const staffPaymentTabs = getAdminMenus("TIM_REKAP").find((menu) => menu.id === "voting-tiket").tabs;
 
   assert.ok(adminPaymentTabs.some((tab) => tab.id === "payments"));
+  assert.ok(adminPaymentTabs.some((tab) => tab.id === "manual-payment-verification"));
+  assert.ok(staffPaymentTabs.some((tab) => tab.id === "manual-payment-verification"));
   assert.ok(!staffPaymentTabs.some((tab) => tab.id === "payments"));
   assert.deepEqual(resolveAdminMenuSelection("voting-tiket", "payments", "TIM_REKAP"), {
     menuId: "voting-tiket",
