@@ -246,6 +246,19 @@ test("R2-R5 icon-button selectors do not reset width or height to auto", () => {
   }
 });
 
+test("registration management displays configured numbers only and keeps controls responsive", () => {
+  const source = read("src/components/RegistrationManagement.jsx");
+  assert.match(source, /configuredScoringNumber\s*=\s*\(value\)\s*=>/);
+  assert.match(source, /registration\.scoringNumber\)\s*\?\?\s*"—"/);
+  assert.doesNotMatch(source, /scoringNumber\s*\|\|\s*tierRegistrations\.indexOf/);
+  assert.doesNotMatch(source, /registration\.scoringNumber\s*\|\|\s*index\s*\+\s*1/);
+  assert.match(source, /className="registration-list-filter"/);
+  assert.match(source, /className="registration-card-icon-action"/);
+  const theme = read("hud-theme.css");
+  assert.match(theme, /registration-management \.registration-card-actions > \.registration-card-icon-action/);
+  assert.match(theme, /@media \(max-width: 767px\)[\s\S]*registration-list-controls/);
+});
+
 test("R2-R5 revised JSX parses with valid component and relative import bindings", () => {
   for (const file of revisedJsxFiles) {
     const ast = parseJsx(read(file), { sourceType: "unambiguous", plugins: ["jsx", "typescript"] });

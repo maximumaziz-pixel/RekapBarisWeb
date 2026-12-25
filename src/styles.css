@@ -6478,26 +6478,26 @@ table th {
 .registration-icon-button .is-spinning { animation: registration-spin .8s linear infinite; }
 @keyframes registration-spin { to { transform: rotate(360deg); } }
 .registration-participant-list { display: grid; gap: 10px; }
-.registration-participant-card { display: grid; grid-template-areas: "number logo identity verification reregistration actions"; grid-template-columns: 64px 60px minmax(130px, 1.2fr) minmax(120px, .85fr) minmax(120px, .85fr) minmax(160px, .9fr); align-items: center; gap: 10px; min-width: 0; padding: 12px; background: #fff; border: 1px solid #dfe5ee; border-radius: 11px; box-shadow: 0 4px 12px rgb(22 57 97 / 4%); }
+.registration-participant-card { display: grid; grid-template-areas: "number logo identity verification upload reregistration actions"; grid-template-columns: 48px 48px minmax(150px, 1.3fr) minmax(118px, .9fr) minmax(140px, 1fr) minmax(120px, .9fr) minmax(156px, auto); align-items: center; gap: 7px; min-width: 0; padding: 8px 10px; background: #fff; border: 1px solid #dfe5ee; border-radius: 11px; box-shadow: 0 4px 12px rgb(22 57 97 / 4%); }
 .registration-display-number { grid-area: number; }
 .registration-team-logo { grid-area: logo; }
 .registration-team-identity { grid-area: identity; }
 .registration-verification-column { grid-area: verification; }
 .registration-reregistration-column { grid-area: reregistration; }
 .registration-card-actions { grid-area: actions; }
-.registration-display-number { display: grid; justify-items: center; gap: 3px; }
+.registration-display-number { display: grid; min-width: 0; justify-items: center; gap: 5px; }
 .registration-display-number strong { color: #254a99; font-size: 30px; line-height: 1; }
 .registration-display-number small { color: #7d899a; font-size: 10px; white-space: nowrap; }
 .registration-team-logo { display: grid; width: 66px; height: 66px; overflow: hidden; place-items: center; color: #526984; background: #f1f5fa; border: 1px solid #e0e5ed; border-radius: 50%; }
 .registration-team-logo img { width: 100%; height: 100%; object-fit: cover; }
-.registration-team-identity { display: grid; min-width: 0; gap: 4px; }
+.registration-team-identity { display: grid; min-width: 0; flex: 1 1 auto; gap: 4px; }
 .registration-team-identity strong { color: #1d2b43; font-size: 13px; line-height: 1.35; }
 .registration-team-identity span { color: #26354d; font-size: 12px; }
 .registration-team-identity small { color: #69778c; font-size: 10px; }
 .registration-team-identity .registration-tier-badge { justify-self: start; padding: 4px 8px; color: #475b7a; background: #eef2f8; border-radius: 99px; font-size: 9px; font-weight: 700; }
-.registration-status-column { display: grid; align-content: center; justify-items: start; gap: 7px; min-width: 0; }
-.registration-status-column > span { color: #526176; font-size: 10px; }
-.registration-status-badge { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 5px 8px; color: #8b5a11; background: #fff2d6; border-radius: 99px; font-size: 10px; font-weight: 700; line-height: 1.25; }
+.registration-status-column { display: grid; align-content: center; justify-items: start; gap: 5px; min-width: 0; }
+.registration-status-column > span { color: #526176; font-size: 10px; white-space: nowrap; }
+.registration-status-badge { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; gap: 4px; padding: 4px 6px; color: #8b5a11; background: #fff2d6; border-radius: 99px; font-size: 9px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .registration-status-badge.is-approved { color: #167447; background: #e3f5eb; }
 .registration-status-badge.is-rejected { color: #a52831; background: #fde7e8; }
 .registration-status-column > small { color: #788598; font-size: 10px; }
@@ -6506,8 +6506,9 @@ table th {
 .registration-verify-button:hover:not(:disabled), .registration-approve-button:hover:not(:disabled) { background: #234db5; }
 .registration-detail-button { color: #2858bd; background: #fff; border-color: #cfdbef; }
 .registration-detail-button:hover:not(:disabled) { background: #f1f6ff; }
-.registration-card-actions { display: grid; justify-items: stretch; gap: 7px; }
-.registration-card-actions > button { width: 100%; }
+.registration-card-actions { display: flex; min-width: 0; flex-shrink: 0; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.registration-card-actions > button { width: 36px; height: 36px; min-width: 36px; min-height: 36px; flex: 0 0 36px; padding: 0; }
+.registration-tier-date-badge { display: inline-flex; width: fit-content; max-width: 100%; align-items: center; gap: 4px; white-space: nowrap; }
 .registration-approve-button.is-done { color: #167447; background: #dcf4e7; cursor: default; }
 .registration-approve-button:disabled, .registration-verify-button:disabled, .registration-detail-button:disabled { cursor: not-allowed; opacity: .6; }
 .registration-alert { padding: 10px 12px; color: #a52831; background: #fff0f0; border: 1px solid #f3cbce; border-radius: 8px; font-size: 12px; }
@@ -9881,34 +9882,39 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .registration-participant-card {
     grid-template-areas:
       "number logo identity identity"
-      "verification verification verification verification"
-      "upload upload upload upload"
+      "verification verification upload upload"
       "reregistration reregistration reregistration reregistration"
       "actions actions actions actions";
-    grid-template-columns: 56px 56px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 48px 48px minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
   }
 
   .registration-status-column {
     width: 100%;
-    padding: 8px;
+    min-width: 0;
+    padding: 6px;
     background: var(--bg);
     border: 1px solid var(--line);
   }
+  .registration-card-actions { justify-content: flex-start; }
 }
 
 @media (max-width: 560px) {
   .registration-participant-card {
-    grid-template-columns: 42px 46px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 42px 44px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px;
   }
 
   .registration-status-column .registration-status-badge {
-    font-size: 10px;
+    padding: 4px 5px;
+    font-size: 9px;
   }
 
   .registration-list-controls select {
     grid-column: 1 / -1;
   }
+  .registration-card-actions > button { width: 40px; height: 40px; min-width: 40px; min-height: 40px; flex-basis: 40px; }
 }
 
 @media (pointer: coarse) {

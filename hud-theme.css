@@ -5877,3 +5877,156 @@ html body .participant-app .participant-registration-manage-link { min-height: 4
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+html body .registration-management .registration-list-controls {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+html body .registration-management .registration-search {
+  min-width: min(100%, 220px);
+  min-height: 42px;
+  flex: 1 1 220px;
+}
+
+html body .registration-management .registration-list-filter {
+  width: auto;
+  min-width: min(100%, 220px);
+  min-height: 42px;
+  flex: 1 1 220px;
+  padding-inline: 10px;
+  font-size: 11px;
+}
+
+html body .registration-management .registration-list-export,
+html body .registration-management .registration-list-refresh {
+  min-height: 42px;
+  flex: 0 0 auto;
+}
+
+html body .registration-management .registration-participant-card {
+  grid-template-areas: "number logo identity verification upload reregistration actions";
+  grid-template-columns: 48px 48px minmax(150px, 1.3fr) minmax(118px, .9fr) minmax(140px, 1fr) minmax(120px, .9fr) minmax(156px, auto);
+  gap: 7px;
+  min-width: 0;
+  padding: 8px 10px;
+  overflow: visible;
+}
+
+html body .registration-management .registration-team-identity {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+html body .registration-management .registration-display-number {
+  min-width: 0;
+  gap: 5px;
+}
+
+html body .registration-management .registration-display-number small,
+html body .registration-management .registration-tier-date-badge,
+html body .registration-management .registration-status-column > span {
+  white-space: nowrap;
+}
+
+html body .registration-management .registration-status-column {
+  min-width: 0;
+  gap: 5px;
+}
+
+html body .registration-management .registration-status-column > .registration-status-badge {
+  max-width: 100%;
+  padding: 4px 6px;
+  font-size: 9px;
+  line-height: 1.25;
+}
+
+html body .registration-management .registration-card-actions {
+  display: flex;
+  min-width: 0;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+html body .registration-management .registration-card-actions > .registration-card-icon-action {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  flex: 0 0 36px;
+  padding: 0;
+}
+
+@media (max-width: 1100px) {
+  html body .registration-management .registration-list-controls {
+    align-items: stretch;
+  }
+
+  html body .registration-management .registration-participant-card {
+    grid-template-areas:
+      "number logo identity identity"
+      "verification verification upload upload"
+      "reregistration reregistration reregistration reregistration"
+      "actions actions actions actions";
+    grid-template-columns: 48px 48px minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  html body .registration-management .registration-status-column {
+    width: 100%;
+    padding: 6px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+
+  html body .registration-management .registration-card-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 767px) {
+  html body .registration-management .registration-list-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html body .registration-management .registration-search,
+  html body .registration-management .registration-list-filter {
+    width: 100%;
+    min-width: 0;
+  }
+
+  html body .registration-management .registration-participant-list {
+    overflow: visible !important;
+  }
+
+  html body .registration-management .registration-participant-card {
+    grid-template-columns: 42px 44px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px;
+  }
+
+  html body .registration-management .registration-status-column > .registration-status-badge {
+    padding: 4px 5px;
+    font-size: 9px;
+  }
+
+  html body .registration-management .registration-card-actions > .registration-card-icon-action {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    flex-basis: 40px;
+  }
+
+  html body .registration-management .registration-list-export,
+  html body .registration-management .registration-list-refresh {
+    width: 100%;
+    min-width: 0;
+  }
+}
