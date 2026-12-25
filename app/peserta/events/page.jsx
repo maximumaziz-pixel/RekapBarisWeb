@@ -153,13 +153,15 @@ export default function ParticipantEventsPage() {
       : !visibleEvents.length ? <div className="participant-panel participant-empty">{events.length ? 'Tidak ada event yang sesuai dengan pencarian.' : 'Belum ada event aktif yang dibuka untuk pendaftaran.'}</div>
         : <div className="event-directory-groups">{[['Event Belum Terlaksana', pendingEvents], ['Event Sudah Terlaksana', completedEvents]].map(([title, group]) => group.length > 0 && <section className="event-directory-group" key={title}>
           <h2>{title}</h2>
-          <div className="participant-event-poster-grid">{group.map((event) => {
+          <div className="participant-event-catalog-grid">{group.map((event) => {
             const completed = event.isCompleted || event.status === 'COMPLETED';
-            return <article className="participant-event-poster-card" key={event.id}>
-              <div className={`participant-event-poster${event.posterUrl ? '' : ' is-placeholder'}`}>
-                <img src={event.posterUrl || '/branding/rekap-baris-symbol.png'} alt={`Poster ${event.name}`} loading="lazy" decoding="async" />
+            return <article className="public-event-poster-card participant-event-catalog-card" key={event.id}>
+              <div className="public-event-poster-image">
+                {event.posterUrl
+                  ? <img className="participant-event-catalog-poster absolute inset-0 h-full w-full object-cover object-top" src={event.posterUrl} alt={`Poster ${event.name}`} loading="lazy" decoding="async" />
+                  : <div className="public-event-poster-fallback" aria-hidden="true"><img src="/branding/rekap-baris-symbol.png" alt="" /><span>REKAP BARIS<br />KOMPETISI BARIS-BERBARIS</span></div>}
               </div>
-              <div className="participant-event-poster-actions">
+              <div className="participant-event-catalog-actions">
                 <button className="participant-event-detail-button" type="button" onClick={() => {
                   setDetailsNotice('');
                   setDetailsEvent(event);
