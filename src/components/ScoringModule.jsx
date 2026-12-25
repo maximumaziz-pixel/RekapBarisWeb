@@ -1364,8 +1364,14 @@ export default function ScoringModule({
 
   const printLeaderboard = () => {
     const resultTitle = isAnnouncementView ? "Pengumuman" : "Leaderboard";
-    const table = document.querySelector(".leaderboard-print-sheet .scoring-result-grid");
-    if (!(table instanceof HTMLTableElement)) {
+    const printsAllAnnouncementTables = isAnnouncementView && tab === "all";
+    const announcementSections = printsAllAnnouncementTables
+      ? Array.from(document.querySelectorAll(".leaderboard-print-sheet .announcement-all-table-section"))
+      : [];
+    const table = printsAllAnnouncementTables
+      ? announcementSections[0]?.querySelector(".scoring-result-grid")
+      : document.querySelector(".leaderboard-print-sheet .scoring-result-grid");
+    if (!(table instanceof HTMLTableElement) || (printsAllAnnouncementTables && !announcementSections.length)) {
       setError(`Tabel ${resultTitle.toLocaleLowerCase("id-ID")} belum siap untuk dicetak.`);
       return;
     }
@@ -1387,27 +1393,31 @@ export default function ScoringModule({
     const style = printDocument.createElement("style");
     style.textContent = `
       @font-face { font-family: "Cascadia Code"; src: url("/fonts/CascadiaCode-Regular-VTT.ttf") format("truetype"); font-style: normal; font-weight: 400; }
-      @page { size: A4 landscape; margin: 10mm; }
+      @page { size: A4 landscape; margin: 8mm; }
       * { box-sizing: border-box; }
-      body { margin: 0; color: #172b43; font: 10px/1.45 Arial, sans-serif; }
-      h1 { margin: 0 0 3mm; font-size: 15px; font-weight: 700; }
-      p { margin: 0 0 4mm; color: #53677d; font-size: 9px; }
+      body { margin: 0; color: #172b43; font: 9px/1.35 Arial, sans-serif; }
+      h1 { margin: 0 0 2mm; font-size: 13px; font-weight: 700; }
+      p { margin: 0 0 2mm; color: #53677d; font-size: 8px; }
       table { width: 100%; border-collapse: collapse; table-layout: fixed; }
       thead { display: table-header-group; }
       tr { break-inside: avoid; page-break-inside: avoid; }
-      th, td { padding: 3px 2px; border: 1px solid #aebdca; text-align: center; overflow-wrap: anywhere; word-break: normal; white-space: normal; vertical-align: middle; font-size: 7pt; }
+      th, td { padding: 2px 2px; border: 1px solid #aebdca; text-align: center; overflow-wrap: anywhere; word-break: normal; white-space: normal; vertical-align: middle; font-size: 6.5pt; }
       th { color: #fff; background: #135ba4; font-weight: 700; }
       tbody tr:nth-child(even) { background: #f1f6fa; }
       tbody td:last-child { font-weight: 700; }
-      .leaderboard-print-heading th { padding: 0 0 7mm; color: #172b43; background: #fff; border: 0; text-align: left; }
-      .leaderboard-print-brand { display: flex; align-items: center; gap: 7mm; }
-      .leaderboard-print-brand img { width: 36mm; max-height: 18mm; object-fit: contain; object-position: left center; }
+      .leaderboard-print-heading th { padding: 0 0 3mm; color: #172b43; background: #fff; border: 0; text-align: left; }
+      .leaderboard-print-brand { display: flex; align-items: center; gap: 5mm; margin-bottom: 2mm; }
+      .leaderboard-print-brand img { width: 25mm; max-height: 12mm; object-fit: contain; object-position: left center; }
       .leaderboard-print-brand div { display: grid; gap: 1mm; }
-      .leaderboard-print-brand strong { font-size: 16px; }
-      .leaderboard-print-brand span { font-size: 9px; font-weight: 400; }
-      .scoring-result-table-head { display: flex; justify-content: space-between; gap: 8mm; margin-bottom: 3mm; padding: 2mm 3mm; border: 1px solid #aebdca; background: #edf4fa; font-weight: 700; }
-      .announcement-col-no { width: 3%; }
-      .announcement-col-display-number { width: 5%; }
+      .leaderboard-print-brand strong { font-size: 12px; }
+      .leaderboard-print-brand span { font-size: 8px; font-weight: 400; }
+      .scoring-result-table-head { display: flex; justify-content: space-between; gap: 8mm; margin: 0 0 1.5mm; padding: 1mm 2mm; border: 1px solid #aebdca; background: #edf4fa; font-size: 8px; font-weight: 700; }
+      .announcement-print-section { margin-top: 3mm; break-inside: auto; page-break-inside: auto; }
+      .announcement-print-section:first-of-type { margin-top: 0; }
+      .announcement-no-heading, .announcement-no-cell { width: 10mm; min-width: 10mm; white-space: nowrap !important; overflow-wrap: normal !important; }
+      .announcement-display-number-heading, .announcement-display-number-cell { width: 15mm; min-width: 15mm; white-space: nowrap !important; overflow-wrap: normal !important; }
+      .announcement-col-no { width: 5%; }
+      .announcement-col-display-number { width: 7%; }
       .announcement-col-team { width: 18%; }
       .announcement-col-score { width: auto; }
       .announcement-col-time { width: 8%; }
@@ -1422,24 +1432,41 @@ export default function ScoringModule({
       .leaderboard-result-table th:nth-child(4), .leaderboard-result-table td:nth-child(4) { width: 17%; text-align: left; }
       .leaderboard-result-table th:nth-child(5), .leaderboard-result-table td:nth-child(5) { width: 16%; text-align: left; }
       .championship-number-heading { white-space: normal; }
-      @media screen { body { padding: 20px; } main { max-width: 760px; margin: auto; } }
+      @media screen { body { padding: 20px; } main { max-width: 1100px; margin: auto; } }
     `;
     printDocument.head.append(style);
 
     const main = printDocument.createElement("main");
     const title = printDocument.createElement("h1");
-    title.textContent = scoring?.event.name || selectedEvent?.name || `${resultTitle} Event`;
+    title.textContent = printsAllAnnouncementTables ? "PENGUMUMAN PERLOMBAAN" : (scoring?.event.name || selectedEvent?.name || `${resultTitle} Event`);
     const detail = printDocument.createElement("p");
     detail.textContent = `Tingkatan: ${activeTier?.name || scoring?.tiers?.find((tier) => tier.id === tierId)?.name || "—"} · Jenis penilaian: ${selectedLeaderboardType?.name || "—"}`;
-    const heading = document.querySelector(".leaderboard-print-sheet .scoring-result-table-head");
-    const clonedHeading = heading ? printDocument.importNode(heading, true) : null;
-    const clonedTable = printDocument.importNode(table, true);
-    clonedTable.querySelectorAll("img[src]").forEach((image) => {
+    main.append(title, detail);
+    if (printsAllAnnouncementTables) {
+      const brand = announcementSections[0].querySelector(".leaderboard-print-brand");
+      if (brand) main.append(printDocument.importNode(brand, true));
+      announcementSections.forEach((section) => {
+        const tableElement = section.querySelector(".scoring-result-grid");
+        if (!(tableElement instanceof HTMLTableElement)) return;
+        const printSection = printDocument.createElement("section");
+        printSection.className = "announcement-print-section";
+        const heading = section.querySelector(".scoring-result-table-head");
+        if (heading) printSection.append(printDocument.importNode(heading, true));
+        const clonedTable = printDocument.importNode(tableElement, true);
+        clonedTable.querySelectorAll(".leaderboard-print-heading").forEach((row) => row.remove());
+        printSection.append(clonedTable);
+        main.append(printSection);
+      });
+    } else {
+      const heading = document.querySelector(".leaderboard-print-sheet .scoring-result-table-head");
+      const clonedHeading = heading ? printDocument.importNode(heading, true) : null;
+      const clonedTable = printDocument.importNode(table, true);
+      if (clonedHeading) main.append(clonedHeading);
+      main.append(clonedTable);
+    }
+    main.querySelectorAll("img[src]").forEach((image) => {
       image.src = new URL(image.getAttribute("src"), window.location.href).href;
     });
-    main.append(title, detail);
-    if (clonedHeading) main.append(clonedHeading);
-    main.append(clonedTable);
     printDocument.body.append(main);
 
     const images = Array.from(printDocument.images);
@@ -2652,7 +2679,7 @@ export default function ScoringModule({
                             </div></div>
                           </th></tr>
                           <tr>
-                            <th>No.</th><th>No. tampil</th><th>NAMA SEKOLAH/TIM</th>
+                            <th className="announcement-no-heading">No.</th><th className="announcement-display-number-heading">No. Tampil</th><th>NAMA SEKOLAH/TIM</th>
                             {table.categories.map((category) => <th key={category.id}>{category.name}</th>)}
                             {table.includesOverall && <><th>Waktu tampil</th><th>Pinalti</th></>}
                             <th>Total</th><th className="championship-number-heading">NOMOR<br />KEJUARAAN</th>
@@ -2661,8 +2688,8 @@ export default function ScoringModule({
                         <tbody>{table.rows.map(({ placement, index, participant, manual }) => {
                           const editable = isManualPlacement(placement);
                           return <tr key={placement.id} className={editable && manualAnnouncementEditing ? "announcement-editing-row" : ""}>
-                            <td>{index + 1}</td>
-                            <td>{editable && manualAnnouncementEditing
+                            <td className="announcement-no-cell">{index + 1}</td>
+                            <td className="announcement-display-number-cell">{editable && manualAnnouncementEditing
                               ? <input aria-label={`Nomor tampil untuk ${placement.placementName}`} value={manual.displayNumber || ""}
                                 onChange={(event) => updateManualRankingField(placement.id, "displayNumber", event.target.value)} />
                               : manual?.displayNumber || participant?.number || "—"}</td>
@@ -2736,7 +2763,7 @@ export default function ScoringModule({
                       </th>
                     </tr>
                     <tr>
-                      <th>No.</th><th>No. tampil</th><th>NAMA SEKOLAH/TIM</th>
+                      <th className="announcement-no-heading">No.</th><th className="announcement-display-number-heading">No. Tampil</th><th>NAMA SEKOLAH/TIM</th>
                       {resultCategories.map((category) => <th key={category.id}>{category.name}</th>)}
                       {showPerformanceDetails && <><th>Waktu tampil</th><th>Pinalti</th></>}
                       <th>Total</th><th className="championship-number-heading">NOMOR<br />KEJUARAAN</th>
@@ -2744,8 +2771,8 @@ export default function ScoringModule({
                   </thead>
                   <tbody>
                     {orderedResultParticipants.map((participant, index) => <tr key={participant.registrationId}>
-                      <td>{index + 1}</td>
-                      <td>{participant.number || index + 1}</td>
+                      <td className="announcement-no-cell">{index + 1}</td>
+                      <td className="announcement-display-number-cell">{participant.number || index + 1}</td>
                       <td>{formatSchoolTeamName(participant) || "—"}</td>
                       {resultCategories.map((category) => <td key={category.id}>{scoreText(categoryTotalFor(participant, category))}</td>)}
                       {showPerformanceDetails && <><td>{participant.performanceTime || "—"}</td><td>{scoreText(participant.penaltyTotal ?? 0)}</td></>}
@@ -2755,8 +2782,8 @@ export default function ScoringModule({
                     {orderedManualPlacements.map((placement, index) => {
                       const result = getManualResult(placement);
                       return <tr key={`manual-${placement.id}`}>
-                        <td>{resultParticipants.length + index + 1}</td>
-                        <td>{manualAnnouncementEditing
+                        <td className="announcement-no-cell">{resultParticipants.length + index + 1}</td>
+                        <td className="announcement-display-number-cell">{manualAnnouncementEditing
                           ? <input aria-label={`Nomor tampil untuk ${placement.name}`} value={result.displayNumber || ""}
                             onChange={(event) => updateManualRankingField(placement.id, "displayNumber", event.target.value)} />
                           : result.displayNumber || "—"}</td>

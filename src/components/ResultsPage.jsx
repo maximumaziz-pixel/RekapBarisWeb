@@ -124,7 +124,7 @@ export default function ResultsPage({ onHome, id }) {
 
   const backToChoices = () => navigate({ eventId: route.eventId, tierId: route.tierId });
   const goToEvents = () => navigate({});
-  const announcementRows = (result?.announcementPlacements || []).map((placement) => {
+  const announcementRows = (result?.announcementPlacements || []).map((placement, index) => {
     const manual = placement.manual || {};
     const rankingId = rankingIdForAwardScoreType(placement.scoreType);
     const participant = placement.scoreType === "manual" || placement.rankOrder === "manual"
@@ -137,6 +137,7 @@ export default function ResultsPage({ onHome, id }) {
     });
     return {
       key: placement.id,
+      rowNumber: index + 1,
       number: manual.displayNumber || participant?.number || placement.rankOrder || "—",
       schoolTeam,
       total: manual.totalScore || participant?.total || "—",
@@ -229,9 +230,9 @@ export default function ResultsPage({ onHome, id }) {
             ? announcementRows.length
               ? <div className="public-result-print-area">
                 <div className="public-result-heading"><span>PENGUMUMAN PERLOMBAAN</span><h2>{selectedEvent?.name}</h2><p>{selectedTier?.name}</p></div>
-                <div className="results-table-scroll hud-card"><table>
-                  <thead><tr><th>No.</th><th>NAMA SEKOLAH/TIM</th><th>Total</th><th className="championship-number-heading">NOMOR<br />KEJUARAAN</th></tr></thead>
-                  <tbody>{announcementRows.map((row) => <tr key={row.key}><td>{row.number}</td><td>{row.schoolTeam || "—"}</td><td>{row.total}</td><td>{row.placementName}</td></tr>)}</tbody>
+                <div className="results-table-scroll hud-card"><table className="public-announcement-table">
+                  <thead><tr><th className="announcement-no-heading">No.</th><th className="announcement-display-number-heading">No. Tampil</th><th>NAMA SEKOLAH/TIM</th><th>Total</th><th className="championship-number-heading">NOMOR<br />KEJUARAAN</th></tr></thead>
+                  <tbody>{announcementRows.map((row) => <tr key={row.key}><td className="announcement-no-cell">{row.rowNumber}</td><td className="announcement-display-number-cell">{row.number}</td><td>{row.schoolTeam || "—"}</td><td>{row.total}</td><td>{row.placementName}</td></tr>)}</tbody>
                 </table></div>
               </div>
               : <div className="results-empty"><Trophy size={25} /><h2>Pengumuman belum tersedia</h2><p>Belum ada susunan hasil yang dapat diumumkan untuk tingkatan ini.</p></div>

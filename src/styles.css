@@ -950,8 +950,12 @@ h1 em, h2 em { color: var(--green); font-style: normal; }
 .leaderboard-result-table th:nth-child(3), .leaderboard-result-table td:nth-child(3) { width: 6%; }
 .leaderboard-result-table th:nth-child(4), .leaderboard-result-table td:nth-child(4) { width: 17%; text-align: left; }
 .leaderboard-result-table th:nth-child(5), .leaderboard-result-table td:nth-child(5) { width: 16%; text-align: left; }
-.announcement-col-no { width: 3%; }
-.announcement-col-display-number { width: 5%; }
+.announcement-col-no { width: 5%; }
+.announcement-col-display-number { width: 7%; }
+.announcement-no-heading,
+.announcement-no-cell { width: 42px; min-width: 42px !important; white-space: nowrap !important; overflow-wrap: normal !important; }
+.announcement-display-number-heading,
+.announcement-display-number-cell { width: 70px; min-width: 70px !important; white-space: nowrap !important; overflow-wrap: normal !important; }
 .announcement-col-team { width: 18%; }
 .announcement-col-school { width: 13%; }
 .announcement-col-score { width: auto; }
@@ -968,6 +972,8 @@ h1 em, h2 em { color: var(--green); font-style: normal; }
 .announcement-signatures i { width: min(150px, 78%); height: 1px; margin-top: 34px; background: var(--ink); }
 .announcement-signatures span { min-height: 13px; }
 .announcement-signatures small { color: var(--muted); }
+.announcement-all-table-section { min-width: 0; }
+.announcement-all-table-section + .announcement-all-table-section { margin-top: 14px; }
 .scoring-master-table,
 .scoring-master-table th,
 .scoring-master-table td,
@@ -5850,8 +5856,15 @@ optgroup {
   .public-result-print-area { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; padding: 0 !important; }
   .public-result-print-area .results-ranking-grid { grid-template-columns: minmax(0, 1fr) !important; }
   .public-result-print-area .results-ranking-card { break-inside: avoid; box-shadow: none; }
-  .public-result-print-area table { width: 100% !important; table-layout: fixed; border-collapse: collapse; }
+  .public-result-print-area .results-table-scroll { overflow: visible !important; border: 0 !important; box-shadow: none !important; }
+  .public-result-print-area table { width: 100% !important; table-layout: fixed; border-collapse: collapse; font-size: 8pt; }
+  .public-result-print-area th,
+  .public-result-print-area td { padding: 4px 5px !important; break-inside: avoid; page-break-inside: avoid; }
   .public-result-print-area th { white-space: normal !important; overflow-wrap: anywhere; word-break: normal; }
+  .public-result-print-area .announcement-no-heading,
+  .public-result-print-area .announcement-no-cell { width: 11mm !important; min-width: 11mm !important; white-space: nowrap !important; overflow-wrap: normal !important; }
+  .public-result-print-area .announcement-display-number-heading,
+  .public-result-print-area .announcement-display-number-cell { width: 19mm !important; min-width: 19mm !important; white-space: nowrap !important; overflow-wrap: normal !important; }
 }
 
 table th {

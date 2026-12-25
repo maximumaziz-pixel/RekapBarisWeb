@@ -119,6 +119,27 @@ test("scoring formula checklist escapes modal clipping and keeps its footer visi
   ));
 });
 
+test("announcement PDF prints every configured table in flow and protects number headers", () => {
+  const scoring = read("src/components/ScoringModule.jsx");
+  assert.match(scoring, /querySelectorAll\("\.leaderboard-print-sheet \.announcement-all-table-section"\)/);
+  assert.match(scoring, /announcementSections\.forEach/);
+  assert.match(scoring, /clonedTable\.querySelectorAll\("\.leaderboard-print-heading"\)/);
+  assert.match(scoring, /announcement-display-number-heading/);
+
+  const results = read("src/components/ResultsPage.jsx");
+  assert.match(results, /<th className="announcement-display-number-heading">No\. Tampil<\/th>/);
+
+  const stylesheet = postcss.parse(read("src/styles.css"));
+  assert.ok(rules(stylesheet).some((rule) =>
+    rule.selector.includes(".announcement-no-heading") &&
+    declarations(rule)["white-space"] === "nowrap"
+  ));
+  assert.ok(rules(stylesheet).some((rule) =>
+    rule.selector.includes(".announcement-display-number-heading") &&
+    declarations(rule)["min-width"] === "70px"
+  ));
+});
+
 test("R4 juri-spin animation has a keyframe definition", () => {
   const keyframes = new Set();
   for (const file of cssFiles) {
