@@ -1,4 +1,5 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowLeft, ArrowRight, Check, ChevronRight, Copy, Pencil, Plus, Save, Trash2
 } from "lucide-react";
@@ -300,6 +301,112 @@ function tieBreakerValue(selection) {
   if (selection?.type === "category") return `category:${selection.categoryId}`;
   if (selection?.type === "group") return `group:${selection.categoryId}:${selection.groupId}`;
   return "";
+}
+
+function FormulaComponentPicker({ formula, categories, onToggle }) {
+  const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState(null);
+  const panelId = `formula-components-${formula.id}`;
+  const terms = Array.isArray(formula.terms) ? formula.terms : [];
+  const optionCount = categories.length + 1;
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const updatePosition = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const footer = document.querySelector(".dashboard-config-modal-footer");
+      const footerTop = footer?.getBoundingClientRect().top ?? window.innerHeight;
+      const lowerBoundary = Math.min(window.innerHeight - 12, footerTop - 8);
+      const availableBelow = Math.max(0, lowerBoundary - rect.bottom - 5);
+      const availableAbove = Math.max(0, rect.top - 17);
+      const desiredHeight = Math.min(280, optionCount * 40 + 60, window.innerHeight - 24);
+      const opensUpward = availableBelow < desiredHeight && availableAbove > availableBelow;
+      const availableHeight = opensUpward ? availableAbove : availableBelow;
+      const maxHeight = Math.max(80, Math.min(desiredHeight, availableHeight || 80));
+      const width = Math.min(Math.max(rect.width, 280), window.innerWidth - 24);
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+      const top = opensUpward
+        ? Math.max(12, rect.top - maxHeight - 5)
+        : Math.min(rect.bottom + 5, Math.max(12, lowerBoundary - maxHeight));
+      setPosition({ left, top, width, height: maxHeight, maxHeight });
+    };
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    const handlePointerDown = (event) => {
+      if (!triggerRef.current?.contains(event.target) && !popoverRef.current?.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, optionCount]);
+
+  return <>
+    <button
+      ref={triggerRef}
+      className="scoring-formula-picker-trigger"
+      type="button"
+      aria-expanded={open}
+      aria-controls={panelId}
+      onClick={() => setOpen((current) => !current)}
+    >
+      {terms.length ? `${terms.length} komponen dipilih` : "Pilih komponen penjumlahan"}
+      <span aria-hidden="true">⌄</span>
+    </button>
+    {open && position && typeof document !== "undefined" && createPortal(
+      <div
+        ref={popoverRef}
+        id={panelId}
+        className="scoring-formula-popover"
+        role="group"
+        aria-label="Komponen penjumlahan nilai"
+        style={position}
+      >
+        <div className="scoring-formula-options">
+          {categories.map((category) => <label key={category.id}>
+            <input
+              type="checkbox"
+              checked={terms.some((term) => term.kind === "category" && term.value === category.id)}
+              onChange={(event) => onToggle(category.id, "category", event.target.checked)}
+            />
+            <span>{category.name}</span>
+          </label>)}
+          <label>
+            <input
+              type="checkbox"
+              checked={terms.some((term) => term.kind === "penalty" && term.value === "total")}
+              onChange={(event) => onToggle("total", "penalty", event.target.checked)}
+            />
+            <span>Total pinalti (otomatis dikurangi)</span>
+          </label>
+          {!categories.length && <small>Belum ada komponen penilaian.</small>}
+        </div>
+        <div className="scoring-formula-popover-footer">
+          <button type="button" onClick={() => setOpen(false)}>Tutup</button>
+        </div>
+      </div>,
+      document.body
+    )}
+  </>;
 }
 
 function readStages(categories) {
@@ -1187,31 +1294,11 @@ export default function ScoringFormatConfiguration({
           {[...formulaTypes, ...(formulaTypes.includes(formula.type) ? [] : [formula.type])].map((type) => <option key={type}>{type}</option>)}
         </select>
       </label>
-      {(() => {
-        const terms = Array.isArray(formula.terms) ? formula.terms : [];
-        return <details className="scoring-formula-picker">
-          <summary>{terms.length ? `${terms.length} komponen dipilih` : "Pilih komponen penjumlahan"}</summary>
-          <div className="scoring-formula-options">
-            {categories.map((category) => <label key={category.id}>
-              <input
-                type="checkbox"
-                checked={terms.some((term) => term.kind === "category" && term.value === category.id)}
-                onChange={(event) => toggleFormulaTerm(formula, "category", category.id, event.target.checked)}
-              />
-              <span>{category.name}</span>
-            </label>)}
-            <label>
-              <input
-                type="checkbox"
-                checked={terms.some((term) => term.kind === "penalty" && term.value === "total")}
-                onChange={(event) => toggleFormulaTerm(formula, "penalty", "total", event.target.checked)}
-              />
-              <span>Total pinalti (otomatis dikurangi)</span>
-            </label>
-            {!categories.length && <small>Belum ada komponen penilaian.</small>}
-          </div>
-        </details>;
-      })()}
+      <FormulaComponentPicker
+        formula={formula}
+        categories={categories}
+        onToggle={(value, kind, checked) => toggleFormulaTerm(formula, kind, value, checked)}
+      />
       <IconButton
         icon={Trash2}
         variant="danger"

@@ -96,6 +96,29 @@ test("ToggleSwitch keeps the accessible switch state", () => {
   assert.match(source, /aria-checked=\{isChecked\}/);
 });
 
+test("scoring formula checklist escapes modal clipping and keeps its footer visible", () => {
+  const source = read("src/components/ScoringFormatConfiguration.jsx");
+  assert.match(source, /createPortal\(/);
+  assert.match(source, /availableAbove/);
+  assert.match(source, /window\.addEventListener\("scroll", updatePosition, true\)/);
+  assert.match(source, /scoring-formula-popover-footer/);
+
+  const stylesheet = postcss.parse(read("src/styles.css"));
+  assert.ok(rules(stylesheet).some((rule) =>
+    rule.selector === ".scoring-formula-popover" &&
+    declarations(rule).position === "fixed" &&
+    declarations(rule)["z-index"] === "300"
+  ));
+  assert.ok(rules(stylesheet).some((rule) =>
+    rule.selector === ".scoring-formula-options" &&
+    declarations(rule)["overflow-y"] === "auto"
+  ));
+  assert.ok(rules(stylesheet).some((rule) =>
+    rule.selector === ".scoring-config-tie-row:focus-within" &&
+    declarations(rule).position === "relative"
+  ));
+});
+
 test("R4 juri-spin animation has a keyframe definition", () => {
   const keyframes = new Set();
   for (const file of cssFiles) {
