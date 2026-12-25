@@ -162,11 +162,11 @@ export default function ParticipantEventsPage() {
                   : <div className="public-event-poster-fallback" aria-hidden="true"><img src="/branding/rekap-baris-symbol.png" alt="" /><span>REKAP BARIS<br />KOMPETISI BARIS-BERBARIS</span></div>}
               </div>
               <div className="participant-event-catalog-actions">
-                <button className="participant-event-detail-button" type="button" onClick={() => {
+                <button className="participant-event-detail-button participant-event-catalog-detail-button" type="button" onClick={() => {
                   setDetailsNotice('');
                   setDetailsEvent(event);
                 }}><Eye size={16} />Lihat Detail</button>
-                <ActionButton variant="primary" size="sm" className="event-row-cta participant-event-registration-cta" type="button" disabled={completed || event.registrationDetails?.availableQuota === 0} onClick={() => startRegistration(event)}>{completed ? 'Pendaftaran ditutup' : event.registrationDetails?.availableQuota === 0 ? 'Kuota Penuh' : 'Daftarkan Tim'}{!completed && <ArrowRight size={15} />}</ActionButton>
+                <ActionButton variant="primary" size="md" className="event-row-cta participant-event-registration-cta participant-event-catalog-register-button" type="button" disabled={completed || event.registrationDetails?.availableQuota === 0} onClick={() => startRegistration(event)}>{completed ? 'Pendaftaran ditutup' : event.registrationDetails?.availableQuota === 0 ? 'Kuota Penuh' : 'Daftarkan Tim'}{!completed && <ArrowRight size={15} className="shrink-0" />}</ActionButton>
               </div>
             </article>;
           })}</div>

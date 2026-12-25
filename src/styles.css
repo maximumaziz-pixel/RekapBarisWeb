@@ -10160,14 +10160,39 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   justify-content: center;
   gap: 6px;
   padding: 7px 9px;
-  font-size: 11px;
+  font-size: 14px;
+  white-space: nowrap;
   line-height: 1.25;
   text-align: center;
-  overflow-wrap: anywhere;
+  overflow: visible;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
-.participant-event-catalog-actions .participant-event-registration-cta {
+.participant-event-catalog-actions > .participant-event-catalog-detail-button {
   width: 100%;
+  height: auto;
+  min-width: 0;
+  flex: 1 1 0;
+  padding: 8px 12px;
+  color: rgb(var(--brand-blue));
+  background: transparent;
+  border: 1px solid rgb(var(--brand-blue) / .45);
+  border-radius: 9999px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.participant-event-catalog-actions > .participant-event-catalog-register-button {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  flex: 1 1 0;
+  padding: 8px 12px;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 @media (min-width: 640px) {

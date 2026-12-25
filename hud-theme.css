@@ -4840,6 +4840,14 @@ html body .participant-app:has(.juri-dashboard, .juri-assessment-page, .juri-sco
   }
 }
 
+html body .participant-app .participant-page .participant-event-catalog-actions > .participant-event-detail-button {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  flex: 1 1 0;
+  padding: 8px 12px;
+}
+
 @media (max-width: 767px) {
   .juri-assessment-page .event-row-card.juri-event-card {
     grid-template-columns: minmax(0, 1fr) auto;
