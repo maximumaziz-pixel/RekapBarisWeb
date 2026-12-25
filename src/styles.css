@@ -6619,6 +6619,11 @@ table th {
 .public-tier-section,
 .public-ticket-results,
 .public-voting-results { display: grid; gap: 18px; }
+.public-event-list-sections { display: grid; gap: 30px; }
+.public-event-list-section { display: grid; gap: 14px; min-width: 0; }
+.public-event-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid #dfe5ef; }
+.public-event-list-heading h2 { margin: 0; color: #162238; font-size: 17px; font-weight: 800; }
+.public-event-list-heading span { flex: 0 0 auto; padding: 5px 10px; color: #53647b; background: #fff; border: 1px solid #e0e6ef; border-radius: 999px; font-size: 11px; font-weight: 700; }
 .public-event-toolbar { display: grid; grid-template-columns: minmax(200px, 1fr) 170px 170px; gap: 12px; padding: 15px; background: #fff; border: 1px solid #e1e7f0; border-radius: 9px; }
 .public-search-field { display: flex; min-height: 42px; align-items: center; gap: 10px; padding: 0 12px; color: #728198; background: #f8f9fc; border: 1px solid #e1e7f0; border-radius: 7px; }
 .public-search-field input { width: 100%; min-width: 0; color: #24354e; background: transparent; border: 0; outline: 0; font: inherit; font-size: 12px; }

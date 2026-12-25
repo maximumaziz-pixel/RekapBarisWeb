@@ -40,6 +40,15 @@ function parseDateOnly(value) {
     : null;
 }
 
+export function isEventCompleted(event, now = Date.now()) {
+  if (event?.isCompleted === true || event?.status === "COMPLETED") return true;
+
+  const endTime = event?.endsAt ? new Date(event.endsAt).getTime() : Number.NaN;
+  const startTime = event?.startsAt ? new Date(event.startsAt).getTime() : Number.NaN;
+  const completionTime = Number.isFinite(endTime) ? endTime : startTime;
+  return Number.isFinite(completionTime) && completionTime <= now;
+}
+
 export function formatDateDdMmYyyy(value) {
   const date = parseDateOnly(value);
   if (!date) return "";

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { io } from 'socket.io-client';
 import { Award, ArrowLeft, CalendarDays, CheckCircle2, ChevronRight, MapPin, Minus, Plus, School, Search, Users, Vote, X } from 'lucide-react';
 import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi } from '../utils/publicCheckout.js';
-import { formatEventCompetitionDates, formatWibDateTime } from '../utils/eventDates.js';
+import { formatEventCompetitionDates, formatWibDateTime, isEventCompleted } from '../utils/eventDates.js';
 import { announceVoteSuccess, orderVotingParticipants } from '../utils/publicVotingLive.js';
 import CompetitionParticipantCard from '../components/CompetitionParticipantCard.jsx';
 import EventDirectoryCard from '../components/EventDirectoryCard.jsx';
@@ -13,13 +13,11 @@ import PublicLiveSupportMarquee from '../components/PublicLiveSupportMarquee.jsx
 import ThemeSwitcher from '../../components/ThemeSwitcher';
 
 function getEventStatus(event) {
-  if (event.isCompleted || event.status === 'COMPLETED') return { value: 'completed', label: 'Event Telah Terlaksana' };
+  if (isEventCompleted(event)) return { value: 'completed', label: 'Event Telah Terlaksana' };
   if (event.votingClosed) return { value: 'completed', label: 'Voting Ditutup' };
   const now = Date.now();
   const startsAt = event.startsAt ? new Date(event.startsAt).getTime() : null;
-  const endsAt = event.endsAt ? new Date(event.endsAt).getTime() : null;
   if (startsAt && now < startsAt) return { value: 'upcoming', label: 'Akan Datang' };
-  if (endsAt && now > endsAt) return { value: 'completed', label: 'Selesai' };
   return { value: 'ongoing', label: 'Berlangsung' };
 }
 
@@ -97,17 +95,10 @@ export default function EVotingPage() {
       return matchesSearch && (eventStatusFilter === 'all' || getEventStatus(event).value === eventStatusFilter);
     });
     if (eventSort === 'name') return filtered.sort((left, right) => left.name.localeCompare(right.name, 'id'));
-    if (eventSort === 'date') return filtered.sort((left, right) => {
-      const completionOrder = Number(getEventStatus(left).value === 'completed') - Number(getEventStatus(right).value === 'completed');
-      return completionOrder || new Date(right.startsAt || 0).getTime() - new Date(left.startsAt || 0).getTime();
-    });
-    return filtered.sort((left, right) => {
-      const leftCompleted = getEventStatus(left).value === 'completed' ? 1 : 0;
-      const rightCompleted = getEventStatus(right).value === 'completed' ? 1 : 0;
-      return leftCompleted - rightCompleted
-        || new Date(right.startsAt || 0).getTime() - new Date(left.startsAt || 0).getTime();
-    });
+    return filtered.sort((left, right) => new Date(right.startsAt || 0).getTime() - new Date(left.startsAt || 0).getTime());
   }, [events, eventSort, eventStatusFilter, search]);
+  const upcomingEvents = filteredEvents.filter((event) => !isEventCompleted(event));
+  const completedEvents = filteredEvents.filter((event) => isEventCompleted(event));
 
   const total = (eventDetail?.votePrice || 0) * quantity;
   const votingPaymentMode = eventDetail?.votingPaymentMode
@@ -372,21 +363,28 @@ export default function EVotingPage() {
                 </select>
               </label>
             </div>
-            <div className="voting-event-choices event-grid public-event-card-grid">
-              {loadingEvents && <p className="public-empty-state">Memuat daftar event...</p>}
-              {!loadingEvents && filteredEvents.map((event, index) => {
-                const disabled = event.votingFeatureEnabled === false || event.isCompleted || event.status === 'COMPLETED';
-                return <EventDirectoryCard
-                  key={event.id}
-                  event={event}
-                  index={index}
-                  action="Mulai Voting"
-                  disabled={disabled}
-                  onClick={() => { setSelectedEventId(event.id); setSelectedTierId(''); setSelectedParticipant(null); setPageError(''); setError(''); setPaymentMessage(''); }}
-                />;
-              })}
-              {!loadingEvents && filteredEvents.length === 0 && <p className="public-empty-state">Event voting belum tersedia.</p>}
-            </div>
+            {loadingEvents && <p className="public-empty-state">Memuat daftar event...</p>}
+            {!loadingEvents && filteredEvents.length > 0 && <div className="public-event-list-sections">
+              {[
+                { title: 'Event Belum Terlaksana', items: upcomingEvents },
+                { title: 'Event Sudah Terlaksana', items: completedEvents }
+              ].filter((section) => section.items.length > 0).map((section) => (
+                <section className="public-event-list-section" key={section.title}>
+                  <header className="public-event-list-heading"><h2>{section.title}</h2><span>{section.items.length} event</span></header>
+                  <div className="voting-event-choices event-grid public-event-card-grid">
+                    {section.items.map((event, index) => <EventDirectoryCard
+                      key={event.id}
+                      event={event}
+                      index={index}
+                      action="Mulai Voting"
+                      disabled={event.votingFeatureEnabled === false || isEventCompleted(event)}
+                      onClick={() => { setSelectedEventId(event.id); setSelectedTierId(''); setSelectedParticipant(null); setPageError(''); setError(''); setPaymentMessage(''); }}
+                    />)}
+                  </div>
+                </section>
+              ))}
+            </div>}
+            {!loadingEvents && filteredEvents.length === 0 && <p className="public-empty-state">Event voting belum tersedia.</p>}
             <p className="public-verification-note"><CheckCircle2 size={16} /> Event ditampilkan setelah melewati verifikasi tim Rekap Baris.</p>
           </section>
         ) : loadingDetail ? <p className="public-empty-state">Memuat detail event...</p> : eventDetail && !selectedTierId ? (

@@ -3,12 +3,12 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
+import { isEventCompleted } from '../utils/eventDates.js';
 import ThemeSwitcher from '../../components/ThemeSwitcher';
 
 function getEventStatus(event) {
-  if (event.isCompleted || event.status === 'COMPLETED') return 'Selesai';
   const now = Date.now();
-  if (event.endsAt && new Date(event.endsAt).getTime() < now) return 'Selesai';
+  if (isEventCompleted(event, now)) return 'Selesai';
   if (event.startsAt && new Date(event.startsAt).getTime() <= now) return 'Berlangsung';
   return 'Tersedia';
 }
@@ -56,14 +56,13 @@ export default function EventsPage() {
     });
 
     return [...filtered].sort((left, right) => {
-      if (sort === 'Terbaru' || sort === 'Terdekat') {
-        const direction = sort === 'Terbaru' ? -1 : 1;
-        return direction * ((new Date(left.startsAt || 0).getTime()) - (new Date(right.startsAt || 0).getTime()));
-      }
+      if (sort === 'Terdekat') return new Date(left.startsAt || 0).getTime() - new Date(right.startsAt || 0).getTime();
       if (sort === 'Populer') return (right.participants || 0) - (left.participants || 0);
-      return 0;
+      return new Date(right.startsAt || 0).getTime() - new Date(left.startsAt || 0).getTime();
     });
   }, [allEvents, search, status, sort]);
+  const upcomingEvents = events.filter((event) => !isEventCompleted(event));
+  const completedEvents = events.filter((event) => isEventCompleted(event));
 
   return (
     <main className="min-h-screen bg-brand-bg public-events-page">
@@ -121,20 +120,32 @@ export default function EventsPage() {
         {loadError && <p className="mt-5 rounded-md border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-600" role="alert">{loadError}</p>}
 
         {!loading && !loadError && events.length ? (
-          <div className="public-event-card-grid mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {events.map((event) => {
-              return (
-              <article key={event.id} className="public-event-poster-card">
-                <div className="public-event-poster-image">
-                  {event.posterUrl
-                    ? <img className="absolute inset-0 h-full w-full object-cover object-center" src={event.posterUrl} alt="" loading="lazy" decoding="async" />
-                    : <div className="public-event-poster-fallback" aria-hidden="true"><img src="/branding/rekap-baris-symbol.png" alt="" /><span>REKAP BARIS<br />KOMPETISI BARIS-BERBARIS</span></div>}
+          <div className="public-event-list-sections">
+            {[
+              { title: 'Event Belum Terlaksana', items: upcomingEvents },
+              { title: 'Event Sudah Terlaksana', items: completedEvents }
+            ].filter((section) => section.items.length > 0).map((section) => (
+              <section className="public-event-list-section" key={section.title}>
+                <header className="public-event-list-heading">
+                  <h2>{section.title}</h2>
+                  <span>{section.items.length} event</span>
+                </header>
+                <div className="public-event-card-grid grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {section.items.map((event) => (
+                    <article key={event.id} className="public-event-poster-card">
+                      <div className="public-event-poster-image">
+                        {event.posterUrl
+                          ? <img className="absolute inset-0 h-full w-full object-cover object-center" src={event.posterUrl} alt="" loading="lazy" decoding="async" />
+                          : <div className="public-event-poster-fallback" aria-hidden="true"><img src="/branding/rekap-baris-symbol.png" alt="" /><span>REKAP BARIS<br />KOMPETISI BARIS-BERBARIS</span></div>}
+                      </div>
+                      <Link href={`/events/${encodeURIComponent(event.id)}`} className="public-event-poster-action">
+                        Lihat Detail
+                      </Link>
+                    </article>
+                  ))}
                 </div>
-                <Link href={`/events/${encodeURIComponent(event.id)}`} className="public-event-poster-action">
-                  Lihat Detail
-                </Link>
-              </article>
-            );})}
+              </section>
+            ))}
           </div>
         ) : !loading && !loadError && (
           <div className="mt-5 border border-dashed border-brand-border bg-brand-card px-6 py-16 text-center hud-card">

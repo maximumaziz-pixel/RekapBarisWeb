@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { io } from 'socket.io-client';
 import { Award, ArrowLeft, CalendarDays, CheckCircle2, ChevronRight, MapPin, Minus, Plus, School, Search, Ticket, Users, X } from 'lucide-react';
 import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi } from '../utils/publicCheckout.js';
-import { formatDateDdMmYyyy, formatEventCompetitionDates } from '../utils/eventDates.js';
+import { formatDateDdMmYyyy, formatEventCompetitionDates, isEventCompleted } from '../utils/eventDates.js';
 import { orderTicketParticipants } from '../utils/publicVotingLive.js';
 import CompetitionParticipantCard from '../components/CompetitionParticipantCard.jsx';
 import EventDirectoryCard from '../components/EventDirectoryCard.jsx';
@@ -13,12 +13,10 @@ import PublicLiveSupportMarquee from '../components/PublicLiveSupportMarquee.jsx
 import ThemeSwitcher from '../../components/ThemeSwitcher';
 
 function getEventStatus(event) {
-  if (event.isCompleted || event.status === 'COMPLETED') return { value: 'completed', label: 'Event Telah Terlaksana' };
+  if (isEventCompleted(event)) return { value: 'completed', label: 'Event Telah Terlaksana' };
   const now = Date.now();
   const startsAt = event.startsAt ? new Date(event.startsAt).getTime() : null;
-  const endsAt = event.endsAt ? new Date(event.endsAt).getTime() : null;
   if (startsAt && now < startsAt) return { value: 'upcoming', label: 'Akan Datang' };
-  if (endsAt && now > endsAt) return { value: 'completed', label: 'Selesai' };
   return { value: 'ongoing', label: 'Berlangsung' };
 }
 
@@ -145,17 +143,10 @@ export default function TicketingPage() {
       return matchesSearch && (eventStatusFilter === 'all' || getEventStatus(event).value === eventStatusFilter);
     });
     if (eventSort === 'name') return filtered.sort((left, right) => left.name.localeCompare(right.name, 'id'));
-    if (eventSort === 'date') return filtered.sort((left, right) => {
-      const completionOrder = Number(getEventStatus(left).value === 'completed') - Number(getEventStatus(right).value === 'completed');
-      return completionOrder || new Date(right.startsAt || 0).getTime() - new Date(left.startsAt || 0).getTime();
-    });
-    return filtered.sort((left, right) => {
-      const leftCompleted = getEventStatus(left).value === 'completed' ? 1 : 0;
-      const rightCompleted = getEventStatus(right).value === 'completed' ? 1 : 0;
-      return leftCompleted - rightCompleted
-        || new Date(right.startsAt || 0).getTime() - new Date(left.startsAt || 0).getTime();
-    });
+    return filtered.sort((left, right) => new Date(right.startsAt || 0).getTime() - new Date(left.startsAt || 0).getTime());
   }, [events, eventSort, eventStatusFilter, search]);
+  const upcomingEvents = filteredEvents.filter((event) => !isEventCompleted(event));
+  const completedEvents = filteredEvents.filter((event) => isEventCompleted(event));
 
   const availableTicketCategories = (eventDetail?.ticketCategories || []).filter((ticket) => ticket.active !== false);
   const selectedTicket = availableTicketCategories.find((ticket) => ticket.id === selectedTicketId);
@@ -386,21 +377,28 @@ export default function TicketingPage() {
                 </select>
               </label>
             </div>
-            <div className="voting-event-choices event-grid public-event-card-grid">
-              {loadingEvents && <p className="public-empty-state">Memuat daftar event...</p>}
-              {!loadingEvents && filteredEvents.map((event, index) => {
-                const disabled = event.ticketingEnabled !== true || event.isCompleted || event.status === 'COMPLETED' || event.ticketingFeatureEnabled === false;
-                return <EventDirectoryCard
-                  key={event.id}
-                  event={event}
-                  index={index}
-                  action="Beli Tiket"
-                  disabled={disabled}
-                  onClick={() => { setSelectedEventId(event.id); setSelectedTierId(''); setSelectedParticipant(null); setError(''); setPaymentMessage(''); setPageError(''); }}
-                />;
-              })}
-              {!loadingEvents && filteredEvents.length === 0 && <p className="public-empty-state">Event tiket belum tersedia.</p>}
-            </div>
+            {loadingEvents && <p className="public-empty-state">Memuat daftar event...</p>}
+            {!loadingEvents && filteredEvents.length > 0 && <div className="public-event-list-sections">
+              {[
+                { title: 'Event Belum Terlaksana', items: upcomingEvents },
+                { title: 'Event Sudah Terlaksana', items: completedEvents }
+              ].filter((section) => section.items.length > 0).map((section) => (
+                <section className="public-event-list-section" key={section.title}>
+                  <header className="public-event-list-heading"><h2>{section.title}</h2><span>{section.items.length} event</span></header>
+                  <div className="voting-event-choices event-grid public-event-card-grid">
+                    {section.items.map((event, index) => <EventDirectoryCard
+                      key={event.id}
+                      event={event}
+                      index={index}
+                      action="Beli Tiket"
+                      disabled={event.ticketingEnabled !== true || isEventCompleted(event) || event.ticketingFeatureEnabled === false}
+                      onClick={() => { setSelectedEventId(event.id); setSelectedTierId(''); setSelectedParticipant(null); setError(''); setPaymentMessage(''); setPageError(''); }}
+                    />)}
+                  </div>
+                </section>
+              ))}
+            </div>}
+            {!loadingEvents && filteredEvents.length === 0 && <p className="public-empty-state">Event tiket belum tersedia.</p>}
             <p className="public-verification-note"><CheckCircle2 size={16} /> Event ditampilkan setelah melewati verifikasi tim Rekap Baris.</p>
           </section>
         ) : loadingDetail ? <p className="public-empty-state">Memuat detail event...</p> : eventDetail && !selectedTierId ? (

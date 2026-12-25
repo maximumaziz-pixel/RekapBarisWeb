@@ -70,3 +70,14 @@ test("ticket schedules are derived from unique tier dates", () => {
   assert.equal(schedules[0].startsAt.toISOString(), "2026-12-23T17:00:00.000Z");
   assert.equal(schedules[0].endsAt.toISOString(), "2026-12-24T16:59:59.999Z");
 });
+
+test("public event completion uses explicit status and end date before start date", async () => {
+  const { isEventCompleted } = await import("../src/utils/eventDates.js");
+  const now = Date.parse("2026-12-25T10:00:00.000Z");
+
+  assert.equal(isEventCompleted({ isCompleted: true }, now), true);
+  assert.equal(isEventCompleted({ status: "COMPLETED" }, now), true);
+  assert.equal(isEventCompleted({ startsAt: "2026-12-24T10:00:00.000Z", endsAt: "2026-12-26T10:00:00.000Z" }, now), false);
+  assert.equal(isEventCompleted({ startsAt: "2026-12-24T10:00:00.000Z", endsAt: "2026-12-24T12:00:00.000Z" }, now), true);
+  assert.equal(isEventCompleted({ startsAt: "2026-12-24T10:00:00.000Z" }, now), true);
+});
