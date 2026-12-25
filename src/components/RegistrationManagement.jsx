@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, ArrowRight, Building2, CalendarDays, Check, CheckCircle2, ChevronRight,
   Clock3, Download, Eye, FileText, Image, MapPin, RefreshCw, Search, ShieldCheck,
-  Users, X
+  Trash2, Users, X
 } from "lucide-react";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 import ActionButton from "./ActionButton.jsx";
@@ -28,6 +28,7 @@ const configuredScoringNumber = (value) => {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : null;
 };
+const PAGE_SIZE = 10;
 
 function downloadFile(url, filename) {
   const link = document.createElement("a");
@@ -70,6 +71,7 @@ export default function RegistrationManagement({
   onLoadParticipants,
   onRegistrationStatus,
   onRegistrationReRegistrationStatus,
+  onRegistrationDelete,
   onLoadRegistrationPreview
 }) {
   const [step, setStep] = useState(1);
@@ -81,8 +83,10 @@ export default function RegistrationManagement({
   const [verificationFilter, setVerificationFilter] = useState("ALL");
   const [uploadFilter, setUploadFilter] = useState("ALL");
   const [reregistrationFilter, setReregistrationFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [preview, setPreview] = useState(null);
   const [previewDisplayNumber, setPreviewDisplayNumber] = useState(null);
   const [previewFile, setPreviewFile] = useState(null);
@@ -160,6 +164,18 @@ export default function RegistrationManagement({
       return matchesQuery && matchesVerification && matchesUpload && matchesReregistration;
     });
   }, [tierRegistrations, query, verificationFilter, uploadFilter, reregistrationFilter]);
+  const totalPages = Math.max(1, Math.ceil(visibleRegistrations.length / PAGE_SIZE));
+  const pageRegistrations = visibleRegistrations.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const firstVisible = visibleRegistrations.length ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const lastVisible = Math.min(page * PAGE_SIZE, visibleRegistrations.length);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, verificationFilter, uploadFilter, reregistrationFilter, selectedTierId]);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   const openPreview = async (registration) => {
     setPreview(null);
@@ -215,6 +231,27 @@ export default function RegistrationManagement({
   const approveReregistration = (registrationId) => updateReregistration(registrationId, "APPROVED");
   const rejectReregistration = (registrationId) => updateReregistration(registrationId, "REJECTED");
 
+  const deleteRegistration = async (registration) => {
+    const school = registration.user?.institution || "Nama sekolah belum tersedia";
+    const team = registration.teamName || registration.participantName || "Nama tim belum tersedia";
+    if (!window.confirm(`Hapus pendaftaran peserta ini?\n\nSekolah: ${school}\nTim: ${team}\n\nTindakan ini tidak dapat dibatalkan.`)) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await onRegistrationDelete(registration.id);
+      if (result?.cleanupWarning) setNotice(result.message || "Pendaftaran dihapus, tetapi ada file yang belum berhasil dibersihkan.");
+      const nextVisibleCount = visibleRegistrations.length - 1;
+      const nextPageCount = Math.max(1, Math.ceil(nextVisibleCount / PAGE_SIZE));
+      setPage((current) => Math.min(current, nextPageCount));
+      await refreshRegistrations();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Pendaftaran peserta tidak dapat dihapus.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const exportCsv = () => {
     const header = ["Nomor Tampil", "Nama Sekolah", "Nama Tim", "Tingkatan", "Status Verifikasi", "Status Upload Berkas", "Status Daftar Ulang"];
     const rows = visibleRegistrations.map((registration) => [
@@ -253,6 +290,7 @@ export default function RegistrationManagement({
   return <section className="registration-management">
     {progress}
     {error && <div className="registration-alert" role="alert">{error}</div>}
+    {notice && <div className="registration-notice" role="status">{notice}</div>}
     {step === 1 && <>
       <header className="registration-heading"><span>PENDAFTARAN PESERTA</span><h2>Langkah 1: Pilih Event</h2><p>Pilih event untuk mengelola pendaftar.</p></header>
       {busy && <div className="registration-loading"><span className="loader-orbit" />Memuat data event...</div>}
@@ -302,14 +340,14 @@ export default function RegistrationManagement({
           <div><h2>Daftar Peserta</h2><p>Tingkat: {selectedTier?.name} <span>•</span> Event: {selectedEvent?.name}</p></div>
         </div>
         <div className="registration-list-controls">
-          <label className="registration-search"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari Nama Sekolah / Tim..." /></label>
-          <select className="registration-list-filter" aria-label="Filter status verifikasi" value={verificationFilter} onChange={(event) => setVerificationFilter(event.target.value)}>
+          <label className="registration-search"><Search size={17} /><input value={query} onChange={(event) => { setPage(1); setQuery(event.target.value); }} placeholder="Cari Nama Sekolah / Tim..." /></label>
+          <select className="registration-list-filter" aria-label="Filter status verifikasi" value={verificationFilter} onChange={(event) => { setPage(1); setVerificationFilter(event.target.value); }}>
             <option value="ALL">Status Verifikasi: Semua</option><option value="VERIFIED">Sudah Terverifikasi</option><option value="PENDING">Menunggu Verifikasi</option><option value="REJECTED">Ditolak</option>
           </select>
-          <select className="registration-list-filter" aria-label="Filter status upload berkas" value={uploadFilter} onChange={(event) => setUploadFilter(event.target.value)}>
+          <select className="registration-list-filter" aria-label="Filter status upload berkas" value={uploadFilter} onChange={(event) => { setPage(1); setUploadFilter(event.target.value); }}>
             <option value="ALL">Status Upload Berkas: Semua</option><option value="APPROVED">Disetujui</option><option value="PENDING">Menunggu</option><option value="REJECTED">Ditolak</option><option value="NOT_UPLOADED">Belum Upload</option>
           </select>
-          <select className="registration-list-filter" aria-label="Filter status daftar ulang" value={reregistrationFilter} onChange={(event) => setReregistrationFilter(event.target.value)}>
+          <select className="registration-list-filter" aria-label="Filter status daftar ulang" value={reregistrationFilter} onChange={(event) => { setPage(1); setReregistrationFilter(event.target.value); }}>
             <option value="ALL">Status Daftar Ulang: Semua</option><option value="DONE">Sudah Daftar Ulang · QR Terpindai</option><option value="NOT_DONE">Belum Daftar Ulang · QR Belum Dipindai</option>
           </select>
           <ActionButton variant="accent" size="sm" className="registration-list-export shrink-0 whitespace-nowrap" onClick={exportCsv}><Download size={16} /> Unduh CSV</ActionButton>
@@ -318,7 +356,8 @@ export default function RegistrationManagement({
       </header>
       {busy && <div className="registration-loading"><span className="loader-orbit" />Memuat data pendaftar...</div>}
       {!busy && visibleRegistrations.length
-        ? <div className="registration-participant-list !gap-0 !overflow-visible !rounded-none !border !border-slate-200/80 dark:!border-white/10 [&_.registration-participant-card]:!rounded-none [&_.registration-participant-card]:!border-0 [&_.registration-participant-card]:!border-b [&_.registration-participant-card]:!border-slate-100 [&_.registration-participant-card]:!shadow-none dark:[&_.registration-participant-card]:!border-white/10 [&_.registration-participant-card:last-child]:!border-b-0">{visibleRegistrations.map((registration) => {
+        ? <>
+        <div className="registration-participant-list !gap-0 !overflow-visible !rounded-none !border !border-slate-200/80 dark:!border-white/10 [&_.registration-participant-card]:!rounded-none [&_.registration-participant-card]:!border-0 [&_.registration-participant-card]:!border-b [&_.registration-participant-card]:!border-slate-100 [&_.registration-participant-card]:!shadow-none dark:[&_.registration-participant-card]:!border-white/10 [&_.registration-participant-card:last-child]:!border-b-0">{pageRegistrations.map((registration) => {
           const number = configuredScoringNumber(registration.scoringNumber);
           const school = registration.user?.institution || registration.teamName || registration.participantName || "Nama sekolah belum tersedia";
           const reregApproved = registration.reRegistrationStatus === "APPROVED";
@@ -342,10 +381,20 @@ export default function RegistrationManagement({
               {registration.status === "PENDING" && <IconButton className="registration-card-icon-action" icon={X} label={`Tolak pendaftaran ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => updateRegistration(registration.id, "REJECTED")} />}
               <IconButton className="registration-card-icon-action" icon={reregApproved ? CheckCircle2 : Check} label={reregApproved ? `Daftar ulang disetujui ${registration.teamName || registration.participantName}` : `Setujui daftar ulang ${registration.teamName || registration.participantName}`} variant="approve" active={reregApproved} disabled={busy || reregApproved} onClick={() => approveReregistration(registration.id)} />
               <IconButton className="registration-card-icon-action" icon={Eye} label={`Lihat detail ${registration.teamName || registration.participantName}`} variant="view" disabled={previewBusy} onClick={() => openPreview(registration)} />
+              {onRegistrationDelete && <IconButton className="registration-card-icon-action" icon={Trash2} label={`Hapus pendaftaran ${school} — ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => deleteRegistration(registration)} />}
               {registration.reRegistrationStatus === "PENDING" && <IconButton className="registration-card-icon-action" icon={X} label={`Tolak daftar ulang ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => rejectReregistration(registration.id)} />}
             </div>
           </article>;
         })}</div>
+        <nav className="registration-pagination" aria-label="Paginasi peserta">
+          <p>Menampilkan {firstVisible}–{lastVisible} dari {visibleRegistrations.length} peserta <span aria-hidden="true">·</span> Halaman {page} dari {totalPages}</p>
+          <div>
+            <button type="button" disabled={page <= 1 || busy} onClick={() => setPage((current) => Math.max(1, current - 1))}><ArrowLeft size={15} /> Sebelumnya</button>
+            <span aria-current="page">{page} / {totalPages}</span>
+            <button type="button" disabled={page >= totalPages || busy} onClick={() => setPage((current) => Math.min(totalPages, current + 1))}>Berikutnya <ArrowRight size={15} /></button>
+          </div>
+        </nav>
+        </>
         : !busy && <div className="registration-empty"><Users size={24} /><p>{tierRegistrations.length ? "Tidak ada pendaftar yang sesuai dengan filter." : "Belum ada peserta pada tingkatan ini."}</p></div>}
     </>}
 

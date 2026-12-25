@@ -8622,6 +8622,140 @@ app.get("/api/admin/events/:id/summary", requireAuth, requireStaff, asyncRoute(a
   });
 }));
 
+app.delete("/api/admin/registrations/:id", requireAuth, asyncRoute(async (req, res) => {
+  let fileKeys = [];
+  let paymentProofKey = "";
+  try {
+    await prisma.$transaction(async (tx) => {
+      const registration = await tx.eventRegistration.findUnique({
+        where: { id: req.params.id },
+        select: {
+          id: true,
+          eventId: true,
+          teamLogoKey: true,
+          supportingDocumentKey: true,
+          paymentProofKey: true,
+          receiptNumber: true,
+          receiptIssuedAt: true,
+          reRegistrationScannedAt: true,
+          rosterMembers: { select: { photoKey: true } },
+          reRegistrationRequest: {
+            select: { teamLogoKey: true, supportingDocumentKey: true, roster: true }
+          },
+          event: { select: { organizerId: true, votingConfiguration: true } }
+        }
+      });
+      if (!registration) throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
+      if (!isStaffRole(req.user.role)
+        && !(isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)
+        && !(req.user.role === "EVENT_STAFF"
+          && await hasEventStaffPermission(req.user.id, registration.eventId, ["registrations"]))) {
+        throw apiError(403, "Anda tidak memiliki akses untuk menghapus pendaftaran peserta ini.");
+      }
+
+      const votingConfiguration = registration.event.votingConfiguration || {};
+      const configuredForVoting = (Array.isArray(votingConfiguration.registrationIds)
+        && votingConfiguration.registrationIds.includes(registration.id))
+        || Object.values(votingConfiguration.registrationIdsByTier || {}).some((ids) => (
+          Array.isArray(ids) && ids.includes(registration.id)
+        ));
+      if (configuredForVoting) {
+        throw apiError(409, "Peserta masih tercantum dalam konfigurasi nominasi E-Voting. Lepaskan nominasi terlebih dahulu.");
+      }
+      if (registration.receiptNumber || registration.receiptIssuedAt) {
+        throw apiError(409, "Peserta sudah memiliki kuitansi terbit. Pertahankan pendaftaran ini agar riwayat kuitansi tetap valid.");
+      }
+      if (registration.reRegistrationScannedAt) {
+        throw apiError(409, "QR daftar ulang peserta sudah dipindai. Pendaftaran tidak dapat dihapus agar riwayat kehadiran tetap utuh.");
+      }
+
+      const [
+        scoreCount,
+        submissionCount,
+        paymentCount,
+        voiceNoteCount,
+        auditCount,
+        unattributedReviewCount
+      ] = await Promise.all([
+        tx.competitionScore.count({ where: { registrationId: registration.id } }),
+        tx.judgeScoreSubmission.count({ where: { registrationId: registration.id } }),
+        tx.payment.count({ where: { registrationId: registration.id } }),
+        tx.judgeVoiceNote.count({ where: { registrationId: registration.id } }),
+        tx.scoringAuditLog.count({ where: { registrationId: registration.id } }),
+        tx.unattributedCompetitionScoreReview.count({ where: { registrationId: registration.id } })
+      ]);
+      if (scoreCount || submissionCount || auditCount || unattributedReviewCount) {
+        throw apiError(409, "Pendaftaran sudah memiliki data penilaian atau audit. Data tersebut harus dipertahankan; peserta tidak dihapus.");
+      }
+      if (paymentCount) {
+        throw apiError(409, "Pendaftaran masih memiliki transaksi pembayaran, voting, atau tiket terkait. Selesaikan atau pertahankan riwayat transaksi sebelum menghapus peserta.");
+      }
+      if (voiceNoteCount) {
+        throw apiError(409, "Pendaftaran memiliki rekaman catatan suara juri yang harus dipertahankan; peserta tidak dihapus.");
+      }
+
+      const reRegistrationRoster = Array.isArray(registration.reRegistrationRequest?.roster)
+        ? registration.reRegistrationRequest.roster
+        : [];
+      fileKeys = [
+        registration.teamLogoKey,
+        registration.supportingDocumentKey,
+        ...registration.rosterMembers.map((member) => member.photoKey),
+        registration.reRegistrationRequest?.teamLogoKey,
+        registration.reRegistrationRequest?.supportingDocumentKey,
+        ...reRegistrationRoster.map((member) => member?.photoKey)
+      ].filter((key) => typeof key === "string" && key);
+      paymentProofKey = registration.paymentProofKey || "";
+      await tx.eventRegistration.delete({ where: { id: registration.id } });
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (error.code === "P2003" || error.code === "P2014") {
+      throw apiError(409, "Pendaftaran masih memiliki data terkait yang harus dipertahankan. Hapus atau pindahkan data terkait terlebih dahulu.");
+    }
+    if (error.code === "P2025") throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
+    if (error.code === "P2034") throw apiError(409, "Data pendaftaran berubah saat penghapusan. Muat ulang daftar peserta lalu coba kembali.");
+    throw error;
+  }
+  const cleanupFailures = [];
+  await Promise.all(fileKeys.map(async (key) => {
+    const filePath = registrationRosterFilePath(key);
+    if (!filePath) {
+      cleanupFailures.push(key);
+      return;
+    }
+    try {
+      await fs.unlink(filePath);
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        cleanupFailures.push(key);
+        console.error("Could not remove deleted registration file:", error.message);
+      }
+    }
+  }));
+  if (paymentProofKey) {
+    if (!/^[a-f0-9-]+\.(jpg|png|webp|pdf)$/i.test(paymentProofKey)) {
+      cleanupFailures.push(paymentProofKey);
+    } else {
+      try {
+        await fs.unlink(path.join(privateUploadPath, "registration-proofs", paymentProofKey));
+      } catch (error) {
+        if (error.code !== "ENOENT") {
+          cleanupFailures.push(paymentProofKey);
+          console.error("Could not remove deleted registration payment proof:", error.message);
+        }
+      }
+    }
+  }
+  res.json({
+    deleted: true,
+    id: req.params.id,
+    ...(cleanupFailures.length ? {
+      cleanupWarning: true,
+      message: "Pendaftaran dihapus, tetapi beberapa file tidak dapat dibersihkan. Hubungi administrator untuk pemeriksaan."
+    } : {})
+  });
+}));
+
 app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (req, res) => {
   const input = parse(z.object({ status: z.enum(["APPROVED", "REJECTED"]) }), req.body);
   let registration;

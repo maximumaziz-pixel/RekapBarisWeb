@@ -1414,6 +1414,11 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
             onLoadParticipants={loadParticipants}
             onRegistrationStatus={updateRegistrationStatus}
             onRegistrationReRegistrationStatus={updateRegistrationReRegistrationStatus}
+            onRegistrationDelete={async (registrationId) => {
+              const result = await api(`/admin/registrations/${encodeURIComponent(registrationId)}`, { method: "DELETE" });
+              await onRefresh();
+              return result;
+            }}
             onLoadRegistrationPreview={loadRegistrationPreview}
           />
         </Suspense>}
@@ -2668,6 +2673,11 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
           onRegistrationReRegistrationStatus={async (id, status) => {
             await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, { method: "PATCH", body: JSON.stringify({ status }) });
             await refreshDashboard();
+          }}
+          onRegistrationDelete={async (id) => {
+            const result = await api(`/admin/registrations/${encodeURIComponent(id)}`, { method: "DELETE" });
+            await refreshDashboard();
+            return result;
           }}
           onLoadRegistrationPreview={(id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`)}
         /> : section === "scoring-config" ? <ScoringConfigSection events={data.events} onReturnDashboard={() => setSection("overview")} /> : section === "participant-config" ? <ParticipantConfigurationSection events={data.events} /> : section === "leaderboard" ? <ScoringModule key="scoring-leaderboard" events={data.events} mode="recap" initialTab="overall" syncQuery={syncAdminQuery} /> : section === "event-summary" ? <EventSummaryDashboard events={data.events} onLoadSummary={loadEventSummary} /> : section === "ranking-config" ? <ScoringConfigSection key="ranking-config" events={data.events} variant="ranking" onReturnDashboard={() => setSection("overview")} /> : section === "announcement" ? <ScoringModule key="announcement-config" events={data.events} mode="recap" initialTab="announcement" syncQuery={syncAdminQuery} /> : section === "voting-config" ? <>

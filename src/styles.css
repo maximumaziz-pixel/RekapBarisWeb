@@ -9940,6 +9940,99 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   }
 }
 
+.registration-notice {
+  padding: 10px 12px;
+  color: #78520a;
+  background: #fff7df;
+  border: 1px solid #f0d78f;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.registration-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 4px 2px;
+}
+
+.registration-pagination > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.registration-pagination > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.registration-pagination button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 11px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.registration-pagination button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.registration-pagination > div > span {
+  min-width: 48px;
+  color: var(--ink);
+  font-family: var(--font-numeric, monospace);
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.registration-card-actions > .ui-icon-button {
+  flex: 0 0 40px;
+}
+
+.registration-card-actions > .ui-icon-button--danger {
+  color: #b42332;
+  background: #fff1f2;
+  border-color: #fecdd3;
+}
+
+@media (max-width: 600px) {
+  .registration-pagination {
+    align-items: stretch;
+  }
+
+  .registration-pagination > p {
+    flex-basis: 100%;
+    line-height: 1.5;
+  }
+
+  .registration-pagination > div {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .registration-pagination button {
+    min-height: 44px;
+    padding-inline: 9px;
+  }
+}
+
 .scoring-config-fullscreen {
   display: grid;
   min-width: 0;
