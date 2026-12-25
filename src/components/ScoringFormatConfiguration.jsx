@@ -12,7 +12,8 @@ import { normalizeTieBreakerEntries } from "../utils/scoring-configuration.js";
 import {
   buildScoringPreviewAssignments,
   buildScoringPreviewTable,
-  categoryItemsForPreview
+  categoryItemsForPreview,
+  itemsInScoringGroup
 } from "../utils/scoring-preview.js";
 
 const DEFAULT_SCORE_LEVELS = [
@@ -170,10 +171,15 @@ function normalizeConfiguration(configuration) {
     const itemGroups = rawGroups.map((group, groupIndex) => ({
       id: typeof group.id === "string" && group.id ? group.id : `group-${id}-${groupIndex + 1}`,
       name: typeof group.name === "string" && group.name.trim() ? group.name : `Bagian ${groupIndex + 1}`,
-      items: Array.isArray(group.items) ? group.items.filter((item) => items.includes(item)) : []
+      items: Array.isArray(group.items) ? group.items.filter((item) => items.includes(item)) : [],
+      subSections: Array.isArray(group.subSections) ? group.subSections.map((subSection, subSectionIndex) => ({
+        id: typeof subSection.id === "string" && subSection.id ? subSection.id : `subsection-${id}-${groupIndex + 1}-${subSectionIndex + 1}`,
+        name: typeof subSection.name === "string" && subSection.name.trim() ? subSection.name : `Sub Bagian ${subSectionIndex + 1}`,
+        items: Array.isArray(subSection.items) ? subSection.items.filter((item) => items.includes(item)) : []
+      })) : []
     }));
     if (!itemGroups.length) itemGroups.push({ id: `group-${id}-1`, name: "Bagian 1", items: [...items] });
-    const assigned = new Set(itemGroups.flatMap((group) => group.items));
+    const assigned = new Set(itemGroups.flatMap(itemsInScoringGroup));
     itemGroups[0].items.push(...items.filter((item) => !assigned.has(item)));
     const scoreScales = Object.fromEntries(items.map((item) => {
       const source = category.scoreScales?.[item] || {};
@@ -638,13 +644,13 @@ export default function ScoringFormatConfiguration({
       }
     }
     if (stage?.type === "items" && activeStageCategory && activeStageGroup) {
-      const itemNames = activeStageGroup.items.map((item) => item.trim().toLocaleLowerCase("id-ID"));
+      const itemNames = itemsInScoringGroup(activeStageGroup).map((item) => item.trim().toLocaleLowerCase("id-ID"));
       if (itemNames.some((name) => !name) || new Set(itemNames).size !== itemNames.length) {
         return `Isi nama item yang unik untuk ${activeStageCategory.name}, bagian ${activeStageGroup.name}.`;
       }
-      const groupedItems = activeStageCategory.itemGroups.flatMap((group) => group.items);
+      const groupedItems = activeStageCategory.itemGroups.flatMap(itemsInScoringGroup);
       if (groupedItems.length !== activeStageCategory.items.length
-        || activeStageCategory.items.some((item) => activeStageCategory.itemGroups.filter((group) => group.items.includes(item)).length !== 1)) {
+        || activeStageCategory.items.some((item) => activeStageCategory.itemGroups.filter((group) => itemsInScoringGroup(group).includes(item)).length !== 1)) {
         return `Pastikan setiap item pada ${activeStageCategory.name} masuk tepat ke satu bagian.`;
       }
     }
@@ -677,10 +683,18 @@ export default function ScoringFormatConfiguration({
       const duplicateGroupName = groupNames.find((name, index) => groupNames.indexOf(name) !== index);
       if (duplicateGroupName) return `Nama bagian “${category.itemGroups[groupNames.indexOf(duplicateGroupName)]?.name}” berulang pada ${category.name}.`;
       if (itemNames.some((name) => !name) || new Set(itemNames).size !== itemNames.length) return `Nama item pada ${category.name} tidak boleh kosong atau berulang.`;
-      const groupedItems = category.itemGroups.flatMap((group) => group.items);
+      const groupedItems = category.itemGroups.flatMap(itemsInScoringGroup);
       if (groupedItems.length !== category.items.length
-        || category.items.some((item) => category.itemGroups.filter((group) => group.items.includes(item)).length !== 1)) {
+        || category.items.some((item) => category.itemGroups.filter((group) => itemsInScoringGroup(group).includes(item)).length !== 1)) {
         return `Pastikan setiap item pada ${category.name} masuk tepat ke satu bagian.`;
+      }
+      for (const group of category.itemGroups) {
+        const subSectionNames = (group.subSections || []).map((subSection) => (
+          subSection.name.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("id-ID")
+        ));
+        if (subSectionNames.some((name) => !name) || new Set(subSectionNames).size !== subSectionNames.length) {
+          return `Nama sub bagian pada ${category.name} / ${group.name} tidak boleh kosong atau berulang.`;
+        }
       }
       for (const item of category.items) {
         const scale = category.scoreScales[item];
@@ -883,7 +897,7 @@ export default function ScoringFormatConfiguration({
       ...current,
       categories: [...current.categories, {
         id, name, rankingGroup: guessRankingGroup(name), items: [],
-        itemGroups: [{ id: `group-${id}-1`, name: "Bagian 1", items: [] }],
+        itemGroups: [{ id: `group-${id}-1`, name: "Bagian 1", items: [], subSections: [] }],
         scoreScales: {}, weights: {}
       }],
       settings: {
@@ -922,10 +936,41 @@ export default function ScoringFormatConfiguration({
     updateCategory(activeStageCategory.id, (category) => ({
       ...category,
       items: category.items.filter((name) => name !== item),
-      itemGroups: category.itemGroups.map((group) => ({ ...group, items: group.items.filter((name) => name !== item) })),
+      itemGroups: category.itemGroups.map((group) => ({
+        ...group,
+        items: group.items.filter((name) => name !== item),
+        subSections: (group.subSections || []).map((subSection) => ({
+          ...subSection,
+          items: subSection.items.filter((name) => name !== item)
+        }))
+      })),
       scoreScales: Object.fromEntries(Object.entries(category.scoreScales).filter(([name]) => name !== item))
     }));
   };
+
+  const moveItem = (item, groupId, subSectionId = "") => updateCategory(activeStageCategory.id, (category) => ({
+    ...category,
+    itemGroups: category.itemGroups.map((group) => {
+      const cleanGroup = {
+        ...group,
+        items: group.items.filter((name) => name !== item),
+        subSections: (group.subSections || []).map((subSection) => ({
+          ...subSection,
+          items: subSection.items.filter((name) => name !== item)
+        }))
+      };
+      if (group.id !== groupId) return cleanGroup;
+      if (subSectionId) {
+        return {
+          ...cleanGroup,
+          subSections: cleanGroup.subSections.map((subSection) => subSection.id === subSectionId
+            ? { ...subSection, items: [...subSection.items, item] }
+            : subSection)
+        };
+      }
+      return { ...cleanGroup, items: [...cleanGroup.items, item] };
+    })
+  }));
 
   const addPenalty = () => {
     const value = Number(newPenalty.value);
@@ -1207,21 +1252,56 @@ export default function ScoringFormatConfiguration({
   if (stage?.type === "groups") content = <div className="scoring-wizard-panel">
       <section className="scoring-wizard-category">
       <h4>Bagian pada tabel — Unsur: {activeStageCategory?.name}</h4>
-      {activeStageCategory?.itemGroups.map((group, groupIndex) => <div className="scoring-config-edit-row" key={group.id}>
-        <label className="scoring-config-field">Bagian {groupIndex + 1}<BufferedInput value={group.name} maxLength="80" onValueChange={(value) => updateCategory(activeStageCategory.id, (current) => ({
-          ...current, itemGroups: current.itemGroups.map((item) => item.id === group.id ? { ...item, name: value } : item)
-        }))} /></label>
-        <div className="ui-card-actions">
-          <IconButton icon={Trash2} variant="danger" label={`Hapus bagian ${group.name}`} disabled={activeStageCategory.itemGroups.length <= 1} onClick={() => updateCategory(activeStageCategory.id, (current) => {
-          const removed = current.itemGroups.find((item) => item.id === group.id);
-          const remaining = current.itemGroups.filter((item) => item.id !== group.id).map((item) => ({ ...item, items: [...item.items] }));
-          remaining[0].items.push(...(removed?.items || []));
-          return { ...current, itemGroups: remaining };
-          })} />
+      {activeStageCategory?.itemGroups.map((group, groupIndex) => <div className="scoring-config-section-editor" key={group.id}>
+        <div className="scoring-config-edit-row">
+          <label className="scoring-config-field">Bagian {groupIndex + 1}<BufferedInput value={group.name} maxLength="80" onValueChange={(value) => updateCategory(activeStageCategory.id, (current) => ({
+            ...current, itemGroups: current.itemGroups.map((item) => item.id === group.id ? { ...item, name: value } : item)
+          }))} /></label>
+          <div className="ui-card-actions">
+            <IconButton icon={Trash2} variant="danger" label={`Hapus bagian ${group.name}`} disabled={activeStageCategory.itemGroups.length <= 1} onClick={() => updateCategory(activeStageCategory.id, (current) => {
+              const removed = current.itemGroups.find((item) => item.id === group.id);
+              const remaining = current.itemGroups.filter((item) => item.id !== group.id).map((item) => ({
+                ...item, items: [...item.items], subSections: (item.subSections || []).map((subSection) => ({ ...subSection, items: [...subSection.items] }))
+              }));
+              remaining[0].items.push(...itemsInScoringGroup(removed));
+              return { ...current, itemGroups: remaining };
+            })} />
+          </div>
+        </div>
+        <div className="scoring-config-subsections">
+          <span>Sub Bagian (Opsional)</span>
+          {group.subSections.length
+            ? group.subSections.map((subSection) => <div className="scoring-config-subsection-row" key={subSection.id}>
+              <BufferedInput aria-label={`Nama sub bagian ${subSection.name}`} value={subSection.name} maxLength="80" onValueChange={(value) => updateCategory(activeStageCategory.id, (current) => ({
+                ...current,
+                itemGroups: current.itemGroups.map((item) => item.id === group.id
+                  ? { ...item, subSections: item.subSections.map((entry) => entry.id === subSection.id ? { ...entry, name: value } : entry) }
+                  : item)
+              }))} />
+              <IconButton icon={Trash2} variant="danger" label={`Hapus sub bagian ${subSection.name}`} onClick={() => updateCategory(activeStageCategory.id, (current) => ({
+                ...current,
+                itemGroups: current.itemGroups.map((item) => {
+                  if (item.id !== group.id) return item;
+                  const removed = item.subSections.find((entry) => entry.id === subSection.id);
+                  return {
+                    ...item,
+                    items: [...item.items, ...(removed?.items || [])],
+                    subSections: item.subSections.filter((entry) => entry.id !== subSection.id)
+                  };
+                })
+              }))} />
+            </div>)
+            : <small>Opsional — kosongkan jika item langsung berada di bawah bagian ini.</small>}
+          <button className="button button-outline button-small" type="button" onClick={() => updateCategory(activeStageCategory.id, (current) => ({
+            ...current,
+            itemGroups: current.itemGroups.map((item) => item.id === group.id
+              ? { ...item, subSections: [...item.subSections, { id: `subsection-${crypto.randomUUID()}`, name: `Sub Bagian ${item.subSections.length + 1}`, items: [] }] }
+              : item)
+          }))}><Plus size={15} /> Tambah Sub Bagian</button>
         </div>
       </div>)}
       <button className="button button-outline button-small" type="button" onClick={() => updateCategory(activeStageCategory.id, (current) => ({
-        ...current, itemGroups: [...current.itemGroups, { id: `group-${crypto.randomUUID()}`, name: `Bagian ${current.itemGroups.length + 1}`, items: [] }]
+        ...current, itemGroups: [...current.itemGroups, { id: `group-${crypto.randomUUID()}`, name: `Bagian ${current.itemGroups.length + 1}`, items: [], subSections: [] }]
       }))}><Plus size={15} /> Tambah bagian</button>
       </section>
   </div>;
@@ -1229,21 +1309,40 @@ export default function ScoringFormatConfiguration({
     <section className="scoring-wizard-category">
       <h4>Unsur: {activeStageCategory?.name} <span aria-hidden="true">·</span> Bagian: {activeStageGroup?.name}</h4>
     </section>
-    <div className="scoring-config-item-head"><span>Item penilaian</span><span>Jumlah kolom</span><span>Range angka antar kolom</span><span>Nilai terendah</span><span>Preview hasil kolom</span></div>
-    {activeStageGroup?.items.map((item) => {
+    <div className="scoring-config-item-head"><span>Item penilaian</span><span>Bagian</span><span>Sub Bagian</span><span>Jumlah kolom</span><span>Range angka antar kolom</span><span>Nilai terendah</span><span>Preview hasil kolom</span><span></span></div>
+    {itemsInScoringGroup(activeStageGroup).map((item) => {
       const scale = activeStageCategory.scoreScales[item] || defaultScale();
       const preview = Array.from({ length: Math.min(scale.columnCount, 16) }, (_, index) => scale.minScore + index * scale.increment);
+      const location = activeStageGroup.subSections.find((subSection) => subSection.items.includes(item));
       return <div className="scoring-config-item-row" key={`${activeStageCategory.id}:${item}`}>
         <label className="scoring-config-field"><span className="visually-hidden">Item penilaian</span>
           <BufferedInput value={item} maxLength="120" onValueChange={(name) => {
             updateCategory(activeStageCategory.id, (category) => ({
               ...category,
               items: category.items.map((entry) => entry === item ? name : entry),
-              itemGroups: category.itemGroups.map((group) => ({ ...group, items: group.items.map((entry) => entry === item ? name : entry) })),
+              itemGroups: category.itemGroups.map((group) => ({
+                ...group,
+                items: group.items.map((entry) => entry === item ? name : entry),
+                subSections: (group.subSections || []).map((subSection) => ({
+                  ...subSection,
+                  items: subSection.items.map((entry) => entry === item ? name : entry)
+                }))
+              })),
               scoreScales: { ...Object.fromEntries(Object.entries(category.scoreScales).filter(([key]) => key !== item)), [name]: category.scoreScales[item] },
               weights: { ...Object.fromEntries(Object.entries(category.weights).filter(([key]) => key !== item)), [name]: category.weights[item] }
             }));
           }} /></label>
+        <label className="scoring-config-field">Bagian
+          <select value={activeStageGroup.id} onChange={(event) => moveItem(item, event.target.value)}>
+            {activeStageCategory.itemGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+          </select>
+        </label>
+        <label className="scoring-config-field">Sub Bagian (Opsional)
+          <select value={location?.id || ""} onChange={(event) => moveItem(item, activeStageGroup.id, event.target.value)}>
+            <option value="">Tanpa Sub Bagian</option>
+            {activeStageGroup.subSections.map((subSection) => <option key={subSection.id} value={subSection.id}>{subSection.name}</option>)}
+          </select>
+        </label>
         <label className="scoring-config-field"><span className="visually-hidden">Jumlah kolom</span>
           <BufferedInput type="number" min="1" max="101" step="1" value={scale.columnCount} onValueChange={(value) => updateCategory(activeStageCategory.id, (category) => ({
             ...category, scoreScales: { ...category.scoreScales, [item]: { ...(category.scoreScales[item] || defaultScale()), columnCount: Number(value) || 1 } }

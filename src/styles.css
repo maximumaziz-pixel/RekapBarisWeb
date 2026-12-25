@@ -2783,8 +2783,12 @@ textarea:focus-visible {
 .juri-score-table thead tr:first-child th:nth-child(2) { text-align: left; }
 .juri-score-table .juri-score-zero-heading { min-width: 0; color: #334155; background: #e2e8f0; }
 .juri-score-category-row th { padding: 9px 11px; color: #fff; background: rgb(var(--brand-blue)); text-align: left; font-size: 13.9px; }
+.juri-score-section-row th { padding: 7px 11px; color: var(--ink); background: var(--surface-soft); text-align: left; font-size: 12.8px; }
+.juri-score-subsection-row th { padding: 6px 11px; color: var(--ink); background: var(--surface); text-align: left; font-size: 11.8px; font-weight: 750; }
 .juri-score-category-total-row th, .juri-score-category-total-row td { padding: 8px 10px; color: var(--ink); background: var(--surface-soft); font-weight: 850; text-align: right; }
 .juri-score-category-total-row td { color: rgb(var(--brand-blue)); }
+.juri-score-section-heading, .juri-score-subsection-heading { grid-column: 1 / -1; margin: 7px 0 0; padding: 7px 9px; color: var(--ink); background: var(--surface-soft); font-size: 12px; text-align: left; }
+.juri-score-subsection-heading { margin-top: 3px; background: var(--surface); font-size: 11.5px; }
 .juri-score-item-row:focus { outline: 2px solid rgb(var(--brand-blue) / .6); outline-offset: -2px; }
 .juri-score-item-row > td:first-child { width: 38px; color: rgb(var(--brand-blue)); font-weight: 800; }
 .juri-score-item-row > td:nth-child(2) { text-align: left; }
@@ -3012,8 +3016,13 @@ textarea:focus-visible {
 .scoring-config-copy-button { flex: 0 0 auto; min-height: 40px; justify-content: center; }
 .scoring-config-edit-row, .scoring-config-penalty-row, .scoring-config-tie-row, .scoring-config-formula-term, .scoring-config-item-row { display: grid; align-items: center; gap: 8px; padding: 9px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 0; }
 .scoring-config-edit-row { grid-template-columns: minmax(0, 1fr) auto; }
+.scoring-config-section-editor { display: grid; gap: 8px; padding: 10px; background: var(--surface); border: 1px solid var(--line); }
+.scoring-config-subsections { display: grid; gap: 7px; padding-left: 12px; }
+.scoring-config-subsections > span { color: var(--muted); font-size: 11px; font-weight: 750; }
+.scoring-config-subsections > small { color: var(--muted); font-size: 11px; }
+.scoring-config-subsection-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .scoring-config-penalty-row { grid-template-columns: minmax(0, 1fr) minmax(130px, .5fr) auto; }
-.scoring-config-item-head, .scoring-config-item-row { grid-template-columns: minmax(140px, 1.15fr) minmax(80px, .5fr) minmax(100px, .65fr) minmax(95px, .55fr) minmax(180px, 1.2fr) auto; }
+.scoring-config-item-head, .scoring-config-item-row { grid-template-columns: minmax(130px, 1.1fr) minmax(110px, .8fr) minmax(120px, .9fr) minmax(80px, .5fr) minmax(100px, .65fr) minmax(95px, .55fr) minmax(180px, 1.2fr) auto; }
 .scoring-config-item-head { display: grid; gap: 8px; color: var(--muted); font-size: 11px; font-weight: 700; }
 .scoring-config-item-row .scoring-config-field input { min-width: 0; }
 .scoring-config-score-preview { display: flex; flex-wrap: wrap; gap: 4px; }

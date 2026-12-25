@@ -2112,6 +2112,25 @@ async function getJuriScoringContext(req, eventId, participantId) {
   }));
   const fields = criteria.map((criterion) => {
     const category = categoryForCriterion(criterion);
+    let sectionMetadata = {};
+    for (const [sectionOrder, group] of (category?.itemGroups || []).entries()) {
+      if (group.items?.includes(criterion.name)) {
+        sectionMetadata = {
+          sectionId: group.id, sectionName: group.name, sectionOrder,
+          subSectionId: "", subSectionName: "", subSectionOrder: -1
+        };
+        break;
+      }
+      const matchIndex = (group.subSections || []).findIndex((subSection) => subSection.items?.includes(criterion.name));
+      if (matchIndex >= 0) {
+        const subSection = group.subSections[matchIndex];
+        sectionMetadata = {
+          sectionId: group.id, sectionName: group.name, sectionOrder,
+          subSectionId: subSection.id, subSectionName: subSection.name, subSectionOrder: matchIndex
+        };
+        break;
+      }
+    }
     const scale = category?.scoreScales?.[criterion.name];
     const minScore = Number.isInteger(scale?.minScore) ? scale.minScore : 12;
     const increment = Number.isInteger(scale?.increment) && scale.increment > 0 ? scale.increment : 3;
@@ -2134,6 +2153,7 @@ async function getJuriScoringContext(req, eventId, participantId) {
       name: criterion.name,
       categoryId: criterion.categoryId,
       categoryName: criterion.categoryName || category?.name || "Penilaian",
+      ...sectionMetadata,
       minScore: criterion.minScore,
       maxScore: criterion.maxScore,
       weight: criterion.weight,
@@ -2146,7 +2166,10 @@ async function getJuriScoringContext(req, eventId, participantId) {
   categories.forEach((category) => {
     const configuredItems = Array.isArray(category.items) && category.items.length
       ? category.items
-      : Array.isArray(category.itemGroups) ? category.itemGroups.flatMap((group) => group.items || []) : [];
+      : Array.isArray(category.itemGroups) ? category.itemGroups.flatMap((group) => [
+        ...(group.items || []),
+        ...(group.subSections || []).flatMap((subSection) => subSection.items || [])
+      ]) : [];
     configuredItems.forEach((name, index) => itemOrder.set(`${category.id}\u0000${name}`, index));
   });
   fields.sort((left, right) => (
@@ -6619,7 +6642,12 @@ const scoringFormatConfigurationSchema = z.object({
     itemGroups: z.array(z.object({
       id: z.string().min(1),
       name: z.string().trim().min(1).max(80),
-      items: z.array(z.string().trim().min(1).max(120))
+      items: z.array(z.string().trim().min(1).max(120)),
+      subSections: z.array(z.object({
+        id: z.string().min(1),
+        name: z.string().trim().min(1).max(80),
+        items: z.array(z.string().trim().min(1).max(120))
+      })).optional()
     })).optional(),
     rankingGroup: z.enum(["pbb", "varfor", "danton", "kostum"]).optional(),
     maxTime: z.string().regex(/^\d{1,3}:[0-5]\d$/).optional(),
@@ -6645,10 +6673,18 @@ function validateScoringFormatConfiguration(configuration) {
     if (!category.itemGroups) return false;
     const groupIds = category.itemGroups.map((group) => group.id);
     const groupNames = category.itemGroups.map((group) => group.name.toLocaleLowerCase("id-ID"));
-    const groupedItems = category.itemGroups.flatMap((group) => group.items);
+    const subSections = category.itemGroups.flatMap((group) => group.subSections || []);
+    const groupedItems = category.itemGroups.flatMap((group) => [
+      ...group.items,
+      ...(group.subSections || []).flatMap((subSection) => subSection.items)
+    ]);
     return !category.itemGroups.length
       || new Set(groupIds).size !== groupIds.length
       || new Set(groupNames).size !== groupNames.length
+      || subSections.some((subSection) => !subSection.name.trim())
+      || subSections.some((subSection, index) => (
+        subSections.findIndex((other) => other.id === subSection.id) !== index
+      ))
       || groupedItems.length !== category.items.length
       || category.items.some((item) => groupedItems.filter((groupItem) => groupItem === item).length !== 1);
   })) {
@@ -6734,7 +6770,10 @@ function scoringCategoriesForEvent(event) {
       parentCategoryId: category.id,
       parentCategoryName: category.name,
       rankingGroup: category.rankingGroup,
-      items: Array.isArray(group.items) ? group.items : []
+      items: [
+        ...(Array.isArray(group.items) ? group.items : []),
+        ...(Array.isArray(group.subSections) ? group.subSections.flatMap((subSection) => subSection.items || []) : [])
+      ]
     }));
   });
 }

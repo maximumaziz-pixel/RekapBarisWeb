@@ -4,7 +4,8 @@ import {
   buildScoringItemNumbers,
   buildScoringPreviewAssignments,
   buildScoringPreviewTable,
-  categoryItemsForPreview
+  categoryItemsForPreview,
+  groupScoringFieldsBySection
 } from "../src/utils/scoring-preview.js";
 
 const categories = [{
@@ -160,4 +161,53 @@ test("fallback and assigned previews both provide complete table headings and sc
     assert.equal(field.scoreColumns.length, table.scoreColumnCount);
     assert.ok(field.scoreColumns.some((score) => score?.value === 15));
   }
+});
+
+test("legacy section-only scoring configurations keep every item under the main section", () => {
+  const legacy = {
+    id: "legacy",
+    name: "PBB",
+    items: ["Langkah", "Hormat"],
+    itemGroups: [{ id: "utama", name: "Gerakan", items: ["Langkah", "Hormat"] }]
+  };
+  const [preview] = buildScoringPreviewAssignments([legacy], []);
+  const [category] = buildScoringPreviewTable(preview.categories, [], 2).previewCategories;
+  const grouped = groupScoringFieldsBySection(category.fields);
+
+  assert.deepEqual(category.fields.map((field) => field.name), ["Langkah", "Hormat"]);
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0].name, "Gerakan");
+  assert.deepEqual(grouped[0].fields.map((field) => field.name), ["Langkah", "Hormat"]);
+  assert.deepEqual(grouped[0].subSections, []);
+});
+
+test("mixed direct and subsection items remain grouped without losing items", () => {
+  const mixed = {
+    id: "mixed",
+    name: "VARFOR",
+    items: ["Utama", "Gerak", "Kostum", "Lainnya"],
+    itemGroups: [
+      {
+        id: "utama",
+        name: "Bagian Utama",
+        items: ["Utama"],
+        subSections: [{ id: "gerakan", name: "Gerakan", items: ["Gerak", "Kostum"] }]
+      },
+      { id: "lain", name: "Bagian Lain", items: ["Lainnya"] }
+    ]
+  };
+  const [preview] = buildScoringPreviewAssignments([mixed], []);
+  const [category] = buildScoringPreviewTable(preview.categories, [], 2).previewCategories;
+  const grouped = groupScoringFieldsBySection(category.fields);
+
+  assert.deepEqual(category.fields.map((field) => field.name), mixed.items);
+  assert.deepEqual(grouped.map((section) => section.name), ["Bagian Utama", "Bagian Lain"]);
+  assert.deepEqual(grouped[0].fields.map((field) => field.name), ["Utama"]);
+  assert.equal(grouped[0].subSections[0].name, "Gerakan");
+  assert.deepEqual(grouped[0].subSections[0].fields.map((field) => field.name), ["Gerak", "Kostum"]);
+  assert.deepEqual(grouped[1].fields.map((field) => field.name), ["Lainnya"]);
+  assert.equal(grouped.flatMap((section) => [
+    ...section.fields,
+    ...section.subSections.flatMap((subSection) => subSection.fields)
+  ]).length, mixed.items.length);
 });

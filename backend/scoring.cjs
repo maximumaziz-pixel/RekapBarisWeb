@@ -17,7 +17,10 @@ function scoringSummary(event) {
         name: group.name,
         selectionType: "group",
         parentCategoryId: category.id,
-        items: Array.isArray(group.items) ? group.items : []
+        items: [
+          ...(Array.isArray(group.items) ? group.items : []),
+          ...(Array.isArray(group.subSections) ? group.subSections.flatMap((subSection) => subSection.items || []) : [])
+        ]
       }))
       : [{ ...category, selectionType: "category" }];
   });
@@ -35,6 +38,22 @@ function scoringSummary(event) {
     if (name.includes("varfor")) return "varfor";
     if (name.includes("pbb")) return "pbb";
     return null;
+  };
+  const itemLocation = (category, itemName) => {
+    for (const [sectionOrder, group] of (category?.itemGroups || []).entries()) {
+      if (group.items?.includes(itemName)) {
+        return { sectionId: group.id, sectionName: group.name, sectionOrder, subSectionId: "", subSectionName: "", subSectionOrder: -1 };
+      }
+      for (const [subSectionOrder, subSection] of (group.subSections || []).entries()) {
+        if (subSection.items?.includes(itemName)) {
+          return {
+            sectionId: group.id, sectionName: group.name, sectionOrder,
+            subSectionId: subSection.id, subSectionName: subSection.name, subSectionOrder
+          };
+        }
+      }
+    }
+    return {};
   };
   const configuredCategoryIds = new Set(configuredCategories.map((category) => category.id));
   const derivedCategories = [...new Map(criteria
@@ -87,11 +106,13 @@ function scoringSummary(event) {
         matchedScoreIds.add(score);
       }
       const values = judgeScores.map((score) => score.value).filter((value) => value !== null);
+      const category = categoryGroups.find((item) => item.id === criterion.categoryId);
       return {
         criterionId: criterion.id,
         name: criterion.name,
         categoryId: criterion.categoryId,
         categoryName: criterion.categoryName,
+        ...itemLocation(category, criterion.name),
         weight: criterion.weight,
         minScore: criterion.minScore,
         maxScore: criterion.maxScore,
@@ -188,7 +209,10 @@ function scoringSummary(event) {
       const categoryDefinition = categoryGroups.find((item) => item.id === selection.categoryId);
       const group = categoryDefinition?.itemGroups.find((item) => item.id === selection.groupId);
       if (!group) return null;
-      const itemNames = new Set(group.items || []);
+      const itemNames = new Set([
+        ...(group.items || []),
+        ...(group.subSections || []).flatMap((subSection) => subSection.items || [])
+      ]);
       const scores = participant.scores.filter((score) => score.categoryId === selection.categoryId && itemNames.has(score.name));
       if (!scores.length || scores.some((score) => score.expected === 0 || score.submitted < score.expected)) return null;
       return scores.reduce((sum, score) => sum + score.total * score.weight, 0);
@@ -423,7 +447,10 @@ function scoringHistoryForParticipant(summary, registrationId, configuration, ti
     const configuredItems = Array.isArray(category.items) && category.items.length
       ? category.items
       : Array.isArray(category.itemGroups)
-        ? category.itemGroups.flatMap((group) => group.items || [])
+        ? category.itemGroups.flatMap((group) => [
+          ...(group.items || []),
+          ...(group.subSections || []).flatMap((subSection) => subSection.items || [])
+        ])
         : [];
     configuredItems.forEach((name, index) => itemOrder.set(`${category.id}\u0000${name}`, index));
   });

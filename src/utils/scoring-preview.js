@@ -32,10 +32,98 @@ export function categoryItemsForPreview(category) {
     ? category.items
     : [];
   const groupedItems = Array.isArray(category?.itemGroups)
-    ? category.itemGroups.flatMap((group) => Array.isArray(group?.items) ? group.items : [])
+    ? category.itemGroups.flatMap((group) => [
+      ...(Array.isArray(group?.items) ? group.items : []),
+      ...(Array.isArray(group?.subSections)
+        ? group.subSections.flatMap((subSection) => Array.isArray(subSection?.items) ? subSection.items : [])
+        : [])
+    ])
     : [];
   return [...new Set([...items, ...groupedItems]
     .filter((item) => typeof item === "string" && item.trim()))];
+}
+
+export function itemsInScoringGroup(group) {
+  return [
+    ...(Array.isArray(group?.items) ? group.items : []),
+    ...(Array.isArray(group?.subSections)
+      ? group.subSections.flatMap((subSection) => Array.isArray(subSection?.items) ? subSection.items : [])
+      : [])
+  ];
+}
+
+export function scoringItemLocation(category, itemName) {
+  for (const [sectionOrder, group] of (category?.itemGroups || []).entries()) {
+    if (group.items?.includes(itemName)) {
+      return { sectionId: group.id, sectionName: group.name, sectionOrder, subSectionId: "", subSectionName: "", subSectionOrder: -1 };
+    }
+    for (const [subSectionOrder, subSection] of (group.subSections || []).entries()) {
+      if (subSection.items?.includes(itemName)) {
+        return {
+          sectionId: group.id,
+          sectionName: group.name,
+          sectionOrder,
+          subSectionId: subSection.id,
+          subSectionName: subSection.name,
+          subSectionOrder
+        };
+      }
+    }
+  }
+  return null;
+}
+
+export function groupScoringFieldsBySection(fields = []) {
+  const sections = [];
+  const sectionByKey = new Map();
+  for (const field of fields) {
+    if (!field.sectionName) {
+      const key = "__unsectioned__";
+      if (!sectionByKey.has(key)) {
+        const section = { id: key, name: "", order: Number.MAX_SAFE_INTEGER, fields: [], subSections: [] };
+        sectionByKey.set(key, section);
+        sections.push(section);
+      }
+      sectionByKey.get(key).fields.push(field);
+      continue;
+    }
+    const sectionKey = field.sectionId || field.sectionName;
+    if (!sectionByKey.has(sectionKey)) {
+      const section = {
+        id: sectionKey,
+        name: field.sectionName,
+        order: Number.isInteger(field.sectionOrder) ? field.sectionOrder : sections.length,
+        fields: [],
+        subSections: [],
+        subSectionByKey: new Map()
+      };
+      sectionByKey.set(sectionKey, section);
+      sections.push(section);
+    }
+    const section = sectionByKey.get(sectionKey);
+    if (!field.subSectionName) {
+      section.fields.push(field);
+      continue;
+    }
+    const subSectionKey = field.subSectionId || field.subSectionName;
+    if (!section.subSectionByKey.has(subSectionKey)) {
+      const subSection = {
+        id: subSectionKey,
+        name: field.subSectionName,
+        order: Number.isInteger(field.subSectionOrder) ? field.subSectionOrder : section.subSections.length,
+        fields: []
+      };
+      section.subSectionByKey.set(subSectionKey, subSection);
+      section.subSections.push(subSection);
+    }
+    section.subSectionByKey.get(subSectionKey).fields.push(field);
+  }
+  return sections
+    .sort((left, right) => left.order - right.order)
+    .map(({ subSectionByKey, ...section }) => ({
+      ...section,
+      subSections: section.subSections.sort((left, right) => left.order - right.order)
+    }));
 }
 
 export function buildScoringItemNumbers(categories, firstNumber = 1) {
@@ -61,7 +149,7 @@ export function buildScoringPreviewAssignments(categories, assignments) {
             .some((candidate) => candidate && assignmentCategoryGroup(candidate) === normalizedCategory(value)))
       ));
       if (!selectedGroups.length) return null;
-      const selectedItems = new Set(selectedGroups.flatMap((group) => group.items));
+      const selectedItems = new Set(selectedGroups.flatMap(itemsInScoringGroup));
       const items = category.items.filter((item) => selectedItems.has(item));
       if (!items.length) return null;
       return {
@@ -97,8 +185,12 @@ export function buildScoringPreviewAssignments(categories, assignments) {
     items: category.items.filter((item) => !assignedItems.has(`${category.id}\u0000${item}`)),
     itemGroups: category.itemGroups.map((group) => ({
       ...group,
-      items: group.items.filter((item) => !assignedItems.has(`${category.id}\u0000${item}`))
-    })).filter((group) => group.items.length)
+      items: group.items.filter((item) => !assignedItems.has(`${category.id}\u0000${item}`)),
+      subSections: (group.subSections || []).map((subSection) => ({
+        ...subSection,
+        items: (subSection.items || []).filter((item) => !assignedItems.has(`${category.id}\u0000${item}`))
+      })).filter((subSection) => subSection.items.length)
+    })).filter((group) => itemsInScoringGroup(group).length)
   })).filter((category) => category.items.length);
 
   if (unassignedCategories.length) {
@@ -131,6 +223,7 @@ export function buildScoringPreviewTable(categories, scoreLevels, requestedColum
     id: category.id,
     name: category.name,
     fields: categoryItemsForPreview(category).map((item) => {
+      const location = scoringItemLocation(category, item) || {};
       const source = category.scoreScales?.[item] || {};
       const minScore = configuredInteger(source.minScore) ?? 12;
       const configuredColumnCount = configuredInteger(source.columnCount);
@@ -145,6 +238,7 @@ export function buildScoringPreviewTable(categories, scoreLevels, requestedColum
       return {
         id: `${category.id}:${item}`,
         name: item,
+        ...location,
         minScore: scale.minScore,
         maxScore: scale.minScore + (scale.columnCount - 1) * scale.increment,
         weight: category.weights?.[item] ?? 1,

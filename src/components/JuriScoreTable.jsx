@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useMemo } from "react";
-import { buildScoringItemNumbers } from "../utils/scoring-preview.js";
+import { buildScoringItemNumbers, groupScoringFieldsBySection } from "../utils/scoring-preview.js";
 
 const JuriScoreItemRow = memo(function JuriScoreItemRow({
   field,
@@ -67,13 +67,25 @@ function JuriScoreTable({
       ? subtotalLabel(category)
       : subtotalLabel || `Subtotal ${cleanCategoryName(category.name)}`
   ), [cleanCategoryName, subtotalLabel]);
-  const itemNumbers = useMemo(() => buildScoringItemNumbers(categories, firstItemNumber), [categories, firstItemNumber]);
+  const displayFields = useMemo(() => categories.map((category) => (
+    groupScoringFieldsBySection(category.fields).flatMap((section) => [
+      ...section.fields,
+      ...section.subSections.flatMap((subSection) => subSection.fields)
+    ])
+  )), [categories]);
+  const itemNumbers = useMemo(() => buildScoringItemNumbers(
+    categories.map((category, index) => ({ ...category, fields: displayFields[index] })),
+    firstItemNumber
+  ), [categories, displayFields, firstItemNumber]);
   if (cardLayout && !forceDesktopTable) {
     return <div className="juri-score-table-shell"><div className="juri-score-cards">
       {categories.map((category, categoryIndex) => <section className="juri-score-category-card hud-card" key={category.id || category.name}>
         <h3>{cleanCategoryName(category.name)}</h3>
         <div className="juri-score-category-fields">
-          {category.fields.map((field, index) => {
+          {groupScoringFieldsBySection(category.fields).map((section) => <Fragment key={section.id}>
+            {section.name && <h4 className="juri-score-section-heading">{section.name}</h4>}
+            {section.fields.map((field) => {
+            const index = displayFields[categoryIndex].indexOf(field);
             const itemNumber = itemNumbers[categoryIndex][index];
             const currentValue = values[field.id] ?? "";
             const zeroSelected = String(currentValue) === "0";
@@ -105,6 +117,35 @@ function JuriScoreTable({
               {zeroSelected && <p className="juri-score-aspect-reason">{reasons[field.id] || "Pilih alasan nilai 0."}</p>}
             </article>;
           })}
+            {section.subSections.map((subSection) => <Fragment key={subSection.id}>
+              <h5 className="juri-score-subsection-heading">{subSection.name}</h5>
+              {subSection.fields.map((field) => {
+                const index = displayFields[categoryIndex].indexOf(field);
+                const itemNumber = itemNumbers[categoryIndex][index];
+                const currentValue = values[field.id] ?? "";
+                const zeroSelected = String(currentValue) === "0";
+                return <article className="juri-score-aspect-card hud-card" key={field.id} ref={(node) => {
+                  if (fieldRefs?.current) fieldRefs.current[field.id] = node;
+                }} tabIndex={readOnly ? undefined : -1}>
+                  <div className="juri-score-aspect-heading"><span>{itemNumber}</span><div><strong title={field.name}>{field.name}</strong></div></div>
+                  <div className="juri-score-aspect-options">
+                    {readOnly
+                      ? <span role="radio" aria-checked={zeroSelected} aria-disabled="true" className={`juri-score-card-choice font-mono tabular-nums${zeroSelected ? " is-selected" : ""}`}>0</span>
+                      : <button type="button" role="radio" aria-checked={zeroSelected} aria-label={`Nilai 0 untuk ${field.name}`} className={`juri-score-card-choice font-mono tabular-nums${zeroSelected ? " is-selected" : ""}`} onClick={() => onZero(field)}>0</button>}
+                    {field.scoreColumns.filter(Boolean).map((option, optionIndex) => {
+                      const selected = String(option.value) === String(currentValue);
+                      return <Fragment key={`${field.id}:${option.value}:${optionIndex}`}>
+                        {readOnly
+                          ? <span role="radio" aria-checked={selected} aria-disabled="true" className={`juri-score-card-choice font-mono tabular-nums${selected ? " is-selected" : ""}`}>{option.value}</span>
+                          : <button type="button" role="radio" aria-checked={selected} aria-label={`${option.levelName}, nilai ${option.value}, item ${field.name}`} title={`${option.levelName} · ${option.value}`} className={`juri-score-card-choice font-mono tabular-nums${selected ? " is-selected" : ""}`} onClick={() => onSelect(field, option)}>{option.value}</button>}
+                      </Fragment>;
+                    })}
+                  </div>
+                  {zeroSelected && <p className="juri-score-aspect-reason">{reasons[field.id] || "Pilih alasan nilai 0."}</p>}
+                </article>;
+              })}
+            </Fragment>)}
+          </Fragment>)}
         </div>
         {showSubtotals && <p className="juri-score-card-subtotal">
           {subtotalText(category)}: <strong className="font-mono tabular-nums">
@@ -142,18 +183,36 @@ function JuriScoreTable({
     </thead>
     <tbody>{categories.map((category, categoryIndex) => <Fragment key={category.id || category.name}>
       <tr className="juri-score-category-row"><th colSpan={scoreColumnCount + 4}>{cleanCategoryName(category.name)}</th></tr>
-      {category.fields.map((field, index) => <JuriScoreItemRow
-        key={field.id}
-        field={field}
-        index={itemNumbers[categoryIndex][index] - 1}
-        value={values[field.id] ?? ""}
-        reason={reasons[field.id]}
-        scoreColumnCount={scoreColumnCount}
-        readOnly={readOnly}
-        fieldRefs={fieldRefs}
-        onZero={onZero}
-        onSelect={onSelect}
-      />)}
+      {groupScoringFieldsBySection(category.fields).map((section) => <Fragment key={section.id}>
+        {section.name && <tr className="juri-score-section-row"><th colSpan={scoreColumnCount + 4}>{section.name}</th></tr>}
+        {section.fields.map((field) => <JuriScoreItemRow
+          key={field.id}
+          field={field}
+          index={itemNumbers[categoryIndex][displayFields[categoryIndex].indexOf(field)] - 1}
+          value={values[field.id] ?? ""}
+          reason={reasons[field.id]}
+          scoreColumnCount={scoreColumnCount}
+          readOnly={readOnly}
+          fieldRefs={fieldRefs}
+          onZero={onZero}
+          onSelect={onSelect}
+        />)}
+        {section.subSections.map((subSection) => <Fragment key={subSection.id}>
+          <tr className="juri-score-subsection-row"><th colSpan={scoreColumnCount + 4}>{subSection.name}</th></tr>
+          {subSection.fields.map((field) => <JuriScoreItemRow
+            key={field.id}
+            field={field}
+            index={itemNumbers[categoryIndex][displayFields[categoryIndex].indexOf(field)] - 1}
+            value={values[field.id] ?? ""}
+            reason={reasons[field.id]}
+            scoreColumnCount={scoreColumnCount}
+            readOnly={readOnly}
+            fieldRefs={fieldRefs}
+            onZero={onZero}
+            onSelect={onSelect}
+          />)}
+        </Fragment>)}
+      </Fragment>)}
       {showSubtotals && <tr className="juri-score-category-total-row">
         <th colSpan={scoreColumnCount + 2} scope="row">{subtotalText(category)}</th>
         <td colSpan={2} className="font-mono tabular-nums">{formatScore(subtotals.get(category.id || category.name) || 0)}</td>

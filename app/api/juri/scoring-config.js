@@ -77,7 +77,10 @@ function assignedGroupItemNames(assignment, category) {
       group.name,
       `scoring-assignment-group:${category.id}:${group.id}`,
     ].some((value) => value && assignedCategories.has(normalizedCategory(value))))
-    .flatMap((group) => group.items || [])
+    .flatMap((group) => [
+      ...(group.items || []),
+      ...(group.subSections || []).flatMap((subSection) => subSection.items || [])
+    ])
     .map(normalizedCategory));
 }
 
@@ -193,22 +196,43 @@ export function buildJudgeScoringForm(event, registration, user) {
     const groups = Array.isArray(category.itemGroups) ? category.itemGroups : [];
     const assignedNames = new Set();
     const categoryItemOrder = new Map(
-      (Array.isArray(category.items) ? category.items : groups.flatMap((group) => group.items || []))
+      (Array.isArray(category.items) ? category.items : groups.flatMap((group) => [
+        ...(group.items || []),
+        ...(group.subSections || []).flatMap((subSection) => subSection.items || [])
+      ]))
         .map((itemName, index) => [itemName, index])
     );
     const itemGroups = groups.map((group) => {
-      const fields = (group.items || [])
-        .map((itemName) => assignedCriteria.find((criterion) => normalizedCategory(criterion.name) === normalizedCategory(itemName)))
-        .filter((criterion) => criterion && !assignedNames.has(criterion.name))
-        .sort((left, right) => categoryItemOrder.get(left.name) - categoryItemOrder.get(right.name));
-      fields.forEach((criterion) => assignedNames.add(criterion.name));
+      const groupedFields = [
+        ...(group.items || []).map((itemName) => ({ itemName, subSection: null, subSectionOrder: -1 })),
+        ...(group.subSections || []).flatMap((subSection, subSectionOrder) =>
+          (subSection.items || []).map((itemName) => ({ itemName, subSection, subSectionOrder })))
+      ].map(({ itemName, subSection, subSectionOrder }) => {
+        const criterion = assignedCriteria.find((item) => normalizedCategory(item.name) === normalizedCategory(itemName));
+        if (!criterion || assignedNames.has(criterion.name)) return null;
+        assignedNames.add(criterion.name);
+        return {
+          criterion,
+          metadata: {
+            sectionId: group.id,
+            sectionName: group.name || category.name,
+            sectionOrder: groups.indexOf(group),
+            subSectionId: subSection?.id || "",
+            subSectionName: subSection?.name || "",
+            subSectionOrder
+          }
+        };
+      }).filter(Boolean).sort((left, right) => (
+        categoryItemOrder.get(left.criterion.name) - categoryItemOrder.get(right.criterion.name)
+      ));
       return {
         id: group.id,
         name: group.name || category.name,
-        fields: fields.map((criterion) => ({
+        fields: groupedFields.map(({ criterion, metadata }) => ({
           id: criterion.id,
           categoryId: criterion.categoryId,
           name: criterion.name,
+          ...metadata,
           minScore: criterion.minScore,
           maxScore: criterion.maxScore,
           weight: criterion.weight,
@@ -220,7 +244,10 @@ export function buildJudgeScoringForm(event, registration, user) {
 
     const configuredItemOrder = Array.isArray(category.items)
       ? category.items
-      : groups.flatMap((group) => group.items || []);
+      : groups.flatMap((group) => [
+        ...(group.items || []),
+        ...(group.subSections || []).flatMap((subSection) => subSection.items || [])
+      ]);
     const ungrouped = configuredItemOrder
       .map((itemName) => assignedCriteria.find((criterion) => normalizedCategory(criterion.name) === normalizedCategory(itemName)))
       .filter((criterion) => criterion && !assignedNames.has(criterion.name));
@@ -258,7 +285,10 @@ export function buildJudgeScoringForm(event, registration, user) {
   categories.forEach((category) => {
     const items = Array.isArray(category.items) && category.items.length
       ? category.items
-      : (category.itemGroups || []).flatMap((group) => group.items || []);
+      : (category.itemGroups || []).flatMap((group) => [
+        ...(group.items || []),
+        ...(group.subSections || []).flatMap((subSection) => subSection.items || [])
+      ]);
     items.forEach((name, index) => itemOrder.set(`${category.id}\u0000${name}`, index));
   });
   fields.sort((left, right) => (
