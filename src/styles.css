@@ -10012,6 +10012,23 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   border-color: #fecdd3;
 }
 
+.scoring-config-load-retry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.scoring-config-load-retry p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 @media (max-width: 600px) {
   .registration-pagination {
     align-items: stretch;

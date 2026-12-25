@@ -31,12 +31,27 @@ import {
 } from "../utils/scoring-assignment.js";
 
 async function request(path, options = {}) {
-  const response = await fetch(`/api${path}`, {
-    credentials: "include",
-    headers: { "Content-Type": "application/json", ...options.headers },
-    ...options
-  });
-  const data = response.status === 204 ? null : await response.json();
+  const { timeoutMs = 0, ...requestOptions } = options;
+  const controller = timeoutMs > 0 ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  let response;
+  let data;
+  try {
+    response = await fetch(`/api${path}`, {
+      credentials: "include",
+      headers: { "Content-Type": "application/json", ...requestOptions.headers },
+      ...requestOptions,
+      ...(controller ? { signal: controller.signal } : {})
+    });
+    data = response.status === 204 ? null : await response.json();
+  } catch (requestError) {
+    if (controller?.signal.aborted) {
+      throw new Error("Server terlalu lama memuat konfigurasi. Periksa koneksi lalu coba lagi.");
+    }
+    throw requestError;
+  } finally {
+    if (timeout !== null) clearTimeout(timeout);
+  }
   if (!response.ok) throw new Error(data?.error || `Permintaan gagal (${response.status}).`);
   return data;
 }
@@ -208,6 +223,7 @@ export default function ScoringModule({
   const [scoreEditHistory, setScoreEditHistory] = useState([]);
   const [scoreEditFuture, setScoreEditFuture] = useState([]);
   const [scoring, setScoring] = useState(null);
+  const [scoringLoadBusy, setScoringLoadBusy] = useState(false);
   const [scoreAuditEntries, setScoreAuditEntries] = useState([]);
   const [scoreAuditLoading, setScoreAuditLoading] = useState(false);
   const [unlockReasonBySubmission, setUnlockReasonBySubmission] = useState({});
@@ -225,6 +241,7 @@ export default function ScoringModule({
   const [deviceSaved, setDeviceSaved] = useState(false);
   const [dirtyDraft, setDirtyDraft] = useState(false);
   const [leaderboardStage, setLeaderboardStage] = useState("events");
+  const scoringLoadSequence = useRef(0);
   const isAdminScoreEditor = mode === "recap" && initialTab === "master";
   const isScoreReviewFullscreen = isAdminScoreEditor
     && ["participants", "participant-sheet"].includes(scoreEditorStage);
@@ -282,14 +299,16 @@ export default function ScoringModule({
 
   const load = useCallback(async ({ preserveDrafts = false } = {}) => {
     if (mode === "configuration") {
-      const formatResult = await request("/admin/scoring-formats");
+      const formatResult = await request("/admin/scoring-formats", { timeoutMs: 30_000 });
       setFormats(formatResult.formats || []);
     }
     if (!eventId) {
       setScoring(null);
       return;
     }
-    const result = await request(`/admin/scoring/${eventId}${tierId ? `?tierId=${encodeURIComponent(tierId)}` : ""}`);
+    const result = await request(`/admin/scoring/${eventId}${tierId ? `?tierId=${encodeURIComponent(tierId)}` : ""}`, {
+      timeoutMs: mode === "configuration" ? 30_000 : 0
+    });
     setScoring(result);
     setFormatId(result.activeTier?.formatId || "");
     if (result.activeTier?.id && result.activeTier.id !== tierId) setTierId(result.activeTier.id);
@@ -362,6 +381,19 @@ export default function ScoringModule({
     }
   }, [eventId, tierId, mode, isAdminScoreEditor, judgeScoresReadOnly]);
 
+  const runScoringLoad = useCallback(() => {
+    const sequence = ++scoringLoadSequence.current;
+    setScoringLoadBusy(true);
+    setError("");
+    load().catch((loadError) => {
+      if (sequence === scoringLoadSequence.current) {
+        setError(loadError instanceof Error ? loadError.message : "Konfigurasi event tidak dapat dimuat.");
+      }
+    }).finally(() => {
+      if (sequence === scoringLoadSequence.current) setScoringLoadBusy(false);
+    });
+  }, [load]);
+
   useEffect(() => {
     setError("");
     setScoring(null);
@@ -373,8 +405,11 @@ export default function ScoringModule({
     setDeviceSaved(false);
     setDirtyDraft(false);
     setSelectedParticipantId("");
-    load().catch((loadError) => setError(loadError.message));
-  }, [load]);
+    runScoringLoad();
+    return () => {
+      scoringLoadSequence.current += 1;
+    };
+  }, [load, runScoringLoad]);
 
   useEffect(() => {
     if (!isAdminScoreEditor || scoreEditorStage !== "participant-sheet" || !eventId || !tierId || !selectedParticipantId) {
@@ -2045,7 +2080,13 @@ export default function ScoringModule({
     </section>}
 
     {tab === "configuration" && <>
-      {eventId && !scoring && !error && <p className="empty-inline">Memuat konfigurasi event...</p>}
+      {eventId && !scoring && !error && <p className="empty-inline">{scoringLoadBusy ? "Memuat konfigurasi event..." : "Menyiapkan konfigurasi event..."}</p>}
+      {eventId && !scoring && error && <div className="scoring-config-load-retry">
+        <p>Konfigurasi event belum berhasil dimuat.</p>
+        <button className="button button-outline button-small" type="button" disabled={scoringLoadBusy} onClick={runScoringLoad}>
+          {scoringLoadBusy ? "Memuat ulang..." : "Coba Lagi"}
+        </button>
+      </div>}
       {eventId && scoring && tierId && scoring.activeTier?.id !== tierId && <p className="empty-inline">Memuat konfigurasi tingkatan...</p>}
       {eventId && scoring && (!tierId || scoring.activeTier?.id === tierId) && (isRankingConfiguration ? <RankingConfiguration
         events={events}

@@ -13,7 +13,8 @@ import {
   buildScoringPreviewAssignments,
   buildScoringPreviewTable,
   categoryItemsForPreview,
-  itemsInScoringGroup
+  itemsInScoringGroup,
+  normalizeScoringItemGroups
 } from "../utils/scoring-preview.js";
 
 const DEFAULT_SCORE_LEVELS = [
@@ -166,21 +167,8 @@ function normalizeConfiguration(configuration) {
   const sourceCategories = Array.isArray(configuration?.categories) ? configuration.categories : fallback.categories;
   const categories = sourceCategories.filter((category) => category && typeof category === "object").map((category, index) => {
     const id = typeof category.id === "string" && category.id ? category.id : `category-${index + 1}`;
-    const rawGroups = Array.isArray(category.itemGroups) ? category.itemGroups : [];
     const items = categoryItemsForPreview(category);
-    const itemGroups = rawGroups.map((group, groupIndex) => ({
-      id: typeof group.id === "string" && group.id ? group.id : `group-${id}-${groupIndex + 1}`,
-      name: typeof group.name === "string" && group.name.trim() ? group.name : `Bagian ${groupIndex + 1}`,
-      items: Array.isArray(group.items) ? group.items.filter((item) => items.includes(item)) : [],
-      subSections: Array.isArray(group.subSections) ? group.subSections.map((subSection, subSectionIndex) => ({
-        id: typeof subSection.id === "string" && subSection.id ? subSection.id : `subsection-${id}-${groupIndex + 1}-${subSectionIndex + 1}`,
-        name: typeof subSection.name === "string" && subSection.name.trim() ? subSection.name : `Sub Bagian ${subSectionIndex + 1}`,
-        items: Array.isArray(subSection.items) ? subSection.items.filter((item) => items.includes(item)) : []
-      })) : []
-    }));
-    if (!itemGroups.length) itemGroups.push({ id: `group-${id}-1`, name: "Bagian 1", items: [...items] });
-    const assigned = new Set(itemGroups.flatMap(itemsInScoringGroup));
-    itemGroups[0].items.push(...items.filter((item) => !assigned.has(item)));
+    const itemGroups = normalizeScoringItemGroups({ ...category, id, items });
     const scoreScales = Object.fromEntries(items.map((item) => {
       const source = category.scoreScales?.[item] || {};
       return [item, {
@@ -1313,7 +1301,7 @@ export default function ScoringFormatConfiguration({
     {itemsInScoringGroup(activeStageGroup).map((item) => {
       const scale = activeStageCategory.scoreScales[item] || defaultScale();
       const preview = Array.from({ length: Math.min(scale.columnCount, 16) }, (_, index) => scale.minScore + index * scale.increment);
-      const location = activeStageGroup.subSections.find((subSection) => subSection.items.includes(item));
+      const location = activeStageGroup.subSections?.find((subSection) => subSection.items.includes(item));
       return <div className="scoring-config-item-row" key={`${activeStageCategory.id}:${item}`}>
         <label className="scoring-config-field"><span className="visually-hidden">Item penilaian</span>
           <BufferedInput value={item} maxLength="120" onValueChange={(name) => {
@@ -1340,7 +1328,7 @@ export default function ScoringFormatConfiguration({
         <label className="scoring-config-field">Sub Bagian (Opsional)
           <select value={location?.id || ""} onChange={(event) => moveItem(item, activeStageGroup.id, event.target.value)}>
             <option value="">Tanpa Sub Bagian</option>
-            {activeStageGroup.subSections.map((subSection) => <option key={subSection.id} value={subSection.id}>{subSection.name}</option>)}
+            {(activeStageGroup.subSections || []).map((subSection) => <option key={subSection.id} value={subSection.id}>{subSection.name}</option>)}
           </select>
         </label>
         <label className="scoring-config-field"><span className="visually-hidden">Jumlah kolom</span>

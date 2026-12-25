@@ -52,6 +52,39 @@ export function itemsInScoringGroup(group) {
   ];
 }
 
+export function normalizeScoringItemGroups(category) {
+  const items = categoryItemsForPreview(category);
+  const groups = (Array.isArray(category?.itemGroups) ? category.itemGroups : [])
+    .filter((group) => group && typeof group === "object")
+    .map((group, groupIndex) => ({
+      id: typeof group.id === "string" && group.id ? group.id : `group-${category?.id || "category"}-${groupIndex + 1}`,
+      name: typeof group.name === "string" && group.name.trim() ? group.name : `Bagian ${groupIndex + 1}`,
+      items: Array.isArray(group.items) ? group.items.filter((item) => items.includes(item)) : [],
+      subSections: (Array.isArray(group.subSections) ? group.subSections : [])
+        .filter((subSection) => subSection && typeof subSection === "object")
+        .map((subSection, subSectionIndex) => ({
+          id: typeof subSection.id === "string" && subSection.id
+            ? subSection.id
+            : `subsection-${category?.id || "category"}-${groupIndex + 1}-${subSectionIndex + 1}`,
+          name: typeof subSection.name === "string" && subSection.name.trim()
+            ? subSection.name
+            : `Sub Bagian ${subSectionIndex + 1}`,
+          items: Array.isArray(subSection.items) ? subSection.items.filter((item) => items.includes(item)) : []
+        }))
+    }));
+  if (!groups.length) {
+    groups.push({
+      id: `group-${category?.id || "category"}-1`,
+      name: "Bagian 1",
+      items: [...items],
+      subSections: []
+    });
+  }
+  const assignedItems = new Set(groups.flatMap(itemsInScoringGroup));
+  groups[0].items.push(...items.filter((item) => !assignedItems.has(item)));
+  return groups;
+}
+
 export function scoringItemLocation(category, itemName) {
   for (const [sectionOrder, group] of (category?.itemGroups || []).entries()) {
     if (group.items?.includes(itemName)) {

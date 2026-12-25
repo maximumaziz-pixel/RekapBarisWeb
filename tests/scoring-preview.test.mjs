@@ -5,7 +5,8 @@ import {
   buildScoringPreviewAssignments,
   buildScoringPreviewTable,
   categoryItemsForPreview,
-  groupScoringFieldsBySection
+  groupScoringFieldsBySection,
+  normalizeScoringItemGroups
 } from "../src/utils/scoring-preview.js";
 
 const categories = [{
@@ -210,4 +211,20 @@ test("mixed direct and subsection items remain grouped without losing items", ()
     ...section.fields,
     ...section.subSections.flatMap((subSection) => subSection.fields)
   ]).length, mixed.items.length);
+});
+
+test("legacy section configuration normalizes without subsection fields", () => {
+  const legacy = {
+    id: "legacy-category",
+    items: ["Gerakan 1", "Gerakan 2"],
+    itemGroups: [{ id: "gerakan", name: "Gerakan", items: ["Gerakan 1"] }]
+  };
+  const groups = normalizeScoringItemGroups(legacy);
+
+  assert.deepEqual(groups, [{
+    id: "gerakan",
+    name: "Gerakan",
+    items: ["Gerakan 1", "Gerakan 2"],
+    subSections: []
+  }]);
 });
