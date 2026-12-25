@@ -1,3 +1,5 @@
+const { normalizeScoringTierKey } = require("./scoring-assignment.cjs");
+
 function comparableTierName(name) {
   return String(name || "")
     .replace(/\b(penyisihan|gran(?:d)?[\s-]*final)\b/gi, "")
@@ -70,6 +72,59 @@ function normalizeScoringTiers(sourceTiers, fallbackConfiguration = null) {
   return result;
 }
 
+function buildScoringConfigurationPayload(event, requestedTierId) {
+  const savedConfiguration = event.scoringConfiguration || event.scoringFormat?.configuration || null;
+  const configuredTiers = normalizeScoringTiers(
+    savedConfiguration?.tiers?.length
+      ? savedConfiguration.tiers
+      : [{
+        id: "default",
+        name: "Tingkat 1",
+        formatId: event.scoringFormatId || null,
+        configuration: savedConfiguration
+      }],
+    savedConfiguration
+  ).map((tier) => ({
+    ...tier,
+    voiceNoteEnabled: tier.voiceNoteEnabled !== false,
+    participantScoreDetailsEnabled: tier.participantScoreDetailsEnabled !== false
+  }));
+  const activeTier = (requestedTierId
+    ? configuredTiers.find((tier) => [tier.id, tier.name].some((value) => (
+      normalizeScoringTierKey(value) === normalizeScoringTierKey(requestedTierId)
+    )))
+    : null) || configuredTiers[0];
+  const savedTierConfiguration = activeTier.configuration || savedConfiguration;
+  const configuration = savedTierConfiguration ? {
+    ...savedTierConfiguration,
+    settings: {
+      ...(savedTierConfiguration.settings || {}),
+      maxPerformanceTime: activeTier.maxPerformanceTime
+        ?? savedTierConfiguration.settings?.maxPerformanceTime
+        ?? ""
+    }
+  } : savedTierConfiguration;
+  const judges = (event.judgeAssignments || []).map((assignment) => ({
+    id: assignment.judgeId,
+    label: assignment.judge.name && assignment.judge.username
+      ? `${assignment.judge.name} (${assignment.judge.username})`
+      : assignment.judge.username || assignment.judge.name || assignment.judgeId,
+    categoryIds: assignment.assignedCategories
+  }));
+
+  return {
+    event: {
+      id: event.id,
+      name: event.name,
+      participantCount: event._count?.registrations || 0
+    },
+    tiers: configuredTiers,
+    activeTier,
+    configuration,
+    judges
+  };
+}
+
 function getRegistrationTiers(configuration) {
   const savedTiers = configuration?.eventDetails?.registrationTiers;
   const tiers = normalizeScoringTiers(
@@ -95,6 +150,7 @@ function grandFinalTierFor(tiers, regularTierId) {
 
 module.exports = {
   comparableTierName,
+  buildScoringConfigurationPayload,
   getRegistrationTiers,
   grandFinalTierFor,
   normalizeScoringTiers

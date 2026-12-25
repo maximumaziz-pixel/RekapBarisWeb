@@ -306,7 +306,11 @@ export default function ScoringModule({
       setScoring(null);
       return;
     }
-    const result = await request(`/admin/scoring/${eventId}${tierId ? `?tierId=${encodeURIComponent(tierId)}` : ""}`, {
+    const scoringParams = new URLSearchParams();
+    if (mode === "configuration") scoringParams.set("mode", "config");
+    if (tierId) scoringParams.set("tierId", tierId);
+    const scoringQuery = scoringParams.toString();
+    const result = await request(`/admin/scoring/${eventId}${scoringQuery ? `?${scoringQuery}` : ""}`, {
       timeoutMs: mode === "configuration" ? 30_000 : 0
     });
     setScoring(result);

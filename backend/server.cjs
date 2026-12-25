@@ -79,6 +79,7 @@ const {
   unlockJudgeScoreSubmission
 } = require("./judge-score-submissions.cjs");
 const {
+  buildScoringConfigurationPayload,
   getRegistrationTiers,
   grandFinalTierFor,
   normalizeScoringTiers
@@ -6234,6 +6235,35 @@ app.patch("/api/admin/scoring/:eventId/tiers/:tierId/participant-ranking", requi
 }));
 
 app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
+  if (req.query.mode === "config") {
+    const event = await prisma.event.findUnique({
+      where: { id: req.params.eventId },
+      select: {
+        id: true,
+        name: true,
+        scoringConfiguration: true,
+        scoringFormatId: true,
+        scoringFormat: { select: { id: true, name: true, configuration: true } },
+        judgeAssignments: {
+          orderBy: { createdAt: "asc" },
+          select: {
+            judgeId: true,
+            assignedCategories: true,
+            judge: { select: { name: true, username: true } }
+          }
+        },
+        _count: {
+          select: { registrations: { where: { status: "APPROVED" } } }
+        }
+      }
+    });
+    if (!event) throw apiError(404, "Event tidak ditemukan.");
+    return res.json(buildScoringConfigurationPayload(
+      event,
+      typeof req.query.tierId === "string" ? req.query.tierId : undefined
+    ));
+  }
+
   const event = await getScoringEvent(req.params.eventId, typeof req.query.tierId === "string" ? req.query.tierId : undefined);
   const [summary, judgeSubmissions] = await Promise.all([
     Promise.resolve(scoringSummary(event)),

@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
+  buildScoringConfigurationPayload,
   getRegistrationTiers,
   normalizeScoringTiers
 } = require("../backend/scoring-phases.cjs");
@@ -56,4 +57,37 @@ test("normalizes a legacy grand-final-only entry into a regular signup tier and 
   assert.equal(tiers[0].name, "SMP");
   assert.equal(tiers[1].system, "GRAND_FINAL");
   assert.equal(tiers[1].parentTierId, tiers[0].id);
+});
+
+test("builds a lightweight scoring-configuration payload without participant or score data", () => {
+  const event = {
+    id: "event-1",
+    name: "Event Uji",
+    scoringConfiguration: {
+      tiers: [{
+        id: "smp",
+        name: "SMP",
+        configuration: { categories: [{ id: "pbb", name: "PBB" }] }
+      }]
+    },
+    scoringFormatId: "format-1",
+    scoringFormat: { id: "format-1", name: "Format", configuration: null },
+    judgeAssignments: [{
+      judgeId: "judge-1",
+      assignedCategories: ["pbb"],
+      judge: { name: "Juri", username: "juri" }
+    }],
+    _count: { registrations: 24 },
+    registrations: [{ user: { image: `data:image/png;base64,${"x".repeat(100_000)}` } }],
+    scores: [{ value: 10 }]
+  };
+
+  const payload = buildScoringConfigurationPayload(event);
+  assert.equal(payload.event.participantCount, 24);
+  assert.equal(payload.activeTier.id, "smp");
+  assert.equal(payload.configuration.categories[0].id, "pbb");
+  assert.deepEqual(payload.judges.map(({ id }) => id), ["judge-1"]);
+  assert.equal("registrations" in payload, false);
+  assert.equal("scores" in payload, false);
+  assert.ok(Buffer.byteLength(JSON.stringify(payload)) < 50_000);
 });
