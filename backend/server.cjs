@@ -8799,6 +8799,7 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
           eventId: true,
           status: true,
           registrationFee: true,
+          createdAt: true,
           paymentProofKey: true,
           receiptNumber: true,
           receiptVerificationCode: true,
@@ -8826,15 +8827,17 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
         || Boolean(existing.paymentProofKey)
         || existing.payments.some((payment) => ["PAID", "SETTLED"].includes(payment.status));
       const receiptIssued = input.status === "APPROVED" && paymentVerified;
-      const registrationOrdinal = await tx.eventRegistration.count({
-        where: {
-          eventId: existing.eventId,
-          OR: [
-            { createdAt: { lt: existing.createdAt } },
-            { createdAt: existing.createdAt, id: { lte: existing.id } }
-          ]
-        }
-      });
+      const registrationOrdinal = receiptIssued && !existing.receiptNumber
+        ? await tx.eventRegistration.count({
+          where: {
+            eventId: existing.eventId,
+            OR: [
+              { createdAt: { lt: existing.createdAt } },
+              { createdAt: existing.createdAt, id: { lte: existing.id } }
+            ]
+          }
+        })
+        : 0;
       const eventCode = `${existing.event.name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
         .replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toUpperCase().slice(0, 8) || "EVENT"}-${existing.eventId.slice(-4).toUpperCase()}`;
       const receiptCode = existing.receiptVerificationCode || crypto.randomBytes(18).toString("hex");
