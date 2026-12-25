@@ -18,11 +18,12 @@ import LeaderboardCards from "./LeaderboardCards.jsx";
 import {
   ArrowLeft, ArrowRight, CalendarDays, Check, ChevronRight, ClipboardList, Clock3, Download,
   Eraser, ExternalLink, Eye, FileText, Megaphone, Pencil, Printer, Redo2, RotateCcw,
-  Search, Trophy, Undo2, UsersRound, X, UnlockKeyhole, History
+  MapPin, Search, Trophy, Undo2, UsersRound, X, UnlockKeyhole, History
 } from "lucide-react";
 import { formatDateDdMmYyyy, formatEventCompetitionDates } from "../utils/eventDates.js";
 import { buildParticipantScorePdf, buildZipArchive } from "../utils/scoring-export.js";
 import { formatTimeInput } from "./TimeInput.jsx";
+import EventRowCard from "./EventRowCard.jsx";
 import {
   filterCriteriaForJudge,
   isCriterionAssignedToCategories,
@@ -1577,6 +1578,32 @@ export default function ScoringModule({
             </div>
           </article>)}
           {!sortedEvents.some((event) => `${event.name} ${event.institution || ""} ${event.location || ""}`.toLocaleLowerCase("id-ID").includes(scoreEventSearch.trim().toLocaleLowerCase("id-ID"))) && <p className="empty-inline">Tidak ada event yang cocok dengan pencarian.</p>}
+        </div> : isRankedResultView ? <div className="event-row-list">
+          {sortedEvents.map((event) => <EventRowCard
+            key={event.id}
+            status={event.isCompleted || event.status === "COMPLETED" ? "COMPLETED" : event.status || "APPROVED"}
+            statusTone={event.isCompleted || event.status === "COMPLETED" ? "completed" : event.status === "APPROVED" ? "active" : "upcoming"}
+            category={event.category || event.institution || "Event"}
+            title={event.name}
+            metadata={[
+              <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
+              <><MapPin size={14} />{event.location || event.institution || "Lokasi belum ditentukan"}</>,
+            ]}
+            actions={<div className="ui-card-actions">
+              <IconButton
+                icon={ArrowRight}
+                variant="view"
+                label={`${isAnnouncementView ? "Lihat pengumuman" : "Lihat leaderboard"} ${event.name}`}
+                onClick={() => {
+                  setEventId(event.id);
+                  setTierId("");
+                  setSelectedParticipantId("");
+                  setEventDetailOpen(true);
+                  setLeaderboardStage("tiers");
+                }}
+              />
+            </div>}
+          />)}
         </div> : <div className="scoring-event-cards">
           {events.map((event) => <article className="scoring-event-card event-card-consistent hud-card ui-account-row-card" key={event.id}>
             <span className="scoring-event-identity">
@@ -1951,11 +1978,13 @@ export default function ScoringModule({
       {!scoring ? <p className="empty-inline">Memuat tingkatan event...</p> : !(scoring.tiers || []).length
         ? <p className="empty-inline">Belum ada tingkatan penilaian untuk event ini.</p>
         : <div className="leaderboard-selection-grid leaderboard-tier-grid">
-          {scoring.tiers.map((tier) => <article className="leaderboard-selection-card hud-card ui-account-row-card" key={tier.id}>
+          {scoring.tiers.map((tier) => <article className={`leaderboard-selection-card hud-card ui-account-row-card${isAdminLeaderboard ? " leaderboard-tier-admin-card" : ""}`} key={tier.id}>
             <div className="leaderboard-selection-copy">
               <span className="leaderboard-selection-icon"><Trophy size={21} /></span>
               <h4>{tier.name}{tier.system === "GRAND_FINAL" && <span className="grand-final-badge">GRAND FINAL</span>}</h4>
-              {isAdminLeaderboard && <div className="leaderboard-publication-settings">
+            </div>
+            {isAdminLeaderboard ? <div className="leaderboard-tier-controls">
+              <div className="leaderboard-publication-settings">
                 <div>
                   <span>Leaderboard {tier.leaderboardPublic === true ? "publik" : "privat"}</span>
                   <ToggleSwitch
@@ -1976,11 +2005,13 @@ export default function ScoringModule({
                     onChange={() => savePublicationSetting(tier, "announcementPublished")}
                   />
                 </div>
-              </div>}
-            </div>
-            <div className="ui-card-actions">
+              </div>
+              <div className="ui-card-actions">
+                <IconButton icon={Eye} variant="view" label={`${isAnnouncementView ? "Tampilkan pengumuman" : "Tampilkan leaderboard"} ${tier.name}`} onClick={() => { setTierId(tier.id); setLeaderboardStage("types"); }} />
+              </div>
+            </div> : <div className="ui-card-actions">
               <IconButton icon={Eye} variant="view" label={`${isAnnouncementView ? "Tampilkan pengumuman" : "Tampilkan leaderboard"} ${tier.name}`} onClick={() => { setTierId(tier.id); setLeaderboardStage("types"); }} />
-            </div>
+            </div>}
           </article>)}
         </div>}
     </section>}
