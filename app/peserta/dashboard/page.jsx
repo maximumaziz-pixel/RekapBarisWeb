@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { io } from 'socket.io-client';
 import { ArrowRight, CalendarDays, Eye, MapPin, Plus, Trophy } from 'lucide-react';
 import IconButton from '../../../src/components/IconButton.jsx';
+import ParticipantAvatar from '../../../src/components/ParticipantAvatar.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import { startVisiblePolling } from '../../../src/utils/visible-polling.js';
 
@@ -119,6 +120,12 @@ export default function ParticipantDashboardPage() {
               <span><MapPin size={14} />{event.location || 'Lokasi segera diumumkan'}</span>
               <div className="participant-joined-teams divide-y divide-slate-100 dark:divide-white/10">
                 {registrations.map((registration) => <div className="participant-joined-team" key={registration.id}>
+                  <ParticipantAvatar
+                    participant={registration}
+                    name={registration.institution || registration.teamName || registration.participantName}
+                    alt={`Foto ${registration.institution || registration.teamName || registration.participantName || 'peserta'}`}
+                    className="participant-joined-team-avatar"
+                  />
                   <strong>{registration.institution || registration.teamName || registration.participantName || 'Nama sekolah belum tersedia'}</strong>
                   {registration.checkInQrReady === true && <span className="participant-reregistration-qr">
                     <button

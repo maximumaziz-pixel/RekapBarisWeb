@@ -8,6 +8,7 @@ import { formatEventCompetitionDates } from "../utils/eventDates.js";
 import ActionButton from "./ActionButton.jsx";
 import EventRowCard from "./EventRowCard.jsx";
 import IconButton from "./IconButton.jsx";
+import ParticipantAvatar from "./ParticipantAvatar.jsx";
 
 const dateLabel = (value) => value
   ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value))
@@ -323,7 +324,13 @@ export default function RegistrationManagement({
           const reregApproved = registration.reRegistrationStatus === "APPROVED";
           return <article className="registration-participant-card" key={registration.id}>
             <div className="registration-display-number"><strong>{number === null ? "—" : String(number).padStart(2, "0")}</strong><small>Nomor Tampil</small></div>
-            <div className="registration-team-logo">{registration.teamLogoUrl ? <img src={registration.teamLogoUrl} alt={`Logo ${registration.teamName || school}`} loading="lazy" decoding="async" /> : <Users size={26} />}</div>
+            <ParticipantAvatar
+              participant={registration}
+              name={school}
+              alt={`Foto ${school}`}
+              className="registration-team-logo"
+              fallback={<Users size={26} aria-hidden="true" />}
+            />
             <div className="registration-team-identity"><strong className="line-clamp-2">{school}</strong><span className="line-clamp-2">{registration.teamName || registration.participantName}</span><span className="registration-tier-date-badge"><CalendarDays size={12} />{selectedTier?.competitionDate || "Tanggal belum ditentukan"}</span></div>
             <div className="registration-status-column registration-verification-column"><span>Status Verifikasi</span><strong className={`registration-status-badge ${registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{registration.status === "APPROVED" ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{registrationStatusText(registration.status)}</strong>
               {registration.status === "APPROVED" && registration.updatedAt && <small>Terdaftar {dateLabel(registration.createdAt)}</small>}

@@ -6478,18 +6478,23 @@ table th {
 .registration-icon-button .is-spinning { animation: registration-spin .8s linear infinite; }
 @keyframes registration-spin { to { transform: rotate(360deg); } }
 .registration-participant-list { display: grid; gap: 10px; }
-.registration-participant-card { display: grid; grid-template-areas: "number logo identity verification upload reregistration actions"; grid-template-columns: 48px 48px minmax(150px, 1.3fr) minmax(118px, .9fr) minmax(140px, 1fr) minmax(120px, .9fr) minmax(156px, auto); align-items: center; gap: 7px; min-width: 0; padding: 8px 10px; background: #fff; border: 1px solid #dfe5ee; border-radius: 11px; box-shadow: 0 4px 12px rgb(22 57 97 / 4%); }
+.registration-participant-card { display: grid; grid-template-areas: "number logo identity verification upload reregistration actions"; grid-template-columns: 78px 48px minmax(150px, 1.3fr) minmax(118px, .9fr) minmax(140px, 1fr) minmax(120px, .9fr) minmax(156px, auto); align-items: center; gap: 8px 12px; min-width: 0; padding: 8px 10px; background: #fff; border: 1px solid #dfe5ee; border-radius: 11px; box-shadow: 0 4px 12px rgb(22 57 97 / 4%); }
 .registration-display-number { grid-area: number; }
 .registration-team-logo { grid-area: logo; }
 .registration-team-identity { grid-area: identity; }
 .registration-verification-column { grid-area: verification; }
 .registration-reregistration-column { grid-area: reregistration; }
 .registration-card-actions { grid-area: actions; }
-.registration-display-number { display: grid; min-width: 0; justify-items: center; gap: 5px; }
+.registration-display-number { display: grid; width: 100%; min-width: 78px; justify-items: center; gap: 5px; overflow: visible; text-align: center; }
 .registration-display-number strong { color: #254a99; font-size: 30px; line-height: 1; }
 .registration-display-number small { color: #7d899a; font-size: 10px; white-space: nowrap; }
 .registration-team-logo { display: grid; width: 66px; height: 66px; overflow: hidden; place-items: center; color: #526984; background: #f1f5fa; border: 1px solid #e0e5ed; border-radius: 50%; }
 .registration-team-logo img { width: 100%; height: 100%; object-fit: cover; }
+.participant-photo-avatar { display: grid; flex: 0 0 auto; overflow: hidden; place-items: center; color: #526984; background: #f1f5fa; border-radius: 50%; font-size: 13px; font-weight: 800; }
+.participant-photo-avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.juri-participant-photo { width: 46px; height: 46px; border: 1px solid var(--line); }
+.juri-readonly-participant { display: inline-flex; align-items: center; gap: 9px; }
+.participant-registration-row-avatar { width: 28px; height: 28px; border: 1px solid var(--line); }
 .registration-team-identity { display: grid; min-width: 0; flex: 1 1 auto; gap: 4px; }
 .registration-team-identity strong { color: #1d2b43; font-size: 13px; line-height: 1.35; }
 .registration-team-identity span { color: #26354d; font-size: 12px; }

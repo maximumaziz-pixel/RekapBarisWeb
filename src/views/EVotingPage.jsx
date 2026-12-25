@@ -10,6 +10,7 @@ import { announceVoteSuccess, orderVotingParticipants } from '../utils/publicVot
 import CompetitionParticipantCard from '../components/CompetitionParticipantCard.jsx';
 import EventDirectoryCard from '../components/EventDirectoryCard.jsx';
 import PublicLiveSupportMarquee from '../components/PublicLiveSupportMarquee.jsx';
+import { getParticipantAvatar } from '../utils/participantAvatar.js';
 import ThemeSwitcher from '../../components/ThemeSwitcher';
 
 function getEventStatus(event) {
@@ -425,7 +426,7 @@ export default function EVotingPage() {
             <div className="leaderboard-card-list">
               {visibleParticipants.map((participant, index) => <CompetitionParticipantCard
                 key={`${participant.id}-${participant.tierId}`}
-                participant={participant}
+                participant={{ ...participant, profilePhotoUrl: getParticipantAvatar(participant) }}
                 rank={index + 1}
                 showRankMedal={hasVotingStandings}
                 displayNumber

@@ -5,6 +5,7 @@ import {
   filterCriteriaForJudge,
   findJudgeScore
 } from "../utils/scoring-assignment.js";
+import ParticipantAvatar from "./ParticipantAvatar.jsx";
 
 const FALLBACK_SCORE_LEVELS = [
   { name: "KS", color: "#e36b6b", columnCount: 1 },
@@ -120,7 +121,15 @@ export default function ReadOnlyJudgeAssessment({
       <div className="juri-score-cover-identity">
         <small>{assessment?.configuration?.settings?.columnNames?.headerTitle || "FORM PENILAIAN JURI"} · MODE LIHAT</small>
         <strong>{event?.name || "Event"}</strong>
-        <span>{registration?.institution || registration?.teamName || registration?.participantName || "Nama sekolah belum tersedia"}</span>
+        <span className="juri-readonly-participant">
+          <ParticipantAvatar
+            participant={registration}
+            name={registration?.institution || registration?.teamName || registration?.participantName}
+            alt={`Foto ${registration?.institution || registration?.teamName || registration?.participantName || "peserta"}`}
+            className="juri-participant-photo"
+          />
+          {registration?.institution || registration?.teamName || registration?.participantName || "Nama sekolah belum tersedia"}
+        </span>
         <span>Unsur {category.name}</span>
       </div>
       <div className="juri-score-cover-meta"><div><small>JURI</small><strong>{judgeLabel}</strong></div></div>

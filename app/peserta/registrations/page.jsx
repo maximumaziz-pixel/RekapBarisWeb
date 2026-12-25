@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, CalendarDays, Download, FileText, MapPin, Users, X } from 'lucide-react';
 import EventRowCard from '../../../src/components/EventRowCard.jsx';
 import IconButton from '../../../src/components/IconButton.jsx';
+import ParticipantAvatar from '../../../src/components/ParticipantAvatar.jsx';
 import ParticipantHistoryContent from '../../../src/components/ParticipantHistoryContent.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import { startVisiblePolling } from '../../../src/utils/visible-polling.js';
@@ -96,7 +97,7 @@ export default function ParticipantRegistrationsPage() {
             metadata={[
               <><CalendarDays size={14} />{formatEventCompetitionDates(item.event)}</>,
               <><MapPin size={14} />{item.event.location || item.event.institution || 'Lokasi segera diumumkan'}</>,
-              <><Users size={14} />{item.teamName || item.participantName}</>,
+              <><ParticipantAvatar participant={item} name={item.teamName || item.participantName} className="participant-registration-row-avatar" /><Users size={14} />{item.teamName || item.participantName}</>,
             ]}
             metrics={[{ label: 'personil', value: item.rosterMembers?.length || 0 }]}
             footer={<>

@@ -328,6 +328,58 @@ function publicUser(user) {
   };
 }
 
+function privateProfilePhotoKey(value) {
+  if (typeof value !== "string") return "";
+  let url;
+  try {
+    url = new URL(value, "http://localhost");
+  } catch {
+    return "";
+  }
+  if (!["/api/participant/profile/photo", "/api/account/profile/photo"].includes(url.pathname)) return "";
+  const key = url.searchParams.get("key") || "";
+  return /^[a-z0-9-]{20,100}\.(jpg|png|webp)$/i.test(key) ? key : "";
+}
+
+function profilePhotoSource(user) {
+  return user?.avatarUrl || user?.image || "";
+}
+
+function publicParticipantProfilePhotoUrl(eventId, registrationId, userOrUrl) {
+  const source = typeof userOrUrl === "string" ? userOrUrl : profilePhotoSource(userOrUrl);
+  if (!source) return "";
+  if (/^https?:\/\//i.test(source) || source.startsWith("/uploads/")) return source;
+  if (!privateProfilePhotoKey(source)) return "";
+  return `/api/events/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(registrationId)}/profile-photo`;
+}
+
+function adminParticipantProfilePhotoUrl(registrationId, user) {
+  const source = profilePhotoSource(user);
+  if (!source) return "";
+  if (/^https?:\/\//i.test(source) || source.startsWith("/uploads/")) return source;
+  return privateProfilePhotoKey(source)
+    ? `/api/admin/registrations/${encodeURIComponent(registrationId)}/profile-photo`
+    : "";
+}
+
+async function readPrivateProfilePhoto(source) {
+  const key = privateProfilePhotoKey(source);
+  if (!key) throw apiError(404, "Foto profil tidak ditemukan.");
+  const filePath = path.resolve(privateUploadPath, "profile-photos", key);
+  const photoDirectory = path.resolve(privateUploadPath, "profile-photos");
+  if (!filePath.startsWith(`${photoDirectory}${path.sep}`)) throw apiError(404, "Foto profil tidak ditemukan.");
+  let bytes;
+  try {
+    bytes = await fs.readFile(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT") throw apiError(404, "Foto profil tidak ditemukan.");
+    throw error;
+  }
+  const extension = path.extname(key).slice(1).toLowerCase();
+  const contentType = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[extension];
+  return { bytes, contentType };
+}
+
 function signIn(res, user) {
   const token = jwt.sign({ sub: user.id, ver: user.authVersion }, jwtSecret, { expiresIn: "7d", issuer: "rekapbaris.com" });
   res.cookie(cookieName, token, {
@@ -1143,7 +1195,10 @@ app.get("/api/participant/assessment-history/:registrationId", requireAuth, asyn
   requireParticipantProfile(req);
   const registration = await prisma.eventRegistration.findFirst({
     where: { id: req.params.registrationId, userId: req.user.id },
-    include: { event: { select: { id: true, name: true, posterUrl: true } } }
+    include: {
+      event: { select: { id: true, name: true, posterUrl: true } },
+      user: { select: { institution: true, image: true, avatarUrl: true } }
+    }
   });
   if (!registration) throw apiError(404, "Pendaftaran tidak ditemukan.");
   if (registration.status !== "APPROVED") {
@@ -1196,7 +1251,12 @@ app.get("/api/participant/assessment-history/:registrationId", requireAuth, asyn
       id: registration.id,
       participantName: registration.participantName,
       teamName: registration.teamName,
-      scoringNumber: registration.scoringNumber
+      scoringNumber: registration.scoringNumber,
+      institution: registration.user?.institution || "",
+      profilePhotoUrl: registration.user?.avatarUrl || registration.user?.image || "",
+      teamLogoUrl: registration.teamLogoKey
+        ? `/api/events/${encodeURIComponent(registration.event.id)}/participants/${encodeURIComponent(registration.id)}/logo`
+        : ""
     },
     assessment
   });
@@ -1407,7 +1467,7 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
       reregisteredAt: true,
       reRegistrationQrToken: true,
       createdAt: true,
-      user: { select: { institution: true } },
+      user: { select: { institution: true, image: true, avatarUrl: true } },
       event: {
         select: {
           id: true, name: true, category: true, institution: true, posterUrl: true,
@@ -1453,6 +1513,10 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
     const rosterMembers = registration.rosterMembers.map(({ photoKey, ...member }) => member);
     return {
       ...registration,
+      profilePhotoUrl: registration.user?.avatarUrl || registration.user?.image || "",
+      teamLogoUrl: registration.teamLogoKey
+        ? `/api/events/${encodeURIComponent(event.id)}/participants/${encodeURIComponent(registration.id)}/logo`
+        : "",
       rosterMembers,
       reRegistrationQrToken: readiness.checkInQrReady ? registration.reRegistrationQrToken : null,
       ...readiness,
@@ -1654,7 +1718,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
     const [profile, registrations, payments] = await Promise.all([
       prisma.user.findUnique({
         where: { id },
-        select: { name: true, email: true, phone: true, image: true, institution: true }
+        select: { name: true, email: true, phone: true, image: true, avatarUrl: true, institution: true }
       }),
       prisma.eventRegistration.findMany({
         where: { userId: id },
@@ -1681,6 +1745,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
             orderBy: { createdAt: "asc" }
           },
           reRegistrationRequest: { select: { status: true } },
+          user: { select: { institution: true, image: true, avatarUrl: true } },
           event: { select: {
             id: true,
             name: true,
@@ -1759,6 +1824,11 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
       const announcement = settings?.announcement;
       return {
         ...participantRegistrationData,
+        institution: registration.user?.institution || "",
+        profilePhotoUrl: registration.user?.avatarUrl || registration.user?.image || "",
+        teamLogoUrl: registration.teamLogoKey
+          ? `/api/events/${encodeURIComponent(event.id)}/participants/${encodeURIComponent(registration.id)}/logo`
+          : "",
         rosterMembers,
         reRegistrationQrToken: readiness.checkInQrReady ? registrationQrToken : null,
         ...readiness,
@@ -2144,6 +2214,10 @@ async function getJuriScoringContext(req, eventId, participantId) {
         name: participant.participantName,
         teamName: participant.teamName,
         institution: participant.user?.institution || "",
+        profilePhotoUrl: publicParticipantProfilePhotoUrl(event.id, participant.id, participant.user),
+        logoUrl: participant.teamLogoKey
+          ? `/api/events/${encodeURIComponent(event.id)}/participants/${encodeURIComponent(participant.id)}/logo`
+          : "",
         number: registrationNumber
       },
       judge: { id: req.user.id, label },
@@ -2874,7 +2948,8 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
           { scoringTierId: "asc" },
           { scoringNumber: { sort: "asc", nulls: "last" } },
           { participantName: "asc" }
-        ]
+        ],
+        include: { user: { select: { image: true, avatarUrl: true } } }
       }
     }
   });
@@ -2944,6 +3019,7 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
       name: registration.participantName,
       teamName: registration.teamName,
       number: registration.scoringNumber,
+      profilePhotoUrl: publicParticipantProfilePhotoUrl(event.id, registration.id, registration.user),
       logoUrl: registration.teamLogoKey ? `/api/events/${encodeURIComponent(event.id)}/participants/${encodeURIComponent(registration.id)}/logo` : "",
       tierId: tier.id,
       tierName: tier.name,
@@ -3755,6 +3831,27 @@ app.get("/api/events/:eventId/participants/:registrationId/logo", publicLimiter,
   }
   res.setHeader("Cache-Control", "public, max-age=3600");
   res.type(path.extname(filePath)).send(contents);
+}));
+
+app.get("/api/events/:eventId/participants/:registrationId/profile-photo", publicLimiter, asyncRoute(async (req, res) => {
+  const registration = await prisma.eventRegistration.findFirst({
+    where: {
+      id: req.params.registrationId,
+      eventId: req.params.eventId,
+      status: "APPROVED",
+      event: { status: { in: ["APPROVED", "COMPLETED"] } }
+    },
+    select: { user: { select: { avatarUrl: true, image: true } } }
+  });
+  const source = profilePhotoSource(registration?.user);
+  if (!privateProfilePhotoKey(source)) throw apiError(404, "Foto profil tidak ditemukan.");
+  const { bytes, contentType } = await readPrivateProfilePhoto(source);
+  res.set({
+    "Cache-Control": "public, max-age=300",
+    "Content-Type": contentType,
+    "X-Content-Type-Options": "nosniff"
+  });
+  res.send(bytes);
 }));
 
 function validRegistrationFile(buffer, mime) {
@@ -5776,9 +5873,10 @@ async function getScoringEvent(eventId, requestedTierId, scoreReadOptions = null
             scoringPhaseRecaps: true,
             scoringTime: true,
             scoringPenalties: true,
-            user: { select: { institution: true, image: true } }
+            teamLogoKey: true,
+            user: { select: { institution: true, image: true, avatarUrl: true } }
           }
-        } : { include: { user: { select: { institution: true, image: true } } } })
+        } : { include: { user: { select: { institution: true, image: true, avatarUrl: true } } } })
       },
       judgeAssignments: {
         include: { judge: { select: { id: true, name: true, username: true } } },
@@ -5939,6 +6037,12 @@ app.get("/api/results", publicResultsLimiter, publicResultCache, asyncRoute(asyn
   };
   const isPublished = mode === "announcement" ? publication.announcementPublished : publication.leaderboardPublic;
   const summary = isPublished ? scoringSummary(scoringEvent) : null;
+  const registrationsById = new Map(scoringEvent.allRegistrations.map((registration) => [registration.id, registration]));
+  const profilePhotoUrlFor = (registrationId) => publicParticipantProfilePhotoUrl(
+    event.id,
+    registrationId,
+    registrationsById.get(registrationId)?.user
+  );
   const rankingAwards = isPublished && mode === "announcement"
     ? scoringEvent.formatConfiguration?.settings?.rankingAwards || {}
     : {};
@@ -5979,6 +6083,7 @@ app.get("/api/results", publicResultsLimiter, publicResultCache, asyncRoute(asyn
           registrationId: participant.registrationId,
           rank: participant.rank,
           number: participant.number,
+          profilePhotoUrl: profilePhotoUrlFor(participant.registrationId),
           logoUrl: participant.hasTeamLogo ? `/api/events/${encodeURIComponent(event.id)}/participants/${encodeURIComponent(participant.registrationId)}/logo` : "",
           participantName: participant.participantName,
           teamName: participant.teamName,
@@ -6122,6 +6227,20 @@ app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, as
       }
     })
   ]);
+  const registrationsById = new Map(event.allRegistrations.map((registration) => [registration.id, registration]));
+  const participantPresentation = (participant) => {
+    const registrationId = participant.registrationId || participant.id;
+    const registration = registrationsById.get(registrationId);
+    return {
+      ...participant,
+      profilePhotoUrl: registration
+        ? publicParticipantProfilePhotoUrl(event.id, registrationId, registration.user)
+        : "",
+      logoUrl: participant.logoUrl || (registration?.teamLogoKey
+        ? `/api/events/${encodeURIComponent(event.id)}/participants/${encodeURIComponent(registrationId)}/logo`
+        : "")
+    };
+  };
   res.json({
     event: { id: event.id, name: event.name },
     tiers: event.scoringTiers,
@@ -6133,20 +6252,24 @@ app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, as
       tierId: registration.scoringTierId || event.scoringTiers.find((tier) => tier.system !== "GRAND_FINAL")?.id,
       grandFinalTierId: registration.grandFinalTierId,
       scoringNumber: registration.scoringNumber,
+      profilePhotoUrl: publicParticipantProfilePhotoUrl(event.id, registration.id, registration.user),
       logoUrl: registration.teamLogoKey ? `/api/events/${encodeURIComponent(event.id)}/participants/${encodeURIComponent(registration.id)}/logo` : ""
     })),
     criteria: event.criteria,
     configuration: event.formatConfiguration,
     judges: event.scoringConfiguration?.judges || [],
-    participants: summary.participants,
+    participants: summary.participants.map(participantPresentation),
     judgeSubmissions: judgeSubmissions.map(({ judge, ...submission }) => ({
       ...submission,
       judgeLabel: judge.name && judge.username
         ? `${judge.name} (${judge.username})`
         : judge.username || judge.name || submission.judgeId
     })),
-    masterParticipants: summary.masterParticipants,
-    rankings: summary.rankings,
+    masterParticipants: summary.masterParticipants.map(participantPresentation),
+    rankings: summary.rankings.map((ranking) => ({
+      ...ranking,
+      participants: ranking.participants.map(participantPresentation)
+    })),
     settings: summary.settings,
     zeroScoreReasons,
     scoreEntries: event.scores.map(({ registrationId, criterionId, judgeId, judgeLabel, value, zeroReason }) => ({
@@ -7308,7 +7431,29 @@ app.put("/api/admin/scoring/:eventId/participants/:registrationId/recap", requir
 app.get("/api/admin/scoring/:eventId/ranking", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
   const event = await getScoringEvent(req.params.eventId);
   const summary = scoringSummary(event);
-  res.json({ event: { id: event.id, name: event.name }, method: "Jumlah nilai label juri yang ditugaskan per item, dikalikan bobot dan dikurangi penalti untuk klasemen akhir.", participants: summary.participants, rankings: summary.rankings, settings: summary.settings });
+  const registrationsById = new Map(event.allRegistrations.map((registration) => [registration.id, registration]));
+  const participantPresentation = (participant) => {
+    const registration = registrationsById.get(participant.registrationId || participant.id);
+    return {
+      ...participant,
+      profilePhotoUrl: registration
+        ? publicParticipantProfilePhotoUrl(event.id, registration.id, registration.user)
+        : "",
+      logoUrl: registration?.teamLogoKey
+        ? `/api/events/${encodeURIComponent(event.id)}/participants/${encodeURIComponent(registration.id)}/logo`
+        : ""
+    };
+  };
+  res.json({
+    event: { id: event.id, name: event.name },
+    method: "Jumlah nilai label juri yang ditugaskan per item, dikalikan bobot dan dikurangi penalti untuk klasemen akhir.",
+    participants: summary.participants.map(participantPresentation),
+    rankings: summary.rankings.map((ranking) => ({
+      ...ranking,
+      participants: ranking.participants.map(participantPresentation)
+    })),
+    settings: summary.settings
+  });
 }));
 
 app.get("/api/admin/users", requireAuth, requireStaff, asyncRoute(async (req, res) => {
@@ -7708,7 +7853,7 @@ app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req
       reregisteredAt: true,
       reRegistrationScannedAt: true,
       createdAt: true,
-      user: { select: { name: true, email: true, phone: true, institution: true, eventName: true } },
+      user: { select: { name: true, email: true, phone: true, institution: true, eventName: true, avatarUrl: true, image: true } },
       rosterMembers: { select: { id: true } },
       reRegistrationRequest: { select: { status: true, updatedAt: true } }
     }
@@ -7728,8 +7873,10 @@ app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req
     : [{ id: "default", name: "Tingkat 1", system: "REGULAR", competitionDate: "" }];
   res.json({
     tiers,
-    registrations: registrations.map(({ paymentProofKey, teamLogoKey, rosterMembers, reRegistrationRequest, ...registration }) => ({
+    registrations: registrations.map(({ paymentProofKey, teamLogoKey, rosterMembers, reRegistrationRequest, user, ...registration }) => ({
     ...registration,
+    user: { institution: user?.institution || "" },
+    profilePhotoUrl: adminParticipantProfilePhotoUrl(registration.id, user),
     tierName: tierNames.get(registration.scoringTierId) || "Tingkat 1",
     hasPaymentProof: Boolean(paymentProofKey),
     teamLogoUrl: teamLogoKey ? `/api/admin/registrations/${encodeURIComponent(registration.id)}/files/${encodeURIComponent(teamLogoKey)}` : "",
@@ -7743,7 +7890,7 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
   const registration = await prisma.eventRegistration.findUnique({
     where: { id: req.params.id },
     include: {
-      user: { select: { id: true, name: true, username: true, email: true, phone: true, institution: true, eventName: true } },
+      user: { select: { id: true, name: true, username: true, email: true, phone: true, institution: true, eventName: true, avatarUrl: true, image: true } },
       event: { select: { id: true, organizerId: true, name: true, category: true, institution: true, startsAt: true, location: true, scoringConfiguration: true } },
       rosterMembers: {
         select: { id: true, name: true, nisn: true, gender: true, position: true, photoKey: true },
@@ -7803,7 +7950,10 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
         ? { jpg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf" }[paymentProofExtension]
         : ""
     },
-    participant: user,
+    participant: {
+      ...user,
+      profilePhotoUrl: adminParticipantProfilePhotoUrl(registration.id, user)
+    },
     event: { ...eventPublic, organizerId: undefined },
     rosterMembers: rosterMembers.map(({ photoKey, ...member }) => ({
       ...member,
@@ -7811,6 +7961,29 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
     })),
     reRegistrationRequest: request
   });
+}));
+
+app.get("/api/admin/registrations/:id/profile-photo", requireAuth, asyncRoute(async (req, res) => {
+  const registration = await prisma.eventRegistration.findUnique({
+    where: { id: req.params.id },
+    select: {
+      user: { select: { avatarUrl: true, image: true } },
+      event: { select: { id: true, organizerId: true } }
+    }
+  });
+  if (!registration) throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
+  if (!isStaffRole(req.user.role)
+    && !(isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)
+    && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, registration.event.id, ["registrations"]))) {
+    throw apiError(403, "Anda tidak memiliki akses untuk melihat foto profil peserta ini.");
+  }
+  const { bytes, contentType } = await readPrivateProfilePhoto(profilePhotoSource(registration.user));
+  res.set({
+    "Cache-Control": "private, max-age=300",
+    "Content-Type": contentType,
+    "X-Content-Type-Options": "nosniff"
+  });
+  res.send(bytes);
 }));
 
 app.get("/api/admin/registrations/:id/files/:key", requireAuth, asyncRoute(async (req, res) => {

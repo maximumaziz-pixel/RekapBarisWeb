@@ -1,4 +1,5 @@
 import { Award, Check, Shield, Ticket, Vote } from "lucide-react";
+import ParticipantAvatar from "./ParticipantAvatar.jsx";
 
 export default function CompetitionParticipantCard({
   participant,
@@ -16,7 +17,6 @@ export default function CompetitionParticipantCard({
   children
 }) {
   const teamName = participant.institution || participant.teamName || participant.participantName || "Nama sekolah belum tersedia";
-  const logoUrl = participant.logoUrl || participant.teamLogoUrl;
   const displayValue = displayNumber ? participant.number ?? participant.scoringNumber : rank;
   const formattedDisplayValue = displayValue == null ? "—" : String(displayValue).padStart(2, "0");
 
@@ -30,11 +30,13 @@ export default function CompetitionParticipantCard({
         ? <><small className="competition-participant-number-label">NO. TAMPIL</small><strong>{formattedDisplayValue}</strong></>
         : formattedDisplayValue}
     </span>
-    <span className="competition-participant-logo" data-fallback={teamName.slice(0, 1).toLocaleUpperCase("id-ID")}>
-      {logoUrl
-        ? <img src={logoUrl} alt={`Logo ${teamName}`} loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true; }} />
-        : <Shield size={25} aria-hidden="true" />}
-    </span>
+    <ParticipantAvatar
+      participant={participant}
+      name={teamName}
+      alt={`Foto ${teamName}`}
+      className="competition-participant-logo"
+      fallback={<Shield size={25} aria-hidden="true" />}
+    />
     <div className="competition-participant-identity">
       <strong>{teamName}</strong>
       {!displayNumber && <span>No. Tampil: {participant.number ?? participant.scoringNumber ?? "—"}</span>}
