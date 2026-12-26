@@ -25,6 +25,10 @@ const {
   registrationRosterWithRejection,
   registrationSnapshotMembers
 } = require("./registration-review.cjs");
+const {
+  isRegistrationDraftPhotoKey,
+  registrationDraftPhotoKey
+} = require("./registration-draft-files.cjs");
 const { isReceiptNumberUniqueViolation, nextReceiptNumber } = require("./receipt-number.cjs");
 const { z } = require("zod");
 const QRCode = require("qrcode");
@@ -3836,7 +3840,7 @@ function parseRegistrationRosterUpload(req, res, next) {
 }
 
 function registrationRosterFilePath(key) {
-  if (!/^[a-f0-9-]+\.(jpg|png|webp|pdf)$/.test(key)) return null;
+  if (!/^(?:[a-f0-9-]+|draft-[a-f0-9-]+-[a-f0-9-]+)\.(jpg|png|webp|pdf)$/.test(key)) return null;
   const resolved = path.resolve(rosterPhotoDirectory, key);
   return resolved.startsWith(`${path.resolve(rosterPhotoDirectory)}${path.sep}`) ? resolved : null;
 }
@@ -3915,6 +3919,88 @@ function validRegistrationFile(buffer, mime) {
     && buffer.toString("ascii", 8, 12) === "WEBP";
   return mime === "application/pdf" && buffer.toString("ascii", 0, 5) === "%PDF-";
 }
+
+const registrationDraftUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 1, parts: 2 },
+  fileFilter: (req, file, callback) => {
+    const allowed = ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.mimetype);
+    callback(allowed ? null : apiError(415, "File harus berupa JPEG, PNG, WebP, atau PDF."), allowed);
+  }
+});
+
+app.post("/api/participant/registrations/:registrationId/draft-file", requireAuth, (req, res, next) => {
+  registrationDraftUpload.single("file")(req, res, (error) => {
+    if (!error) return next();
+    if (error.status) return next(error);
+    if (error.code === "LIMIT_FILE_SIZE") return next(apiError(413, "Ukuran file melebihi batas."));
+    return next(apiError(400, "File pendaftaran tidak valid."));
+  });
+}, asyncRoute(async (req, res) => {
+  if (req.user.role !== "PARTICIPANT") throw apiError(403, "Akses khusus akun peserta.");
+  const registration = await prisma.eventRegistration.findFirst({
+    where: { id: req.params.registrationId, userId: req.user.id },
+    select: { id: true, status: true }
+  });
+  if (!registration) throw apiError(404, "Pendaftaran tidak ditemukan.");
+  if (!["APPROVED", "REJECTED"].includes(registration.status)) {
+    throw apiError(409, "Berkas hanya dapat diunggah setelah pendaftaran disetujui atau ditolak.");
+  }
+  const { kind } = req.body;
+  const file = req.file;
+  if (!file || !["logo", "document", "member-photo"].includes(kind)) {
+    throw apiError(400, "Jenis berkas atau file yang diunggah tidak valid.");
+  }
+  if (!validRegistrationFile(file.buffer, file.mimetype)) {
+    throw apiError(415, "Isi file tidak sesuai dengan formatnya.");
+  }
+  const isImage = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype);
+  if ((kind === "logo" && (!isImage || file.size > 3 * 1024 * 1024))
+    || (kind === "document" && file.size > 5 * 1024 * 1024)
+    || (kind === "member-photo" && (file.mimetype !== "image/jpeg" || file.size > 2 * 1024 * 1024))) {
+    throw apiError(413, kind === "logo"
+      ? "Logo pasukan harus berupa gambar maksimal 3 MB."
+      : kind === "member-photo" ? "Foto personil harus berupa gambar maksimal 2 MB." : "Dokumen pendukung maksimal 5 MB.");
+  }
+  const extension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" }[file.mimetype];
+  const rowId = req.body.rowId;
+  if (kind === "member-photo" && (typeof rowId !== "string" || !rowId.trim() || rowId.length > 200)) {
+    throw apiError(400, "Identitas baris personil tidak valid.");
+  }
+  const key = kind === "member-photo"
+    ? registrationDraftPhotoKey(registration.id, rowId)
+    : `${crypto.randomUUID()}.${extension}`;
+  const filePath = registrationRosterFilePath(key);
+  await fs.mkdir(rosterPhotoDirectory, { recursive: true });
+  if (kind === "member-photo") {
+    const temporaryPath = path.join(rosterPhotoDirectory, `${crypto.randomUUID()}.upload`);
+    try {
+      await fs.writeFile(temporaryPath, file.buffer, { flag: "wx", mode: 0o600 });
+      await fs.rename(temporaryPath, filePath);
+    } catch (error) {
+      await fs.unlink(temporaryPath).catch((cleanupError) => {
+        if (cleanupError.code !== "ENOENT") console.error("Could not remove incomplete registration draft photo:", cleanupError.message);
+      });
+      throw error;
+    }
+  } else {
+    await fs.writeFile(filePath, file.buffer, { flag: "wx", mode: 0o600 });
+  }
+  try {
+    if (kind !== "member-photo") {
+      await prisma.eventRegistration.update({
+        where: { id: registration.id },
+        data: kind === "logo" ? { teamLogoKey: key } : { supportingDocumentKey: key }
+      });
+    }
+  } catch (error) {
+    await fs.unlink(filePath).catch((cleanupError) => {
+      if (cleanupError.code !== "ENOENT") console.error("Could not remove unreferenced registration draft file:", cleanupError.message);
+    });
+    throw error;
+  }
+  res.json({ assetKey: key, fileName: file.originalname });
+}));
 
 app.post("/api/participant/registrations/:registrationId/roster", requireAuth, parseRegistrationRosterUpload, asyncRoute(async (req, res) => {
   if (req.user.role !== "PARTICIPANT") throw apiError(403, "Akses khusus akun peserta.");
@@ -4063,6 +4149,19 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
       const file = filesByIndex.get(index);
       let photoKey = current?.photoKey || "";
       if (file) photoKey = await saveFile(file);
+      else if (member.photoKey) {
+        if (!isRegistrationDraftPhotoKey(registration.id, member.photoKey)) {
+          throw apiError(400, `Foto untuk ${member.name.trim()} tidak sesuai dengan pendaftaran ini.`);
+        }
+        const stagedPhotoPath = registrationRosterFilePath(member.photoKey);
+        try {
+          await fs.access(stagedPhotoPath);
+        } catch (error) {
+          if (error.code === "ENOENT") throw apiError(400, `Foto untuk ${member.name.trim()} perlu diunggah kembali.`);
+          throw error;
+        }
+        photoKey = member.photoKey;
+      }
       else if (!current) {
         throw apiError(400, `Foto untuk ${member.name.trim()} wajib diunggah.`);
       }
@@ -4079,12 +4178,6 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
       name, gender, position, nisn, photoKey
     }));
     const snapshotRoster = registrationRosterWithRejection(roster, previousRequest?.roster);
-    const previousKeys = [
-      registration.teamLogoKey,
-      registration.supportingDocumentKey,
-      ...existing.map((member) => member.photoKey),
-      ...(previousRequest ? registrationSnapshotFileKeys(previousRequest) : [])
-    ].filter(Boolean);
     await prisma.$transaction([
       prisma.registrationReRegistration.upsert({
         where: { registrationId: registration.id },
@@ -4125,21 +4218,6 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
       ])
     ]);
     committed = true;
-
-    const savedKeys = new Set(registrationSnapshotFileKeys({ teamLogoKey, supportingDocumentKey, roster }));
-    const removedKeys = previousKeys.filter((key) => !savedKeys.has(key));
-    await Promise.all(removedKeys.map(async (key) => {
-      const filePath = registrationRosterFilePath(key);
-      if (filePath) await fs.unlink(filePath).catch((error) => {
-        if (error.code !== "ENOENT") console.error("Could not remove replaced registration file:", error.message);
-      });
-    }));
-    if (paymentProof && registration.paymentProofKey) {
-      const previousProofPath = path.join(privateUploadPath, "registration-proofs", registration.paymentProofKey);
-      await fs.unlink(previousProofPath).catch((cleanupError) => {
-        if (cleanupError.code !== "ENOENT") console.error("Could not remove replaced registration payment proof:", cleanupError.message);
-      });
-    }
 
     const rosterMembers = await prisma.registrationMember.findMany({
       where: { registrationId: registration.id },
@@ -4191,6 +4269,48 @@ app.get("/api/participant/registrations/:registrationId/file/:kind", requireAuth
     "X-Content-Type-Options": "nosniff"
   });
   res.send(contents);
+}));
+
+app.get("/api/participant/registrations/:registrationId/draft-files/:fileKey", requireAuth, asyncRoute(async (req, res) => {
+  if (req.user.role !== "PARTICIPANT") throw apiError(403, "Akses khusus akun peserta.");
+  const registration = await prisma.eventRegistration.findFirst({
+    where: { id: req.params.registrationId, userId: req.user.id },
+    select: { id: true }
+  });
+  if (!registration || !isRegistrationDraftPhotoKey(registration.id, req.params.fileKey)) {
+    throw apiError(404, "Foto draf tidak ditemukan.");
+  }
+  const filePath = registrationRosterFilePath(req.params.fileKey);
+  let contents;
+  try {
+    contents = await fs.readFile(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT") throw apiError(404, "Foto draf tidak ditemukan.");
+    throw error;
+  }
+  res.set({
+    "Content-Type": rosterPhotoMimeTypes[path.extname(req.params.fileKey).slice(1)],
+    "Cache-Control": "private, max-age=300",
+    "X-Content-Type-Options": "nosniff"
+  });
+  res.send(contents);
+}));
+
+app.get("/api/participant/registrations/:registrationId/draft-photo/:rowId", requireAuth, asyncRoute(async (req, res) => {
+  if (req.user.role !== "PARTICIPANT") throw apiError(403, "Akses khusus akun peserta.");
+  const registration = await prisma.eventRegistration.findFirst({
+    where: { id: req.params.registrationId, userId: req.user.id },
+    select: { id: true }
+  });
+  if (!registration) throw apiError(404, "Pendaftaran tidak ditemukan.");
+  const assetKey = registrationDraftPhotoKey(registration.id, req.params.rowId);
+  try {
+    await fs.access(registrationRosterFilePath(assetKey));
+    res.json({ assetKey });
+  } catch (error) {
+    if (error.code === "ENOENT") return res.json({ assetKey: null });
+    throw error;
+  }
 }));
 
 app.get("/api/participant/roster/:memberId/photo", requireAuth, asyncRoute(async (req, res) => {

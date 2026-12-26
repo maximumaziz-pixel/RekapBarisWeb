@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText, Plus, Save, Trash2, Upload, UserRound } from "lucide-react";
+import { Plus, Save, Trash2, Upload, UserRound } from "lucide-react";
 import IconButton from "./IconButton.jsx";
 import { compressImageFile } from "../utils/compress-image.js";
 
@@ -13,6 +13,53 @@ const positions = [
   ["OFFICIAL", "Official"]
 ];
 
+const draftStorageKey = (registrationId) => `registration-roster-draft:${registrationId}`;
+const draftId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+function memberFromServer(member) {
+  return {
+    id: member.id,
+    draftId: `member-${member.id}`,
+    name: member.name,
+    nisn: member.nisn || "",
+    gender: member.gender || "",
+    position: member.position || "PASUKAN",
+    draftPhotoKey: "",
+    photoStatus: "saved",
+    photoFile: null,
+    updatedAt: member.updatedAt
+  };
+}
+
+function UploadStatus({ status }) {
+  if (!status || status === "none") return null;
+  const labels = { uploading: "Mengunggah...", saved: "Tersimpan", failed: "Gagal" };
+  return <span className={`participant-upload-status is-${status}`} role="status">{labels[status]}</span>;
+}
+
+function persistDraft(registrationId, roster, assetNames, assetStatuses) {
+  try {
+    window.localStorage.setItem(draftStorageKey(registrationId), JSON.stringify({
+      roster: roster.map((member) => ({
+        ...(member.id ? { id: member.id } : {}),
+        draftId: member.draftId,
+        name: member.name,
+        nisn: member.nisn,
+        gender: member.gender,
+        position: member.position,
+        ...(member.draftPhotoKey ? { draftPhotoKey: member.draftPhotoKey } : {}),
+        ...(member.photoStatus === "failed" || member.photoStatus === "uploading" ? { photoStatus: "failed" } : {})
+      })),
+      logoName: assetNames.logo,
+      documentName: assetNames.document,
+      logoStatus: assetStatuses.logo,
+      documentStatus: assetStatuses.document
+    }));
+  } catch (storageError) {
+    console.warn("Could not save registration draft:", storageError);
+  }
+}
+
 export default function ParticipantRosterEditor({
   registrationId,
   teamLogoKey = "",
@@ -23,98 +70,347 @@ export default function ParticipantRosterEditor({
   members = [],
   onSaved
 }) {
-  const [roster, setRoster] = useState(() => members.map((member) => ({
-    id: member.id,
-    name: member.name,
-    nisn: member.nisn || "",
-    gender: member.gender || "",
-    position: member.position || "PASUKAN",
-    photo: null,
-    photoPreview: "",
-    updatedAt: member.updatedAt
-  })));
-  const [teamLogo, setTeamLogo] = useState(null);
-  const [supportingDocument, setSupportingDocument] = useState(null);
+  const [roster, setRoster] = useState(() => members.map(memberFromServer));
+  const rosterRef = useRef(roster);
+  const initialMembers = useRef(members);
+  const uploadQueue = useRef(Promise.resolve());
+  const assetUploadSequence = useRef({ logo: 0, document: 0 });
+  const photoUploadSequence = useRef(new Map());
+  const assetNamesRef = useRef({ logo: "", document: "" });
+  const assetInputRefs = useRef({});
+  const memberPhotoInputRefs = useRef(new Map());
+  const assetStatusesRef = useRef({
+    logo: teamLogoKey ? "saved" : "none",
+    document: supportingDocumentKey ? "saved" : "none"
+  });
+  const skipNextDraftSave = useRef(false);
+  const draftCleared = useRef(false);
+  const logoKeyRef = useRef(teamLogoKey);
+  const [draftReady, setDraftReady] = useState(false);
+  const [assetNames, setAssetNames] = useState({ logo: "", document: "" });
+  const [assetStatuses, setAssetStatuses] = useState({
+    logo: teamLogoKey ? "saved" : "none",
+    document: supportingDocumentKey ? "saved" : "none"
+  });
+  const [assetRetryFiles, setAssetRetryFiles] = useState({ logo: null, document: null });
   const [paymentProof, setPaymentProof] = useState(null);
   const [savedTeamLogoKey, setSavedTeamLogoKey] = useState(teamLogoKey);
   const [savedSupportingDocumentKey, setSavedSupportingDocumentKey] = useState(supportingDocumentKey);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const photoPreviewUrls = useRef(new Set());
 
-  useEffect(() => () => {
-    photoPreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
-  }, []);
-
-  const updateMember = (index, updates) => setRoster((current) => current.map((member, memberIndex) => (
-    memberIndex === index ? { ...member, ...updates } : member
-  )));
-
-  const updateMemberPhoto = (index, photo) => {
-    const previousPreview = roster[index]?.photoPreview;
-    if (previousPreview) {
-      URL.revokeObjectURL(previousPreview);
-      photoPreviewUrls.current.delete(previousPreview);
+  useEffect(() => {
+    let active = true;
+    const restoreDraft = async () => {
+    let savedDraft = null;
+    try {
+      const serialized = window.localStorage.getItem(draftStorageKey(registrationId));
+      if (serialized) savedDraft = JSON.parse(serialized);
+    } catch (storageError) {
+      console.warn("Could not restore registration draft:", storageError);
     }
-    const photoPreview = photo ? URL.createObjectURL(photo) : "";
-    if (photoPreview) photoPreviewUrls.current.add(photoPreview);
-    updateMember(index, { photo, photoPreview });
+    if (savedDraft && Array.isArray(savedDraft.roster)) {
+      const serverMembers = new Map(initialMembers.current.map((member) => [member.id, member]));
+      const restored = savedDraft.roster.flatMap((draftMember) => {
+        if (draftMember.id && !serverMembers.has(draftMember.id)) return [];
+        const serverMember = draftMember.id ? serverMembers.get(draftMember.id) : null;
+        if (serverMember) serverMembers.delete(draftMember.id);
+        return [{
+          ...(serverMember ? memberFromServer(serverMember) : {
+            id: undefined,
+            draftId: typeof draftMember.draftId === "string" ? draftMember.draftId : draftId(),
+            photoStatus: "none",
+            photoFile: null,
+            updatedAt: undefined
+          }),
+          id: serverMember?.id,
+          draftId: typeof draftMember.draftId === "string" ? draftMember.draftId : draftId(),
+          name: typeof draftMember.name === "string" ? draftMember.name : serverMember?.name || "",
+          nisn: typeof draftMember.nisn === "string" ? draftMember.nisn : serverMember?.nisn || "",
+          gender: typeof draftMember.gender === "string" ? draftMember.gender : serverMember?.gender || "",
+          position: typeof draftMember.position === "string" ? draftMember.position : serverMember?.position || "PASUKAN",
+          draftPhotoKey: typeof draftMember.draftPhotoKey === "string" ? draftMember.draftPhotoKey : "",
+          photoStatus: draftMember.draftPhotoKey || serverMember ? "saved"
+            : draftMember.photoStatus === "failed" ? "failed" : "none",
+          photoFile: null
+        }];
+      });
+      for (const member of serverMembers.values()) restored.push(memberFromServer(member));
+      rosterRef.current = restored;
+      setRoster(restored);
+      const restoredAssetNames = {
+        logo: typeof savedDraft.logoName === "string" ? savedDraft.logoName : "",
+        document: typeof savedDraft.documentName === "string" ? savedDraft.documentName : ""
+      };
+      assetNamesRef.current = restoredAssetNames;
+      setAssetNames(restoredAssetNames);
+      const restoredStatuses = {
+        logo: teamLogoKey ? "saved" : ["uploading", "failed"].includes(savedDraft.logoStatus) ? "failed" : "none",
+        document: supportingDocumentKey ? "saved" : ["uploading", "failed"].includes(savedDraft.documentStatus) ? "failed" : "none"
+      };
+      assetStatusesRef.current = restoredStatuses;
+      setAssetStatuses(restoredStatuses);
+    }
+    const recoverableRows = rosterRef.current.filter((member) => member.draftId);
+    const recoveredPhotos = await Promise.all(recoverableRows.map(async (member) => {
+      try {
+        const response = await fetch(`/api/participant/registrations/${encodeURIComponent(registrationId)}/draft-photo/${encodeURIComponent(member.draftId)}`, {
+          credentials: "include",
+          cache: "no-store"
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Foto draf tidak dapat dipulihkan.");
+        return [member.draftId, result.assetKey || null];
+      } catch (recoveryError) {
+        console.warn("Could not recover uploaded roster photo:", recoveryError);
+        return [member.draftId, null];
+      }
+    }));
+    if (!active) return;
+    const recoveredByRow = new Map(recoveredPhotos);
+    const nextRoster = rosterRef.current.map((member) => {
+      const assetKey = recoveredByRow.get(member.draftId);
+      if (member.photoStatus === "uploading") return member;
+      if (assetKey) return { ...member, draftPhotoKey: assetKey, photoStatus: "saved", photoFile: null };
+      if (member.draftPhotoKey) {
+        return {
+          ...member,
+          draftPhotoKey: "",
+          photoStatus: member.id ? "saved" : "failed",
+          photoFile: null
+        };
+      }
+      return member;
+    });
+    rosterRef.current = nextRoster;
+    setRoster(nextRoster);
+    setDraftReady(true);
+    };
+    void restoreDraft();
+    return () => { active = false; };
+  }, [registrationId]);
+
+  useEffect(() => {
+    if (!draftReady) return undefined;
+    if (draftCleared.current) return undefined;
+    if (skipNextDraftSave.current) {
+      skipNextDraftSave.current = false;
+      return undefined;
+    }
+    const timeout = window.setTimeout(() => {
+      persistDraft(registrationId, roster, assetNames, assetStatuses);
+    }, 300);
+    return () => window.clearTimeout(timeout);
+  }, [draftReady, registrationId, roster, assetNames, assetStatuses]);
+
+  useEffect(() => {
+    const persistBeforePageHide = () => {
+      if (!draftCleared.current) {
+        persistDraft(registrationId, rosterRef.current, assetNamesRef.current, assetStatusesRef.current);
+      }
+    };
+    window.addEventListener("pagehide", persistBeforePageHide);
+    return () => window.removeEventListener("pagehide", persistBeforePageHide);
+  }, [registrationId]);
+
+  const updateRoster = (updater) => {
+    draftCleared.current = false;
+    const nextRoster = updater(rosterRef.current);
+    rosterRef.current = nextRoster;
+    setRoster(nextRoster);
   };
 
-  const clearPhotoPreviews = () => {
-    photoPreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
-    photoPreviewUrls.current.clear();
+  const updateMember = (rowId, updates) => {
+    updateRoster((current) => current.map((member) => member.draftId === rowId ? { ...member, ...updates } : member));
+  };
+
+  const updateAssetStatus = (kind, status) => {
+    const nextStatuses = { ...assetStatusesRef.current, [kind]: status };
+    assetStatusesRef.current = nextStatuses;
+    setAssetStatuses(nextStatuses);
+    return nextStatuses;
+  };
+
+  const enqueueUpload = (task) => {
+    const result = uploadQueue.current.then(task, task);
+    uploadQueue.current = result.then(() => undefined, () => undefined);
+    return result;
+  };
+
+  const uploadAsset = (kind, file) => {
+    const sequence = assetUploadSequence.current[kind] + 1;
+    assetUploadSequence.current[kind] = sequence;
+    updateAssetStatus(kind, "uploading");
+    setAssetRetryFiles((current) => ({ ...current, [kind]: file }));
+    return enqueueUpload(async () => {
+      try {
+        const prepared = file.type.startsWith("image/")
+          ? await compressImageFile(file, { maxWidth: kind === "logo" ? 1200 : 1600, quality: 0.8 })
+          : file;
+        const maxBytes = kind === "logo" ? 3 : 5;
+        if (prepared.size > maxBytes * 1024 * 1024) throw new Error(`Ukuran ${kind === "logo" ? "logo" : "dokumen"} setelah dikompresi maksimal ${maxBytes} MB.`);
+        const formData = new FormData();
+        formData.set("kind", kind);
+        formData.set("file", prepared);
+      const response = await fetch(`/api/participant/registrations/${encodeURIComponent(registrationId)}/draft-file`, {
+        method: "POST",
+        credentials: "include",
+        body: formData
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "File tidak dapat diunggah.");
+      if (kind === "logo") {
+        logoKeyRef.current = result.assetKey;
+        setSavedTeamLogoKey(result.assetKey);
+      }
+      else setSavedSupportingDocumentKey(result.assetKey);
+      if (sequence === assetUploadSequence.current[kind]) {
+        const nextNames = { ...assetNamesRef.current, [kind]: file.name };
+        assetNamesRef.current = nextNames;
+        setAssetNames(nextNames);
+        const nextStatuses = updateAssetStatus(kind, "saved");
+        setAssetRetryFiles((current) => ({ ...current, [kind]: null }));
+        persistDraft(registrationId, rosterRef.current, nextNames, nextStatuses);
+      }
+      } catch (uploadError) {
+        if (sequence === assetUploadSequence.current[kind]) {
+          const nextStatuses = updateAssetStatus(kind, "failed");
+          persistDraft(registrationId, rosterRef.current, assetNamesRef.current, nextStatuses);
+        }
+        throw uploadError;
+      }
+    });
+  };
+
+  const uploadMemberPhoto = (rowId, file) => {
+    const sequence = (photoUploadSequence.current.get(rowId) || 0) + 1;
+    photoUploadSequence.current.set(rowId, sequence);
+    updateMember(rowId, { photoStatus: "uploading", photoFile: file });
+    persistDraft(registrationId, rosterRef.current, assetNamesRef.current, assetStatusesRef.current);
+    return enqueueUpload(async () => {
+    try {
+      const prepared = await compressImageFile(file, { maxWidth: 1000, quality: 0.78 });
+      if (prepared.size > 2 * 1024 * 1024) throw new Error("Ukuran foto personil setelah dikompresi maksimal 2 MB.");
+      const formData = new FormData();
+      formData.set("kind", "member-photo");
+      formData.set("rowId", rowId);
+      formData.set("file", prepared);
+      const response = await fetch(`/api/participant/registrations/${encodeURIComponent(registrationId)}/draft-file`, {
+        method: "POST",
+        credentials: "include",
+        body: formData
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Foto personil tidak dapat diunggah.");
+      if (photoUploadSequence.current.get(rowId) === sequence) {
+        const nextRoster = rosterRef.current.map((member) => member.draftId === rowId
+          ? { ...member, draftPhotoKey: result.assetKey, photoStatus: "saved", photoFile: null }
+          : member);
+        rosterRef.current = nextRoster;
+        setRoster(nextRoster);
+        persistDraft(registrationId, nextRoster, assetNamesRef.current, assetStatusesRef.current);
+      }
+    } catch (uploadError) {
+      if (photoUploadSequence.current.get(rowId) === sequence) {
+        updateMember(rowId, { photoStatus: "failed", photoFile: file });
+      }
+      throw uploadError;
+    }
+    });
+  };
+
+  const selectAsset = (kind, file) => {
+    if (!file) return;
+    draftCleared.current = false;
+    const acceptedTypes = kind === "logo"
+      ? ["image/jpeg", "image/png", "image/webp"]
+      : ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+    if (!acceptedTypes.includes(file.type) || (kind === "document" && file.type === "application/pdf" && file.size > 5 * 1024 * 1024)) {
+      const nextStatuses = updateAssetStatus(kind, "failed");
+      setError(kind === "logo"
+        ? "Logo pasukan harus JPEG, PNG, atau WebP."
+        : "Dokumen harus JPEG, PNG, WebP, atau PDF dengan ukuran maksimal 5 MB.");
+      persistDraft(registrationId, rosterRef.current, assetNamesRef.current, nextStatuses);
+      return;
+    }
+    setError("");
+    const nextNames = { ...assetNamesRef.current, [kind]: file.name };
+    assetNamesRef.current = nextNames;
+    setAssetNames(nextNames);
+    const nextStatuses = updateAssetStatus(kind, "uploading");
+    persistDraft(registrationId, rosterRef.current, nextNames, nextStatuses);
+    uploadAsset(kind, file).catch((uploadError) => {
+      setError(uploadError instanceof Error ? uploadError.message : "File tidak dapat diunggah.");
+    });
+  };
+
+  const retryAsset = (kind) => {
+    const file = assetRetryFiles[kind];
+    if (file) uploadAsset(kind, file).catch((uploadError) => {
+      setError(uploadError instanceof Error ? uploadError.message : "File tidak dapat diunggah.");
+    });
+    else assetInputRefs.current[kind]?.click();
+  };
+
+  const addMember = async () => {
+    setError("");
+    await uploadQueue.current;
+    persistDraft(registrationId, rosterRef.current, assetNamesRef.current, assetStatusesRef.current);
+    if (rosterRef.current.some((member) => member.photoStatus === "failed")) {
+      setError("Coba lagi mengunggah foto yang gagal sebelum menambah personil.");
+      return;
+    }
+    if (rosterRef.current.length >= maxMembers) return;
+    updateRoster((current) => [...current, {
+      draftId: draftId(),
+      name: "",
+      nisn: "",
+      gender: "",
+      position: "PASUKAN",
+      draftPhotoKey: "",
+      photoStatus: "none",
+      photoFile: null
+    }]);
   };
 
   const saveRoster = async (event) => {
     event.preventDefault();
     setError("");
     setNotice("");
-    if (roster.length < 1 || roster.length > maxMembers) {
-      setError(`Daftar personil harus berisi 1 sampai ${maxMembers} orang.`);
-      return;
-    }
-    if (roster.some((member) => member.name.trim().length < 2 || member.nisn.trim().length > 20)) {
-      setError("Isi nama setiap personil minimal 2 karakter dan pastikan NISN maksimal 20 karakter.");
-      return;
-    }
-    if (roster.some((member) => !member.gender || !member.position)) {
-      setError("Pilih jenis kelamin dan posisi setiap personil.");
-      return;
-    }
-    if (roster.some((member) => !member.id && !member.photo)) {
-      setError("Foto wajib diunggah untuk personil baru.");
-      return;
-    }
-    if (!savedTeamLogoKey && !teamLogo) {
-      setError("Logo atau foto pasukan wajib diunggah.");
-      return;
-    }
-    if (allowPaymentProofUpload && registrationFee > 0 && !paymentProofAvailable && !paymentProof) {
-      setError("Unggah bukti pembayaran untuk mengajukan ulang pendaftaran.");
-      return;
-    }
-
-    const formData = new FormData();
-    formData.set("members", JSON.stringify(roster.map(({ id, name, nisn, gender, position }) => ({
-      ...(id ? { id } : {}),
-      name: name.trim(),
-      nisn: nisn.trim(),
-      gender,
-      position
-    }))));
     setBusy(true);
     try {
-      for (const [index, member] of roster.entries()) {
-        if (member.photo) formData.set(`photo-${index}`, await compressImageFile(member.photo));
+      await uploadQueue.current;
+      const submittedRoster = rosterRef.current;
+      if (submittedRoster.length < 1 || submittedRoster.length > maxMembers) {
+        throw new Error(`Daftar personil harus berisi 1 sampai ${maxMembers} orang.`);
       }
-      if (teamLogo) formData.set("teamLogo", await compressImageFile(teamLogo));
-      if (supportingDocument?.type.startsWith("image/")) {
-        formData.set("supportingDocument", await compressImageFile(supportingDocument));
-      } else if (supportingDocument) {
-        formData.set("supportingDocument", supportingDocument);
+      if (submittedRoster.some((member) => typeof member.name !== "string" || member.name.trim().length < 2
+        || typeof member.nisn !== "string" || member.nisn.trim().length > 20)) {
+        throw new Error("Isi nama setiap personil minimal 2 karakter dan pastikan NISN maksimal 20 karakter.");
       }
+      if (submittedRoster.some((member) => !member.gender || !member.position)) {
+        throw new Error("Pilih jenis kelamin dan posisi setiap personil.");
+      }
+      if (submittedRoster.some((member) => !member.id && !member.draftPhotoKey)) {
+        throw new Error("Foto wajib diunggah dan tersimpan untuk setiap personil baru.");
+      }
+      if (submittedRoster.some((member) => member.photoStatus === "uploading" || member.photoStatus === "failed")) {
+        throw new Error("Pastikan semua foto personil sudah tersimpan sebelum mengajukan.");
+      }
+      if (!logoKeyRef.current) throw new Error("Logo atau foto pasukan wajib diunggah.");
+      if (allowPaymentProofUpload && registrationFee > 0 && !paymentProofAvailable && !paymentProof) {
+        throw new Error("Unggah bukti pembayaran untuk mengajukan ulang pendaftaran.");
+      }
+      const formData = new FormData();
+      formData.set("members", JSON.stringify(submittedRoster.map(({ id, name, nisn, gender, position, draftPhotoKey }) => ({
+        ...(id ? { id } : {}),
+        ...(draftPhotoKey ? { photoKey: draftPhotoKey } : {}),
+        name: name.trim(),
+        nisn: nisn.trim(),
+        gender,
+        position
+      }))));
       if (paymentProof?.type.startsWith("image/")) {
         formData.set("paymentProof", await compressImageFile(paymentProof));
       } else if (paymentProof) {
@@ -128,24 +424,25 @@ export default function ParticipantRosterEditor({
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Data personil tidak dapat disimpan.");
       setNotice(result.message || "Daftar personil berhasil disimpan.");
-      if (result.teamLogoKey) setSavedTeamLogoKey(result.teamLogoKey);
+      if (result.teamLogoKey) {
+        logoKeyRef.current = result.teamLogoKey;
+        setSavedTeamLogoKey(result.teamLogoKey);
+      }
       if (result.supportingDocumentKey) setSavedSupportingDocumentKey(result.supportingDocumentKey);
       if (Array.isArray(result.rosterMembers)) {
-        clearPhotoPreviews();
-        setRoster(result.rosterMembers.map((member) => ({
-          id: member.id,
-          name: member.name,
-          nisn: member.nisn || "",
-          gender: member.gender || "",
-          position: member.position || "PASUKAN",
-          photo: null,
-          photoPreview: "",
-          updatedAt: member.updatedAt
-        })));
+        const savedRoster = result.rosterMembers.map(memberFromServer);
+        rosterRef.current = savedRoster;
+        setRoster(savedRoster);
       }
-      setTeamLogo(null);
-      setSupportingDocument(null);
       setPaymentProof(null);
+      draftCleared.current = true;
+      skipNextDraftSave.current = true;
+      try {
+        window.localStorage.removeItem(draftStorageKey(registrationId));
+      } catch (storageError) {
+        console.warn("Could not clear saved registration draft:", storageError);
+      }
+      if (result.registrationStatus === "PENDING") window.location.reload();
       await onSaved?.();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Data personil tidak dapat disimpan.");
@@ -179,25 +476,18 @@ export default function ParticipantRosterEditor({
       <div className="participant-roster-section-heading"><span>1</span><div><h3>Upload Logo / Foto Pasukan</h3><p>Gunakan gambar yang jelas untuk identitas tim.</p></div></div>
       <div className="participant-roster-identity-grid">
         <div className="participant-roster-logo-preview">
-          {teamLogo
-            ? <span className="participant-roster-file-preview"><FileText size={22} />{teamLogo.name}</span>
-            : savedTeamLogoKey
-              ? <img src={`/api/participant/registrations/${encodeURIComponent(registrationId)}/file/logo?v=${encodeURIComponent(savedTeamLogoKey)}`} alt="Logo pasukan" decoding="async" loading="lazy" />
-              : <TrophyFallback />}
+          {savedTeamLogoKey
+            ? <img src={`/api/participant/registrations/${encodeURIComponent(registrationId)}/file/logo?v=${encodeURIComponent(savedTeamLogoKey)}`} alt="Logo pasukan" decoding="async" loading="lazy" />
+            : <TrophyFallback />}
         </div>
         <label className="participant-roster-identity-field">Logo / foto pasukan <strong>*</strong>
-          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
-            const file = event.target.files?.[0] || null;
-            if (file && (file.size > 3 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
-              event.target.value = "";
-              setTeamLogo(null);
-              setError("Logo pasukan harus JPEG, PNG, atau WebP dengan ukuran maksimal 3 MB.");
-              return;
-            }
-            setTeamLogo(file);
-            setError("");
+          <input ref={(input) => { assetInputRefs.current.logo = input; }} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => {
+            selectAsset("logo", event.target.files?.[0] || null);
+            event.target.value = "";
           }} />
-          <small>{teamLogo?.name || (savedTeamLogoKey ? "Logo tersimpan · pilih file untuk mengganti" : "JPG, PNG, atau WebP · maks. 3 MB")}</small>
+          <small>{assetNames.logo || (savedTeamLogoKey ? "Logo tersimpan di server · pilih file untuk mengganti" : "JPG, PNG, atau WebP · maks. 3 MB")}</small>
+          <UploadStatus status={assetStatuses.logo} />
+          {assetStatuses.logo === "failed" && <button type="button" disabled={busy} className="participant-upload-retry" onClick={(event) => { event.preventDefault(); event.stopPropagation(); retryAsset("logo"); }}>Coba Lagi</button>}
         </label>
       </div>
     </section>
@@ -205,18 +495,13 @@ export default function ParticipantRosterEditor({
       <div className="participant-roster-section-heading"><span>2</span><div><h3>Upload Dokumen Pendukung</h3><p>Surat rekomendasi atau surat tugas, jika diperlukan.</p></div></div>
       <div className="participant-roster-document-content">
         <label className="participant-roster-identity-field participant-roster-document">Dokumen pendukung <small>Opsional</small>
-          <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => {
-            const file = event.target.files?.[0] || null;
-            if (file && (file.size > 5 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.type))) {
-              event.target.value = "";
-              setSupportingDocument(null);
-              setError("Dokumen harus JPEG, PNG, WebP, atau PDF dengan ukuran maksimal 5 MB.");
-              return;
-            }
-            setSupportingDocument(file);
-            setError("");
+          <input ref={(input) => { assetInputRefs.current.document = input; }} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={busy} onChange={(event) => {
+            selectAsset("document", event.target.files?.[0] || null);
+            event.target.value = "";
           }} />
-          <small>{supportingDocument?.name || (savedSupportingDocumentKey ? "Dokumen tersimpan · pilih file untuk mengganti" : "Surat rekomendasi / tugas · maks. 5 MB")}</small>
+          <small>{assetNames.document || (savedSupportingDocumentKey ? "Dokumen tersimpan di server · pilih file untuk mengganti" : "Surat rekomendasi / tugas · maks. 5 MB")}</small>
+          <UploadStatus status={assetStatuses.document} />
+          {assetStatuses.document === "failed" && <button type="button" disabled={busy} className="participant-upload-retry" onClick={(event) => { event.preventDefault(); event.stopPropagation(); retryAsset("document"); }}>Coba Lagi</button>}
           {savedSupportingDocumentKey && <a href={`/api/participant/registrations/${encodeURIComponent(registrationId)}/file/document`} target="_blank" rel="noreferrer">Lihat dokumen tersimpan</a>}
         </label>
       </div>
@@ -224,10 +509,10 @@ export default function ParticipantRosterEditor({
     <section className="participant-roster-members">
       <div className="participant-roster-heading"><div><span className="eyebrow">3 · DATA PERSONIL</span><h3>Upload Data Personil</h3><p>Isi nama, jenis kelamin, posisi, dan foto setiap anggota.</p></div><span>{roster.length}/{maxMembers} personil</span></div>
     <div className="participant-roster-list">
-      {roster.map((member, index) => <article className="participant-roster-row participant-roster-member-card" key={member.id || `new-${index}`}>
+      {roster.map((member, index) => <article className="participant-roster-row participant-roster-member-card" key={member.draftId}>
         <span className="participant-roster-avatar">
-          {member.photoPreview
-            ? <img src={member.photoPreview} alt={`Foto ${member.name || `personil ${index + 1}`}`} />
+          {member.draftPhotoKey
+            ? <img src={`/api/participant/registrations/${encodeURIComponent(registrationId)}/draft-files/${encodeURIComponent(member.draftPhotoKey)}`} alt={`Foto ${member.name || `personil ${index + 1}`}`} decoding="async" loading="lazy" />
             : member.id
               ? <img src={`/api/participant/roster/${encodeURIComponent(member.id)}/photo?v=${encodeURIComponent(member.updatedAt || "")}`} alt="" decoding="async" loading="lazy" />
               : <UserRound size={20} />}
@@ -237,25 +522,37 @@ export default function ParticipantRosterEditor({
           <span>{positions.find(([value]) => value === member.position)?.[1] || "Pasukan"}</span>
         </div>
         <div className="participant-roster-member-fields">
-          <label>Nama personil<input required minLength="2" maxLength="120" value={member.name} onChange={(event) => updateMember(index, { name: event.target.value })} placeholder="Nama lengkap peserta" /></label>
-          <label>NISN<input inputMode="numeric" maxLength="20" value={member.nisn} onChange={(event) => updateMember(index, { nisn: event.target.value.replace(/\D/g, "") })} placeholder="Nomor induk siswa nasional" /></label>
+          <label>Nama personil<input required minLength="2" maxLength="120" disabled={busy} value={member.name} onChange={(event) => updateMember(member.draftId, { name: event.target.value })} placeholder="Nama lengkap peserta" /></label>
+          <label>NISN<input inputMode="numeric" maxLength="20" disabled={busy} value={member.nisn} onChange={(event) => updateMember(member.draftId, { nisn: event.target.value.replace(/\D/g, "") })} placeholder="Nomor induk siswa nasional" /></label>
           <div className="participant-roster-choice"><span>Jenis kelamin</span><div role="group" aria-label={`Jenis kelamin personil ${index + 1}`}>
-            {[["LAKI_LAKI", "Laki-laki"], ["PEREMPUAN", "Perempuan"]].map(([value, label]) => <button key={value} type="button" className={member.gender === value ? "is-selected" : ""} aria-pressed={member.gender === value} onClick={() => updateMember(index, { gender: value })}>{label}</button>)}
+            {[["LAKI_LAKI", "Laki-laki"], ["PEREMPUAN", "Perempuan"]].map(([value, label]) => <button key={value} type="button" disabled={busy} className={member.gender === value ? "is-selected" : ""} aria-pressed={member.gender === value} onClick={() => updateMember(member.draftId, { gender: value })}>{label}</button>)}
           </div></div>
           <div className="participant-roster-choice"><span>Posisi</span><div role="group" aria-label={`Posisi personil ${index + 1}`}>
-            {positions.map(([value, label]) => <button key={value} type="button" className={member.position === value ? "is-selected" : ""} aria-pressed={member.position === value} onClick={() => updateMember(index, { position: value })}>{label}</button>)}
+            {positions.map(([value, label]) => <button key={value} type="button" disabled={busy} className={member.position === value ? "is-selected" : ""} aria-pressed={member.position === value} onClick={() => updateMember(member.draftId, { position: value })}>{label}</button>)}
           </div></div>
-          <label className="participant-roster-upload"><span><Upload size={15} />{member.id ? "Ganti Foto" : "Unggah Foto"}</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+          <label className="participant-roster-upload"><span><Upload size={15} />{member.id ? "Ganti Foto" : "Unggah Foto"}</span><input ref={(input) => {
+          if (input) memberPhotoInputRefs.current.set(member.draftId, input);
+          else memberPhotoInputRefs.current.delete(member.draftId);
+        }} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
           const photo = event.target.files?.[0] || null;
-          if (photo && photo.size > 2 * 1024 * 1024) {
-            event.target.value = "";
-            updateMemberPhoto(index, null);
-            setError("Ukuran setiap foto maksimal 2 MB.");
+          event.target.value = "";
+          if (photo && (!["image/jpeg", "image/png", "image/webp"].includes(photo.type) || photo.size > 32 * 1024 * 1024)) {
+            setError("Pilih foto JPEG, PNG, atau WebP dengan ukuran sumber maksimal 32 MB.");
             return;
           }
-          updateMemberPhoto(index, photo);
+          if (photo) uploadMemberPhoto(member.draftId, photo).catch((uploadError) => {
+            setError(uploadError instanceof Error ? uploadError.message : "Foto personil tidak dapat diunggah.");
+          });
           setError("");
-        }} /><small>{member.photo?.name || (member.id ? "Foto tersimpan · klik untuk mengganti" : "JPEG, PNG, atau WebP · maks. 2 MB")}</small></label>
+        }} disabled={busy} /><small>{member.id ? "Foto tersimpan di server · pilih file untuk mengganti" : "JPEG, PNG, atau WebP · maks. 2 MB"}</small>
+          <UploadStatus status={member.photoStatus} />
+          {member.photoStatus === "failed" && <button type="button" disabled={busy} className="participant-upload-retry" onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (member.photoFile) uploadMemberPhoto(member.draftId, member.photoFile).catch((uploadError) => setError(uploadError.message));
+            else memberPhotoInputRefs.current.get(member.draftId)?.click();
+          }}>Coba Lagi</button>}
+          </label>
         </div>
         <IconButton
           icon={Trash2}
@@ -263,20 +560,14 @@ export default function ParticipantRosterEditor({
           variant="danger"
           className="participant-roster-remove"
           type="button"
-          disabled={busy}
-          onClick={() => {
-            if (member.photoPreview) {
-              URL.revokeObjectURL(member.photoPreview);
-              photoPreviewUrls.current.delete(member.photoPreview);
-            }
-            setRoster((current) => current.filter((_, memberIndex) => memberIndex !== index));
-          }}
+          disabled={busy || member.photoStatus === "uploading"}
+          onClick={() => updateRoster((current) => current.filter((row) => row.draftId !== member.draftId))}
         />
       </article>)}
       {!roster.length && <div className="participant-roster-empty">Belum ada data personil. Tambahkan peserta untuk mengisi daftar ulang.</div>}
     </div>
     <div className="participant-roster-actions">
-      <button className="button button-outline" type="button" disabled={roster.length >= maxMembers} onClick={() => setRoster((current) => [...current, { name: "", nisn: "", gender: "", position: "PASUKAN", photo: null }])}><Plus size={15} />Tambah Personil</button>
+      <button className="button button-outline" type="button" disabled={busy || roster.length >= maxMembers} onClick={() => { void addMember(); }}><Plus size={15} />Tambah Personil</button>
       <button className="button button-primary" type="submit" disabled={busy || roster.length < 1}>{busy ? "Menyimpan..." : "Simpan Data Personil"}<Save size={15} /></button>
     </div>
     </section>
