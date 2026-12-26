@@ -114,7 +114,7 @@ export default function CatalogManagementSection({ entries = [], onRequest, onRe
 
   return <section className="catalog-admin-section">
     <header className="event-management-heading">
-      <div><span className="eyebrow">KATALOG PUBLIK</span><h2>Kelola Kartu Katalog</h2><p>Atur detail, harga, dan status layanan atau paket.</p></div>
+      <div><h2>Kelola Kartu Katalog</h2></div>
     </header>
     {(error || notice) && <div className={`form-alert${error ? " form-alert-error" : ""}`} role={error ? "alert" : "status"}>{error || notice}</div>}
     <div className="catalog-admin-grid">

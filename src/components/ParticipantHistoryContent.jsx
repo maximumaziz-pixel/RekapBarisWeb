@@ -228,7 +228,6 @@ export default function ParticipantHistoryContent() {
       <Link className="participant-back-link" href="/peserta/dashboard"><ArrowLeft size={15} />Kembali ke Dashboard</Link>
       {error && <div className="participant-alert" role="status">Daftar tim tidak dapat diperbarui. Menampilkan data terakhir yang tersedia.</div>}
       <header className="participant-history-title">
-        <span className="participant-eyebrow">HASIL PENILAIAN EVENT</span>
         <h1>{selectedEvent.name}</h1>
         <p><CalendarDays size={14} />{formatEventCompetitionDates(selectedEvent)}<MapPin size={14} />{selectedEvent.location || 'Lokasi segera diumumkan'}</p>
       </header>
@@ -281,7 +280,7 @@ export default function ParticipantHistoryContent() {
   }
 
   return <section className="participant-page participant-history-page">
-    <div className="participant-page-heading"><div><span className="participant-eyebrow">HASIL PENILAIAN</span><h1>Riwayat Nilai</h1><p>Pilih event untuk membuka tingkatan, pasukan, dan rincian nilai juri.</p></div></div>
+    <div className="participant-page-heading"><div><h1>Riwayat Nilai</h1><p>Pilih event untuk melihat hasil.</p></div></div>
     <div className="participant-history-tabs" role="tablist" aria-label="Riwayat akun">
       <button type="button" role="tab" aria-selected={historyTab === 'scores'} className={historyTab === 'scores' ? 'is-active' : ''} onClick={() => updateHistoryTab('scores')}><Trophy size={15} />Riwayat Nilai</button>
       <button type="button" role="tab" aria-selected={historyTab === 'orders'} className={historyTab === 'orders' ? 'is-active' : ''} onClick={() => updateHistoryTab('orders')}><Receipt size={15} />Transaksi &amp; Pendaftaran</button>

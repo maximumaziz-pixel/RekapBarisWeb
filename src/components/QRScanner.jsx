@@ -155,7 +155,7 @@ export default function QRScanner({ onRequest, allowedTypes = ["registration", "
   return <section className="dashboard-config-card qr-scanner-panel">
     <header className="dashboard-config-heading">
       <span className="dashboard-config-icon"><ScanLine size={19} /></span>
-      <div><span className="eyebrow">PEMINDAIAN QR</span><h2>QR Scanner</h2><p>{tab === "registration" ? "Mode Daftar Ulang: pindai QR tim yang berkasnya telah disetujui." : "Mode Ticketing: pindai QR tiket penonton untuk check-in."}</p></div>
+      <div><h2>QR Scanner</h2><p>{tab === "registration" ? "Pindai QR tim untuk daftar ulang." : "Pindai QR tiket untuk check-in."}</p></div>
     </header>
     <div className="qr-scanner-tabs" role="tablist" aria-label="Jenis QR yang dipindai">
       {allowedTypes.includes("ticket") && <button type="button" role="tab" aria-selected={tab === "ticket"} className={tab === "ticket" ? "is-active" : ""} onClick={() => { stopCamera(); setTab("ticket"); setToken(""); setSearchQuery(""); setMatches([]); setResult(null); setError(""); }}>Ticketing</button>}

@@ -307,7 +307,7 @@ export default function EventManagementSection({
       <section className="event-management-section event-draft-section hud-card">
         <header className="event-draft-header">
           <button type="button" className="event-draft-back" onClick={() => setView("list")} aria-label="Kembali ke daftar event"><ArrowLeft size={18} /></button>
-          <div><span className="eyebrow">DAFTAR EVENT</span><h2>{view === "edit" ? "Menu Edit Event" : "Menu Buat Event"}</h2><p>{view === "edit" ? "Pilih event untuk diedit kelengkapannya" : "Isi data event yang akan diselenggarakan"}</p></div>
+          <div><h2>{view === "edit" ? "Menu Edit Event" : "Menu Buat Event"}</h2><p>{view === "edit" ? "Pilih event untuk diedit." : "Isi data event baru."}</p></div>
         </header>
 
         <form className="event-draft-form" onSubmit={view === "edit" ? submitEdit : submitCreate}>
@@ -455,7 +455,7 @@ export default function EventManagementSection({
       <section className="event-management-section event-verify-section">
         <header className="event-draft-header">
           <button type="button" className="event-draft-back" onClick={() => setView("registration-list")} aria-label="Kembali ke daftar event"><ArrowLeft size={18} /></button>
-          <div><span className="eyebrow">PENDAFTARAN PESERTA · PILIH TINGKATAN</span><h2>{selectedEvent?.name || "Pendaftar Event"}</h2><p>Pilih tingkatan untuk meninjau dan memverifikasi kartu peserta.</p></div>
+          <div><h2>{selectedEvent?.name || "Pendaftar Event"}</h2><p>Pilih tingkatan untuk meninjau peserta.</p></div>
         </header>
         {rosterError && <p className="form-alert form-alert-error" role="alert">{rosterError}</p>}
         {rosterBusy ? <div className="event-roster-loading"><span className="loader-orbit" />Memuat data pendaftar...</div>
@@ -488,7 +488,7 @@ export default function EventManagementSection({
       <section className="event-management-section event-verify-section">
         <header className="event-draft-header">
           <button type="button" className="event-draft-back" onClick={() => setView(registrationOnly ? "registration-tier-list" : "list")} aria-label={registrationOnly ? "Kembali ke pilihan tingkatan" : "Kembali ke daftar event"}><ArrowLeft size={18} /></button>
-          <div><span className="eyebrow">{registrationOnly ? "PENDAFTARAN PESERTA" : "DAFTAR EVENT"}</span><h2>{registrationOnly ? selectedTier?.name || "Pendaftar Event" : organizerMode ? "Manajemen Event" : "Menu Verifikasi Event"}</h2><p>{selectedEvent?.name || "Pilih event untuk melihat pendaftar"}</p></div>
+          <div><h2>{registrationOnly ? selectedTier?.name || "Pendaftar Event" : organizerMode ? "Manajemen Event" : "Menu Verifikasi Event"}</h2><p>{selectedEvent?.name || "Pilih event untuk melanjutkan."}</p></div>
         </header>
         {selectedEvent && <div className="event-verify-detail">
           <div className="event-verify-name"><strong>{selectedEvent.name}</strong><span>{eventStatusLabel(selectedEvent)}</span></div>
@@ -560,7 +560,7 @@ export default function EventManagementSection({
     return (
       <section className="event-management-section admin-registration-section">
         <header className="event-draft-header event-list-header">
-          <div><span className="eyebrow">MANAJEMEN PESERTA</span><h2>Pendaftaran</h2><p>{hideRegistrationReview ? "Pendaftaran peserta dikelola dari menu Peserta." : "Pilih event untuk melihat data tim dan meninjau pendaftaran peserta."}</p></div>
+          <div><h2>Pendaftaran</h2><p>{hideRegistrationReview ? "Kelola pendaftaran dari menu Peserta." : "Pilih event untuk meninjau pendaftaran."}</p></div>
         </header>
         {events.length ? <div className="event-row-list">
           {events.map((event) => <EventRowCard
@@ -585,7 +585,7 @@ export default function EventManagementSection({
     return (
       <section className="event-management-section event-verify-section">
         <header className="event-draft-header event-list-header">
-          <div><span className="eyebrow">MANAJEMEN EVENT</span><h2>{organizerMode ? "Event Saya" : "Verifikasi Event"}</h2><p>{organizerMode ? "Kelola event yang terhubung dengan akun Anda." : hideRegistrationReview ? "Pilih event untuk meninjau status verifikasinya." : "Pilih event untuk meninjau pendaftar dan status verifikasinya."}</p></div>
+          <div><h2>{organizerMode ? "Event Saya" : "Verifikasi Event"}</h2><p>{organizerMode ? "Kelola event Anda." : "Pilih event untuk meninjau statusnya."}</p></div>
           <button type="button" className="button button-outline" onClick={() => setView("list")}><ArrowLeft size={15} /> Kembali ke daftar event</button>
         </header>
         {events.length ? <div className="event-row-list">
@@ -609,7 +609,7 @@ export default function EventManagementSection({
   return (
     <section className="event-management-section event-list-section">
       <header className="event-draft-header event-list-header">
-        <div><span className="eyebrow">MANAJEMEN EVENT</span><h2>Daftar Event</h2><p>Pilih event untuk melihat detail atau mengubah kelengkapannya.</p></div>
+        <div><h2>Daftar Event</h2><p>Pilih event untuk melihat atau mengubah detailnya.</p></div>
         <div className="event-list-header-actions">
           {!organizerMode && <button type="button" className="button button-outline" onClick={() => setView("verify-list")}><Check size={15} /> Verifikasi event</button>}
           <button type="button" className="button button-primary" onClick={openCreate}><Plus size={16} /> Buat event</button>

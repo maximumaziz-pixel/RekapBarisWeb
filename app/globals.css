@@ -2833,6 +2833,42 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   justify-content: stretch;
   gap: 3px;
 }
+
+/* Keep participant and judge page headers compact without shrinking their content panels. */
+.participant-dashboard-title { margin-bottom: 12px !important; }
+.participant-dashboard-title h1 { font-size: 22px !important; line-height: 1.25; }
+.participant-profile-banner { min-height: 94px; padding: 12px 16px; border-radius: 0 0 10px 10px; box-shadow: none; }
+.participant-profile-banner h1 { font-size: 20px; }
+.participant-profile-banner p { margin: 2px 0 4px; }
+.participant-profile-banner-photo { width: 56px; height: 56px; border-width: 2px; }
+.participant-profile-banner::after { top: -190px; width: 250px; height: 250px; box-shadow: 0 0 0 14px rgb(255 255 255 / .04); }
+.participant-registration-detail-heading { align-items: center; gap: 10px; margin: 0 0 10px; }
+.participant-registration-detail-heading h1 { margin: 0 0 3px; font-size: clamp(18px, 2.5vw, 22px); line-height: 1.25; }
+.participant-registration-detail-heading p { font-size: 11px; }
+.participant-assessment-title {
+  gap: 4px;
+  padding: 10px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #e2e5eb;
+  border-radius: 0;
+  box-shadow: none;
+}
+.participant-assessment-title h1 { font-size: 18px; line-height: 1.3; }
+.participant-assessment-title > span { padding: 3px 7px; font-size: 10px; }
+.participant-history-title { gap: 4px; padding: 10px 12px; border-radius: 8px; box-shadow: none; }
+.participant-history-title h1,
+.participant-history-title h2 { font-size: clamp(17px, 2.4vw, 20px); line-height: 1.3; }
+.participant-history-title p { font-size: 10.5px; }
+#judge-profile-title { margin: 0 44px 12px 0; font-size: 18px; line-height: 1.3; }
+
+@media (max-width: 600px) {
+  .participant-dashboard-title h1 { font-size: 20px !important; }
+  .participant-profile-banner { min-height: 82px; padding: 10px 12px; }
+  .participant-profile-banner h1 { font-size: 18px; }
+  .participant-profile-banner-photo { width: 48px; height: 48px; }
+  .participant-registration-detail-heading { align-items: flex-start; }
+}
 .participant-joined-teams > span a {
   display: block;
   width: 100%;

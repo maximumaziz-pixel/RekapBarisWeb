@@ -44,14 +44,14 @@ export default function EventDetails({ eventId }) {
     <main className="min-h-screen bg-brand-bg public-events-page">
       <section className="relative overflow-hidden border-b border-brand-border bg-brand-blue text-white public-hud-hero">
         <div className="bg-batik-pattern absolute inset-0 opacity-20" aria-hidden="true" />
-        <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="relative mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-5 lg:px-8">
           <Link href="/events" className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-white hover:text-brand-gold">
             <ArrowLeft size={16} aria-hidden="true" /> Kembali ke daftar event
           </Link>
           {event && (
             <>
-              <p className="mt-8 text-xs font-bold uppercase tracking-[0.18em] text-brand-gold">{event.category || event.institution || 'Kompetisi'}</p>
-              <h1 className="mt-3 max-w-3xl text-3xl font-bold leading-tight font-display sm:text-5xl">{event.name}</h1>
+              <p className="mt-2 text-xs font-semibold text-brand-gold">{event.category || event.institution || 'Kompetisi'}</p>
+              <h1 className="mt-1 max-w-3xl text-2xl font-bold leading-tight font-display sm:text-3xl">{event.name}</h1>
             </>
           )}
         </div>

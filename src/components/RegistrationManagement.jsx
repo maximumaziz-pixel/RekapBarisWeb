@@ -316,7 +316,7 @@ export default function RegistrationManagement({
     {error && <div className="registration-alert" role="alert">{error}</div>}
     {notice && <div className="registration-notice" role="status">{notice}</div>}
     {step === 1 && <>
-      <header className="registration-heading"><span>PENDAFTARAN PESERTA</span><h2>Langkah 1: Pilih Event</h2><p>Pilih event untuk mengelola pendaftar.</p></header>
+      <header className="registration-heading"><h2>Langkah 1: Pilih Event</h2><p>Pilih event untuk mengelola pendaftar.</p></header>
       {busy && <div className="registration-loading"><span className="loader-orbit" />Memuat data event...</div>}
       {!busy && events.length
         ? <div className="event-row-list">{events.map((event) => {
@@ -339,7 +339,7 @@ export default function RegistrationManagement({
     </>}
 
     {step === 2 && <>
-      <header className="registration-heading"><span>PENDAFTARAN PESERTA / {selectedEvent?.name}</span><h2>Langkah 2: Pilih Tingkatan Lomba</h2><p>Pilih kategori peserta.</p></header>
+      <header className="registration-heading"><h2>Langkah 2: Pilih Tingkatan Lomba</h2><p>Pilih kategori peserta.</p></header>
       <div className="registration-tier-grid">{tiers.map((tier) => {
         const members = registrations.filter((registration) => (registration.scoringTierId || tiers[0]?.id || "default") === tier.id);
         const selected = selectedTierId === tier.id;

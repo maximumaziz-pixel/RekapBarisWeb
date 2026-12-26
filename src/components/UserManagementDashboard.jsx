@@ -186,9 +186,7 @@ export default function UserManagementDashboard({ users = [], metrics = {}, pagi
     <section className="user-management" aria-labelledby="user-management-title">
       <header className="user-management-heading">
         <div>
-          <span className="eyebrow">MANAJEMEN AKUN</span>
           <h2 id="user-management-title">Verifikasi Pengguna</h2>
-          <p>Pilih kategori untuk menyaring akun; badge menandai verifikasi yang belum selesai.</p>
         </div>
       </header>
 

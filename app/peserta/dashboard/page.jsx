@@ -103,7 +103,7 @@ export default function ParticipantDashboardPage() {
     {error && <div className="participant-alert participant-dashboard-refresh" role="status">Pembaruan terbaru belum dapat dimuat. Menampilkan data terakhir yang tersedia.</div>}
     <div className="participant-dashboard-content">
       <header className="participant-dashboard-title !flex !flex-wrap !items-center !justify-between !gap-3 !mb-5 !text-left">
-        <div><span className="participant-eyebrow">PORTAL PESERTA</span><h1>Dashboard</h1></div>
+        <div><h1>Dashboard</h1></div>
         <Link className="participant-button participant-button-gold" href="/peserta/events">Jelajahi Event<ArrowRight size={14} /></Link>
       </header>
       <div className="participant-joined-heading">

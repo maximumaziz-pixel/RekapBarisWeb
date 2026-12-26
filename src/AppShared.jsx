@@ -1702,7 +1702,7 @@ function JuriDashboard({ user, data, onRefresh, onLogout, onEditProfile }) {
       <div className="juri-workspace-main">
         <DashboardAccountHeader user={user} onProfile={onEditProfile} />
     {sidebarSection === "drafts" ? <section className="juri-event-list">
-      <div className="juri-section-heading"><div><span className="eyebrow">TERSIMPAN DI PERANGKAT</span><h2>Draft penilaian</h2></div><span className="juri-event-count">{draftEntries.length} draft</span></div>
+      <div className="juri-section-heading"><div><h2>Draft penilaian</h2></div><span className="juri-event-count">{draftEntries.length} draft</span></div>
       {draftError && <div className="form-alert form-alert-error" role="alert">{draftError}</div>}
       {draftEntries.length ? <div className="juri-draft-list">{draftEntries.map(({ key, draft, event, participant }) => (
         <article className="juri-draft-row" key={key}>
@@ -1728,7 +1728,7 @@ function JuriDashboard({ user, data, onRefresh, onLogout, onEditProfile }) {
       <article className="juri-summary-card hud-card"><span><Clock3 size={16} /> Draft di perangkat</span><strong className="font-mono tabular-nums">{draftEntries.length}</strong></article>
     </div>}
     {!selectedEvent && <section className="juri-event-list" aria-labelledby="juri-events-heading">
-      <div className="juri-section-heading"><div><span className="eyebrow">PENUGASAN AKTIF</span><h2 id="juri-events-heading">Pilihan event untuk dinilai oleh Anda</h2></div><span className="juri-event-count">{events.length} event</span></div>
+      <div className="juri-section-heading"><div><h2 id="juri-events-heading">Event untuk dinilai</h2></div><span className="juri-event-count">{events.length} event</span></div>
       {!events.length ? <article className="dashboard-panel juri-empty-state"><Trophy size={28} /><h3>Belum ada penugasan</h3><p>Event dan kategori yang ditugaskan Admin akan muncul di halaman ini.</p></article>
         : <div className="juri-event-card-grid">{events.map((event) => {
           const scoredCount = event.participants.filter((participant) =>
@@ -1748,7 +1748,7 @@ function JuriDashboard({ user, data, onRefresh, onLogout, onEditProfile }) {
     </section>
     }
     {selectedEvent && !selectedTier && <section className="juri-tier-selection-panel">
-      <div className="juri-selected-event-heading"><div><span className="eyebrow">PILIH TINGKATAN</span><h2>{selectedEvent.name}</h2><p>Pilih tingkatan untuk melihat daftar peserta yang akan dinilai.</p></div><span className="juri-event-count">{eventTiers.length} tingkatan</span></div>
+      <div className="juri-selected-event-heading"><div><h2>{selectedEvent.name}</h2><p>Pilih tingkatan untuk melihat peserta.</p></div><span className="juri-event-count">{eventTiers.length} tingkatan</span></div>
       {eventTiers.length ? <div className="juri-tier-card-grid">{eventTiers.filter((tier) => tier.system !== "GRAND_FINAL").map((tier) => (
         <button className={`juri-tier-card${selectedTierId === tier.id ? " is-active" : ""}`} key={tier.id} type="button" onClick={() => { setSelectedTierId(tier.id); setSelectedPhaseTierId(""); }}>
           <span className="juri-tier-icon"><Trophy size={21} /></span><span><strong>{tier.name}</strong><small>{tier.participantCount ?? selectedEvent.participants.filter((participant) => participant.phaseTierId === tier.id).length} peserta</small></span><ArrowRight size={17} />
@@ -1762,7 +1762,7 @@ function JuriDashboard({ user, data, onRefresh, onLogout, onEditProfile }) {
       onSelect={setSelectedPhaseTierId}
     />}
     {selectedEvent && selectedTier && activeTier && <section className="juri-selected-event-panel">
-      <div className="juri-selected-event-heading"><div><span className="eyebrow">DAFTAR PESERTA YANG DITUGASKAN</span><h2>{selectedEvent.name}</h2><p>{selectedEvent.institution} · Tingkat {activeTier.name}{hasGrandFinal ? ` · ${activeTier.system === "GRAND_FINAL" ? "GRAND FINAL" : "PENYISIHAN"}` : ""}</p></div><span className="juri-event-count">{tierParticipants.length} peserta</span></div>
+      <div className="juri-selected-event-heading"><div><h2>{selectedEvent.name}</h2><p>{selectedEvent.institution} · Tingkat {activeTier.name}{hasGrandFinal ? ` · ${activeTier.system === "GRAND_FINAL" ? "GRAND FINAL" : "PENYISIHAN"}` : ""}</p></div><span className="juri-event-count">{tierParticipants.length} peserta</span></div>
       {draftError && <div className="form-alert form-alert-error" role="alert">{draftError}</div>}
       {tierParticipants.length ? <div className="juri-roster-list">{tierParticipants.map((participant) => {
         const key = `${selectedEvent.id}:${participant.id}:${participant.phaseTierId || participant.tierId || "default"}`;
@@ -1906,7 +1906,7 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
         </section>
       </>}
       {activeSection === "events" && <section className="participant-content-card participant-event-catalog">
-        <div className="participant-section-heading"><div><span className="eyebrow">EVENT & PENDAFTARAN</span><h2>Event yang tersedia</h2><p>Pilih event untuk melihat ketentuan dan mendaftarkan pasukan.</p></div><button className="button button-outline button-small" type="button" onClick={() => selectSection("registration")}><ClipboardList size={15} />Pendaftaran Saya</button></div>
+        <div className="participant-section-heading"><div><h2>Event yang tersedia</h2><p>Pilih event untuk mendaftarkan pasukan.</p></div><button className="button button-outline button-small" type="button" onClick={() => selectSection("registration")}><ClipboardList size={15} />Pendaftaran Saya</button></div>
         {events.length
           ? <div className="event-grid participant-event-catalog-grid">{events.map((event, index) => {
             const completed = event.isCompleted || event.status === "COMPLETED";
@@ -1928,7 +1928,6 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
         <button className="text-link participant-back-link" type="button" onClick={() => navigateHistoryPage(null)}><ArrowLeft size={14} /> Kembali ke Dashboard</button>
         {!selectedEventGroup ? <EmptyState icon={Trophy} title="Event tidak ditemukan" text="Kembali ke dashboard dan pilih event yang ingin dilihat nilainya." /> : <>
           <header className="participant-history-title">
-            <span className="eyebrow">RIWAYAT NILAI EVENT</span>
             <h2>{selectedEventGroup.event.name || "Event"}{selectedTier ? ` · ${selectedTier.name}${selectedTier.system === "GRAND_FINAL" ? " · Grand Final" : ""}` : ""}</h2>
             <p>{selectedEventGroup.event.institution || "Penyelenggara"} · {formatEventCompetitionDates(selectedEventGroup.event)}{selectedEventGroup.event.location ? ` · ${selectedEventGroup.event.location}` : ""}</p>
           </header>
@@ -2005,7 +2004,7 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
             />
             : <div className="participant-registration-pending-note"><Clock3 size={18} /><div><strong>Menunggu persetujuan</strong><p>Form daftar ulang personil dapat diisi setelah pendaftaran disetujui.</p></div></div>}
         </> : <>
-          <div className="participant-section-heading"><div><span className="eyebrow">AKUN PESERTA</span><h2>Pendaftaran</h2><p>Kelola pasukan yang telah terdaftar pada setiap event.</p></div></div>
+          <div className="participant-section-heading"><div><h2>Pendaftaran</h2><p>Kelola pasukan yang terdaftar.</p></div></div>
           {eventGroups.length
             ? <div className="participant-registration-event-list">{eventGroups.map((group) => <article className="participant-registration-event-card event-card-consistent" key={group.id}>
               <div className="participant-registration-event-overview">
@@ -2030,7 +2029,7 @@ function ParticipantDashboard({ user, data, events = [], onSelectEvent, onEditPr
         </>}
       </section>}
       {activeSection === "profile" && <section className="participant-content-card participant-profile-page">
-        <div className="participant-section-heading"><div><span className="eyebrow">Akun</span><h2>Profil peserta</h2><p>Informasi akun yang digunakan untuk pendaftaran event.</p></div></div>
+        <div className="participant-section-heading"><div><h2>Profil peserta</h2></div></div>
         <div className="participant-profile-details"><div className="participant-profile-avatar">{user.avatarUrl || user.image ? <img src={user.avatarUrl || user.image} alt="" decoding="async" loading="lazy" /> : <UserRound size={30} />}</div><div><h3>{user.name}</h3><span className={`state-badge state-${String(user.status).toLowerCase()}`}>{registrationStatusLabel(user.status)}</span></div></div>
         <button className="button button-outline button-small" type="button" onClick={onEditProfile}>Edit Profil</button>
         <dl><div><dt>Email</dt><dd>{user.email || "—"}</dd></div><div><dt>Nomor telepon</dt><dd>{user.phone || "—"}</dd></div><div><dt>Asal satuan</dt><dd>{user.institution || "Belum diisi"}</dd></div></dl>

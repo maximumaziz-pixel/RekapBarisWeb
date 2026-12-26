@@ -50,7 +50,7 @@ export function EventSummaryView({
   if (!selectedId) return (
     <section className="event-summary-section">
       <header className="event-management-heading flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div><span className="eyebrow">RINGKASAN EVENT</span><h2>Ringkasan Per Event</h2><p>Pilih event untuk melihat pendaftaran, nilai, tiket, dan voting.</p></div>
+        <div><h2>Ringkasan Per Event</h2><p>Pilih event untuk melihat ringkasannya.</p></div>
       </header>
       {events.length ? <div className="event-row-list">{events.map((event) => {
         const availability = eventSummaryAvailability(event);
@@ -79,7 +79,7 @@ export function EventSummaryView({
   return (
     <section className="event-summary-section">
       <header className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div><span className="eyebrow">RINGKASAN EVENT</span><h2 className="mt-1 text-xl font-bold">Ringkasan Per Event</h2></div>
+        <div><h2 className="text-lg font-bold sm:text-xl">Ringkasan Per Event</h2></div>
         <ActionButton variant="secondary" size="sm" onClick={onBack}><ArrowLeft size={15} /> Kembali ke semua event</ActionButton>
       </header>
       {isSelectedEventLoading ? <div className="event-summary-loading" role="status"><span className="loader-orbit" /><span>Memuat ringkasan event...</span></div>
@@ -87,7 +87,7 @@ export function EventSummaryView({
           : data && <>
             <header className="event-summary-hero">
               {data.event.posterUrl && <img src={data.event.posterUrl} alt={`Poster ${data.event.name}`} decoding="async" loading="lazy" />}
-              <div><span className="eyebrow">DASHBOARD KHUSUS EVENT</span><h2>{data.event.name}</h2><p>{data.event.category || 'Kategori belum ditentukan'} · {data.event.institution}</p><small><MapPin size={14} />{data.event.location || 'Lokasi belum ditentukan'} <span>·</span> <CalendarDays size={14} />{eventSummaryAvailability(data.event)}</small></div>
+              <div><h2>{data.event.name}</h2><p>{data.event.category || 'Kategori belum ditentukan'} · {data.event.institution}</p><small><MapPin size={14} />{data.event.location || 'Lokasi belum ditentukan'} <span>·</span> <CalendarDays size={14} />{eventSummaryAvailability(data.event)}</small></div>
             </header>
 
             <div className="event-summary-metrics !grid-cols-2 !gap-3 md:!grid-cols-2 md:!gap-4 lg:!grid-cols-4 lg:!gap-6">

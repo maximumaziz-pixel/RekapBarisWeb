@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Award, ArrowLeft, CalendarDays, Download, MapPin, Trophy, Users } from "lucide-react";
+import { ArrowLeft, CalendarDays, Download, MapPin, Trophy, Users } from "lucide-react";
 import { formatSchoolTeamName, rankingIdForAwardScoreType } from "../utils/ranking-awards.js";
 import LeaderboardCards from "./LeaderboardCards.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
@@ -151,7 +151,6 @@ export default function ResultsPage({ onHome, id }) {
       <ThemeSwitcher compact className="hud-theme-switcher--nav" />
     </div>}
     <header className="results-heading">
-      <span className="eyebrow"><Award size={15} /> HASIL PERLOMBAAN</span>
       <h1>{stage === "events" ? "Result" : stage === "tiers" ? "Pilih Tingkatan" : stage === "choices" ? "Pilihan Hasil" : isAnnouncement ? "Pengumuman Perlombaan" : "Leaderboard (Live Score)"}</h1>
       <p>{stage === "events" ? "Pilih event untuk melihat tingkatan dan hasil perlombaannya." : selectedEvent?.name || "Hasil perlombaan"}</p>
     </header>

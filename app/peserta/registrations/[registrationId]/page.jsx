@@ -73,7 +73,6 @@ export default function ParticipantRegistrationDetailPage() {
             {error && <div className="participant-alert" role="alert">{error}</div>}
             <header className="participant-registration-detail-heading">
               <div>
-                <span className="participant-eyebrow">DAFTAR ULANG</span>
                 <h1>Daftar Ulang &amp; Data Personil</h1>
                 <p>{registration.event?.name || 'Event'} · {registration.teamName || registration.participantName}</p>
               </div>

@@ -76,7 +76,7 @@ export default function ParticipantRegistrationsPage() {
   }, []);
 
   return <section className="participant-page">
-    <div className="participant-page-heading"><div><span className="participant-eyebrow">PENDAFTARAN PESERTA</span><h1>Pendaftaran Saya</h1></div></div>
+    <div className="participant-page-heading"><div><h1>Pendaftaran Saya</h1></div></div>
     <nav className="member-dashboard-tabs admin-menu-tabs" aria-label="Tim dan riwayat peserta">
       <button type="button" className={activeTab === 'active' ? 'is-active' : ''} aria-current={activeTab === 'active' ? 'page' : undefined} onClick={() => selectTab('active')}>Aktif &amp; Roster</button>
       <button type="button" className={activeTab === 'history' ? 'is-active' : ''} aria-current={activeTab === 'history' ? 'page' : undefined} onClick={() => selectTab('history')}>Riwayat Nilai &amp; Transaksi</button>

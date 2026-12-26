@@ -100,7 +100,6 @@ export default function ProfileSettingsModal({ user, onRequest, onClose, onSaved
   }}>
     <section className="profile-settings-modal" role="dialog" aria-modal="true" aria-labelledby="profile-settings-title">
       <button className="profile-settings-close min-h-11 min-w-11 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400" type="button" aria-label="Tutup pengaturan profil" disabled={busy} onClick={onClose}><X size={18} /></button>
-      <span className="eyebrow">PROFIL AKUN</span>
       <h2 id="profile-settings-title">Edit profil</h2>
       {error && <div className="profile-settings-alert" role="alert">{error}</div>}
       {notice && <div className="profile-settings-success" role="status">{notice}</div>}

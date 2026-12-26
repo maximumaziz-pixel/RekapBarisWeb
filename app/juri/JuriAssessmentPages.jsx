@@ -50,7 +50,7 @@ export function JuriEventsPage({ events, error }) {
 
   return <section className="participant-page juri-dashboard juri-assessment-page">
     <header className="juri-assessment-heading">
-      <div><span className="participant-eyebrow">PENILAIAN</span><h1>Event yang akan dinilai</h1></div>
+      <div><h1>Event yang akan dinilai</h1></div>
       <AssignmentStatus isOnline={isOnline} loadingDrafts={loadingDrafts} draftCount={progress.draftCount} />
     </header>
     <AssessmentTabs active="event" />
@@ -118,7 +118,7 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '' }) {
 
   return <section className="participant-page juri-dashboard juri-assessment-page">
     <header className="juri-assessment-heading">
-      <div><span className="participant-eyebrow">PENILAIAN</span><h1>Peserta yang akan dinilai</h1></div>
+      <div><h1>Peserta yang akan dinilai</h1></div>
       <AssignmentStatus isOnline={isOnline} loadingDrafts={loadingDrafts} draftCount={progress.draftCount} />
     </header>
     <AssessmentTabs active="peserta" />

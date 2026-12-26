@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, LoaderCircle, MapPin, RotateCcw, Save, Trash2, Trophy, UserX, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, LoaderCircle, MapPin, RotateCcw, Save, Trash2, Trophy, UserX, X } from "lucide-react";
 import ScoringPhaseSelector from "./ScoringPhaseSelector.jsx";
 import EventRowCard from "./EventRowCard.jsx";
 import IconButton from "./IconButton.jsx";
@@ -215,9 +215,8 @@ export default function ParticipantConfigurationSection({ events = [] }) {
 
   return <section className="participant-config-page">
     <header className="participant-config-heading hud-card">
-      <span className="eyebrow"><Users size={15} /> PENGELOLAAN PESERTA</span>
       <h1>Konfigurasi Peserta Lomba</h1>
-      <p>Pilih event, lalu tingkatan lomba untuk mengatur penempatan regu dan nomor tampil 1–100. Nomor hanya unik di dalam tingkatan yang sama.</p>
+      <p>Atur tingkatan dan nomor tampil setiap regu.</p>
     </header>
     {!eventId ? activeEvents.length ? <div className="event-row-list">
       {activeEvents.map((event) => <EventRowCard

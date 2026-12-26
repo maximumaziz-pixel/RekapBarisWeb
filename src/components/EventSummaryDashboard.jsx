@@ -75,7 +75,7 @@ export default function EventSummaryDashboard({ events = [], onLoadSummary }) {
           : summary && <>
             <header className="event-summary-hero">
               {summary.event.posterUrl && <img src={summary.event.posterUrl} alt={`Poster ${summary.event.name}`} decoding="async" loading="lazy" />}
-              <div><span className="eyebrow">DASHBOARD KHUSUS EVENT</span><h2>{summary.event.name}</h2><p>{summary.event.category || "Kategori belum ditentukan"} · {summary.event.institution}</p><small><MapPin size={14} />{summary.event.location || "Lokasi belum ditentukan"} <span>·</span> <CalendarDays size={14} />{eventAvailability(summary.event)}</small></div>
+              <div><h2>{summary.event.name}</h2><p>{summary.event.category || "Kategori belum ditentukan"} · {summary.event.institution}</p><small><MapPin size={14} />{summary.event.location || "Lokasi belum ditentukan"} <span>·</span> <CalendarDays size={14} />{eventAvailability(summary.event)}</small></div>
             </header>
 
             <div className="event-summary-metrics">

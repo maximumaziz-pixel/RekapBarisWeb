@@ -136,8 +136,8 @@ export default function ParticipantEventsPage() {
   return <section className="participant-page !gap-3">
     <div className="flex flex-wrap items-center justify-between gap-3 !mb-0">
       <div className="min-w-[220px] flex-1">
-        <span className="participant-eyebrow">EVENT PESERTA</span><h1 className="my-1 text-xl font-bold md:text-2xl">Daftar Event</h1>
-        <p className="m-0 text-xs text-slate-500 dark:text-slate-400">Jelajahi event dan daftarkan tim Anda.</p>
+        <h1 className="my-1 text-lg font-bold sm:text-xl">Daftar Event</h1>
+        <p className="m-0 text-xs text-slate-500 dark:text-slate-400">Cari dan daftarkan tim ke event.</p>
       </div>
       <Link className="participant-outline-button min-h-10" href="/peserta/registrations">Pendaftaran Saya</Link>
       <div className="participant-event-filters participant-events-filter-layout !m-0">

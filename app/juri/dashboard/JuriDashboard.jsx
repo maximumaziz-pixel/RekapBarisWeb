@@ -18,7 +18,6 @@ export default function JuriDashboard({ user, events, error }) {
     />
     <div className="juri-dashboard-section-heading flex flex-wrap items-center justify-between gap-3">
       <div>
-        <span className="participant-eyebrow">RINGKASAN PENUGASAN</span>
         <h2>Status Penilaian</h2>
       </div>
       <span className={`juri-connection-status${isOnline ? ' is-online' : ' is-offline'}`} role="status">

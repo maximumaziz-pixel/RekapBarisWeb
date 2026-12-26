@@ -329,10 +329,10 @@ export default function EVotingPage() {
               {eventDetail && <p className="public-selected-event"><CalendarDays size={17} /> Event Terpilih: {eventDetail.name}{selectedTierId ? ` — ${votingTiers.find((tier) => tier.id === selectedTierId)?.name || ''}` : ''}</p>}
               <h1>{!selectedEventId ? 'Dukung Pasukan Pilihanmu.' : !selectedTierId ? 'Pilih Tingkatan Kompetisi' : 'Beri Vote Pasukan Pilihanmu'}</h1>
               <p>{!selectedEventId
-                ? 'Jelajahi event dan kompetisi yang bekerja sama.'
+                ? 'Pilih event untuk mulai voting.'
                 : !selectedTierId
-                  ? `Pilih tingkatan peserta pada event ${eventDetail?.name || ''} untuk melihat daftar tim dan memberi vote.`
-                  : `Pilih tim jagoanmu di tingkat ${votingTiers.find((tier) => tier.id === selectedTierId)?.name || ''}. Voting bisa dilakukan langsung tanpa login.`}</p>
+                  ? 'Pilih tingkatan peserta yang ingin dilihat.'
+                  : 'Pilih pasukan untuk memberi vote tanpa login.'}</p>
             </div>
             {!selectedEventId && <div className="public-event-count"><strong>{String(filteredEvents.length).padStart(2, '0')}</strong><span>event terkurasi</span></div>}
           </div>

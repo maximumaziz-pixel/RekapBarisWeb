@@ -1564,14 +1564,13 @@ export default function ScoringModule({
 
   return <div className={`scoring-module${isRankedResultView ? " admin-leaderboard-module" : ""}${isAdminScoreEditor ? " admin-score-editor-module" : ""}${isScoreReviewFullscreen ? " is-score-review-fullscreen" : ""}`}>
     <div className="panel-title">
-      <span className="eyebrow">{mode === "configuration" ? isRankingConfiguration ? "PENGATURAN PERINGKAT" : "PENGATURAN PENILAIAN" : isAdminLeaderboard ? "HASIL PENILAIAN EVENT" : isAnnouncementView ? "PENGUMUMAN PENILAIAN EVENT" : isAdminScoreEditor ? judgeScoresReadOnly ? "REKAPITULASI NILAI EVENT" : "PENGELOLAAN NILAI EVENT" : "REKAPITULASI PENILAIAN"}</span>
       <h2>{mode === "configuration" ? isRankingConfiguration ? "Konfigurasi Peringkat" : "Konfigurasi penilaian" : leaderboardTitle}</h2>
       <p>{mode === "configuration" ? isRankingConfiguration
-        ? "Atur tingkatan, kategori kejuaraan, jenis nilai, urutan peringkat, dan preview."
-        : "Atur tingkatan, kategori, item, bobot, dan parameter peringkat; tetapkan akun juri secara terpisah untuk setiap event."
-        : isAdminLeaderboard ? "Pilih event, tingkatan, dan jenis nilai untuk melihat leaderboard." : isAnnouncementView ? "Pilih event, tingkatan, dan jenis nilai untuk melihat pengumuman hasil." : isAdminScoreEditor
-          ? judgeScoresReadOnly ? "Lihat nilai Juri dan kelola input waktu serta penalti untuk event yang ditugaskan kepada Anda." : "Pilih event dan tingkatan, lalu kelola nilai atau input waktu dan penalti."
-          : "Lihat hasil penilaian yang dihitung berdasarkan konfigurasi aktif event."}</p>
+        ? "Atur tingkatan, kategori kejuaraan, dan urutan peringkat."
+        : "Atur tingkatan, kategori, item, dan bobot penilaian."
+        : isAdminLeaderboard ? "Pilih event dan tingkatan untuk melihat leaderboard." : isAnnouncementView ? "Pilih event dan tingkatan untuk melihat pengumuman." : isAdminScoreEditor
+          ? judgeScoresReadOnly ? "Kelola waktu dan penalti event yang ditugaskan." : "Pilih event dan tingkatan untuk mengelola nilai."
+          : "Hasil dihitung sesuai konfigurasi aktif event."}</p>
     </div>
     {mode !== "configuration" && !isAdminLeaderboard && !isAnnouncementView && !isAdminScoreEditor && <nav className="member-dashboard-tabs scoring-tabs" aria-label="Menu rekapitulasi penilaian">
       {[{ id: "recap", label: "Rekap nilai", icon: ClipboardList }, announcementTab].map(({ id, label, icon: Icon }) => <button

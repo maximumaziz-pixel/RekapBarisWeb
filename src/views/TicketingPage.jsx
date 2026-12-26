@@ -342,10 +342,10 @@ export default function TicketingPage() {
               {eventDetail && <p className="public-selected-event"><CalendarDays size={17} /> Event Terpilih: {eventDetail.name}{selectedTierId ? ` — ${ticketTiers.find((tier) => tier.id === selectedTierId)?.name || ''}` : ''}</p>}
               <h1>{!selectedEventId ? 'Jadi Bagian dari Tribun.' : !selectedTierId ? 'Pilih Tingkatan Kompetisi' : 'Pilih Untuk Tonton Siapa'}</h1>
               <p>{!selectedEventId
-                ? 'Jelajahi event dan kompetisi yang bekerja sama.'
+                ? 'Pilih event untuk melihat tiket yang tersedia.'
                 : !selectedTierId
-                  ? `Pilih tingkatan peserta pada event ${eventDetail?.name || ''} untuk melanjutkan pemesanan tiket penonton.`
-                  : 'Pilih tim jagoan yang ingin Anda tonton untuk memesan tiket. Pembelian tersedia tanpa login (Guest Checkout).'}</p>
+                  ? 'Pilih tingkatan peserta untuk melanjutkan.'
+                  : 'Pilih pasukan dan pesan tiket tanpa login.'}</p>
             </div>
             {!selectedEventId && <div className="public-event-count"><strong>{String(filteredEvents.length).padStart(2, '0')}</strong><span>event terkurasi</span></div>}
           </div>

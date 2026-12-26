@@ -73,7 +73,7 @@ export default function ScoringConfigSection({ events = [], saveActionRef, onSav
 
   return <section className={`scoring-config-section scoring-config-dashboard${isRanking ? " ranking-config-dashboard" : ""}`}>
     <header className="event-management-heading">
-      <div><span className="eyebrow">PENGATURAN PER EVENT</span><h2>{title}</h2><p>{isRanking ? "Pilih event untuk mengatur penyusunan peringkat dan kejuaraan." : "Pilih event untuk membuka pengaturan penilaian."}</p></div>
+      <div><h2>{title}</h2></div>
     </header>
     {activeEvents.length ? <div className="event-row-list">
       {activeEvents.map((event) => {
