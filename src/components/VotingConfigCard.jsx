@@ -48,12 +48,12 @@ export default function VotingConfigCard({ events = [], onRequest, organizerMode
     setError("");
     setNotice("");
     Promise.all([
-      onRequest(`/admin/scoring/${encodeURIComponent(eventId)}`),
+      onRequest(`/admin/scoring/${encodeURIComponent(eventId)}?mode=config`),
       onRequest(`/admin/events/${encodeURIComponent(eventId)}/voting-config`)
     ]).then(([scoring, config]) => {
       if (!active) return;
       const availableTiers = scoring.tiers || [];
-      const roster = scoring.participantAssignments || [];
+      const roster = (scoring.participantAssignments || []).filter((participant) => !participant.withdrawn);
       const legacyIds = config.registrationIds || [];
       const configuredByTier = config.registrationIdsByTier || {};
       const idsByTier = Object.fromEntries(availableTiers.map((tier) => {

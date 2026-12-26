@@ -98,6 +98,53 @@ test("builds a lightweight scoring-configuration payload without participant or 
   assert.ok(Buffer.byteLength(JSON.stringify(payload)) < 50_000);
 });
 
+test("configuration payload keeps active participant assignments minimal and excludes withdrawn participants from counts", () => {
+  const payload = buildScoringConfigurationPayload({
+    id: "event-2",
+    name: "Event Baru",
+    scoringConfiguration: { tiers: [{ id: "tier-1", name: "Tingkat 1" }] },
+    participantAssignments: [
+      {
+        id: "active-registration",
+        participantName: "Peserta Aktif",
+        teamName: "Tim Aktif",
+        scoringTierId: "tier-1",
+        scoringNumber: 7,
+        scoringPhaseRecaps: { __registrationState: { withdrawal: { active: false } } },
+        withdrawn: false,
+        user: { image: `data:image/png;base64,${"x".repeat(100_000)}` }
+      },
+      {
+        id: "withdrawn-registration",
+        participantName: "Peserta Mundur",
+        teamName: "Tim Mundur",
+        scoringTierId: "tier-1",
+        scoringNumber: null,
+        withdrawn: true
+      }
+    ]
+  });
+
+  assert.equal(payload.event.participantCount, 1);
+  assert.deepEqual(payload.participantAssignments, [{
+    registrationId: "active-registration",
+    participantName: "Peserta Aktif",
+    teamName: "Tim Aktif",
+    tierId: "tier-1",
+    grandFinalTierId: null,
+    scoringNumber: 7,
+    withdrawn: false
+  }, {
+    registrationId: "withdrawn-registration",
+    participantName: "Peserta Mundur",
+    teamName: "Tim Mundur",
+    tierId: "tier-1",
+    grandFinalTierId: null,
+    scoringNumber: null,
+    withdrawn: true
+  }]);
+});
+
 test("keeps new-event score-edit and event serializers free of inline base64 media", () => {
   const largeImage = `data:image/png;base64,${"a".repeat(250_000)}`;
   const largeAudio = `data:audio/webm;base64,${"b".repeat(100_000)}`;

@@ -144,7 +144,7 @@ export default function RankingConfiguration({
     }
 
     setCopySourceBusy(true);
-    fetch(`/api/admin/scoring/${encodeURIComponent(copySourceEventId)}`, {
+    fetch(`/api/admin/scoring/${encodeURIComponent(copySourceEventId)}?mode=config`, {
       credentials: "include",
       cache: "no-store"
     }).then(async (response) => {

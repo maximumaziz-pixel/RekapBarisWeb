@@ -112,17 +112,31 @@ function buildScoringConfigurationPayload(event, requestedTierId) {
       : assignment.judge.username || assignment.judge.name || assignment.judgeId,
     categoryIds: assignment.assignedCategories
   }));
+  const participantAssignments = (event.participantAssignments || event.registrations || [])
+    .filter((registration) => typeof registration.id === "string")
+    .map((registration) => ({
+    registrationId: registration.id,
+    participantName: registration.participantName,
+    teamName: registration.teamName,
+    tierId: registration.scoringTierId || configuredTiers.find((tier) => tier.system !== "GRAND_FINAL")?.id || "default",
+    grandFinalTierId: registration.grandFinalTierId || null,
+    scoringNumber: registration.scoringNumber ?? null,
+    withdrawn: registration.withdrawn === true
+  }));
 
   return sanitizeApiPayload({
     event: {
       id: event.id,
       name: event.name,
-      participantCount: event._count?.registrations || 0
+      participantCount: participantAssignments.length
+        ? participantAssignments.filter((participant) => !participant.withdrawn).length
+        : event._count?.registrations || 0
     },
     tiers: configuredTiers,
     activeTier,
     configuration,
-    judges
+    judges,
+    participantAssignments
   });
 }
 

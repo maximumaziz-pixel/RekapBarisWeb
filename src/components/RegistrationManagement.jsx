@@ -71,6 +71,7 @@ export default function RegistrationManagement({
   onLoadParticipants,
   onRegistrationStatus,
   onRegistrationReRegistrationStatus,
+  onRegistrationWithdrawal,
   onRegistrationDelete,
   onLoadRegistrationPreview
 }) {
@@ -276,6 +277,27 @@ export default function RegistrationManagement({
     }
   };
 
+  const toggleWithdrawal = async (registration) => {
+    if (!onRegistrationWithdrawal || busy) return;
+    const withdrawn = !registration.withdrawn;
+    const action = withdrawn ? "mengundurkan diri" : "mengaktifkan kembali";
+    if (!window.confirm(`Yakin ingin ${action} ${registration.teamName || registration.participantName}?`)) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await onRegistrationWithdrawal(registration.id, withdrawn);
+      await refreshRegistrations();
+      setNotice(withdrawn
+        ? "Peserta mengundurkan diri. Nomor tampil telah dilepas dan data tetap diarsipkan."
+        : "Peserta berhasil diaktifkan kembali. Atur ulang nomor tampil bila diperlukan.");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Status keaktifan peserta tidak dapat diperbarui.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const exportCsv = () => {
     const header = ["Nomor Tampil", "Nama Sekolah", "Nama Tim", "Tingkatan", "Status Verifikasi", "Status Upload Berkas", "Status Daftar Ulang"];
     const rows = visibleRegistrations.map((registration) => [
@@ -397,6 +419,7 @@ export default function RegistrationManagement({
             <div className="registration-team-identity"><strong className="line-clamp-2">{school}</strong><span className="line-clamp-2">{registration.teamName || registration.participantName}</span><span className="registration-tier-date-badge"><CalendarDays size={12} />{selectedTier?.competitionDate || "Tanggal belum ditentukan"}</span></div>
             <div className="registration-status-column registration-verification-column"><span>Status Verifikasi</span><strong className={`registration-status-badge ${registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{registration.status === "APPROVED" ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{registrationStatusText(registration.status)}</strong>
               {registration.status === "APPROVED" && registration.updatedAt && <small>Terdaftar {dateLabel(registration.createdAt)}</small>}
+              {registration.withdrawn && <small className="text-rose-600 dark:text-rose-400">Mengundurkan diri</small>}
             </div>
             <div className="registration-status-column registration-upload-column"><span>Status Upload Berkas</span><strong className={`registration-status-badge ${reregApproved ? "is-approved" : registration.reRegistrationStatus === "REJECTED" ? "is-rejected" : "is-pending"}`}>{reregApproved ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{uploadStatusText(registration.reRegistrationStatus)}</strong></div>
             <div className="registration-status-column registration-reregistration-column"><span>Status Daftar Ulang</span><strong className={`registration-status-badge ${registration.reRegistrationScannedAt ? "is-approved" : "is-pending"}`}>{registration.reRegistrationScannedAt ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{registration.reRegistrationScannedAt ? "Sudah Daftar Ulang" : "Belum Daftar Ulang"}</strong>{registration.reRegistrationScannedAt && <small>Dipindai {dateLabel(registration.reRegistrationScannedAt)}</small>}</div>
@@ -404,6 +427,7 @@ export default function RegistrationManagement({
               {registration.status !== "APPROVED" && <IconButton className="registration-card-icon-action" icon={Check} label={`Verifikasi ${registration.teamName || registration.participantName}`} variant="approve" disabled={busy} onClick={() => updateRegistration(registration.id, "APPROVED")} />}
               {registration.status === "PENDING" && <IconButton className="registration-card-icon-action" icon={X} label={`Tolak pendaftaran ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => requestRejection("REGISTRATION", registration.id)} />}
               {registration.status === "APPROVED" && <IconButton className="registration-card-icon-action" icon={reregApproved ? CheckCircle2 : Check} label={reregApproved ? `Daftar ulang disetujui ${registration.teamName || registration.participantName}` : `Setujui daftar ulang ${registration.teamName || registration.participantName}`} variant="approve" active={reregApproved} disabled={busy || reregApproved} onClick={() => approveReregistration(registration.id)} />}
+              {registration.status === "APPROVED" && onRegistrationWithdrawal && <button className={`button button-small button-outline${registration.withdrawn ? "" : " text-rose-600 dark:text-rose-400"}`} type="button" disabled={busy} onClick={() => toggleWithdrawal(registration)}>{registration.withdrawn ? "Aktifkan Kembali" : "Mengundurkan Diri"}</button>}
               <IconButton className="registration-card-icon-action" icon={Eye} label={`Lihat detail ${registration.teamName || registration.participantName}`} variant="view" disabled={previewBusy} onClick={() => openPreview(registration)} />
               {onRegistrationDelete && <IconButton className="registration-card-icon-action" icon={Trash2} label={`Hapus pendaftaran ${school} — ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => deleteRegistration(registration)} />}
               {registration.reRegistrationStatus === "PENDING" && <IconButton className="registration-card-icon-action" icon={X} label={`Tolak daftar ulang ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => rejectReregistration(registration.id)} />}

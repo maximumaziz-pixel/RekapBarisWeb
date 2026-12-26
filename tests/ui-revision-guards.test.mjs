@@ -102,7 +102,7 @@ test("dashboard registration actions use the supplied refresh callback", () => {
 
   assert.notEqual(dashboardPage, source);
   assert.doesNotMatch(dashboardPage, /\brefreshDashboard\b/);
-  assert.equal((dashboardPage.match(/await onRefresh\?\.\(\)/g) || []).length, 4);
+  assert.equal((dashboardPage.match(/await onRefresh\?\.\(\)/g) || []).length, 5);
   assert.doesNotMatch(read("src/components/RegistrationManagement.jsx"), /\brefreshDashboard\b/);
 });
 

@@ -23,8 +23,13 @@ const {
   isInlineDataUri,
   parseInlineImageDataUri,
   parseInlineMediaDataUri,
-  sanitizeApiPayload
+  sanitizeApiPayload,
+  stripLargeDataUris
 } = require("./api-payload-sanitizer.cjs");
+const {
+  isRegistrationWithdrawn,
+  setRegistrationWithdrawn
+} = require("./registration-withdrawal.cjs");
 const { participantRegistrationReadiness } = require("./participant-qr-readiness.cjs");
 const {
   registrationRejection,
@@ -110,10 +115,18 @@ const STAFF_ROLES = ["ADMIN", "TEAM", "TIM_REKAP"];
 const app = express();
 const expressJson = app.response.json;
 app.response.json = function jsonWithoutInlineMedia(payload) {
-  return expressJson.call(this, sanitizeApiPayload(payload, {
+  const sanitizedPayload = stripLargeDataUris(payload, {
     requestPath: this.req?.path || "",
     requestRole: this.req?.user?.role || ""
-  }));
+  });
+  const serialized = JSON.stringify(sanitizedPayload);
+  if (this.req?.path?.startsWith("/api/") && typeof serialized === "string") {
+    const responseBytes = Buffer.byteLength(serialized);
+    if (responseBytes > 500 * 1024) {
+      console.warn(`[large API JSON] ${this.req.method} ${this.req.path} returned ${responseBytes} bytes`);
+    }
+  }
+  return expressJson.call(this, sanitizedPayload);
 };
 const prisma = new PrismaClient({ adapter: createPrismaAdapter() }).$extends(createReadRetryExtension());
 const projectRoot = path.resolve(__dirname, "..");
@@ -2041,6 +2054,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
       }
     });
     const events = assignments.map(({ assignedCategories, event }) => {
+      const activeRegistrations = event.registrations.filter((registration) => !isRegistrationWithdrawn(registration));
       const categories = scoringCategoriesForEvent(event);
       const normalizedAssignedCategories = normalizeAssignedCategories(categories, assignedCategories) || [];
       const assignedCategoryIds = new Set(normalizedAssignedCategories.map(normalizeScoringTierKey));
@@ -2050,7 +2064,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
       const tiers = normalizeScoringTiers(savedConfiguration.tiers, savedConfiguration);
       const regularTiers = tiers.filter((tier) => tier.system !== "GRAND_FINAL");
       const timeAssigned = hasTimeAssignment(normalizedAssignedCategories);
-      const participants = tiers.flatMap((tier) => event.registrations
+      const participants = tiers.flatMap((tier) => activeRegistrations
         .filter((registration) => registrationMatchesScoringTier(
           registration,
           tier,
@@ -2072,7 +2086,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
           const scoredIds = new Set(registration.scores.map((score) => score.criterionId).filter((criterionId) => allowedIds.has(criterionId)));
           const scoringReady = readiness.scoringReady;
           const phaseRecap = recapForTier(registration, tier);
-          const indexInTier = event.registrations
+          const indexInTier = activeRegistrations
             .filter((item) => registrationMatchesScoringTier(
               item,
               tier,
@@ -3084,6 +3098,7 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
     }
   });
   if (!event) throw apiError(404, "Event tidak ditemukan.");
+  event.registrations = event.registrations.filter((registration) => !isRegistrationWithdrawn(registration));
   const nominations = event.votingConfiguration?.registrationIds;
   const nominatedIds = Array.isArray(nominations) ? new Set(nominations) : null;
   const nominationsByTier = event.votingConfiguration?.registrationIdsByTier;
@@ -4352,12 +4367,14 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
 
 app.get("/api/participant/registrations/:registrationId/file/:kind", requireAuth, asyncRoute(async (req, res) => {
   if (req.user.role !== "PARTICIPANT") throw apiError(403, "Akses khusus akun peserta.");
-  if (!["logo", "document"].includes(req.params.kind)) throw apiError(404, "File pendaftaran tidak ditemukan.");
+  if (!["logo", "document", "payment-proof"].includes(req.params.kind)) throw apiError(404, "File pendaftaran tidak ditemukan.");
   const registration = await prisma.eventRegistration.findFirst({
     where: { id: req.params.registrationId, userId: req.user.id },
-    select: { teamLogoKey: true, supportingDocumentKey: true }
+    select: { teamLogoKey: true, supportingDocumentKey: true, paymentProofKey: true }
   });
-  const key = req.params.kind === "logo" ? registration?.teamLogoKey : registration?.supportingDocumentKey;
+  const key = req.params.kind === "logo"
+    ? registration?.teamLogoKey
+    : req.params.kind === "document" ? registration?.supportingDocumentKey : registration?.paymentProofKey;
   if (isInlineDataUri(key)) return sendInlineMedia(res, key);
   const filePath = key && registrationRosterFilePath(key);
   if (!filePath) throw apiError(404, "File pendaftaran tidak ditemukan.");
@@ -6251,6 +6268,7 @@ async function getScoringEvent(eventId, requestedTierId, scoreReadOptions = null
     }
   });
   if (!event) throw apiError(404, "Event tidak ditemukan.");
+  event.registrations = event.registrations.filter((registration) => !isRegistrationWithdrawn(registration));
   const savedConfiguration = event.scoringConfiguration || event.scoringFormat?.configuration || null;
   const configuredTiers = normalizeScoringTiers(
     savedConfiguration?.tiers?.length
@@ -6560,7 +6578,8 @@ app.patch("/api/admin/scoring/:eventId/tiers/:tierId/participant-ranking", requi
 }));
 
 app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
-  if (req.query.mode === "score-edit") {
+  const mode = typeof req.query.mode === "string" ? req.query.mode : "score-edit";
+  if (mode === "score-edit") {
     const event = await prisma.event.findUnique({
       where: { id: req.params.eventId },
       select: {
@@ -6569,19 +6588,23 @@ app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, as
         scoringConfiguration: true,
         scoringFormatId: true,
         scoringFormat: { select: { id: true, name: true, configuration: true } },
-        _count: {
-          select: { registrations: { where: { status: "APPROVED" } } }
+        registrations: {
+          where: { status: "APPROVED" },
+          select: { scoringPhaseRecaps: true }
         }
       }
     });
     if (!event) throw apiError(404, "Event tidak ditemukan.");
+    event._count = {
+      registrations: event.registrations.filter((registration) => !isRegistrationWithdrawn(registration)).length
+    };
     return res.json(buildScoreEditSelectionPayload(
       event,
       typeof req.query.tierId === "string" ? req.query.tierId : undefined
     ));
   }
 
-  if (req.query.mode === "config") {
+  if (mode === "config") {
     const event = await prisma.event.findUnique({
       where: { id: req.params.eventId },
       select: {
@@ -6598,18 +6621,32 @@ app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, as
             judge: { select: { name: true, username: true } }
           }
         },
-        _count: {
-          select: { registrations: { where: { status: "APPROVED" } } }
+        registrations: {
+          where: { status: "APPROVED" },
+          select: {
+            id: true,
+            participantName: true,
+            teamName: true,
+            scoringTierId: true,
+            grandFinalTierId: true,
+            scoringNumber: true,
+            scoringPhaseRecaps: true
+          }
         }
       }
     });
     if (!event) throw apiError(404, "Event tidak ditemukan.");
+    event.participantAssignments = event.registrations.map((registration) => ({
+      ...registration,
+      withdrawn: isRegistrationWithdrawn(registration)
+    }));
     return res.json(buildScoringConfigurationPayload(
       event,
       typeof req.query.tierId === "string" ? req.query.tierId : undefined
     ));
   }
 
+  if (mode !== "full") throw apiError(400, "Mode data penilaian tidak valid.");
   const event = await getScoringEvent(req.params.eventId, typeof req.query.tierId === "string" ? req.query.tierId : undefined);
   const [summary, judgeSubmissions] = await Promise.all([
     Promise.resolve(scoringSummary(event)),
@@ -8000,6 +8037,31 @@ app.get("/api/admin/users/:id/identity-document", requireAuth, requireStaff, asy
   });
 }));
 
+app.get("/api/admin/users/:id/profile-photo", requireAuth, requireStaff, asyncRoute(async (req, res) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.params.id },
+    select: { image: true, avatarUrl: true }
+  });
+  const source = user?.avatarUrl || user?.image || "";
+  if (isInlineDataUri(source)) return sendInlineImage(res, source);
+  const requestedKey = privateProfilePhotoKey(source);
+  if (!requestedKey) throw apiError(404, "Foto profil tidak ditemukan.");
+  let contents;
+  try {
+    contents = await fs.readFile(path.join(privateUploadPath, "profile-photos", requestedKey));
+  } catch (error) {
+    if (error.code === "ENOENT") throw apiError(404, "Foto profil tidak ditemukan.");
+    throw error;
+  }
+  const extension = path.extname(requestedKey).slice(1).toLowerCase();
+  res.set({
+    "Content-Type": { jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[extension],
+    "Cache-Control": "private, max-age=300",
+    "X-Content-Type-Options": "nosniff"
+  });
+  res.send(contents);
+}));
+
 app.get("/api/admin/users/metrics", requireAuth, requireStaff, asyncRoute(async (req, res) => {
   const grouped = await prisma.user.groupBy({
     by: ["role", "status", "isVerified"],
@@ -8280,6 +8342,7 @@ app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req
       teamName: true,
       scoringTierId: true,
       scoringNumber: true,
+      scoringPhaseRecaps: true,
       registrationFee: true,
       paymentProofKey: true,
       teamLogoKey: true,
@@ -8307,9 +8370,10 @@ app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req
     : [{ id: "default", name: "Tingkat 1", system: "REGULAR", competitionDate: "" }];
   res.json({
     tiers,
-    registrations: registrations.map(({ paymentProofKey, teamLogoKey, rosterMembers, reRegistrationRequest, user, ...registration }) => ({
+    registrations: registrations.map(({ paymentProofKey, teamLogoKey, rosterMembers, reRegistrationRequest, user, scoringPhaseRecaps, ...registration }) => ({
     ...registration,
     user: { institution: user?.institution || "" },
+    withdrawn: isRegistrationWithdrawn({ scoringPhaseRecaps }),
     profilePhotoUrl: adminParticipantProfilePhotoUrl(registration.id, user),
     tierName: tierNames.get(registration.scoringTierId) || "Tingkat 1",
     hasPaymentProof: Boolean(paymentProofKey),
@@ -9373,6 +9437,49 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
     });
   }
   res.json({ registration });
+}));
+
+app.patch("/api/admin/registrations/:id/withdrawal", requireAuth, asyncRoute(async (req, res) => {
+  const input = parse(z.object({ withdrawn: z.boolean() }).strict(), req.body);
+  const registration = await prisma.$transaction(async (tx) => {
+    const existing = await tx.eventRegistration.findUnique({
+      where: { id: req.params.id },
+      select: {
+        id: true,
+        eventId: true,
+        status: true,
+        scoringNumber: true,
+        scoringPhaseRecaps: true,
+        event: { select: { organizerId: true } }
+      }
+    });
+    if (!existing) throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
+    if (!isStaffRole(req.user.role)
+      && !(isOrganizerRole(req.user.role) && existing.event.organizerId === req.user.id)
+      && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, existing.eventId, ["registrations"]))) {
+      throw apiError(403, "Anda tidak memiliki akses untuk mengubah status keaktifan peserta ini.");
+    }
+    if (existing.status !== "APPROVED") {
+      throw apiError(409, "Hanya pendaftaran yang sudah disetujui yang dapat mengundurkan diri atau diaktifkan kembali.");
+    }
+    return tx.eventRegistration.update({
+      where: { id: existing.id },
+      data: {
+        scoringPhaseRecaps: setRegistrationWithdrawn(
+          existing.scoringPhaseRecaps,
+          input.withdrawn,
+          req.user.id
+        ),
+        ...(input.withdrawn ? { scoringNumber: null } : {})
+      },
+      select: { id: true, scoringNumber: true, scoringPhaseRecaps: true }
+    });
+  }, { isolationLevel: "Serializable" });
+  res.json({
+    id: registration.id,
+    scoringNumber: registration.scoringNumber,
+    withdrawn: isRegistrationWithdrawn(registration)
+  });
 }));
 
 const receiptAssetUpload = multer({

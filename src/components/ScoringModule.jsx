@@ -313,6 +313,7 @@ export default function ScoringModule({
     const scoringParams = new URLSearchParams();
     if (mode === "configuration") scoringParams.set("mode", "config");
     else if (isAdminScoreEditor && scoreEditorStage === "tiers") scoringParams.set("mode", "score-edit");
+    else scoringParams.set("mode", "full");
     if (tierId) scoringParams.set("tierId", tierId);
     const scoringQuery = scoringParams.toString();
     const result = await request(`/admin/scoring/${eventId}${scoringQuery ? `?${scoringQuery}` : ""}`, {

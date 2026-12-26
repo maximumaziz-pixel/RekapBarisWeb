@@ -9,6 +9,7 @@ const {
   hasTimeAssignment,
   isCriterionAssignedToCategories
 } = require("../backend/scoring-assignment.cjs");
+const { isRegistrationWithdrawn } = require("../backend/registration-withdrawal.cjs");
 
 const serverSource = fs.readFileSync(path.join(__dirname, "../backend/server.cjs"), "utf8").replace(/\r\n/g, "\n");
 
@@ -173,6 +174,7 @@ test("dashboard API marks a participant ready for an assigned scoring group", as
     "criterionMatchesScoringTier",
     "registrationMatchesScoringTier",
     "recapForTier",
+    "isRegistrationWithdrawn",
     "eventCompetitionTiers",
     "competitionDateRange",
     route
@@ -193,6 +195,7 @@ test("dashboard API marks a participant ready for an assigned scoring group", as
     () => true,
     () => true,
     () => ({}),
+    isRegistrationWithdrawn,
     () => [],
     () => ""
   );

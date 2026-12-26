@@ -1420,6 +1420,13 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
             onLoadParticipants={loadParticipants}
             onRegistrationStatus={updateRegistrationStatus}
             onRegistrationReRegistrationStatus={updateRegistrationReRegistrationStatus}
+            onRegistrationWithdrawal={async (id, withdrawn) => {
+              await api(`/admin/registrations/${encodeURIComponent(id)}/withdrawal`, {
+                method: "PATCH",
+                body: JSON.stringify({ withdrawn })
+              });
+              await onRefresh?.();
+            }}
             onRegistrationDelete={async (registrationId) => {
               const result = await api(`/admin/registrations/${encodeURIComponent(registrationId)}`, { method: "DELETE" });
               await onRefresh();
@@ -2683,6 +2690,13 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
             await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, {
               method: "PATCH",
               body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
+            });
+            await onRefresh?.();
+          }}
+          onRegistrationWithdrawal={async (id, withdrawn) => {
+            await api(`/admin/registrations/${encodeURIComponent(id)}/withdrawal`, {
+              method: "PATCH",
+              body: JSON.stringify({ withdrawn })
             });
             await onRefresh?.();
           }}

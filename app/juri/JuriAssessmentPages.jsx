@@ -28,6 +28,23 @@ function AssignmentStatus({ isOnline, loadingDrafts, draftCount }) {
   </div>;
 }
 
+function ParticipantLogo({ url, name }) {
+  const [failed, setFailed] = useState(false);
+  if (!url || failed) {
+    return <span className="juri-participant-logo juri-participant-logo-fallback">
+      {(name || 'P').trim().slice(0, 1).toLocaleUpperCase('id-ID')}
+    </span>;
+  }
+  return <img
+    className="juri-participant-logo"
+    src={url}
+    alt=""
+    decoding="async"
+    loading="lazy"
+    onError={() => setFailed(true)}
+  />;
+}
+
 export function JuriEventsPage({ events, error }) {
   const { isOnline, loadingDrafts, progress } = useJuriAssignments(events);
 
@@ -132,9 +149,7 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '' }) {
         const href = `/juri/scoring/${encodeURIComponent(event.id)}/${encodeURIComponent(participant.id)}?tierId=${encodeURIComponent(tierId)}`;
         return <article className="juri-participant-row" key={key}>
           <span className="juri-participant-number font-mono tabular-nums">{participant.number}</span>
-          {participant.logoUrl
-            ? <img className="juri-participant-logo" src={participant.logoUrl} alt="" decoding="async" loading="lazy" />
-            : <span className="juri-participant-logo juri-participant-logo-fallback">{(participant.teamName || 'P').slice(0, 1).toLocaleUpperCase('id-ID')}</span>}
+          <ParticipantLogo url={participant.logoUrl} name={participant.teamName || participant.schoolOrigin} />
           <div className="juri-participant-info">
             <strong>{formatSchoolTeamName({ teamName: participant.teamName, institution: participant.schoolOrigin }) || 'Nama sekolah/tim belum tersedia'}</strong>
             <small>{participant.tierName}{selectedEvent ? '' : ` · ${event.name}`}</small>

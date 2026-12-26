@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const { isRegistrationWithdrawn } = require("../backend/registration-withdrawal.cjs");
 
 const serverPath = path.join(__dirname, "../backend/server.cjs");
 const serverSource = fs.readFileSync(serverPath, "utf8").replace(/\r\n/g, "\n");
@@ -48,6 +49,7 @@ function createScoringEventReader(event) {
     "normalizeScoringTierKey",
     "criterionMatchesScoringTier",
     "registrationMatchesScoringTier",
+    "isRegistrationWithdrawn",
     `${readSource}; return getScoringEvent;`
   )(
     prisma,
@@ -56,7 +58,8 @@ function createScoringEventReader(event) {
     () => ({}),
     helpers.normalizeScoringTierKey,
     helpers.criterionMatchesScoringTier,
-    helpers.registrationMatchesScoringTier
+    helpers.registrationMatchesScoringTier,
+    isRegistrationWithdrawn
   );
   return { readScoringEvent, queryCalls };
 }

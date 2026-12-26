@@ -52,7 +52,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
     }));
   const regularParticipants = effectiveAssignments.filter((participant) => participant.tierId === selectedTier?.id);
   const usedNumbers = new Set(regularParticipants
-    .filter((participant) => participant.scoringNumber !== null && participant.scoringNumber !== undefined)
+    .filter((participant) => !participant.withdrawn && participant.scoringNumber !== null && participant.scoringNumber !== undefined)
     .map((participant) => participant.scoringNumber));
   const hasDraftChanges = (data?.participantAssignments || []).some((participant) => {
     const draft = participantDrafts[participant.registrationId];
@@ -74,7 +74,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
     setParticipantDrafts({});
     setError("");
     setNotice("");
-    request(`/admin/scoring/${encodeURIComponent(eventId)}`)
+    request(`/admin/scoring/${encodeURIComponent(eventId)}?mode=config`)
       .then((result) => { if (active) setData(result); })
       .catch((loadError) => { if (active) { setData(null); setError(loadError.message); } })
       .finally(() => { if (active) setLoading(false); });
@@ -109,6 +109,32 @@ export default function ParticipantConfigurationSection({ events = [] }) {
     updateParticipantDraft(participant, { scoringNumber: number ? Number(number) : null });
   };
 
+  const toggleWithdrawal = async (participant) => {
+    if (saving || !participant.registrationId) return;
+    const withdrawn = !participant.withdrawn;
+    const action = withdrawn ? "mengundurkan diri" : "mengaktifkan kembali";
+    if (!window.confirm(`Yakin ingin ${action} ${participant.teamName || participant.participantName}?`)) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await request(`/admin/registrations/${encodeURIComponent(participant.registrationId)}/withdrawal`, {
+        method: "PATCH",
+        body: JSON.stringify({ withdrawn })
+      });
+      const refreshed = await request(`/admin/scoring/${encodeURIComponent(eventId)}?mode=config`);
+      setData(refreshed);
+      setParticipantDrafts({});
+      setNotice(withdrawn
+        ? "Peserta mengundurkan diri. Nomor tampil telah dilepas dan data tetap diarsipkan."
+        : "Peserta berhasil diaktifkan kembali. Atur ulang nomor tampil bila diperlukan.");
+    } catch (toggleError) {
+      setError(toggleError.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const deleteParticipant = async () => {
     if (!deleteTarget || deleting) return;
     setError("");
@@ -118,7 +144,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
       await request(`/admin/scoring/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(deleteTarget.registrationId)}`, {
         method: "DELETE"
       });
-      const refreshed = await request(`/admin/scoring/${encodeURIComponent(eventId)}`);
+      const refreshed = await request(`/admin/scoring/${encodeURIComponent(eventId)}?mode=config`);
       setData(refreshed);
       setParticipantDrafts({});
       setDeleteTarget(null);
@@ -166,13 +192,13 @@ export default function ParticipantConfigurationSection({ events = [] }) {
           completedUpdates += 1;
         }
       }
-      const refreshed = await request(`/admin/scoring/${encodeURIComponent(eventId)}`);
+      const refreshed = await request(`/admin/scoring/${encodeURIComponent(eventId)}?mode=config`);
       setData(refreshed);
       setParticipantDrafts({});
       setNotice("Pengaturan tingkatan, nomor tampil, dan babak peserta berhasil disimpan.");
     } catch (saveError) {
       try {
-        const refreshed = await request(`/admin/scoring/${encodeURIComponent(eventId)}`);
+        const refreshed = await request(`/admin/scoring/${encodeURIComponent(eventId)}?mode=config`);
         setData(refreshed);
         setParticipantDrafts({});
       } catch (refreshError) {
@@ -209,7 +235,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
       />)}
     </div> : <div className="participant-config-empty">Belum ada event aktif yang dapat dikonfigurasi.</div> : <>
       <div className="participant-config-list-heading">
-        <div><h2>{data?.event.name || activeEvents.find((event) => event.id === eventId)?.name}</h2><p>{data ? `${data.participantAssignments.length} regu terverifikasi` : "Pilih tingkatan lomba untuk setiap regu."}</p></div>
+        <div><h2>{data?.event.name || activeEvents.find((event) => event.id === eventId)?.name}</h2><p>{data ? `${data.participantAssignments.filter((participant) => !participant.withdrawn).length} regu aktif terverifikasi` : "Pilih tingkatan lomba untuk setiap regu."}</p></div>
         <button className="button button-outline button-small" type="button" onClick={() => { setEventId(""); setSelectedTierId(""); setSelectedPhaseTierId(""); }}><ArrowLeft size={15} /> Pilih event lain</button>
       </div>
       {error && <p className="participant-config-message is-error" role="alert">{error}</p>}
@@ -223,7 +249,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
               <div className="participant-tier-selection">
                 <div className="participant-tier-selection-heading"><h2>Pilih tingkatan lomba</h2><p>Pilih tingkatan untuk melihat dan mengatur nomor tampil regu.</p></div>
                 <div className="participant-tier-card-grid">{data.tiers.filter((tier) => tier.system !== "GRAND_FINAL").map((tier) => {
-                  const count = data.participantAssignments.filter((participant) => participant.tierId === tier.id).length;
+                  const count = data.participantAssignments.filter((participant) => !participant.withdrawn && participant.tierId === tier.id).length;
                   return <article className={`participant-tier-card hud-card${selectedTierId === tier.id ? " is-active" : ""}`} key={tier.id}>
                     <Trophy size={20} />
                     <span><strong>{tier.name}</strong><small>{count} regu{tier.system === "GRAND_FINAL" ? " · GRAND FINAL" : ""}</small></span>
@@ -242,14 +268,14 @@ export default function ParticipantConfigurationSection({ events = [] }) {
                       <div><h2>{activeTier.name}{hasGrandFinal && <span className="grand-final-badge">{activeTier.system === "GRAND_FINAL" ? "GRAND FINAL" : "PENYISIHAN"}</span>}</h2><p>{tierParticipants.length} regu · Nomor tampil tersedia 1–100</p></div>
                 </div>
                 {tierParticipants.length ? tierParticipants.map((participant) => <article className="participant-config-row hud-card" key={participant.registrationId}>
-                  <div className="participant-config-name"><strong>{participant.teamName || participant.participantName}</strong>{participant.teamName && participant.participantName && participant.teamName !== participant.participantName && <span>{participant.participantName}</span>}</div>
+                  <div className="participant-config-name"><strong>{participant.teamName || participant.participantName}</strong>{participant.teamName && participant.participantName && participant.teamName !== participant.participantName && <span>{participant.participantName}</span>}{participant.withdrawn && <span className="text-rose-600 dark:text-rose-400">Mengundurkan diri · nomor tampil dilepas</span>}</div>
                   <label>Tingkatan
-                    <select value={participant.tierId} disabled={saving || !data.tiers.length} onChange={(event) => changeTier(participant, event.target.value)}>
+                    <select value={participant.tierId} disabled={saving || participant.withdrawn || !data.tiers.length} onChange={(event) => changeTier(participant, event.target.value)}>
                       {data.tiers.filter((tier) => tier.system !== "GRAND_FINAL").map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}
                     </select>
                   </label>
                   <label>Nomor urut tampil
-                    <select value={participant.scoringNumber ?? ""} disabled={saving} onChange={(event) => changeNumber(participant, event.target.value)}>
+                    <select value={participant.scoringNumber ?? ""} disabled={saving || participant.withdrawn} onChange={(event) => changeNumber(participant, event.target.value)}>
                       <option value="">Pilih nomor</option>
                       {Array.from({ length: 100 }, (_, index) => index + 1).map((number) => (
                         <option key={number} value={number} disabled={usedNumbers.has(number) && number !== participant.scoringNumber}>{number}</option>
@@ -257,12 +283,15 @@ export default function ParticipantConfigurationSection({ events = [] }) {
                     </select>
                   </label>
                   {grandFinalTier && activeTier.system !== "GRAND_FINAL" && <label className="participant-phase-assignment">Babak peserta
-                    <select value={participant.grandFinalTierId || "REGULAR"} disabled={saving} onChange={(event) => changeGrandFinal(participant, event.target.value === "REGULAR" ? null : event.target.value)}>
+                    <select value={participant.grandFinalTierId || "REGULAR"} disabled={saving || participant.withdrawn} onChange={(event) => changeGrandFinal(participant, event.target.value === "REGULAR" ? null : event.target.value)}>
                       <option value="REGULAR">PESERTA PENYISIHAN</option>
                       <option value={grandFinalTier.id}>PESERTA GRAND FINAL</option>
                     </select>
                   </label>}
                   <div className="ui-card-actions">
+                    <button className={`button button-outline button-small${participant.withdrawn ? "" : " text-rose-600 dark:text-rose-400"}`} type="button" disabled={saving || deleting} onClick={() => toggleWithdrawal(participant)}>
+                      {participant.withdrawn ? "Aktifkan Kembali" : "Mengundurkan Diri"}
+                    </button>
                     <IconButton
                       icon={Trash2}
                       className="participant-config-delete"

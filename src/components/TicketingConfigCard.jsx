@@ -41,13 +41,13 @@ export default function TicketingConfigCard({ events = [], onRequest, organizerM
     setError("");
     setNotice("");
     Promise.all([
-      onRequest(`/admin/scoring/${encodeURIComponent(eventId)}`),
+      onRequest(`/admin/scoring/${encodeURIComponent(eventId)}?mode=config`),
       onRequest(`/admin/events/${encodeURIComponent(eventId)}/ticket-config`)
     ]).then(([scoring, config]) => {
       if (!active) return;
       const availableTiers = scoring.tiers || [];
       setTiers(availableTiers);
-      setAssignments(scoring.participantAssignments || []);
+      setAssignments((scoring.participantAssignments || []).filter((participant) => !participant.withdrawn));
       setTierId("");
       setCategories(config.categories?.length ? config.categories : [initialCategory()]);
       setFeatureEnabled(config.enabled !== false);
