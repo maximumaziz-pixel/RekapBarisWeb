@@ -4,10 +4,16 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
+  buildScoreEditSelectionPayload,
   buildScoringConfigurationPayload,
   getRegistrationTiers,
   normalizeScoringTiers
 } = require("../backend/scoring-phases.cjs");
+const {
+  parseInlineImageDataUri,
+  parseInlineMediaDataUri,
+  sanitizeApiPayload
+} = require("../backend/api-payload-sanitizer.cjs");
 
 test("normalizes each grand-final tier as a distinct phase paired to its regular tier", () => {
   const tiers = normalizeScoringTiers([
@@ -90,4 +96,53 @@ test("builds a lightweight scoring-configuration payload without participant or 
   assert.equal("registrations" in payload, false);
   assert.equal("scores" in payload, false);
   assert.ok(Buffer.byteLength(JSON.stringify(payload)) < 50_000);
+});
+
+test("keeps new-event score-edit and event serializers free of inline base64 media", () => {
+  const largeImage = `data:image/png;base64,${"a".repeat(250_000)}`;
+  const largeAudio = `data:audio/webm;base64,${"b".repeat(100_000)}`;
+  const event = {
+    id: "event-new",
+    name: "Event Baru",
+    scoringConfiguration: {
+      posterUrl: largeImage,
+      tiers: [{
+        id: "regular",
+        name: "Umum",
+        scoresLocked: true,
+        participantRankingPublished: true,
+        voiceNoteEnabled: false,
+        participantScoreDetailsEnabled: false,
+        configuration: {
+          categories: [{ id: "pbb", name: "PBB", image: largeImage }],
+          settings: { voiceNote: largeAudio }
+        }
+      }]
+    },
+    scoringFormat: { id: "format", name: "Format", configuration: { image: largeImage } },
+    _count: { registrations: 17 }
+  };
+  const scoreEditPayload = buildScoreEditSelectionPayload(event);
+  const detailPayload = buildScoringConfigurationPayload(event);
+  const summaryPayload = sanitizeApiPayload({
+    event: { id: event.id, posterUrl: largeImage },
+    participant: { id: "registration-1", participantName: "Tim Baru", profilePhotoUrl: largeImage },
+    document: `data:application/pdf;base64,${"c".repeat(80_000)}`
+  });
+
+  assert.equal(scoreEditPayload.event.participantCount, 17);
+  assert.equal(scoreEditPayload.activeTier.scoresLocked, true);
+  assert.equal(scoreEditPayload.activeTier.participantRankingPublished, true);
+  assert.equal(scoreEditPayload.activeTier.voiceNoteEnabled, false);
+  assert.equal(scoreEditPayload.activeTier.participantScoreDetailsEnabled, false);
+  for (const payload of [scoreEditPayload, detailPayload, summaryPayload]) {
+    const serialized = JSON.stringify(payload);
+    assert.doesNotMatch(serialized, /data:(?:image|audio|application)\//i);
+    assert.ok(Buffer.byteLength(serialized) < 50_000);
+  }
+  assert.equal(summaryPayload.event.posterUrl, "/api/events/event-new/poster");
+  assert.equal(summaryPayload.event.hasPoster, true);
+  assert.equal(summaryPayload.participant.profilePhotoUrl, "/api/events/event-new/participants/registration-1/profile-photo");
+  assert.equal(parseInlineImageDataUri("data:image/png;base64,iVBORw0KGgo=")?.contentType, "image/png");
+  assert.equal(parseInlineMediaDataUri("data:application/pdf;base64,JVBERi0xLjQK")?.contentType, "application/pdf");
 });

@@ -19,6 +19,12 @@ const { Prisma, PrismaClient } = require("@prisma/client");
 const { PDFDocument, rgb, StandardFonts } = require("pdf-lib");
 const { createPrismaAdapter } = require("./prisma-adapter.cjs");
 const { createReadRetryExtension } = require("./prisma-retry.cjs");
+const {
+  isInlineDataUri,
+  parseInlineImageDataUri,
+  parseInlineMediaDataUri,
+  sanitizeApiPayload
+} = require("./api-payload-sanitizer.cjs");
 const { participantRegistrationReadiness } = require("./participant-qr-readiness.cjs");
 const {
   registrationRejection,
@@ -89,6 +95,7 @@ const {
   unlockJudgeScoreSubmission
 } = require("./judge-score-submissions.cjs");
 const {
+  buildScoreEditSelectionPayload,
   buildScoringConfigurationPayload,
   getRegistrationTiers,
   grandFinalTierFor,
@@ -97,6 +104,13 @@ const {
 
 const STAFF_ROLES = ["ADMIN", "TEAM", "TIM_REKAP"];
 const app = express();
+const expressJson = app.response.json;
+app.response.json = function jsonWithoutInlineMedia(payload) {
+  return expressJson.call(this, sanitizeApiPayload(payload, {
+    requestPath: this.req?.path || "",
+    requestRole: this.req?.user?.role || ""
+  }));
+};
 const prisma = new PrismaClient({ adapter: createPrismaAdapter() }).$extends(createReadRetryExtension());
 const projectRoot = path.resolve(__dirname, "..");
 const port = Number(process.env.PORT || 3000);
@@ -269,7 +283,11 @@ function createPublicJsonCache(ttlMs, maxEntries = 100) {
     };
     const sendJson = res.json.bind(res);
     res.json = (value) => {
-      const body = JSON.stringify(value);
+      const safeValue = sanitizeApiPayload(value, {
+        requestPath: req.path,
+        requestRole: req.user?.role || ""
+      });
+      const body = JSON.stringify(safeValue);
       const status = res.statusCode;
       if (res.statusCode < 400 && Buffer.byteLength(body) <= 512 * 1024) {
         entries.set(key, { body, expiresAt: Date.now() + ttlMs });
@@ -277,7 +295,7 @@ function createPublicJsonCache(ttlMs, maxEntries = 100) {
         res.set("Cache-Control", "public, max-age=0, s-maxage=3");
       }
       releasePending(status, body);
-      return sendJson(value);
+      return sendJson(safeValue);
     };
     res.once("finish", () => {
       if (pendingResponses.has(key)) {
@@ -329,7 +347,7 @@ function publicUser(user) {
     username: user.username || null,
     email: user.email,
     phone: user.phone || null,
-    avatarUrl: user.avatarUrl || user.image || null,
+    avatarUrl: accountProfilePhotoUrl(user) || null,
     institution: user.institution || null,
     eventName: user.eventName || null,
     role: user.role,
@@ -356,10 +374,24 @@ function profilePhotoSource(user) {
   return user?.avatarUrl || user?.image || "";
 }
 
+function accountProfilePhotoUrl(user, participant = false) {
+  const source = profilePhotoSource(user);
+  if (!source) return "";
+  if (/^data:image\//i.test(source)) {
+    return participant
+      ? "/api/participant/profile/photo?legacy=1"
+      : "/api/account/profile/photo?legacy=1";
+  }
+  return source;
+}
+
 function publicParticipantProfilePhotoUrl(eventId, registrationId, userOrUrl) {
   const source = typeof userOrUrl === "string" ? userOrUrl : profilePhotoSource(userOrUrl);
   if (!source) return "";
   if (/^https?:\/\//i.test(source) || source.startsWith("/uploads/")) return source;
+  if (/^data:image\//i.test(source)) {
+    return `/api/events/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(registrationId)}/profile-photo`;
+  }
   if (!privateProfilePhotoKey(source)) return "";
   return `/api/events/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(registrationId)}/profile-photo`;
 }
@@ -368,9 +400,34 @@ function adminParticipantProfilePhotoUrl(registrationId, user) {
   const source = profilePhotoSource(user);
   if (!source) return "";
   if (/^https?:\/\//i.test(source) || source.startsWith("/uploads/")) return source;
+  if (/^data:image\//i.test(source)) {
+    return `/api/admin/registrations/${encodeURIComponent(registrationId)}/profile-photo`;
+  }
   return privateProfilePhotoKey(source)
     ? `/api/admin/registrations/${encodeURIComponent(registrationId)}/profile-photo`
     : "";
+}
+
+function sendInlineImage(res, source, cacheControl = "private, max-age=300") {
+  const image = parseInlineImageDataUri(source);
+  if (!image) throw apiError(404, "Gambar tidak ditemukan.");
+  res.set({
+    "Cache-Control": cacheControl,
+    "Content-Type": image.contentType,
+    "X-Content-Type-Options": "nosniff"
+  });
+  res.send(image.bytes);
+}
+
+function sendInlineMedia(res, source, cacheControl = "private, max-age=300") {
+  const media = parseInlineMediaDataUri(source);
+  if (!media) throw apiError(404, "Berkas tidak ditemukan.");
+  res.set({
+    "Cache-Control": cacheControl,
+    "Content-Type": media.contentType,
+    "X-Content-Type-Options": "nosniff"
+  });
+  res.send(media.bytes);
 }
 
 async function readPrivateProfilePhoto(source) {
@@ -1164,7 +1221,8 @@ app.get("/api/profile", requireAuth, asyncRoute(async (req, res) => {
     select: { id: true, name: true, username: true, email: true, role: true, phone: true, institution: true, avatarUrl: true, image: true, isSuperAdmin: true }
   });
   if (!user) throw apiError(404, "Profil tidak ditemukan.");
-  res.json({ user: { ...user, avatarUrl: user.avatarUrl || user.image || null } });
+  const profilePhotoUrl = accountProfilePhotoUrl(user);
+  res.json({ user: { ...user, image: profilePhotoUrl, avatarUrl: profilePhotoUrl || null } });
 }));
 
 function requireParticipantProfile(req) {
@@ -1199,7 +1257,15 @@ app.get("/api/participant/profile", requireAuth, asyncRoute(async (req, res) => 
   });
   if (!profile) throw apiError(404, "Profil tidak ditemukan.");
   const { password, passwordHash, ...publicProfile } = profile;
-  res.json({ profile: { ...publicProfile, hasPassword: Boolean(password || passwordHash) } });
+  const profilePhotoUrl = accountProfilePhotoUrl(publicProfile, true);
+  res.json({
+    profile: {
+      ...publicProfile,
+      image: profilePhotoUrl,
+      avatarUrl: profilePhotoUrl || null,
+      hasPassword: Boolean(password || passwordHash)
+    }
+  });
 }));
 
 app.get("/api/participant/assessment-history/:registrationId", requireAuth, asyncRoute(async (req, res) => {
@@ -1264,7 +1330,7 @@ app.get("/api/participant/assessment-history/:registrationId", requireAuth, asyn
       teamName: registration.teamName,
       scoringNumber: registration.scoringNumber,
       institution: registration.user?.institution || "",
-      profilePhotoUrl: registration.user?.avatarUrl || registration.user?.image || "",
+      profilePhotoUrl: publicParticipantProfilePhotoUrl(registration.event.id, registration.id, registration.user),
       teamLogoUrl: registration.teamLogoKey
         ? `/api/events/${encodeURIComponent(registration.event.id)}/participants/${encodeURIComponent(registration.id)}/logo`
         : ""
@@ -1527,7 +1593,7 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
     return {
       ...registration,
       hasPaymentProof: Boolean(paymentProofKey),
-      profilePhotoUrl: registration.user?.avatarUrl || registration.user?.image || "",
+      profilePhotoUrl: publicParticipantProfilePhotoUrl(event.id, registration.id, registration.user),
       teamLogoUrl: registration.teamLogoKey
         ? `/api/events/${encodeURIComponent(event.id)}/participants/${encodeURIComponent(registration.id)}/logo`
         : "",
@@ -1844,7 +1910,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
       return {
         ...participantRegistrationData,
         institution: registration.user?.institution || "",
-        profilePhotoUrl: registration.user?.avatarUrl || registration.user?.image || "",
+        profilePhotoUrl: publicParticipantProfilePhotoUrl(event.id, registration.id, registration.user),
         teamLogoUrl: registration.teamLogoKey
           ? `/api/events/${encodeURIComponent(event.id)}/participants/${encodeURIComponent(registration.id)}/logo`
           : "",
@@ -1874,7 +1940,12 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
         }
       };
     });
-    return res.json({ role, institution, profile, registrations: participantRegistrations, payments: payments.map((payment) => ({
+    const profilePhotoUrl = accountProfilePhotoUrl(profile, true);
+    return res.json({ role, institution, profile: {
+      ...profile,
+      image: profilePhotoUrl,
+      avatarUrl: profilePhotoUrl || null
+    }, registrations: participantRegistrations, payments: payments.map((payment) => ({
       ...payment,
       ...(payment.type === "MERCH" && payment.status === "SETTLED" && adminContactPhone ? { adminContactPhone } : {})
     })) });
@@ -2841,6 +2912,17 @@ function publicTicketingEnabled(event, registrationCount, tiers) {
     && categories.some((category) => category.active !== false && Number(category.price) > 0);
 }
 
+app.get("/api/events/:eventId/poster", publicLimiter, asyncRoute(async (req, res) => {
+  const event = await prisma.event.findFirst({
+    where: { id: req.params.eventId, status: { in: ["APPROVED", "COMPLETED"] } },
+    select: { posterUrl: true }
+  });
+  if (!event || !/^data:image\//i.test(event.posterUrl || "")) {
+    throw apiError(404, "Poster event tidak ditemukan.");
+  }
+  sendInlineImage(res, event.posterUrl, "public, max-age=300");
+}));
+
 app.get("/api/participant/events", requireAuth, asyncRoute(async (req, res) => {
   requireParticipantProfile(req);
   const [events, registrations] = await Promise.all([
@@ -3491,6 +3573,9 @@ app.get("/api/account/profile/photo", requireAuth, asyncRoute(async (req, res) =
     select: { image: true, avatarUrl: true }
   });
   const currentImage = current?.avatarUrl || current?.image;
+  if (req.query.legacy === "1" && /^data:image\//i.test(currentImage || "")) {
+    return sendInlineImage(res, currentImage);
+  }
   if (!currentImage?.startsWith(prefix)
     || currentImage !== `${prefix}${encodeURIComponent(requestedKey)}`
     || path.basename(requestedKey) !== requestedKey
@@ -3523,6 +3608,9 @@ app.get("/api/participant/profile/photo", requireAuth, asyncRoute(async (req, re
     select: { image: true, avatarUrl: true }
   });
   const currentImage = current?.avatarUrl || current?.image;
+  if (req.query.legacy === "1" && /^data:image\//i.test(currentImage || "")) {
+    return sendInlineImage(res, currentImage);
+  }
   if (!currentImage?.startsWith(prefix)
     || currentImage !== `${prefix}${encodeURIComponent(requestedKey)}`
     || path.basename(requestedKey) !== requestedKey
@@ -3878,6 +3966,9 @@ app.get("/api/events/:eventId/participants/:registrationId/logo", publicLimiter,
     },
     select: { teamLogoKey: true }
   });
+  if (isInlineDataUri(registration?.teamLogoKey)) {
+    return sendInlineImage(res, registration.teamLogoKey, "public, max-age=3600");
+  }
   const filePath = registration?.teamLogoKey && registrationRosterFilePath(registration.teamLogoKey);
   if (!filePath || path.extname(filePath) === ".pdf") throw apiError(404, "Logo pasukan tidak ditemukan.");
   let contents;
@@ -3902,6 +3993,9 @@ app.get("/api/events/:eventId/participants/:registrationId/profile-photo", publi
     select: { user: { select: { avatarUrl: true, image: true } } }
   });
   const source = profilePhotoSource(registration?.user);
+  if (/^data:image\//i.test(source)) {
+    return sendInlineImage(res, source, "public, max-age=300");
+  }
   if (!privateProfilePhotoKey(source)) throw apiError(404, "Foto profil tidak ditemukan.");
   const { bytes, contentType } = await readPrivateProfilePhoto(source);
   res.set({
@@ -4253,6 +4347,7 @@ app.get("/api/participant/registrations/:registrationId/file/:kind", requireAuth
     select: { teamLogoKey: true, supportingDocumentKey: true }
   });
   const key = req.params.kind === "logo" ? registration?.teamLogoKey : registration?.supportingDocumentKey;
+  if (isInlineDataUri(key)) return sendInlineMedia(res, key);
   const filePath = key && registrationRosterFilePath(key);
   if (!filePath) throw apiError(404, "File pendaftaran tidak ditemukan.");
   let contents;
@@ -4347,6 +4442,9 @@ app.get("/api/registrations/:id/payment-proof", requireAuth, asyncRoute(async (r
     || (isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)
     || (req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, registration.eventId, ["registrations"]));
   if (!canReview) throw apiError(403, "Anda tidak memiliki akses untuk melihat bukti pembayaran ini.");
+  if (isInlineDataUri(registration.paymentProofKey)) {
+    return sendInlineMedia(res, registration.paymentProofKey);
+  }
   const filename = path.basename(registration.paymentProofKey);
   if (filename !== registration.paymentProofKey || !/^[a-f0-9-]+\.(jpg|png|webp|pdf)$/i.test(filename)) {
     throw apiError(404, "Bukti pembayaran tidak ditemukan.");
@@ -6449,6 +6547,27 @@ app.patch("/api/admin/scoring/:eventId/tiers/:tierId/participant-ranking", requi
 }));
 
 app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
+  if (req.query.mode === "score-edit") {
+    const event = await prisma.event.findUnique({
+      where: { id: req.params.eventId },
+      select: {
+        id: true,
+        name: true,
+        scoringConfiguration: true,
+        scoringFormatId: true,
+        scoringFormat: { select: { id: true, name: true, configuration: true } },
+        _count: {
+          select: { registrations: { where: { status: "APPROVED" } } }
+        }
+      }
+    });
+    if (!event) throw apiError(404, "Event tidak ditemukan.");
+    return res.json(buildScoreEditSelectionPayload(
+      event,
+      typeof req.query.tierId === "string" ? req.query.tierId : undefined
+    ));
+  }
+
   if (req.query.mode === "config") {
     const event = await prisma.event.findUnique({
       where: { id: req.params.eventId },
@@ -7993,6 +8112,25 @@ app.delete("/api/admin/users/:id", requireAuth, asyncRoute(async (req, res) => {
   res.json({ deleted: true, id: req.params.id });
 }));
 
+app.get("/api/admin/events/:id/poster", requireAuth, asyncRoute(async (req, res) => {
+  const event = await prisma.event.findUnique({
+    where: { id: req.params.id },
+    select: { id: true, organizerId: true, posterUrl: true }
+  });
+  if (!event) throw apiError(404, "Event tidak ditemukan.");
+  if (!isStaffRole(req.user.role)
+    && !(isOrganizerRole(req.user.role) && event.organizerId === req.user.id)
+    && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, event.id, [
+      "registrations", "registration-scanner", "score-edit", "leaderboard", "ticket-scanner"
+    ]))) {
+    throw apiError(403, "Anda tidak memiliki akses untuk melihat poster event ini.");
+  }
+  if (!/^data:image\//i.test(event.posterUrl || "")) {
+    throw apiError(404, "Poster event tidak ditemukan.");
+  }
+  sendInlineImage(res, event.posterUrl);
+}));
+
 app.get("/api/admin/events", requireAuth, asyncRoute(async (req, res) => {
   if (!isStaffRole(req.user.role) && !isOrganizerRole(req.user.role)) {
     throw apiError(403, "Akses khusus Admin, Tim Rekap, atau penyelenggara event.");
@@ -8162,7 +8300,11 @@ app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req
     profilePhotoUrl: adminParticipantProfilePhotoUrl(registration.id, user),
     tierName: tierNames.get(registration.scoringTierId) || "Tingkat 1",
     hasPaymentProof: Boolean(paymentProofKey),
-    teamLogoUrl: teamLogoKey ? `/api/admin/registrations/${encodeURIComponent(registration.id)}/files/${encodeURIComponent(teamLogoKey)}` : "",
+    teamLogoUrl: teamLogoKey
+      ? isInlineDataUri(teamLogoKey)
+        ? `/api/admin/registrations/${encodeURIComponent(registration.id)}/legacy-media/logo`
+        : `/api/admin/registrations/${encodeURIComponent(registration.id)}/files/${encodeURIComponent(teamLogoKey)}`
+      : "",
     rosterCount: rosterMembers.length,
     reRegistrationStatus: registration.reregisteredAt
       ? "APPROVED"
@@ -8196,9 +8338,21 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
     && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, registration.event.id, ["registrations"]))) {
     throw apiError(403, "Anda tidak memiliki akses untuk melihat data pendaftaran ini.");
   }
-  const fileUrl = (key) => key
-    ? `/api/admin/registrations/${encodeURIComponent(registration.id)}/files/${encodeURIComponent(key)}`
-    : "";
+  const fileUrl = (key, field = "file") => {
+    if (!key) return "";
+    if (isInlineDataUri(key)) {
+      return `/api/admin/registrations/${encodeURIComponent(registration.id)}/legacy-media/${field}`;
+    }
+    return `/api/admin/registrations/${encodeURIComponent(registration.id)}/files/${encodeURIComponent(key)}`;
+  };
+  const rosterPhotoUrl = (memberId, key, snapshotIndex = null) => {
+    if (!key) return "";
+    if (isInlineDataUri(key)) {
+      const photoRef = snapshotIndex === null ? memberId : `request-${snapshotIndex}`;
+      return `/api/admin/registrations/${encodeURIComponent(registration.id)}/legacy-roster-photo/${encodeURIComponent(photoRef)}`;
+    }
+    return fileUrl(key);
+  };
   const {
     user,
     event,
@@ -8209,7 +8363,10 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
     reRegistrationRequest,
     ...registrationDetails
   } = registration;
-  const paymentProofExtension = path.extname(paymentProofKey || "").slice(1).toLowerCase();
+  const paymentProofMedia = parseInlineMediaDataUri(paymentProofKey);
+  const paymentProofExtension = paymentProofMedia
+    ? ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" }[paymentProofMedia.contentType] || "")
+    : path.extname(paymentProofKey || "").slice(1).toLowerCase();
   const request = reRegistrationRequest && {
     status: reRegistrationRequest.status,
     updatedAt: reRegistrationRequest.updatedAt,
@@ -8217,18 +8374,20 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
       ? registrationRejection(reRegistrationRequest.roster).reason
       : null,
     rejectionType: registrationRejection(reRegistrationRequest.roster)?.type || null,
-    teamLogoUrl: fileUrl(reRegistrationRequest.teamLogoKey),
-    supportingDocumentUrl: fileUrl(reRegistrationRequest.supportingDocumentKey),
+    teamLogoUrl: fileUrl(reRegistrationRequest.teamLogoKey, "reregistration-logo"),
+    supportingDocumentUrl: fileUrl(reRegistrationRequest.supportingDocumentKey, "reregistration-document"),
     rosterMembers: registrationSnapshotMembers(reRegistrationRequest.roster).map((member, index) => ({
       id: `${reRegistrationRequest.id}-${index}`,
       name: member.name,
       gender: member.gender,
       position: member.position,
       nisn: member.nisn || "",
-      photoUrl: fileUrl(member.photoKey)
+      photoUrl: rosterPhotoUrl(null, member.photoKey, index)
     }))
   };
   const { scoringConfiguration, ...eventPublic } = event;
+  const profilePhotoUrl = adminParticipantProfilePhotoUrl(registration.id, user);
+  const { image: _image, avatarUrl: _avatarUrl, ...participantDetails } = user;
   res.json({
     registration: {
       ...registrationDetails,
@@ -8238,27 +8397,85 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
       competitionDate: formatDateDdMmYyyy(
         (scoringConfiguration?.eventDetails?.registrationTiers || []).find((tier) => tier.id === registration.scoringTierId)?.competitionDate
       ) || "",
-      teamLogoUrl: fileUrl(teamLogoKey),
-      supportingDocumentUrl: fileUrl(supportingDocumentKey),
+      teamLogoUrl: fileUrl(teamLogoKey, "logo"),
+      supportingDocumentUrl: fileUrl(supportingDocumentKey, "document"),
       paymentProofUrl: paymentProofKey
         ? `/api/registrations/${encodeURIComponent(registration.id)}/payment-proof`
         : "",
-      paymentProofFileName: paymentProofKey ? path.basename(paymentProofKey) : "",
+      paymentProofFileName: paymentProofKey
+        ? isInlineDataUri(paymentProofKey) ? `bukti-pembayaran.${paymentProofExtension}` : path.basename(paymentProofKey)
+        : "",
       paymentProofMimeType: paymentProofExtension
         ? { jpg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf" }[paymentProofExtension]
         : ""
     },
     participant: {
-      ...user,
-      profilePhotoUrl: adminParticipantProfilePhotoUrl(registration.id, user)
+      ...participantDetails,
+      image: profilePhotoUrl,
+      avatarUrl: profilePhotoUrl || null,
+      profilePhotoUrl
     },
     event: { ...eventPublic, organizerId: undefined },
     rosterMembers: rosterMembers.map(({ photoKey, ...member }) => ({
       ...member,
-      photoUrl: fileUrl(photoKey)
+      photoUrl: rosterPhotoUrl(member.id, photoKey)
     })),
     reRegistrationRequest: request
   });
+}));
+
+app.get("/api/admin/registrations/:id/legacy-media/:field", requireAuth, asyncRoute(async (req, res) => {
+  const registration = await prisma.eventRegistration.findUnique({
+    where: { id: req.params.id },
+    select: {
+      teamLogoKey: true,
+      supportingDocumentKey: true,
+      paymentProofKey: true,
+      reRegistrationRequest: { select: { teamLogoKey: true, supportingDocumentKey: true } },
+      event: { select: { id: true, organizerId: true } }
+    }
+  });
+  if (!registration) throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
+  if (!isStaffRole(req.user.role)
+    && !(isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)
+    && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, registration.event.id, ["registrations"]))) {
+    throw apiError(403, "Anda tidak memiliki akses untuk melihat berkas pendaftaran ini.");
+  }
+  const sources = {
+    logo: registration.teamLogoKey,
+    document: registration.supportingDocumentKey,
+    "payment-proof": registration.paymentProofKey,
+    "reregistration-logo": registration.reRegistrationRequest?.teamLogoKey,
+    "reregistration-document": registration.reRegistrationRequest?.supportingDocumentKey
+  };
+  const source = sources[req.params.field];
+  if (!isInlineDataUri(source)) throw apiError(404, "Berkas pendaftaran tidak ditemukan.");
+  sendInlineMedia(res, source);
+}));
+
+app.get("/api/admin/registrations/:id/legacy-roster-photo/:photoRef", requireAuth, asyncRoute(async (req, res) => {
+  const registration = await prisma.eventRegistration.findUnique({
+    where: { id: req.params.id },
+    select: {
+      rosterMembers: { select: { id: true, photoKey: true } },
+      reRegistrationRequest: { select: { id: true, roster: true } },
+      event: { select: { id: true, organizerId: true } }
+    }
+  });
+  if (!registration) throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
+  if (!isStaffRole(req.user.role)
+    && !(isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)
+    && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, registration.event.id, ["registrations"]))) {
+    throw apiError(403, "Anda tidak memiliki akses untuk melihat foto personil ini.");
+  }
+  let source = registration.rosterMembers.find((member) => member.id === req.params.photoRef)?.photoKey;
+  const snapshotMatch = /^request-(\d+)$/.exec(req.params.photoRef);
+  if (snapshotMatch) {
+    const member = registrationSnapshotMembers(registration.reRegistrationRequest?.roster)[Number(snapshotMatch[1])];
+    source = member?.photoKey;
+  }
+  if (!isInlineDataUri(source)) throw apiError(404, "Foto personil tidak ditemukan.");
+  sendInlineImage(res, source);
 }));
 
 app.get("/api/admin/registrations/:id/profile-photo", requireAuth, asyncRoute(async (req, res) => {
@@ -8275,7 +8492,9 @@ app.get("/api/admin/registrations/:id/profile-photo", requireAuth, asyncRoute(as
     && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, registration.event.id, ["registrations"]))) {
     throw apiError(403, "Anda tidak memiliki akses untuk melihat foto profil peserta ini.");
   }
-  const { bytes, contentType } = await readPrivateProfilePhoto(profilePhotoSource(registration.user));
+  const source = profilePhotoSource(registration.user);
+  if (/^data:image\//i.test(source)) return sendInlineImage(res, source);
+  const { bytes, contentType } = await readPrivateProfilePhoto(source);
   res.set({
     "Cache-Control": "private, max-age=300",
     "Content-Type": contentType,
@@ -8312,6 +8531,7 @@ app.get("/api/admin/registrations/:id/files/:key", requireAuth, asyncRoute(async
   ];
   const key = req.params.key;
   if (!keys.includes(key)) throw apiError(404, "Berkas pendaftaran tidak ditemukan.");
+  if (isInlineDataUri(key)) return sendInlineMedia(res, key);
   const filePath = registrationRosterFilePath(key);
   if (!filePath) throw apiError(404, "Berkas pendaftaran tidak ditemukan.");
   let contents;

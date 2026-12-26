@@ -189,7 +189,9 @@ export default function ScoringModule({
   const isAdminLeaderboard = mode === "recap" && initialTab === "overall";
   const isAnnouncementView = mode === "recap" && initialTab === "announcement";
   const isRankedResultView = isAdminLeaderboard || isAnnouncementView;
-  const [eventId, setEventId] = useState(initialEventId || (mode === "configuration" ? "" : events[0]?.id || ""));
+
+  const isAdminScoreEditor = mode === "recap" && initialTab === "master";
+  const [eventId, setEventId] = useState(initialEventId || (mode === "configuration" || isAdminScoreEditor ? "" : events[0]?.id || ""));
   const [tierId, setTierId] = useState("");
   const [tierNameDraft, setTierNameDraft] = useState("");
   const [tierDrafts, setTierDrafts] = useState([]);
@@ -208,7 +210,9 @@ export default function ScoringModule({
   const [rankingStage, setRankingStage] = useState("tiers");
   const [eventDetailOpen, setEventDetailOpen] = useState(false);
   const [selectedParticipantId, setSelectedParticipantId] = useState("");
-  const [scoreEditorStage, setScoreEditorStage] = useState("events");
+  const [scoreEditorStage, setScoreEditorStage] = useState(() => (
+    isAdminScoreEditor && initialEventId ? "tiers" : "events"
+  ));
   const [scoreEventSearch, setScoreEventSearch] = useState("");
   const [scoreParticipantSearch, setScoreParticipantSearch] = useState("");
   const [bundleBusy, setBundleBusy] = useState(false);
@@ -242,7 +246,6 @@ export default function ScoringModule({
   const [dirtyDraft, setDirtyDraft] = useState(false);
   const [leaderboardStage, setLeaderboardStage] = useState("events");
   const scoringLoadSequence = useRef(0);
-  const isAdminScoreEditor = mode === "recap" && initialTab === "master";
   const isScoreReviewFullscreen = isAdminScoreEditor
     && ["participants", "participant-sheet"].includes(scoreEditorStage);
 
@@ -292,10 +295,11 @@ export default function ScoringModule({
   }, [initialTab, scoring, syncQuery, tab]);
 
   useEffect(() => {
+    if (isAdminScoreEditor && scoreEditorStage === "events" && !initialEventId) return;
     if (!events.some((event) => event.id === eventId)) {
       setEventId(mode === "configuration" ? "" : events[0]?.id || "");
     }
-  }, [events, eventId, mode]);
+  }, [events, eventId, mode, isAdminScoreEditor, scoreEditorStage, initialEventId]);
 
   const load = useCallback(async ({ preserveDrafts = false } = {}) => {
     if (mode === "configuration") {
@@ -308,6 +312,7 @@ export default function ScoringModule({
     }
     const scoringParams = new URLSearchParams();
     if (mode === "configuration") scoringParams.set("mode", "config");
+    else if (isAdminScoreEditor && scoreEditorStage === "tiers") scoringParams.set("mode", "score-edit");
     if (tierId) scoringParams.set("tierId", tierId);
     const scoringQuery = scoringParams.toString();
     const result = await request(`/admin/scoring/${eventId}${scoringQuery ? `?${scoringQuery}` : ""}`, {
@@ -383,7 +388,7 @@ export default function ScoringModule({
       setDeviceSaved(Boolean(deviceDraft));
       setDirtyDraft(false);
     }
-  }, [eventId, tierId, mode, isAdminScoreEditor, judgeScoresReadOnly]);
+  }, [eventId, tierId, mode, isAdminScoreEditor, judgeScoresReadOnly, scoreEditorStage]);
 
   const runScoringLoad = useCallback(() => {
     const sequence = ++scoringLoadSequence.current;
