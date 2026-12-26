@@ -91,6 +91,9 @@ export default function RegistrationManagement({
   const [previewDisplayNumber, setPreviewDisplayNumber] = useState(null);
   const [previewFile, setPreviewFile] = useState(null);
   const [previewBusy, setPreviewBusy] = useState(false);
+  const [rejectionTarget, setRejectionTarget] = useState(null);
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [rejectionError, setRejectionError] = useState("");
 
   const selectedEvent = events.find((event) => event.id === selectedEventId);
   const selectedTier = tiers.find((tier) => tier.id === selectedTierId);
@@ -192,44 +195,65 @@ export default function RegistrationManagement({
     }
   };
 
-  const updateRegistration = async (registrationId, status) => {
+  const requestRejection = (type, registrationId) => {
+    setRejectionTarget({ type, registrationId });
+    setRejectionReason("");
+    setRejectionError("");
+  };
+
+  const updateRegistration = async (registrationId, status, reason) => {
     if (busy) return;
-    if (status === "REJECTED" && !window.confirm("Tolak pendaftaran peserta ini? Status dapat ditinjau kembali dari daftar pendaftaran.")) return;
     setBusy(true);
     setError("");
     try {
-      await onRegistrationStatus(registrationId, status);
+      await onRegistrationStatus(registrationId, status, reason);
       await refreshRegistrations();
       if (preview?.registration?.id === registrationId) {
-        setPreview((current) => current ? { ...current, registration: { ...current.registration, status } } : current);
+        setPreview(await onLoadRegistrationPreview(registrationId));
       }
+      return true;
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Status verifikasi tidak dapat diperbarui.");
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const updateReregistration = async (registrationId, status) => {
+  const updateReregistration = async (registrationId, status, reason) => {
     if (busy) return;
-    if (status === "REJECTED" && !window.confirm("Tolak pengajuan daftar ulang ini?")) return;
     setBusy(true);
     setError("");
     try {
-      await onRegistrationReRegistrationStatus(registrationId, status);
+      await onRegistrationReRegistrationStatus(registrationId, status, reason);
       await refreshRegistrations();
       if (preview?.registration?.id === registrationId) {
-        const updatedPreview = await onLoadRegistrationPreview(registrationId);
-        setPreview(updatedPreview);
+        setPreview(await onLoadRegistrationPreview(registrationId));
       }
+      return true;
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Status daftar ulang tidak dapat diperbarui.");
+      return false;
     } finally {
       setBusy(false);
     }
   };
   const approveReregistration = (registrationId) => updateReregistration(registrationId, "APPROVED");
-  const rejectReregistration = (registrationId) => updateReregistration(registrationId, "REJECTED");
+  const rejectReregistration = (registrationId) => requestRejection("REREGISTRATION", registrationId);
+
+  const submitRejection = async (event) => {
+    event.preventDefault();
+    const reason = rejectionReason.trim();
+    if (reason.length < 10) {
+      setRejectionError("Jelaskan bagian yang perlu diperbaiki (minimal 10 karakter).");
+      return;
+    }
+    if (!rejectionTarget) return;
+    const succeeded = rejectionTarget.type === "REGISTRATION"
+      ? await updateRegistration(rejectionTarget.registrationId, "REJECTED", reason)
+      : await updateReregistration(rejectionTarget.registrationId, "REJECTED", reason);
+    if (succeeded) setRejectionTarget(null);
+  };
 
   const deleteRegistration = async (registration) => {
     const school = registration.user?.institution || "Nama sekolah belum tersedia";
@@ -378,8 +402,8 @@ export default function RegistrationManagement({
             <div className="registration-status-column registration-reregistration-column"><span>Status Daftar Ulang</span><strong className={`registration-status-badge ${registration.reRegistrationScannedAt ? "is-approved" : "is-pending"}`}>{registration.reRegistrationScannedAt ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}{registration.reRegistrationScannedAt ? "Sudah Daftar Ulang" : "Belum Daftar Ulang"}</strong>{registration.reRegistrationScannedAt && <small>Dipindai {dateLabel(registration.reRegistrationScannedAt)}</small>}</div>
             <div className="registration-card-actions ui-card-actions">
               {registration.status !== "APPROVED" && <IconButton className="registration-card-icon-action" icon={Check} label={`Verifikasi ${registration.teamName || registration.participantName}`} variant="approve" disabled={busy} onClick={() => updateRegistration(registration.id, "APPROVED")} />}
-              {registration.status === "PENDING" && <IconButton className="registration-card-icon-action" icon={X} label={`Tolak pendaftaran ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => updateRegistration(registration.id, "REJECTED")} />}
-              <IconButton className="registration-card-icon-action" icon={reregApproved ? CheckCircle2 : Check} label={reregApproved ? `Daftar ulang disetujui ${registration.teamName || registration.participantName}` : `Setujui daftar ulang ${registration.teamName || registration.participantName}`} variant="approve" active={reregApproved} disabled={busy || reregApproved} onClick={() => approveReregistration(registration.id)} />
+              {registration.status === "PENDING" && <IconButton className="registration-card-icon-action" icon={X} label={`Tolak pendaftaran ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => requestRejection("REGISTRATION", registration.id)} />}
+              {registration.status === "APPROVED" && <IconButton className="registration-card-icon-action" icon={reregApproved ? CheckCircle2 : Check} label={reregApproved ? `Daftar ulang disetujui ${registration.teamName || registration.participantName}` : `Setujui daftar ulang ${registration.teamName || registration.participantName}`} variant="approve" active={reregApproved} disabled={busy || reregApproved} onClick={() => approveReregistration(registration.id)} />}
               <IconButton className="registration-card-icon-action" icon={Eye} label={`Lihat detail ${registration.teamName || registration.participantName}`} variant="view" disabled={previewBusy} onClick={() => openPreview(registration)} />
               {onRegistrationDelete && <IconButton className="registration-card-icon-action" icon={Trash2} label={`Hapus pendaftaran ${school} — ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => deleteRegistration(registration)} />}
               {registration.reRegistrationStatus === "PENDING" && <IconButton className="registration-card-icon-action" icon={X} label={`Tolak daftar ulang ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => rejectReregistration(registration.id)} />}
@@ -410,6 +434,48 @@ export default function RegistrationManagement({
       onRejectReregistration={rejectReregistration}
       busy={busy}
     />}
+    {rejectionTarget && <div className="registration-modal-backdrop z-[90]">
+      <form
+        className="registration-detail-modal !h-auto !max-h-[min(90dvh,560px)] !w-[calc(100%-24px)] !max-w-[520px] !overflow-y-auto !p-4 sm:!p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="registration-rejection-title"
+        onSubmit={submitRejection}
+      >
+        <h2 id="registration-rejection-title" className="text-lg font-bold text-slate-900 dark:text-white">
+          {rejectionTarget.type === "REGISTRATION" ? "Tolak Pendaftaran" : "Tolak Berkas Daftar Ulang"}
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          Tuliskan bagian yang harus diperbaiki peserta. Alasan ini akan ditampilkan di halaman peserta.
+        </p>
+        <label className="mt-4 block text-sm font-semibold" htmlFor="registration-rejection-reason">Alasan Penolakan</label>
+        <textarea
+          id="registration-rejection-reason"
+          className="mt-2 min-h-32 w-full resize-y rounded-xl border border-slate-300 bg-white p-3 text-sm leading-relaxed text-slate-900 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 dark:border-white/15 dark:bg-slate-900 dark:text-white"
+          value={rejectionReason}
+          maxLength={1000}
+          minLength={10}
+          required
+          onChange={(event) => { setRejectionReason(event.target.value); setRejectionError(""); }}
+          placeholder="Contoh: Foto pasukan kurang jelas. Mohon unggah ulang foto dengan pencahayaan yang cukup."
+        />
+        <small className="mt-1 block text-right text-xs text-slate-500">{rejectionReason.trim().length}/1000</small>
+        {rejectionError && <p className="mt-2 text-sm text-rose-700 dark:text-rose-300" role="alert">{rejectionError}</p>}
+        <div className="mt-5 flex flex-col-reverse justify-end gap-2 sm:flex-row">
+          <button
+            type="button"
+            className="registration-secondary-button justify-center"
+            disabled={busy}
+            onClick={() => setRejectionTarget(null)}
+          >Batal</button>
+          <button
+            type="submit"
+            className="registration-secondary-button !border-rose-600 !bg-rose-600 !text-white hover:!bg-rose-700 disabled:!opacity-60"
+            disabled={busy || rejectionReason.trim().length < 10}
+          >{busy ? "Menyimpan..." : "Tolak dengan Alasan"}</button>
+        </div>
+      </form>
+    </div>}
   </section>;
 }
 
@@ -442,6 +508,7 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
             <div><dt>Pelatih/Official</dt><dd>{registration.coachName || supportingPeople}{registration.contactWhatsApp ? ` (${registration.contactWhatsApp})` : participant.phone ? ` (${participant.phone})` : ""}</dd></div>
             <div><dt>Status</dt><dd className={registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}>{registrationStatusText(registration.status)}</dd></div>
             <div><dt>Status Upload Berkas</dt><dd>{uploadStatusText(displayedReregistrationStatus)}</dd></div>
+            {registration.status === "REJECTED" && registration.registrationRejectionReason && <div className="col-span-full rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800 dark:border-rose-400/20 dark:bg-rose-400/10 dark:text-rose-200"><dt className="font-semibold">Alasan Penolakan Pendaftaran</dt><dd className="mt-1 whitespace-pre-wrap">{registration.registrationRejectionReason}</dd></div>}
             <div><dt>Nama penanggung jawab</dt><dd>{registration.participantName || "—"}</dd></div>
             <div><dt>Email / WhatsApp</dt><dd>{participant.email || "—"}{participant.phone ? ` / ${participant.phone}` : ""}</dd></div>
             <div><dt>Nomor Tampil</dt><dd>{registration.scoringNumber || "Belum ditentukan"}</dd></div>
@@ -481,7 +548,8 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
         </section>
 
         {reRegistrationRequest && <section className="registration-detail-block">
-          <div className="registration-rereg-title"><h3>Data Daftar Ulang yang Diajukan</h3><span className={`registration-status-badge ${reRegistrationRequest.status === "APPROVED" ? "is-approved" : reRegistrationRequest.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{uploadStatusText(reRegistrationRequest.status)}</span></div>
+          <div className="registration-rereg-title"><h3>{reRegistrationRequest.rejectionType === "REGISTRATION" ? "Dokumen Pendaftaran yang Ditinjau" : "Data Daftar Ulang yang Diajukan"}</h3><span className={`registration-status-badge ${reRegistrationRequest.status === "APPROVED" ? "is-approved" : reRegistrationRequest.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{uploadStatusText(reRegistrationRequest.status)}</span></div>
+          {reRegistrationRequest.status === "REJECTED" && reRegistrationRequest.rejectionReason && <div className="my-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm leading-relaxed text-rose-800 dark:border-rose-400/20 dark:bg-rose-400/10 dark:text-rose-200"><strong>Alasan Penolakan</strong><p className="mt-1 whitespace-pre-wrap">{reRegistrationRequest.rejectionReason}</p></div>}
           {reRegistrationRequest.updatedAt && <p className="registration-update-date">Terakhir diperbarui {new Date(reRegistrationRequest.updatedAt).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })}</p>}
           {reRegistrationRequest.rosterMembers?.length
             ? <div className="registration-rereg-roster">{reRegistrationRequest.rosterMembers.map((member, index) => <article key={member.id || index}>

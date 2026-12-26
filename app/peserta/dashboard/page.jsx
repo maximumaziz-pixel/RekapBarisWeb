@@ -127,6 +127,15 @@ export default function ParticipantDashboardPage() {
                     className="participant-joined-team-avatar"
                   />
                   <strong>{registration.institution || registration.teamName || registration.participantName || 'Nama sekolah belum tersedia'}</strong>
+                  {(registration.status === 'REJECTED' || (registration.status === 'APPROVED' && registration.reRegistrationStatus === 'REJECTED')) && <div className="participant-registration-rejection-alert" role="alert">
+                    <strong>Berkas ditolak — perlu diperbaiki</strong>
+                    <p>{registration.status === 'REJECTED'
+                      ? registration.registrationRejectionReason || 'Admin meminta berkas pendaftaran diperbaiki.'
+                      : registration.reRegistrationRejectionReason || 'Admin meminta berkas daftar ulang diperbaiki.'}</p>
+                    <Link className="participant-registration-reupload-button" href={`/peserta/registrations/${encodeURIComponent(registration.id)}`}>
+                      Upload Ulang Berkas<ArrowRight size={14} />
+                    </Link>
+                  </div>}
                   {registration.checkInQrReady === true && <span className="participant-reregistration-qr">
                     <button
                       className="participant-qr-trigger"

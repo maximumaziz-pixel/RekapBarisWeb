@@ -6,6 +6,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { z } = require("zod");
 const { isReceiptNumberUniqueViolation, nextReceiptNumber } = require("../backend/receipt-number.cjs");
+const {
+  registrationRejection,
+  registrationRosterWithRejection,
+  registrationSnapshotMembers
+} = require("../backend/registration-review.cjs");
 
 const serverSource = fs.readFileSync(path.join(__dirname, "../backend/server.cjs"), "utf8").replace(/\r\n/g, "\n");
 
@@ -21,6 +26,7 @@ function registerStatusRoute(app, dependencies) {
     "app", "requireAuth", "asyncRoute", "parse", "z", "apiError", "isStaffRole",
     "isOrganizerRole", "hasEventStaffPermission", "crypto", "notifyRegistrationStatusNonBlocking",
     "isReceiptNumberUniqueViolation", "nextReceiptNumber",
+    "registrationRejection", "registrationRosterWithRejection", "registrationSnapshotMembers",
     "prisma", "console", declaration
   )(
     app,
@@ -40,7 +46,50 @@ function registerStatusRoute(app, dependencies) {
     () => {},
     isReceiptNumberUniqueViolation,
     nextReceiptNumber,
+    registrationRejection,
+    registrationRosterWithRejection,
+    registrationSnapshotMembers,
     dependencies.prisma,
+    dependencies.console || console
+  );
+}
+
+function registerReregistrationRoute(app, dependencies) {
+  const routePath = "/api/admin/registrations/:id/re-registration";
+  const start = serverSource.indexOf(`app.patch("${routePath}"`);
+  assert.notEqual(start, -1, "re-registration review route exists");
+  const end = serverSource.indexOf("\n}));", start) + 5;
+  assert.ok(end > start, "re-registration review route body is readable");
+  const declaration = serverSource.slice(start, end);
+  const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+  new Function(
+    "app", "requireAuth", "asyncRoute", "parse", "z", "apiError", "isStaffRole",
+    "isOrganizerRole", "hasEventStaffPermission", "participantRegistrationReadiness", "crypto",
+    "prisma", "registrationSnapshotMembers", "registrationRosterWithRejection",
+    "registrationSnapshotFileKeys", "removeRegistrationFiles", "notifyRegistrationStatusNonBlocking",
+    "console", declaration
+  )(
+    app,
+    (req, _res, next) => { req.user = { id: "admin-1", role: "ADMIN" }; next(); },
+    asyncRoute,
+    (schema, value) => {
+      const result = schema.safeParse(value);
+      if (!result.success) throw Object.assign(new Error("Invalid input"), { status: 400 });
+      return result.data;
+    },
+    z,
+    (status, message) => Object.assign(new Error(message), { status }),
+    (role) => role === "ADMIN",
+    () => false,
+    async () => false,
+    () => ({ checkInQrReady: true, missingRequirements: [] }),
+    crypto,
+    dependencies.prisma,
+    registrationSnapshotMembers,
+    registrationRosterWithRejection,
+    () => [],
+    async () => {},
+    (...args) => dependencies.notifications?.push(args),
     dependencies.console || console
   );
 }
@@ -150,6 +199,127 @@ test("registration verification retries a receipt number collision in a fresh tr
   assert.notEqual(transactions[0], transactions[1]);
   const body = await response.json();
   assert.match(body.registration.receiptNumber, /\/000002$/);
+});
+
+test("registration rejection requires a reason and stores it with the submitted roster", async (t) => {
+  const existing = {
+    id: "registration-1",
+    eventId: "event-1",
+    status: "PENDING",
+    registrationFee: 0,
+    paymentProofKey: null,
+    teamLogoKey: "team.jpg",
+    supportingDocumentKey: null,
+    rosterMembers: [{ name: "Peserta", photoKey: "person.jpg", gender: "LAKI_LAKI", position: "PASUKAN" }],
+    reRegistrationRequest: null,
+    receiptNumber: null,
+    receiptVerificationCode: null,
+    payments: [],
+    event: { organizerId: "organizer-1", name: "Event Uji", scoringConfiguration: null }
+  };
+  let savedReview;
+  const prisma = {
+    $transaction: async (callback) => callback({
+      eventRegistration: {
+        findUnique: async () => existing,
+        update: async ({ data }) => ({ ...existing, ...data })
+      },
+      registrationReRegistration: {
+        upsert: async ({ create }) => { savedReview = create; }
+      }
+    })
+  };
+  const app = express();
+  app.use(express.json());
+  registerStatusRoute(app, { prisma });
+  app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
+  const server = app.listen(0);
+  t.after(() => server.close());
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/admin/registrations/registration-1/status`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ status: "REJECTED", reason: "Foto pasukan belum terlihat jelas." })
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(savedReview.status, "REJECTED");
+  assert.deepEqual(registrationRejection(savedReview.roster), {
+    type: "REGISTRATION",
+    reason: "Foto pasukan belum terlihat jelas."
+  });
+  assert.equal(registrationSnapshotMembers(savedReview.roster)[0].name, "Peserta");
+});
+
+test("registration rejection cannot be submitted without a reason", async (t) => {
+  const app = express();
+  app.use(express.json());
+  registerStatusRoute(app, { prisma: {} });
+  app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
+  const server = app.listen(0);
+  t.after(() => server.close());
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/admin/registrations/registration-1/status`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ status: "REJECTED" })
+  });
+
+  assert.equal(response.status, 400);
+});
+
+test("re-registration rejection saves its reason and keeps roster data", async (t) => {
+  const existing = {
+    id: "registration-1",
+    eventId: "event-1",
+    status: "APPROVED",
+    reregisteredAt: null,
+    reRegistrationQrToken: null,
+    event: { organizerId: "organizer-1" },
+    rosterMembers: [],
+    reRegistrationRequest: {
+      id: "request-1",
+      status: "PENDING",
+      roster: [{ name: "Peserta", photoKey: "person.jpg" }],
+      teamLogoKey: "team.jpg",
+      supportingDocumentKey: null
+    }
+  };
+  let savedRequest;
+  const notifications = [];
+  const prisma = {
+    eventRegistration: { findUnique: async () => existing },
+    $transaction: async (callback) => callback({
+      eventRegistration: { update: async () => {} },
+      registrationReRegistration: {
+        update: async ({ data }) => { savedRequest = data; }
+      }
+    })
+  };
+  const app = express();
+  app.use(express.json());
+  registerReregistrationRoute(app, { prisma, notifications });
+  app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
+  const server = app.listen(0);
+  t.after(() => server.close());
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/admin/registrations/registration-1/re-registration`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ status: "REJECTED", reason: "Foto personil belum sesuai ketentuan." })
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(savedRequest.status, "REJECTED");
+  assert.deepEqual(registrationRejection(savedRequest.roster), {
+    type: "REREGISTRATION",
+    reason: "Foto personil belum sesuai ketentuan."
+  });
+  assert.equal(registrationSnapshotMembers(savedRequest.roster)[0].name, "Peserta");
+  assert.deepEqual(notifications[0][2], {
+    reRegistration: true,
+    reason: "Foto personil belum sesuai ketentuan."
+  });
 });
 
 test("registration verification logs unexpected transaction errors before returning a server error", async (t) => {

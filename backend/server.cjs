@@ -20,6 +20,11 @@ const { PDFDocument, rgb, StandardFonts } = require("pdf-lib");
 const { createPrismaAdapter } = require("./prisma-adapter.cjs");
 const { createReadRetryExtension } = require("./prisma-retry.cjs");
 const { participantRegistrationReadiness } = require("./participant-qr-readiness.cjs");
+const {
+  registrationRejection,
+  registrationRosterWithRejection,
+  registrationSnapshotMembers
+} = require("./registration-review.cjs");
 const { isReceiptNumberUniqueViolation, nextReceiptNumber } = require("./receipt-number.cjs");
 const { z } = require("zod");
 const QRCode = require("qrcode");
@@ -1462,6 +1467,7 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
       scoringTierId: true,
       scoringNumber: true,
       registrationFee: true,
+      paymentProofKey: true,
       receiptNumber: true,
       receiptIssuedAt: true,
       teamLogoKey: true,
@@ -1487,10 +1493,10 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
         },
         orderBy: { createdAt: "asc" }
       },
-      reRegistrationRequest: { select: { status: true, updatedAt: true } }
+      reRegistrationRequest: { select: { status: true, updatedAt: true, roster: true } }
     }
   });
-  const result = registrations.map(({ event, ...registration }) => {
+  const result = registrations.map(({ event, paymentProofKey, reRegistrationRequest, ...registration }) => {
     const configuration = event.scoringConfiguration || event.scoringFormat?.configuration;
     const eventDetails = configuration?.eventDetails && typeof configuration.eventDetails === "object"
       ? configuration.eventDetails
@@ -1505,7 +1511,8 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
     }));
     const reRegistrationStatus = registration.reregisteredAt
       ? "APPROVED"
-      : registration.reRegistrationRequest?.status || null;
+      : registration.status === "APPROVED" ? reRegistrationRequest?.status || null : null;
+    const rejection = registrationRejection(reRegistrationRequest?.roster);
     const readiness = participantRegistrationReadiness({
       registrationStatus: registration.status,
       reRegistrationStatus,
@@ -1515,6 +1522,7 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
     const rosterMembers = registration.rosterMembers.map(({ photoKey, ...member }) => member);
     return {
       ...registration,
+      hasPaymentProof: Boolean(paymentProofKey),
       profilePhotoUrl: registration.user?.avatarUrl || registration.user?.image || "",
       teamLogoUrl: registration.teamLogoKey
         ? `/api/events/${encodeURIComponent(event.id)}/participants/${encodeURIComponent(registration.id)}/logo`
@@ -1523,6 +1531,8 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
       reRegistrationQrToken: readiness.checkInQrReady ? registration.reRegistrationQrToken : null,
       ...readiness,
       reRegistrationStatus,
+      registrationRejectionReason: rejection?.type === "REGISTRATION" ? rejection.reason : null,
+      reRegistrationRejectionReason: rejection?.type === "REREGISTRATION" ? rejection.reason : null,
       event: {
         id: event.id,
         name: event.name,
@@ -1746,7 +1756,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
             select: { id: true, name: true, gender: true, position: true, photoKey: true, createdAt: true, updatedAt: true },
             orderBy: { createdAt: "asc" }
           },
-          reRegistrationRequest: { select: { status: true } },
+          reRegistrationRequest: { select: { status: true, roster: true } },
           user: { select: { institution: true, image: true, avatarUrl: true } },
           event: { select: {
             id: true,
@@ -1811,7 +1821,10 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
     const participantRegistrations = registrations.map((registration) => {
       const { scoringConfiguration, scoringFormat, ...event } = registration.event;
       const { paymentProofKey, reRegistrationRequest, ...registrationData } = registration;
-      const reRegistrationStatus = registration.reregisteredAt ? "APPROVED" : reRegistrationRequest?.status || "";
+      const reRegistrationStatus = registration.reregisteredAt
+        ? "APPROVED"
+        : registration.status === "APPROVED" ? reRegistrationRequest?.status || "" : "";
+      const rejection = registrationRejection(reRegistrationRequest?.roster);
       const readiness = participantRegistrationReadiness({
         registrationStatus: registration.status,
         reRegistrationStatus,
@@ -1837,6 +1850,8 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
         tierName: tier?.name || "Tingkat 1",
         tierSystem: tier?.system || "REGULAR",
         reRegistrationStatus,
+        registrationRejectionReason: rejection?.type === "REGISTRATION" ? rejection.reason : null,
+        reRegistrationRejectionReason: rejection?.type === "REREGISTRATION" ? rejection.reason : null,
         hasPaymentProof: Boolean(paymentProofKey),
         assessment: assessmentByRegistration.get(registration.id) || null,
         event: {
@@ -3827,12 +3842,26 @@ function registrationRosterFilePath(key) {
 }
 
 function registrationSnapshotFileKeys(snapshot) {
-  const roster = Array.isArray(snapshot.roster) ? snapshot.roster : [];
+  const roster = registrationSnapshotMembers(snapshot.roster);
   return [
     snapshot.teamLogoKey,
     snapshot.supportingDocumentKey,
     ...roster.map((member) => member?.photoKey)
   ].filter((key) => typeof key === "string" && key);
+}
+
+async function removeRegistrationFiles(keys) {
+  await Promise.all(keys.map(async (key) => {
+    const filePath = registrationRosterFilePath(key);
+    if (!filePath) return;
+    try {
+      await fs.unlink(filePath);
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        console.error("Could not remove replaced registration file:", error.message);
+      }
+    }
+  }));
 }
 
 app.get("/api/events/:eventId/participants/:registrationId/logo", publicLimiter, asyncRoute(async (req, res) => {
@@ -3894,12 +3923,15 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
     select: {
       id: true,
       status: true,
+      registrationFee: true,
+      paymentProofKey: true,
       teamLogoKey: true,
       supportingDocumentKey: true
     }
   });
   if (!registration) throw apiError(404, "Pendaftaran tidak ditemukan.");
-  if (registration.status !== "APPROVED") {
+  const registrationResubmission = registration.status === "REJECTED";
+  if (registration.status !== "APPROVED" && !registrationResubmission) {
     throw apiError(409, "Daftar ulang personil dapat dilakukan setelah pendaftaran disetujui.");
   }
 
@@ -3933,14 +3965,22 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
   }
   const teamLogo = filesByField.get("teamLogo");
   const supportingDocument = filesByField.get("supportingDocument");
+  const paymentProof = filesByField.get("paymentProof");
+  if (paymentProof && !registrationResubmission) {
+    throw apiError(400, "Bukti pembayaran hanya dapat diganti saat mengajukan ulang pendaftaran yang ditolak.");
+  }
   if (!registration.teamLogoKey && !teamLogo) throw apiError(400, "Logo atau foto pasukan wajib diunggah.");
+  if (registrationResubmission && registration.registrationFee > 0
+    && !registration.paymentProofKey && !paymentProof) {
+    throw apiError(400, "Unggah bukti pembayaran sebelum mengajukan ulang pendaftaran.");
+  }
   if (teamLogo && (teamLogo.size < 1 || teamLogo.size > 3 * 1024 * 1024)) {
     throw apiError(413, "Logo pasukan harus JPEG, PNG, atau WebP dengan ukuran maksimal 3 MB.");
   }
   if (supportingDocument && (supportingDocument.size < 1 || supportingDocument.size > 5 * 1024 * 1024)) {
     throw apiError(413, "Dokumen pendukung maksimal 5 MB.");
   }
-  const acceptedFileFields = new Set(["teamLogo", "supportingDocument"]);
+  const acceptedFileFields = new Set(["teamLogo", "supportingDocument", ...(registrationResubmission ? ["paymentProof"] : [])]);
   const filesByIndex = new Map();
   for (const file of uploadedFiles) {
     if (file.fieldname === "teamLogo") {
@@ -3954,6 +3994,12 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
       if (!["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.mimetype)
         || !validRegistrationFile(file.buffer, file.mimetype)) {
         throw apiError(415, "Dokumen pendukung harus berupa JPEG, PNG, WebP, atau PDF yang valid.");
+      }
+      continue;
+    }
+    if (file.fieldname === "paymentProof") {
+      if (file.size < 1 || file.size > 5 * 1024 * 1024 || !validRegistrationFile(file.buffer, file.mimetype)) {
+        throw apiError(415, "Bukti pembayaran harus berupa JPEG, PNG, WebP, atau PDF yang valid dengan ukuran maksimal 5 MB.");
       }
       continue;
     }
@@ -3975,7 +4021,7 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
 
   const existing = await prisma.registrationMember.findMany({
     where: { registrationId: registration.id },
-    select: { id: true, photoKey: true, nisn: true }
+    select: { id: true, name: true, photoKey: true, nisn: true, gender: true, position: true }
   });
   const previousRequest = await prisma.registrationReRegistration.findUnique({
     where: { registrationId: registration.id }
@@ -3987,6 +4033,8 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
   }
 
   const storedFiles = [];
+  let newPaymentProofKey = registration.paymentProofKey;
+  let newPaymentProofPath = null;
   let committed = false;
   try {
     const saveFile = async (file) => {
@@ -3998,6 +4046,14 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
       storedFiles.push({ key, path: filePath });
       return key;
     };
+    if (paymentProof) {
+      const extension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" }[paymentProof.mimetype];
+      newPaymentProofKey = `${crypto.randomUUID()}.${extension}`;
+      newPaymentProofPath = path.join(privateUploadPath, "registration-proofs", newPaymentProofKey);
+      await fs.mkdir(path.dirname(newPaymentProofPath), { recursive: true });
+      await fs.writeFile(newPaymentProofPath, paymentProof.buffer, { flag: "wx", mode: 0o600 });
+      storedFiles.push({ key: newPaymentProofKey, path: newPaymentProofPath });
+    }
     const teamLogoKey = teamLogo ? await saveFile(teamLogo) : registration.teamLogoKey;
     const supportingDocumentKey = supportingDocument ? await saveFile(supportingDocument) : registration.supportingDocumentKey;
     const updates = [];
@@ -4022,41 +4078,68 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
     const roster = updates.map(({ name, gender, position, nisn, photoKey }) => ({
       name, gender, position, nisn, photoKey
     }));
+    const snapshotRoster = registrationRosterWithRejection(roster, previousRequest?.roster);
+    const previousKeys = [
+      registration.teamLogoKey,
+      registration.supportingDocumentKey,
+      ...existing.map((member) => member.photoKey),
+      ...(previousRequest ? registrationSnapshotFileKeys(previousRequest) : [])
+    ].filter(Boolean);
     await prisma.$transaction([
       prisma.registrationReRegistration.upsert({
         where: { registrationId: registration.id },
         create: {
           registrationId: registration.id,
-          status: "PENDING",
-          roster,
+          status: registrationResubmission ? "REJECTED" : "PENDING",
+          roster: snapshotRoster,
           teamLogoKey,
           supportingDocumentKey
         },
         update: {
-          status: "PENDING",
-          roster,
+          ...(registrationResubmission ? {} : { status: "PENDING", reviewedAt: null }),
+          roster: snapshotRoster,
           teamLogoKey,
-          supportingDocumentKey,
-          reviewedAt: null
+          supportingDocumentKey
         }
       }),
-      prisma.eventRegistration.update({
-        where: { id: registration.id },
-        data: { reregisteredAt: null }
-      })
+      ...(registrationResubmission ? [
+        prisma.registrationMember.deleteMany({ where: { registrationId: registration.id } }),
+        prisma.registrationMember.createMany({
+          data: updates.map((member) => ({ ...member, registrationId: registration.id }))
+        }),
+        prisma.eventRegistration.update({
+          where: { id: registration.id },
+          data: {
+            status: "PENDING",
+            teamLogoKey,
+            supportingDocumentKey,
+            paymentProofKey: newPaymentProofKey,
+            reregisteredAt: null
+          }
+        })
+      ] : [
+        prisma.eventRegistration.update({
+          where: { id: registration.id },
+          data: { reregisteredAt: null }
+        })
+      ])
     ]);
     committed = true;
 
     const savedKeys = new Set(registrationSnapshotFileKeys({ teamLogoKey, supportingDocumentKey, roster }));
-    const removedKeys = previousRequest
-      ? registrationSnapshotFileKeys(previousRequest).filter((key) => !savedKeys.has(key))
-      : [];
+    const removedKeys = previousKeys.filter((key) => !savedKeys.has(key));
     await Promise.all(removedKeys.map(async (key) => {
       const filePath = registrationRosterFilePath(key);
       if (filePath) await fs.unlink(filePath).catch((error) => {
         if (error.code !== "ENOENT") console.error("Could not remove replaced registration file:", error.message);
       });
     }));
+    if (paymentProof && registration.paymentProofKey) {
+      const previousProofPath = path.join(privateUploadPath, "registration-proofs", registration.paymentProofKey);
+      await fs.unlink(previousProofPath).catch((cleanupError) => {
+        if (cleanupError.code !== "ENOENT") console.error("Could not remove replaced registration payment proof:", cleanupError.message);
+      });
+    }
 
     const rosterMembers = await prisma.registrationMember.findMany({
       where: { registrationId: registration.id },
@@ -4064,10 +4147,14 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
       orderBy: { createdAt: "asc" }
     });
     res.json({
-      message: "Pengajuan daftar ulang berhasil dikirim dan menunggu persetujuan penyelenggara/Admin.",
-      reRegistrationStatus: "PENDING",
+      message: registrationResubmission
+        ? "Pendaftaran yang diperbaiki berhasil diajukan kembali dan menunggu verifikasi Admin/penyelenggara."
+        : "Pengajuan daftar ulang berhasil dikirim dan menunggu persetujuan penyelenggara/Admin.",
+      reRegistrationStatus: registrationResubmission ? null : "PENDING",
+      registrationStatus: registrationResubmission ? "PENDING" : "APPROVED",
       teamLogoKey,
       supportingDocumentKey,
+      hasPaymentProof: Boolean(newPaymentProofKey),
       rosterMembers
     });
   } catch (error) {
@@ -5592,6 +5679,11 @@ function sendWhatsAppNonBlocking(label, delivery) {
 }
 
 function notifyRegistrationStatusNonBlocking(registrationId, status, reRegistration = false) {
+  let rejectionReason = "";
+  if (typeof reRegistration === "object" && reRegistration) {
+    rejectionReason = reRegistration.reason || "";
+    reRegistration = Boolean(reRegistration.reRegistration);
+  }
   sendWhatsAppNonBlocking(reRegistration ? "re-registration" : "registration", async () => {
     const registration = await prisma.eventRegistration.findUnique({
       where: { id: registrationId },
@@ -5605,14 +5697,15 @@ function notifyRegistrationStatusNonBlocking(registrationId, status, reRegistrat
     });
     const phone = registration?.contactWhatsApp || registration?.user?.phone;
     if (!phone) return;
+    const statusLabel = reRegistration
+      ? status === "APPROVED" ? "Daftar ulang terverifikasi — siap daftar ulang" : "Pengajuan daftar ulang ditolak"
+      : status === "APPROVED" ? "Terverifikasi" : "Pendaftaran ditolak";
     await sendRegistrationStatusWhatsApp({
       phone,
       name: registration.user?.name || registration.participantName,
       eventName: registration.event.name,
       teamName: registration.teamName || registration.participantName,
-      status: reRegistration
-        ? status === "APPROVED" ? "Daftar ulang terverifikasi — siap daftar ulang" : "Pengajuan daftar ulang ditolak"
-        : status === "APPROVED" ? "Terverifikasi" : "Pendaftaran ditolak"
+      status: rejectionReason ? `${statusLabel}\nAlasan: ${rejectionReason}` : statusLabel
     });
   });
 }
@@ -7925,7 +8018,7 @@ app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req
       createdAt: true,
       user: { select: { name: true, email: true, phone: true, institution: true, eventName: true, avatarUrl: true, image: true } },
       rosterMembers: { select: { id: true } },
-      reRegistrationRequest: { select: { status: true, updatedAt: true } }
+      reRegistrationRequest: { select: { status: true, updatedAt: true, roster: true } }
     }
   });
   const tierNames = new Map((event.scoringConfiguration?.tiers || []).map((tier) => [tier.id, tier.name]));
@@ -7951,7 +8044,15 @@ app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req
     hasPaymentProof: Boolean(paymentProofKey),
     teamLogoUrl: teamLogoKey ? `/api/admin/registrations/${encodeURIComponent(registration.id)}/files/${encodeURIComponent(teamLogoKey)}` : "",
     rosterCount: rosterMembers.length,
-    reRegistrationStatus: registration.reregisteredAt ? "APPROVED" : reRegistrationRequest?.status || null,
+    reRegistrationStatus: registration.reregisteredAt
+      ? "APPROVED"
+      : registration.status === "APPROVED" ? reRegistrationRequest?.status || null : null,
+    registrationRejectionReason: registrationRejection(reRegistrationRequest?.roster)?.type === "REGISTRATION"
+      ? registrationRejection(reRegistrationRequest.roster).reason
+      : null,
+    reRegistrationRejectionReason: registrationRejection(reRegistrationRequest?.roster)?.type === "REREGISTRATION"
+      ? registrationRejection(reRegistrationRequest.roster).reason
+      : null,
     reRegistrationScannedAt: registration.reRegistrationScannedAt
   })) });
 }));
@@ -7992,9 +8093,13 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
   const request = reRegistrationRequest && {
     status: reRegistrationRequest.status,
     updatedAt: reRegistrationRequest.updatedAt,
+    rejectionReason: registrationRejection(reRegistrationRequest.roster)?.type === "REREGISTRATION"
+      ? registrationRejection(reRegistrationRequest.roster).reason
+      : null,
+    rejectionType: registrationRejection(reRegistrationRequest.roster)?.type || null,
     teamLogoUrl: fileUrl(reRegistrationRequest.teamLogoKey),
     supportingDocumentUrl: fileUrl(reRegistrationRequest.supportingDocumentKey),
-    rosterMembers: (Array.isArray(reRegistrationRequest.roster) ? reRegistrationRequest.roster : []).map((member, index) => ({
+    rosterMembers: registrationSnapshotMembers(reRegistrationRequest.roster).map((member, index) => ({
       id: `${reRegistrationRequest.id}-${index}`,
       name: member.name,
       gender: member.gender,
@@ -8007,6 +8112,9 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
   res.json({
     registration: {
       ...registrationDetails,
+      registrationRejectionReason: registrationRejection(reRegistrationRequest?.roster)?.type === "REGISTRATION"
+        ? registrationRejection(reRegistrationRequest.roster).reason
+        : null,
       competitionDate: formatDateDdMmYyyy(
         (scoringConfiguration?.eventDetails?.registrationTiers || []).find((tier) => tier.id === registration.scoringTierId)?.competitionDate
       ) || "",
@@ -8073,9 +8181,7 @@ app.get("/api/admin/registrations/:id/files/:key", requireAuth, asyncRoute(async
     && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, registration.event.id, ["registrations"]))) {
     throw apiError(403, "Anda tidak memiliki akses untuk melihat berkas pendaftaran ini.");
   }
-  const requestRoster = Array.isArray(registration.reRegistrationRequest?.roster)
-    ? registration.reRegistrationRequest.roster
-    : [];
+  const requestRoster = registrationSnapshotMembers(registration.reRegistrationRequest?.roster);
   const keys = [
     registration.teamLogoKey,
     registration.supportingDocumentKey,
@@ -8725,9 +8831,7 @@ app.delete("/api/admin/registrations/:id", requireAuth, asyncRoute(async (req, r
         throw apiError(409, "Pendaftaran memiliki rekaman catatan suara juri yang harus dipertahankan; peserta tidak dihapus.");
       }
 
-      const reRegistrationRoster = Array.isArray(registration.reRegistrationRequest?.roster)
-        ? registration.reRegistrationRequest.roster
-        : [];
+      const reRegistrationRoster = registrationSnapshotMembers(registration.reRegistrationRequest?.roster);
       fileKeys = [
         registration.teamLogoKey,
         registration.supportingDocumentKey,
@@ -8788,7 +8892,13 @@ app.delete("/api/admin/registrations/:id", requireAuth, asyncRoute(async (req, r
 }));
 
 app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (req, res) => {
-  const input = parse(z.object({ status: z.enum(["APPROVED", "REJECTED"]) }), req.body);
+  const input = parse(z.object({
+    status: z.enum(["APPROVED", "REJECTED"]),
+    reason: z.string().trim().min(10, "Alasan penolakan minimal 10 karakter.").max(1000).optional()
+  }).refine((value) => value.status !== "REJECTED" || Boolean(value.reason), {
+    path: ["reason"],
+    message: "Alasan penolakan wajib diisi."
+  }), req.body);
   let registration;
   let statusChanged = false;
   try {
@@ -8803,6 +8913,10 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
               status: true,
               registrationFee: true,
               paymentProofKey: true,
+              teamLogoKey: true,
+              supportingDocumentKey: true,
+              rosterMembers: { select: { name: true, nisn: true, gender: true, position: true, photoKey: true } },
+              reRegistrationRequest: { select: { id: true, status: true, roster: true } },
               receiptNumber: true,
               receiptVerificationCode: true,
               payments: { select: { status: true } },
@@ -8844,10 +8958,42 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
             );
           }
           const receiptCode = existing.receiptVerificationCode || crypto.randomBytes(18).toString("hex");
+          if (input.status === "REJECTED") {
+            const members = existing.reRegistrationRequest
+              ? registrationSnapshotMembers(existing.reRegistrationRequest.roster)
+              : existing.rosterMembers;
+            const reviewRoster = registrationRosterWithRejection(
+              members,
+              existing.reRegistrationRequest?.roster,
+              { type: "REGISTRATION", reason: input.reason }
+            );
+            await tx.registrationReRegistration.upsert({
+              where: { registrationId: existing.id },
+              create: {
+                registrationId: existing.id,
+                status: "REJECTED",
+                roster: reviewRoster,
+                teamLogoKey: existing.teamLogoKey || "",
+                supportingDocumentKey: existing.supportingDocumentKey
+              },
+              update: {
+                status: "REJECTED",
+                roster: reviewRoster,
+                teamLogoKey: existing.teamLogoKey || "",
+                supportingDocumentKey: existing.supportingDocumentKey,
+                reviewedAt: new Date()
+              }
+            });
+          } else if (registrationRejection(existing.reRegistrationRequest?.roster)?.type === "REGISTRATION") {
+            await tx.registrationReRegistration.delete({
+              where: { registrationId: existing.id }
+            });
+          }
           return tx.eventRegistration.update({
             where: { id: existing.id },
             data: {
               status: input.status,
+              ...(input.status === "REJECTED" ? { reregisteredAt: null } : {}),
               ...(receiptNumber ? {
                 receiptNumber,
                 receiptVerificationCode: receiptCode,
@@ -8867,7 +9013,12 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
     if (error.code === "P2034") throw apiError(409, "Kuota event sedang diperbarui oleh proses lain. Muat ulang pendaftar lalu coba kembali.");
     throw error;
   }
-  if (statusChanged) notifyRegistrationStatusNonBlocking(registration.id, input.status);
+  if (statusChanged || input.reason) {
+    notifyRegistrationStatusNonBlocking(registration.id, input.status, {
+      reason: input.reason,
+      reRegistration: false
+    });
+  }
   res.json({ registration });
 }));
 
@@ -8931,7 +9082,13 @@ app.get("/api/receipts/verify/:code", publicLimiter, asyncRoute(async (req, res)
 }));
 
 app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRoute(async (req, res) => {
-  const input = parse(z.object({ status: z.enum(["APPROVED", "REJECTED"]) }), req.body);
+  const input = parse(z.object({
+    status: z.enum(["APPROVED", "REJECTED"]),
+    reason: z.string().trim().min(10, "Alasan penolakan minimal 10 karakter.").max(1000).optional()
+  }).refine((value) => value.status !== "REJECTED" || Boolean(value.reason), {
+    path: ["reason"],
+    message: "Alasan penolakan wajib diisi."
+  }), req.body);
   const existing = await prisma.eventRegistration.findUnique({
     where: { id: req.params.id },
     include: {
@@ -8984,7 +9141,7 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
   try {
     await prisma.$transaction(async (tx) => {
       if (input.status === "APPROVED") {
-        const members = Array.isArray(request.roster) ? request.roster : [];
+        const members = registrationSnapshotMembers(request.roster);
         if (members.length < 1 || members.length > 30 || members.some((member) => (
           !member || typeof member.name !== "string" || member.name.trim().length < 2
           || member.name.trim().length > 120 || !["LAKI_LAKI", "PEREMPUAN"].includes(member.gender)
@@ -9032,7 +9189,17 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
       }
       await tx.registrationReRegistration.update({
         where: { id: request.id },
-        data: { status: input.status, reviewedAt: new Date() }
+        data: {
+          status: input.status,
+          reviewedAt: new Date(),
+          roster: input.status === "REJECTED"
+            ? registrationRosterWithRejection(
+              registrationSnapshotMembers(request.roster),
+              request.roster,
+              { type: "REREGISTRATION", reason: input.reason }
+            )
+            : registrationSnapshotMembers(request.roster)
+        }
       });
     }, { isolationLevel: "Serializable" });
   } catch (error) {
@@ -9043,7 +9210,10 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
   if (input.status === "APPROVED") {
     await removeRegistrationFiles(previousKeys.filter((key) => !nextKeys.includes(key)));
   }
-  notifyRegistrationStatusNonBlocking(existing.id, input.status, true);
+  notifyRegistrationStatusNonBlocking(existing.id, input.status, {
+    reRegistration: true,
+    reason: input.reason
+  });
   res.json({ reRegistrationStatus: input.status, reregisteredAt: input.status === "APPROVED" ? new Date() : null });
 }));
 

@@ -51,6 +51,11 @@ export default function ParticipantRegistrationDetailPage() {
   }, [loadRegistration]);
 
   const reRegistrationStatus = registration?.reRegistrationStatus;
+  const registrationRejected = registration?.status === 'REJECTED';
+  const reRegistrationRejected = registration?.status === 'APPROVED' && reRegistrationStatus === 'REJECTED';
+  const rejectionReason = registrationRejected
+    ? registration?.registrationRejectionReason
+    : registration?.reRegistrationRejectionReason;
 
   return <section className="participant-page participant-registration-detail-page">
     <Link className="participant-registration-back-link" href="/peserta/registrations">
@@ -76,12 +81,20 @@ export default function ParticipantRegistrationDetailPage() {
                 Status daftar ulang: {reRegistrationStatusLabels[reRegistrationStatus] || reRegistrationStatus}
               </span>}
             </header>
-            {registration.status === 'APPROVED'
+            {(registrationRejected || reRegistrationRejected) && <div className="my-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-900 shadow-sm dark:border-rose-400/20 dark:bg-rose-400/10 dark:text-rose-100 sm:p-5" role="alert">
+              <strong className="block text-sm sm:text-base">Berkas ditolak — perlu diperbaiki</strong>
+              <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">{rejectionReason || 'Admin meminta berkas diperbaiki. Silakan periksa dan unggah ulang berkas yang sesuai.'}</p>
+              <p className="mt-2 text-xs leading-relaxed text-rose-800/80 dark:text-rose-100/80">Perbaiki file atau data personil yang diminta, lalu simpan untuk mengajukan kembali.</p>
+            </div>}
+            {registration.status === 'APPROVED' || registrationRejected
               ? <ParticipantRosterEditor
                 key={registration.id}
                 registrationId={registration.id}
                 teamLogoKey={registration.teamLogoKey || ''}
                 supportingDocumentKey={registration.supportingDocumentKey || ''}
+                paymentProofAvailable={registration.hasPaymentProof}
+                registrationFee={registration.registrationFee || 0}
+                allowPaymentProofUpload={registrationRejected}
                 members={registration.rosterMembers || []}
                 onSaved={() => loadRegistration({ showLoading: false })}
               />

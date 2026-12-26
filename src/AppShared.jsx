@@ -1239,12 +1239,18 @@ function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh, i
     ...(permissions.has("ticket-scanner") ? ["ticket"] : [])
   ];
   const loadParticipants = (eventId) => api(`/admin/events/${encodeURIComponent(eventId)}/participants`);
-  const updateRegistrationStatus = async (id, status) => {
-    await api(`/admin/registrations/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+  const updateRegistrationStatus = async (id, status, reason) => {
+    await api(`/admin/registrations/${encodeURIComponent(id)}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
+    });
     await onRefresh?.();
   };
-  const updateReregistrationStatus = async (id, status) => {
-    await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, { method: "PATCH", body: JSON.stringify({ status }) });
+  const updateReregistrationStatus = async (id, status, reason) => {
+    await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, {
+      method: "PATCH",
+      body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
+    });
     await onRefresh?.();
   };
   const loadPreview = (id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`);
@@ -1355,10 +1361,10 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
       const result = await api(`/admin/events/${encodeURIComponent(eventId)}/participants`);
       return result;
     };
-    const updateRegistrationStatus = async (registrationId, status) => {
+    const updateRegistrationStatus = async (registrationId, status, reason) => {
       await api(`/admin/registrations/${encodeURIComponent(registrationId)}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ status })
+        body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
       });
       await onRefresh();
     };
@@ -1369,10 +1375,10 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
       });
       await onRefresh();
     };
-    const updateRegistrationReRegistrationStatus = async (registrationId, status) => {
+    const updateRegistrationReRegistrationStatus = async (registrationId, status, reason) => {
       await api(`/admin/registrations/${encodeURIComponent(registrationId)}/re-registration`, {
         method: "PATCH",
-        body: JSON.stringify({ status })
+        body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
       });
       await onRefresh();
     };
@@ -2666,12 +2672,18 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
           key="admin-registrations"
           events={data.events}
           onLoadParticipants={loadEventParticipants}
-          onRegistrationStatus={async (id, status) => {
-            await api(`/admin/registrations/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+          onRegistrationStatus={async (id, status, reason) => {
+            await api(`/admin/registrations/${encodeURIComponent(id)}/status`, {
+              method: "PATCH",
+              body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
+            });
             await onRefresh?.();
           }}
-          onRegistrationReRegistrationStatus={async (id, status) => {
-            await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, { method: "PATCH", body: JSON.stringify({ status }) });
+          onRegistrationReRegistrationStatus={async (id, status, reason) => {
+            await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, {
+              method: "PATCH",
+              body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
+            });
             await onRefresh?.();
           }}
           onRegistrationDelete={async (id) => {
@@ -2714,11 +2726,17 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
           onEventStatus={onEventStatus}
           onLoadParticipants={loadEventParticipants}
           onLoadRegistrationPreview={(id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`)}
-          onRegistrationStatus={async (id, status) => {
-            await api(`/admin/registrations/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+          onRegistrationStatus={async (id, status, reason) => {
+            await api(`/admin/registrations/${encodeURIComponent(id)}/status`, {
+              method: "PATCH",
+              body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
+            });
           }}
-          onRegistrationReRegistrationStatus={async (id, status) => {
-            await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, { method: "PATCH", body: JSON.stringify({ status }) });
+          onRegistrationReRegistrationStatus={async (id, status, reason) => {
+            await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, {
+              method: "PATCH",
+              body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
+            });
           }}
           onRegistrationTierChange={async (eventId, registrationId, tierId) => {
             await api(`/admin/scoring/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(registrationId)}/tier`, { method: "PATCH", body: JSON.stringify({ tierId }) });

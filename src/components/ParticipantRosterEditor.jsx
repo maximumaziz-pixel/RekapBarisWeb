@@ -17,6 +17,9 @@ export default function ParticipantRosterEditor({
   registrationId,
   teamLogoKey = "",
   supportingDocumentKey = "",
+  paymentProofAvailable = false,
+  registrationFee = 0,
+  allowPaymentProofUpload = false,
   members = [],
   onSaved
 }) {
@@ -32,6 +35,7 @@ export default function ParticipantRosterEditor({
   })));
   const [teamLogo, setTeamLogo] = useState(null);
   const [supportingDocument, setSupportingDocument] = useState(null);
+  const [paymentProof, setPaymentProof] = useState(null);
   const [savedTeamLogoKey, setSavedTeamLogoKey] = useState(teamLogoKey);
   const [savedSupportingDocumentKey, setSavedSupportingDocumentKey] = useState(supportingDocumentKey);
   const [error, setError] = useState("");
@@ -87,6 +91,10 @@ export default function ParticipantRosterEditor({
       setError("Logo atau foto pasukan wajib diunggah.");
       return;
     }
+    if (allowPaymentProofUpload && registrationFee > 0 && !paymentProofAvailable && !paymentProof) {
+      setError("Unggah bukti pembayaran untuk mengajukan ulang pendaftaran.");
+      return;
+    }
 
     const formData = new FormData();
     formData.set("members", JSON.stringify(roster.map(({ id, name, nisn, gender, position }) => ({
@@ -106,6 +114,11 @@ export default function ParticipantRosterEditor({
         formData.set("supportingDocument", await compressImageFile(supportingDocument));
       } else if (supportingDocument) {
         formData.set("supportingDocument", supportingDocument);
+      }
+      if (paymentProof?.type.startsWith("image/")) {
+        formData.set("paymentProof", await compressImageFile(paymentProof));
+      } else if (paymentProof) {
+        formData.set("paymentProof", paymentProof);
       }
       const response = await fetch(`/api/participant/registrations/${encodeURIComponent(registrationId)}/roster`, {
         method: "POST",
@@ -132,6 +145,7 @@ export default function ParticipantRosterEditor({
       }
       setTeamLogo(null);
       setSupportingDocument(null);
+      setPaymentProof(null);
       await onSaved?.();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Data personil tidak dapat disimpan.");
@@ -143,6 +157,24 @@ export default function ParticipantRosterEditor({
   return <form className="participant-roster-editor" onSubmit={saveRoster}>
     {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
     {notice && <div className="form-alert form-alert-success" role="status">{notice}</div>}
+    {allowPaymentProofUpload && <section className="participant-roster-document-section">
+      <div className="participant-roster-section-heading"><span>!</span><div><h3>Perbaiki Bukti Pembayaran</h3><p>Pilih file baru bila bukti sebelumnya perlu diperbaiki.</p></div></div>
+      <label className="participant-roster-identity-field participant-roster-document">
+        Bukti pembayaran {registrationFee > 0 && !paymentProofAvailable && <strong>*</strong>}
+        <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => {
+          const file = event.target.files?.[0] || null;
+          if (file && (file.size > 5 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.type))) {
+            event.target.value = "";
+            setPaymentProof(null);
+            setError("Bukti pembayaran harus JPEG, PNG, WebP, atau PDF dengan ukuran maksimal 5 MB.");
+            return;
+          }
+          setPaymentProof(file);
+          setError("");
+        }} />
+        <small>{paymentProof?.name || (paymentProofAvailable ? "Bukti pembayaran tersimpan · pilih file untuk mengganti" : "JPG, PNG, WebP, atau PDF · maks. 5 MB")}</small>
+      </label>
+    </section>}
     <section className="participant-roster-identity">
       <div className="participant-roster-section-heading"><span>1</span><div><h3>Upload Logo / Foto Pasukan</h3><p>Gunakan gambar yang jelas untuk identitas tim.</p></div></div>
       <div className="participant-roster-identity-grid">

@@ -1285,6 +1285,11 @@ a.bg-brand-blue:hover,
 .participant-registration-message { display: flex; align-items: center; gap: 9px; width: 100%; margin: 8px 0 0; padding: 12px; color: #8c4a4b; background: #fff4f4; border: 1px solid #f6caca; border-radius: 9px; font-size: 11.8px; }
 .participant-registration-message.is-approved { color: #075c47; background: #f0fcf6; border-color: #9be9c7; }
 .participant-registration-actions { display: flex; gap: 8px; padding: 11px 18px; background: rgb(248 250 252 / .72); border-top: 1px solid rgb(226 232 240 / .85); }
+.participant-registration-rejection-alert { display: grid; min-width: 0; gap: 6px; margin: 10px 14px 0; padding: 12px; color: #8f2930; background: #fff2f2; border: 1px solid #f2c4c6; border-radius: 10px; font-size: 12px; line-height: 1.55; }
+.participant-registration-rejection-alert p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.participant-registration-reupload-button { display: inline-flex; width: fit-content; min-height: 40px; align-items: center; justify-content: center; gap: 7px; margin-top: 3px; padding: 8px 12px; color: #fff; background: #b4232d; border-radius: 8px; font-size: 12px; font-weight: 750; text-decoration: none; }
+.participant-registration-reupload-button:hover { background: #941b24; }
+.participant-dashboard-page .participant-registration-rejection-alert { grid-column: 1 / -1; margin: 0; }
 .participant-registration-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 17px 18px; border-top: 1px solid rgb(226 232 240 / .85); }
 .participant-registration-details > div { display: grid; gap: 4px; }
 .participant-registration-details span { color: #7e8795; font-size: 11px; }
@@ -1305,6 +1310,7 @@ a.bg-brand-blue:hover,
 }
 .dark .participant-registration-actions,
 :root[data-theme="dark"] .participant-registration-actions { background: rgb(39 39 42 / .48); border-top-color: rgb(255 255 255 / .1); }
+:root[data-theme="dark"] .participant-registration-rejection-alert { color: #fecaca; background: rgb(127 29 29 / .2); border-color: rgb(248 113 113 / .28); }
 .dark .participant-registration-details,
 :root[data-theme="dark"] .participant-registration-details { border-top-color: rgb(255 255 255 / .1); }
 
@@ -1561,6 +1567,8 @@ a.bg-brand-blue:hover,
   .participant-registration-info h2 { font-size: 13.9px; }
   .participant-registration-meta { grid-template-columns: 1fr; }
   .participant-registration-actions { flex-wrap: wrap; padding: 9px 12px; }
+  .participant-registration-rejection-alert { margin: 9px 10px 0; padding: 11px; }
+  .participant-registration-reupload-button { width: 100%; min-height: 44px; }
   .participant-registration-details { grid-template-columns: 1fr; padding: 12px; }
   .participant-profile-banner { min-height: 115px; padding: 17px; }
   .participant-profile-banner-photo { width: 64px; height: 64px; }

@@ -101,9 +101,18 @@ export default function ParticipantRegistrationsPage() {
             ]}
             metrics={[{ label: 'personil', value: item.rosterMembers?.length || 0 }]}
             footer={<>
+            {(item.status === 'REJECTED' || (item.status === 'APPROVED' && item.reRegistrationStatus === 'REJECTED')) && <div className="participant-registration-rejection-alert" role="alert">
+              <strong>Berkas ditolak — perlu diperbaiki</strong>
+              <p>{item.status === 'REJECTED'
+                ? item.registrationRejectionReason || 'Admin meminta berkas pendaftaran diperbaiki.'
+                : item.reRegistrationRejectionReason || 'Admin meminta berkas daftar ulang diperbaiki.'}</p>
+              <Link className="participant-registration-reupload-button" href={`/peserta/registrations/${encodeURIComponent(item.id)}`}>
+                Upload Ulang Berkas <ArrowRight size={14} />
+              </Link>
+            </div>}
             <div className="participant-registration-actions">
               <Link className="participant-outline-button participant-registration-manage-link" href={`/peserta/registrations/${encodeURIComponent(item.id)}`}>
-                Daftar Ulang &amp; Data Personil <ArrowRight size={15} />
+                {item.status === 'REJECTED' || item.reRegistrationStatus === 'REJECTED' ? 'Upload Ulang Berkas' : 'Daftar Ulang &amp; Data Personil'} <ArrowRight size={15} />
               </Link>
               <IconButton
                 icon={FileText}
