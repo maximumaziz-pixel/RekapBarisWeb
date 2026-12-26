@@ -1,16 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { io } from 'socket.io-client';
-import { Award, ArrowLeft, CalendarDays, CheckCircle2, ChevronRight, MapPin, Minus, Plus, School, Search, Ticket, Users, X } from 'lucide-react';
+import { Award, CalendarDays, CheckCircle2, ChevronRight, MapPin, Minus, Plus, School, Search, Ticket, Users, X } from 'lucide-react';
 import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi } from '../utils/publicCheckout.js';
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isEventCompleted } from '../utils/eventDates.js';
 import { orderTicketParticipants } from '../utils/publicVotingLive.js';
 import CompetitionParticipantCard from '../components/CompetitionParticipantCard.jsx';
 import EventDirectoryCard from '../components/EventDirectoryCard.jsx';
 import PublicLiveSupportMarquee from '../components/PublicLiveSupportMarquee.jsx';
-import ThemeSwitcher from '../../components/ThemeSwitcher';
+import PublicNavigation from '../components/PublicNavigation.jsx';
 
 function getEventStatus(event) {
   if (isEventCompleted(event)) return { value: 'completed', label: 'Event Telah Terlaksana' };
@@ -320,18 +319,16 @@ export default function TicketingPage() {
   }
 
   return (
-    <main className="public-ticketing-page">
+    <>
+    <PublicNavigation />
+    <main className="public-ticketing-page public-route-page">
       <div className="public-page-shell">
         <PublicLiveSupportMarquee messages={(eventDetail?.supportMessages || [])
           .filter((message) => visibleParticipants.some((participant) => participant.id === message.registrationId))} />
         <header className="public-page-heading">
           <div className="public-page-heading-top">
             <p className="public-brand-line">REKAP BARIS / E-TICKETING</p>
-            <div className="public-page-heading-actions public-home-navigation">
-              <Link className="public-home-return" href="/" aria-label="Kembali ke Home"><ArrowLeft size={17} /><span className="public-home-return-label">Kembali ke Home</span></Link>
-              <span className="public-directory-badge"><i /> DIREKTORI EVENT</span>
-              <ThemeSwitcher compact className="hud-theme-switcher--nav" />
-            </div>
+            <span className="public-directory-badge"><i /> DIREKTORI EVENT</span>
           </div>
           <div className="public-page-title-row">
             <div>
@@ -563,5 +560,6 @@ export default function TicketingPage() {
         </section>
       </div>}
     </main>
+    </>
   );
 }

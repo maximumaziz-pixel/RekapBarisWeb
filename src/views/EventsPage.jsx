@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
 import { isEventCompleted } from '../utils/eventDates.js';
-import ThemeSwitcher from '../../components/ThemeSwitcher';
+import PublicNavigation from '../components/PublicNavigation.jsx';
 
 function getEventStatus(event) {
   const now = Date.now();
@@ -65,14 +65,12 @@ export default function EventsPage() {
   const completedEvents = events.filter((event) => isEventCompleted(event));
 
   return (
-    <main className="min-h-screen bg-brand-bg public-events-page">
+    <>
+      <PublicNavigation />
+      <main className="min-h-screen bg-brand-bg public-events-page public-route-page">
       <section className="relative overflow-hidden border-b border-brand-border bg-brand-blue text-white public-hud-hero">
         <div className="bg-batik-pattern absolute inset-0 opacity-20" aria-hidden="true" />
         <div className="relative mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-5 lg:px-8">
-          <div className="public-home-navigation public-events-home-navigation">
-            <Link className="public-home-return" href="/" aria-label="Kembali ke Home"><ArrowLeft size={17} /><span className="public-home-return-label">Kembali ke Home</span></Link>
-            <ThemeSwitcher compact className="hud-theme-switcher--nav" />
-          </div>
           <h1 className="mt-3 max-w-3xl text-2xl font-bold leading-tight font-display sm:mt-2 sm:text-3xl">Daftar Event & Kompetisi</h1>
         </div>
       </section>
@@ -151,6 +149,7 @@ export default function EventsPage() {
           </div>
         )}
       </section>
-    </main>
+      </main>
+    </>
   );
 }

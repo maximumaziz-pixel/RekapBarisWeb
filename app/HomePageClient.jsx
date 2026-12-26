@@ -192,7 +192,7 @@ export default function HomePageClient() {
           {navigation.map(({ id, href, label, icon: Icon }) => {
             const active = isNavigationActive(pathname, href);
             return <Link className={`nav-link${active ? ' is-active' : ''}`} key={id} href={href} aria-current={active ? 'page' : undefined}>
-              <Icon size={18} strokeWidth={1.8} />{label}
+              <Icon size={18} strokeWidth={1.8} /><span>{label}</span>
             </Link>;
           })}
         </nav>
