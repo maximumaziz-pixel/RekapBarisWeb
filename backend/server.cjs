@@ -20,6 +20,7 @@ const { PDFDocument, rgb, StandardFonts } = require("pdf-lib");
 const { createPrismaAdapter } = require("./prisma-adapter.cjs");
 const { createReadRetryExtension } = require("./prisma-retry.cjs");
 const { participantRegistrationReadiness } = require("./participant-qr-readiness.cjs");
+const { isReceiptNumberUniqueViolation, nextReceiptNumber } = require("./receipt-number.cjs");
 const { z } = require("zod");
 const QRCode = require("qrcode");
 const { loginAttemptKey } = require("./auth-rate-limit.cjs");
@@ -8791,69 +8792,76 @@ app.patch("/api/admin/registrations/:id/status", requireAuth, asyncRoute(async (
   let registration;
   let statusChanged = false;
   try {
-    registration = await prisma.$transaction(async (tx) => {
-      const existing = await tx.eventRegistration.findUnique({
-        where: { id: req.params.id },
-        select: {
-          id: true,
-          eventId: true,
-          status: true,
-          registrationFee: true,
-          createdAt: true,
-          paymentProofKey: true,
-          receiptNumber: true,
-          receiptVerificationCode: true,
-          payments: { select: { status: true } },
-          event: { select: { organizerId: true, name: true, scoringConfiguration: true } }
-        }
-      });
-      if (!existing) throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
-      if (!isStaffRole(req.user.role)
-        && !(isOrganizerRole(req.user.role) && existing.event.organizerId === req.user.id)
-        && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, existing.eventId, ["registrations"]))) {
-        throw apiError(403, "Anda tidak memiliki akses untuk memverifikasi pendaftaran ini.");
-      }
-      statusChanged = existing.status !== input.status;
-
-      const quota = existing.event.scoringConfiguration?.eventDetails?.quota;
-      if (input.status === "APPROVED" && existing.status !== "APPROVED" && quota !== null && quota !== undefined) {
-        const approvedCount = await tx.eventRegistration.count({
-          where: { eventId: existing.eventId, status: "APPROVED" }
-        });
-        if (approvedCount >= Number(quota)) throw apiError(409, "Kuota event sudah terpenuhi; pendaftaran ini tidak dapat disetujui.");
-      }
-
-      const paymentVerified = existing.registrationFee <= 0
-        || Boolean(existing.paymentProofKey)
-        || existing.payments.some((payment) => ["PAID", "SETTLED"].includes(payment.status));
-      const receiptIssued = input.status === "APPROVED" && paymentVerified;
-      const registrationOrdinal = receiptIssued && !existing.receiptNumber
-        ? await tx.eventRegistration.count({
-          where: {
-            eventId: existing.eventId,
-            OR: [
-              { createdAt: { lt: existing.createdAt } },
-              { createdAt: existing.createdAt, id: { lte: existing.id } }
-            ]
+    for (let receiptNumberRetry = 0; ; receiptNumberRetry += 1) {
+      try {
+        registration = await prisma.$transaction(async (tx) => {
+          const existing = await tx.eventRegistration.findUnique({
+            where: { id: req.params.id },
+            select: {
+              id: true,
+              eventId: true,
+              status: true,
+              registrationFee: true,
+              paymentProofKey: true,
+              receiptNumber: true,
+              receiptVerificationCode: true,
+              payments: { select: { status: true } },
+              event: { select: { organizerId: true, name: true, scoringConfiguration: true } }
+            }
+          });
+          if (!existing) throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
+          if (!isStaffRole(req.user.role)
+            && !(isOrganizerRole(req.user.role) && existing.event.organizerId === req.user.id)
+            && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, existing.eventId, ["registrations"]))) {
+            throw apiError(403, "Anda tidak memiliki akses untuk memverifikasi pendaftaran ini.");
           }
-        })
-        : 0;
-      const eventCode = `${existing.event.name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toUpperCase().slice(0, 8) || "EVENT"}-${existing.eventId.slice(-4).toUpperCase()}`;
-      const receiptCode = existing.receiptVerificationCode || crypto.randomBytes(18).toString("hex");
-      return tx.eventRegistration.update({
-        where: { id: existing.id },
-        data: {
-          status: input.status,
-          ...(receiptIssued && !existing.receiptNumber ? {
-            receiptNumber: `KWT/RB/${new Date().getFullYear()}/${eventCode}/${String(registrationOrdinal).padStart(6, "0")}`,
-            receiptVerificationCode: receiptCode,
-            receiptIssuedAt: new Date(),
-            receiptVerifiedById: req.user.id
-          } : {})
-        }
-      });
-    }, { isolationLevel: "Serializable" });
+          statusChanged = existing.status !== input.status;
+
+          const quota = existing.event.scoringConfiguration?.eventDetails?.quota;
+          if (input.status === "APPROVED" && existing.status !== "APPROVED" && quota !== null && quota !== undefined) {
+            const approvedCount = await tx.eventRegistration.count({
+              where: { eventId: existing.eventId, status: "APPROVED" }
+            });
+            if (approvedCount >= Number(quota)) throw apiError(409, "Kuota event sudah terpenuhi; pendaftaran ini tidak dapat disetujui.");
+          }
+
+          const paymentVerified = existing.registrationFee <= 0
+            || Boolean(existing.paymentProofKey)
+            || existing.payments.some((payment) => ["PAID", "SETTLED"].includes(payment.status));
+          const receiptIssued = input.status === "APPROVED" && paymentVerified;
+          const eventCode = `${existing.event.name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toUpperCase().slice(0, 8) || "EVENT"}-${existing.eventId.slice(-4).toUpperCase()}`;
+          const receiptPrefix = `KWT/RB/${new Date().getFullYear()}/${eventCode}/`;
+          let receiptNumber;
+          if (receiptIssued && !existing.receiptNumber) {
+            const existingReceiptNumbers = await tx.eventRegistration.findMany({
+              where: { receiptNumber: { startsWith: receiptPrefix } },
+              select: { receiptNumber: true }
+            });
+            receiptNumber = nextReceiptNumber(
+              existingReceiptNumbers.map((record) => record.receiptNumber),
+              receiptPrefix
+            );
+          }
+          const receiptCode = existing.receiptVerificationCode || crypto.randomBytes(18).toString("hex");
+          return tx.eventRegistration.update({
+            where: { id: existing.id },
+            data: {
+              status: input.status,
+              ...(receiptNumber ? {
+                receiptNumber,
+                receiptVerificationCode: receiptCode,
+                receiptIssuedAt: new Date(),
+                receiptVerifiedById: req.user.id
+              } : {})
+            }
+          });
+        }, { isolationLevel: "Serializable" });
+        break;
+      } catch (error) {
+        if (!isReceiptNumberUniqueViolation(error) || receiptNumberRetry >= 3) throw error;
+      }
+    }
   } catch (error) {
     console.error("[admin registration status]", error);
     if (error.code === "P2034") throw apiError(409, "Kuota event sedang diperbarui oleh proses lain. Muat ulang pendaftar lalu coba kembali.");
