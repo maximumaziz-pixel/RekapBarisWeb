@@ -112,7 +112,7 @@ export default function ParticipantRegistrationsPage() {
             </div>}
             <div className="participant-registration-actions">
               <Link className="participant-outline-button participant-registration-manage-link" href={`/peserta/registrations/${encodeURIComponent(item.id)}`}>
-                {item.status === 'REJECTED' || item.reRegistrationStatus === 'REJECTED' ? 'Upload Ulang Berkas' : 'Daftar Ulang &amp; Data Personil'} <ArrowRight size={15} />
+                {item.status === 'REJECTED' || item.reRegistrationStatus === 'REJECTED' ? 'Upload Ulang Berkas' : 'Daftar Ulang & Data Personil'} <ArrowRight size={15} />
               </Link>
               <IconButton
                 icon={FileText}
