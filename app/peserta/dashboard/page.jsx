@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { io } from 'socket.io-client';
 import { ArrowRight, CalendarDays, Eye, MapPin, Plus, Trophy } from 'lucide-react';
-import IconButton from '../../../src/components/IconButton.jsx';
 import ParticipantAvatar from '../../../src/components/ParticipantAvatar.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import { startVisiblePolling } from '../../../src/utils/visible-polling.js';
@@ -159,13 +158,10 @@ export default function ParticipantDashboardPage() {
                     <Link href={`/peserta/registrations/${encodeURIComponent(registration.id)}`}>Lihat Status Daftar Ulang<ArrowRight size={14} /></Link>
                   </div>}
                   {registration.status === 'APPROVED'
-                    ? <IconButton
-                      icon={Eye}
-                      label={`Lihat penilaian ${event.name} untuk ${registration.teamName || registration.participantName}`}
+                    ? <Link
+                      className="participant-joined-action participant-joined-action-primary participant-joined-score-button"
                       href={assessmentHref(event, registration)}
-                      variant="view"
-                      className="participant-joined-score-button"
-                    />
+                    ><Eye size={15} aria-hidden="true" />Lihat Penilaian<ArrowRight size={14} aria-hidden="true" /></Link>
                     : <span className="participant-joined-action participant-joined-action-disabled" aria-disabled="true">
                       Penilaian tersedia setelah pendaftaran disetujui
                     </span>}

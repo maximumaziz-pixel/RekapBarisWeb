@@ -5622,6 +5622,23 @@ html body .participant-app .participant-ranking-grid {
   justify-self: start;
   margin: 0;
 }
+.participant-app.participant-portal-shell .participant-dashboard-page .participant-joined-team > .participant-joined-score-button {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  height: 48px;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+}
+.participant-app.participant-portal-shell .participant-dashboard-page .participant-joined-documents-incomplete > a,
+.participant-app.participant-portal-shell .participant-dashboard-page .participant-joined-qr-pending > a {
+  width: 100%;
+  min-height: 44px;
+}
 .participant-app .participant-dashboard-page .participant-joined-add-team {
   width: 100%;
   min-height: 44px;
@@ -6741,4 +6758,238 @@ html body .participant-app .participant-registration-detail-heading h1 {
   .auth-role-picker-label strong { font-size: 12px; }
   .auth-role-picker button small { font-size: 10px; line-height: 1.35; }
   .auth-register-consent { font-size: 10.5px; }
+}
+
+.participant-portal-shell .portal-shell-page-content {
+  width: min(100%, 1440px);
+}
+
+.participant-portal-shell .participant-page,
+.participant-portal-shell .participant-dashboard-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.participant-portal-shell .participant-event-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.participant-portal-shell .participant-event-catalog-card {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.participant-portal-shell .participant-event-catalog-poster {
+  max-width: 100%;
+}
+
+.participant-portal-shell .participant-registration-list {
+  min-width: 0;
+}
+
+.participant-portal-shell .participant-registration-card {
+  min-width: 0;
+}
+
+.participant-portal-shell .participant-roster-editor input:not([type="file"]),
+.participant-portal-shell .participant-roster-choice button,
+.participant-portal-shell .participant-roster-upload > span,
+.participant-portal-shell .participant-roster-actions > button,
+.participant-portal-shell .participant-registration-manage-link {
+  min-height: 44px;
+}
+
+.participant-portal-shell .participant-upload-feedback {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (min-width: 1280px) {
+  .participant-portal-shell .participant-event-catalog-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .participant-portal-shell .portal-shell-sidebar,
+  .participant-portal-shell.is-collapsed .portal-shell-sidebar {
+    display: flex;
+    width: 76px;
+    padding-inline: 8px;
+  }
+  .participant-portal-shell .portal-shell-sidebar-heading {
+    justify-content: center;
+    gap: 0;
+    padding-inline: 0;
+  }
+  .participant-portal-shell .portal-shell-brand {
+    justify-content: center;
+  }
+  .participant-portal-shell .portal-shell-brand-mark {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+  .participant-portal-shell .portal-shell-brand-copy,
+  .participant-portal-shell .portal-shell-collapse,
+  .participant-portal-shell .portal-shell-account > span:last-child,
+  .participant-portal-shell .portal-shell-link > span {
+    display: none;
+  }
+  .participant-portal-shell .portal-shell-account,
+  .participant-portal-shell .portal-shell-link {
+    justify-content: center;
+  }
+  .participant-portal-shell .portal-shell-link {
+    padding-inline: 0;
+  }
+  .participant-portal-shell .portal-shell-main,
+  .participant-portal-shell.is-collapsed .portal-shell-main {
+    min-height: 100dvh;
+    margin-left: 76px;
+  }
+  .participant-portal-shell .portal-shell-mobile-header,
+  .participant-portal-shell .portal-shell-bottom-nav {
+    display: none;
+  }
+  .participant-portal-shell .portal-shell-page-content {
+    width: 100%;
+    padding: 18px 20px 24px;
+  }
+  .participant-portal-shell .participant-event-catalog-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .participant-portal-shell .participant-dashboard-page .participant-joined-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 14px;
+  }
+  .participant-portal-shell .participant-registration-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .participant-portal-shell .participant-registration-card {
+    align-self: start;
+    border: 1px solid var(--hud-border);
+    border-radius: 12px;
+  }
+}
+
+@media (max-width: 639px) {
+  .participant-portal-shell .portal-shell-mobile-header {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .participant-portal-shell .portal-shell-mobile-brand {
+    flex: 1 1 auto;
+  }
+  .participant-portal-shell .portal-shell-role-badge {
+    max-width: 27vw;
+  }
+  .participant-portal-shell .portal-shell-bottom-nav.has-four-primary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .participant-portal-shell .portal-shell-bottom-nav > a,
+  .participant-portal-shell .portal-shell-bottom-nav > button {
+    min-height: 48px;
+    font-size: 9px;
+  }
+  .participant-portal-shell .portal-shell-page-content {
+    padding: 10px 10px calc(var(--portal-mobile-bottom-nav-height) + 24px);
+  }
+  .participant-portal-shell .participant-page {
+    gap: 10px;
+  }
+  .participant-portal-shell .participant-page-heading h1 {
+    font-size: 19px;
+    line-height: 1.3;
+  }
+  .participant-portal-shell .participant-dashboard-page .participant-dashboard-content {
+    padding: 10px 2px 18px;
+  }
+  .participant-portal-shell .participant-dashboard-page .participant-dashboard-title {
+    gap: 8px;
+    margin-bottom: 12px !important;
+  }
+  .participant-portal-shell .participant-dashboard-page .participant-dashboard-title h1 {
+    font-size: 20px !important;
+  }
+  .participant-portal-shell .participant-dashboard-page .participant-dashboard-title > a,
+  .participant-portal-shell .participant-dashboard-page .participant-joined-add-team,
+  .participant-portal-shell .participant-dashboard-page .participant-joined-score-button,
+  .participant-portal-shell .participant-dashboard-page .participant-joined-documents-incomplete > a,
+  .participant-portal-shell .participant-dashboard-page .participant-joined-qr-pending > a {
+    min-height: 44px;
+  }
+  .participant-portal-shell .participant-dashboard-page .participant-dashboard-title > a {
+    width: 100%;
+    justify-content: center;
+  }
+  .participant-portal-shell .participant-dashboard-page .participant-joined-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px;
+  }
+  .participant-portal-shell .participant-dashboard-page .participant-joined-card {
+    padding: 12px;
+  }
+  .participant-portal-shell .participant-dashboard-page .participant-reregistration-qr {
+    justify-content: center;
+    text-align: left;
+  }
+  .participant-portal-shell .participant-event-catalog-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .participant-portal-shell .participant-event-catalog-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 8px;
+  }
+  .participant-portal-shell .participant-event-catalog-actions > * {
+    min-width: 0;
+    min-height: 46px;
+    justify-content: center;
+    padding-inline: 6px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .participant-portal-shell .participant-event-catalog-actions > :disabled {
+    white-space: normal;
+  }
+  .participant-portal-shell .participant-registration-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .participant-portal-shell .participant-registration-card {
+    border: 1px solid var(--hud-border);
+    border-radius: 12px;
+  }
+  .participant-portal-shell .participant-registration-actions > * {
+    min-height: 44px;
+  }
+  .participant-portal-shell .participant-roster-editor .participant-roster-member-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .participant-portal-shell .participant-roster-editor input:not([type="file"]),
+  .participant-portal-shell .participant-roster-choice button,
+  .participant-portal-shell .participant-roster-upload > span,
+  .participant-portal-shell .participant-roster-actions > button {
+    min-height: 46px;
+  }
+  .participant-portal-shell .participant-upload-feedback {
+    flex-wrap: nowrap;
+  }
 }

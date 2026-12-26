@@ -84,6 +84,7 @@ export default function ResponsivePortalShell({
   user,
   roleLabel,
   storageKey,
+  shellClassName = '',
   primaryItems,
   secondaryItems,
   sidebarItems,
@@ -253,7 +254,7 @@ export default function ResponsivePortalShell({
     {accountMenuOpen && accountMenu}
   </div>;
 
-  return <div className={`participant-app responsive-portal-shell${hideBottomNavigation ? ' has-no-bottom-nav' : ''}${collapsed ? ' is-collapsed' : ''}${isScoringRoute ? ' is-scoring-route' : ''}`}>
+  return <div className={`participant-app responsive-portal-shell${shellClassName ? ` ${shellClassName}` : ''}${hideBottomNavigation ? ' has-no-bottom-nav' : ''}${collapsed ? ' is-collapsed' : ''}${isScoringRoute ? ' is-scoring-route' : ''}`}>
     <aside className="portal-shell-sidebar" aria-label={`Menu ${roleLabel}`}>
       <div className="portal-shell-sidebar-heading">
         <Link href="/" className="portal-shell-brand" title="RekapBaris">
@@ -293,7 +294,7 @@ export default function ResponsivePortalShell({
       <div className={`portal-shell-page-content${pageContentClassName ? ` ${pageContentClassName}` : ''}`}>{children}</div>
     </main>
 
-    {!hideBottomNavigation && <nav className={`portal-shell-bottom-nav glass-nav${primaryItems.length === 3 && secondaryItems.length === 0 ? ' has-three-primary' : ''}`} aria-label={`Navigasi ${roleLabel}`}>
+    {!hideBottomNavigation && <nav className={`portal-shell-bottom-nav glass-nav${primaryItems.length === 3 && secondaryItems.length === 0 ? ' has-three-primary' : ''}${primaryItems.length === 4 && secondaryItems.length === 0 ? ' has-four-primary' : ''}`} aria-label={`Navigasi ${roleLabel}`}>
       {primaryItems.map((item) => {
         const Icon = item.icon;
         const active = item.active ? item.active(pathname, hash) : pathname === (item.href || '').split('#')[0];
