@@ -5,13 +5,12 @@ import { compressImageFile } from "../utils/compress-image.js";
 
 const maxMembers = 30;
 const positions = [
-  ["KOMANDAN", "Komandan"],
   ["DANTON", "Danton"],
   ["PASUKAN", "Pasukan"],
   ["PELATIH", "Pelatih"],
-  ["MANAJER", "Manajer"],
-  ["OFFICIAL", "Official"]
+  ["MANAJER", "Manajer"]
 ];
+const legacyPositionLabels = { KOMANDAN: "Komandan", OFFICIAL: "Official" };
 
 const draftStorageKey = (registrationId) => `registration-roster-draft:${registrationId}`;
 const draftId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -291,7 +290,7 @@ export default function ParticipantRosterEditor({
     return enqueueUpload(async () => {
     try {
       const prepared = await compressImageFile(file, { maxWidth: 1000, quality: 0.78 });
-      if (prepared.size > 2 * 1024 * 1024) throw new Error("Ukuran foto personil setelah dikompresi maksimal 2 MB.");
+      if (prepared.size > 2 * 1024 * 1024) throw new Error("Ukuran foto personil setelah dikompresi melebihi batas 2 MB.");
       const formData = new FormData();
       formData.set("kind", "member-photo");
       formData.set("rowId", rowId);
@@ -519,7 +518,7 @@ export default function ParticipantRosterEditor({
         </span>
         <div className="participant-roster-member-summary">
           <strong>{member.name || `Personil ${index + 1}`}</strong>
-          <span>{positions.find(([value]) => value === member.position)?.[1] || "Pasukan"}</span>
+          <span>{positions.find(([value]) => value === member.position)?.[1] || legacyPositionLabels[member.position] || "Pasukan"}</span>
         </div>
         <div className="participant-roster-member-fields">
           <label>Nama personil<input required minLength="2" maxLength="120" disabled={busy} value={member.name} onChange={(event) => updateMember(member.draftId, { name: event.target.value })} placeholder="Nama lengkap peserta" /></label>
@@ -529,15 +528,17 @@ export default function ParticipantRosterEditor({
           </div></div>
           <div className="participant-roster-choice"><span>Posisi</span><div role="group" aria-label={`Posisi personil ${index + 1}`}>
             {positions.map(([value, label]) => <button key={value} type="button" disabled={busy} className={member.position === value ? "is-selected" : ""} aria-pressed={member.position === value} onClick={() => updateMember(member.draftId, { position: value })}>{label}</button>)}
+            {legacyPositionLabels[member.position] && <span className="participant-roster-legacy-position">Tersimpan: {legacyPositionLabels[member.position]}</span>}
           </div></div>
           <label className="participant-roster-upload"><span><Upload size={15} />{member.id ? "Ganti Foto" : "Unggah Foto"}</span><input ref={(input) => {
           if (input) memberPhotoInputRefs.current.set(member.draftId, input);
           else memberPhotoInputRefs.current.delete(member.draftId);
-        }} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+        }} type="file" accept="image/jpeg,image/png,image/webp,application/octet-stream" onChange={(event) => {
           const photo = event.target.files?.[0] || null;
           event.target.value = "";
-          if (photo && (!["image/jpeg", "image/png", "image/webp"].includes(photo.type) || photo.size > 32 * 1024 * 1024)) {
-            setError("Pilih foto JPEG, PNG, atau WebP dengan ukuran sumber maksimal 32 MB.");
+          if (photo && photo.size > 32 * 1024 * 1024) {
+            updateMember(member.draftId, { photoStatus: "failed", photoFile: photo });
+            setError("Ukuran foto sumber melebihi batas 32 MB.");
             return;
           }
           if (photo) uploadMemberPhoto(member.draftId, photo).catch((uploadError) => {
@@ -545,6 +546,7 @@ export default function ParticipantRosterEditor({
           });
           setError("");
         }} disabled={busy} /><small>{member.id ? "Foto tersimpan di server · pilih file untuk mengganti" : "JPEG, PNG, atau WebP · maks. 2 MB"}</small>
+          <span className="participant-upload-feedback">
           <UploadStatus status={member.photoStatus} />
           {member.photoStatus === "failed" && <button type="button" disabled={busy} className="participant-upload-retry" onClick={(event) => {
             event.preventDefault();
@@ -552,6 +554,7 @@ export default function ParticipantRosterEditor({
             if (member.photoFile) uploadMemberPhoto(member.draftId, member.photoFile).catch((uploadError) => setError(uploadError.message));
             else memberPhotoInputRefs.current.get(member.draftId)?.click();
           }}>Coba Lagi</button>}
+          </span>
           </label>
         </div>
         <IconButton

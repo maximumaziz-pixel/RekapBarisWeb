@@ -35,6 +35,10 @@ const {
   isRegistrationDraftPhotoKey,
   registrationDraftPhotoKey
 } = require("./registration-draft-files.cjs");
+const {
+  registrationDraftUploadLimits,
+  validateRegistrationDraftFile
+} = require("./registration-draft-upload.cjs");
 const { isReceiptNumberUniqueViolation, nextReceiptNumber } = require("./receipt-number.cjs");
 const { z } = require("zod");
 const QRCode = require("qrcode");
@@ -4016,10 +4020,10 @@ function validRegistrationFile(buffer, mime) {
 
 const registrationDraftUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 1, parts: 2 },
+  limits: registrationDraftUploadLimits,
   fileFilter: (req, file, callback) => {
-    const allowed = ["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(file.mimetype);
-    callback(allowed ? null : apiError(415, "File harus berupa JPEG, PNG, WebP, atau PDF."), allowed);
+    const allowed = !file.mimetype || ["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf", "application/octet-stream"].includes(file.mimetype);
+    callback(allowed ? null : apiError(415, "Format file tidak didukung. Gunakan JPEG, PNG, WebP, atau PDF."), allowed);
   }
 });
 
@@ -4027,8 +4031,12 @@ app.post("/api/participant/registrations/:registrationId/draft-file", requireAut
   registrationDraftUpload.single("file")(req, res, (error) => {
     if (!error) return next();
     if (error.status) return next(error);
-    if (error.code === "LIMIT_FILE_SIZE") return next(apiError(413, "Ukuran file melebihi batas."));
-    return next(apiError(400, "File pendaftaran tidak valid."));
+    if (error.code === "LIMIT_FILE_SIZE") {
+      return next(apiError(413, req.body?.kind === "member-photo"
+        ? "Foto personil melebihi batas ukuran 2 MB."
+        : "Ukuran file melebihi batas."));
+    }
+    return next(apiError(400, "Data unggahan pendaftaran tidak valid."));
   });
 }, asyncRoute(async (req, res) => {
   if (req.user.role !== "PARTICIPANT") throw apiError(403, "Akses khusus akun peserta.");
@@ -4045,24 +4053,27 @@ app.post("/api/participant/registrations/:registrationId/draft-file", requireAut
   if (!file || !["logo", "document", "member-photo"].includes(kind)) {
     throw apiError(400, "Jenis berkas atau file yang diunggah tidak valid.");
   }
-  if (!validRegistrationFile(file.buffer, file.mimetype)) {
-    throw apiError(415, "Isi file tidak sesuai dengan formatnya.");
+  const detectedFile = validateRegistrationDraftFile(file.buffer, file.mimetype, file.originalname);
+  if (!detectedFile) {
+    throw apiError(415, kind === "member-photo"
+      ? "Format foto personil tidak didukung. Gunakan JPEG, PNG, atau WebP."
+      : "Format file tidak didukung atau isi file tidak sesuai dengan formatnya.");
   }
-  const isImage = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype);
+  const isImage = detectedFile.contentType.startsWith("image/");
   if ((kind === "logo" && (!isImage || file.size > 3 * 1024 * 1024))
     || (kind === "document" && file.size > 5 * 1024 * 1024)
-    || (kind === "member-photo" && (file.mimetype !== "image/jpeg" || file.size > 2 * 1024 * 1024))) {
+    || (kind === "member-photo" && (!isImage || file.size > 2 * 1024 * 1024))) {
     throw apiError(413, kind === "logo"
       ? "Logo pasukan harus berupa gambar maksimal 3 MB."
       : kind === "member-photo" ? "Foto personil harus berupa gambar maksimal 2 MB." : "Dokumen pendukung maksimal 5 MB.");
   }
-  const extension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" }[file.mimetype];
+  const { extension } = detectedFile;
   const rowId = req.body.rowId;
   if (kind === "member-photo" && (typeof rowId !== "string" || !rowId.trim() || rowId.length > 200)) {
     throw apiError(400, "Identitas baris personil tidak valid.");
   }
   const key = kind === "member-photo"
-    ? registrationDraftPhotoKey(registration.id, rowId)
+    ? registrationDraftPhotoKey(registration.id, rowId, extension)
     : `${crypto.randomUUID()}.${extension}`;
   const filePath = registrationRosterFilePath(key);
   await fs.mkdir(rosterPhotoDirectory, { recursive: true });
@@ -4398,14 +4409,16 @@ app.get("/api/participant/registrations/:registrationId/draft-photo/:rowId", req
     select: { id: true }
   });
   if (!registration) throw apiError(404, "Pendaftaran tidak ditemukan.");
-  const assetKey = registrationDraftPhotoKey(registration.id, req.params.rowId);
-  try {
-    await fs.access(registrationRosterFilePath(assetKey));
-    res.json({ assetKey });
-  } catch (error) {
-    if (error.code === "ENOENT") return res.json({ assetKey: null });
-    throw error;
+  for (const extension of ["jpg", "png", "webp"]) {
+    const assetKey = registrationDraftPhotoKey(registration.id, req.params.rowId, extension);
+    try {
+      await fs.access(registrationRosterFilePath(assetKey));
+      return res.json({ assetKey });
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
   }
+  return res.json({ assetKey: null });
 }));
 
 app.get("/api/participant/roster/:memberId/photo", requireAuth, asyncRoute(async (req, res) => {

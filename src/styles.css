@@ -5709,6 +5709,7 @@ optgroup {
 .participant-roster-choice > div { display: flex; flex-wrap: wrap; gap: 5px; }
 .participant-roster-choice button { min-height: 29px; padding: 4px 9px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font: 600 10px var(--font-body), sans-serif; cursor: pointer; }
 .participant-roster-choice button.is-selected { color: #1d4ed8; background: #eff5ff; border-color: #75a0ee; }
+.participant-roster-legacy-position { align-self: center; color: var(--muted); font-size: 10px; }
 .participant-roster-upload { min-width: 0; }
 .participant-roster-upload > span { display: inline-flex; align-items: center; gap: 6px; color: #2563eb; }
 .participant-roster-upload input { width: 100%; max-width: 100%; color: var(--muted); font-size: 10px; }
@@ -5717,6 +5718,7 @@ optgroup {
 .participant-upload-status.is-uploading { color: #854d0e; background: #fef9c3; }
 .participant-upload-status.is-saved { color: #166534; background: #dcfce7; }
 .participant-upload-status.is-failed { color: #9f1239; background: #ffe4e6; }
+.participant-upload-feedback { display: flex; align-items: center; gap: 8px; }
 .participant-upload-retry { width: fit-content; min-height: 32px; padding: 5px 10px; color: #9f1239; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 7px; font-size: 11px; font-weight: 700; }
 .participant-roster-remove { display: grid; width: 30px; height: 30px; place-items: center; color: #b42318; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 .participant-roster-empty { padding: 18px; color: var(--muted); background: var(--bg); border: 1px dashed var(--line); border-radius: 8px; text-align: center; font-size: 12px; }

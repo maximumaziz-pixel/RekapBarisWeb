@@ -5,11 +5,27 @@ export async function compressImageFile(file, {
   maxWidth = MAX_IMAGE_WIDTH,
   quality = JPEG_QUALITY
 } = {}) {
-  if (!(file instanceof File) || !file.type.startsWith("image/")) {
+  if (!(file instanceof File)) {
     throw new TypeError("Berkas yang dipilih bukan gambar.");
   }
 
-  const image = await createImageBitmap(file);
+  const signature = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  let detectedMime = "";
+  if (signature[0] === 0xff && signature[1] === 0xd8 && signature[2] === 0xff) detectedMime = "image/jpeg";
+  else if ([137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => signature[index] === byte)) detectedMime = "image/png";
+  else if (String.fromCharCode(...signature.slice(0, 4)) === "RIFF"
+    && String.fromCharCode(...signature.slice(8, 12)) === "WEBP") detectedMime = "image/webp";
+  const declaredMime = file.type === "image/jpg" ? "image/jpeg" : file.type;
+  if (!detectedMime || (declaredMime && declaredMime !== "application/octet-stream" && declaredMime !== detectedMime)) {
+    throw new Error("Format gambar tidak didukung. Gunakan JPEG, PNG, atau WebP.");
+  }
+
+  let image;
+  try {
+    image = await createImageBitmap(new Blob([file], { type: detectedMime }));
+  } catch {
+    throw new Error("Foto tidak dapat dibaca. Pilih ulang file JPEG, PNG, atau WebP yang valid.");
+  }
   try {
     const scale = Math.min(1, maxWidth / image.width);
     const width = Math.max(1, Math.round(image.width * scale));
