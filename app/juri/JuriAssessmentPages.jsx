@@ -142,6 +142,13 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '' }) {
       </button>)}
     </div>
     <div className="juri-participant-list">
+      {visibleAssignments.length > 0 && <div className="juri-participant-list-heading" aria-hidden="true">
+        <span>Nomor Tampil</span>
+        <span className="juri-participant-avatar-heading">Avatar</span>
+        <span>Identitas Tim</span>
+        <span>Status Penilaian</span>
+        <span>Aksi</span>
+      </div>}
       {visibleAssignments.map(({ event, participant, key, scored, hasDraft }) => {
         const tierId = getJuriAssignmentTierId(participant);
         const draft = drafts[key];

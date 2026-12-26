@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { ClipboardList, LayoutDashboard, LogOut, Users, X } from 'lucide-react';
+import { CalendarDays, ClipboardList, LayoutDashboard, LogOut, UserRound, Users, X } from 'lucide-react';
 import { compressImageFile } from '../../src/utils/compress-image.js';
 import ResponsivePortalShell from '../../src/components/ResponsivePortalShell.jsx';
 import ActionButton from '../../src/components/ActionButton.jsx';
@@ -65,8 +65,9 @@ export default function JuriShell({ user, children }) {
   const eventItem = {
     href: '/juri/penilaian/event',
     label: 'Event',
+    shortLabel: 'Event',
     group: 'Penilaian',
-    icon: ClipboardList,
+    icon: CalendarDays,
     active: (currentPath) => currentPath === '/juri/penilaian/event' || currentPath.startsWith('/juri/scoring/'),
   };
   const participantItem = {
@@ -75,6 +76,13 @@ export default function JuriShell({ user, children }) {
     group: 'Penilaian',
     icon: Users,
     active: (currentPath) => currentPath === '/juri/penilaian/peserta',
+  };
+  const profileItem = {
+    label: 'Profil',
+    shortLabel: 'Profil',
+    group: 'Akun',
+    icon: UserRound,
+    onSelect: openProfile,
   };
   const navigationItems = [dashboardItem, assessmentItem, eventItem, participantItem];
 
@@ -143,8 +151,9 @@ export default function JuriShell({ user, children }) {
   return <ResponsivePortalShell
     user={{ ...user, name, avatarUrl }}
     roleLabel="Dewan Juri"
+    shellClassName="juri-portal-shell"
     storageKey="rb-dashboard-sidebar-collapsed:DEWAN_JURI"
-    primaryItems={[dashboardItem, assessmentItem]}
+    primaryItems={[dashboardItem, assessmentItem, eventItem, profileItem]}
     secondaryItems={[]}
     sidebarItems={navigationItems}
     onProfile={openProfile}
