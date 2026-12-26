@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, LoaderCircle, MapPin, Save, Trash2, Trophy, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, LoaderCircle, MapPin, RotateCcw, Save, Trash2, Trophy, UserX, Users, X } from "lucide-react";
 import ScoringPhaseSelector from "./ScoringPhaseSelector.jsx";
 import EventRowCard from "./EventRowCard.jsx";
 import IconButton from "./IconButton.jsx";
@@ -288,10 +288,14 @@ export default function ParticipantConfigurationSection({ events = [] }) {
                       <option value={grandFinalTier.id}>PESERTA GRAND FINAL</option>
                     </select>
                   </label>}
-                  <div className="ui-card-actions">
-                    <button className={`button button-outline button-small${participant.withdrawn ? "" : " text-rose-600 dark:text-rose-400"}`} type="button" disabled={saving || deleting} onClick={() => toggleWithdrawal(participant)}>
-                      {participant.withdrawn ? "Aktifkan Kembali" : "Mengundurkan Diri"}
-                    </button>
+                  <div className="participant-config-actions">
+                    <IconButton
+                      icon={participant.withdrawn ? RotateCcw : UserX}
+                      variant={participant.withdrawn ? "approve" : "danger"}
+                      disabled={saving || deleting}
+                      onClick={() => toggleWithdrawal(participant)}
+                      label={participant.withdrawn ? "Aktifkan Kembali" : "Mengundurkan Diri"}
+                    />
                     <IconButton
                       icon={Trash2}
                       className="participant-config-delete"

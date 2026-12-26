@@ -71,7 +71,6 @@ export default function RegistrationManagement({
   onLoadParticipants,
   onRegistrationStatus,
   onRegistrationReRegistrationStatus,
-  onRegistrationWithdrawal,
   onRegistrationDelete,
   onLoadRegistrationPreview
 }) {
@@ -277,27 +276,6 @@ export default function RegistrationManagement({
     }
   };
 
-  const toggleWithdrawal = async (registration) => {
-    if (!onRegistrationWithdrawal || busy) return;
-    const withdrawn = !registration.withdrawn;
-    const action = withdrawn ? "mengundurkan diri" : "mengaktifkan kembali";
-    if (!window.confirm(`Yakin ingin ${action} ${registration.teamName || registration.participantName}?`)) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await onRegistrationWithdrawal(registration.id, withdrawn);
-      await refreshRegistrations();
-      setNotice(withdrawn
-        ? "Peserta mengundurkan diri. Nomor tampil telah dilepas dan data tetap diarsipkan."
-        : "Peserta berhasil diaktifkan kembali. Atur ulang nomor tampil bila diperlukan.");
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Status keaktifan peserta tidak dapat diperbarui.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const exportCsv = () => {
     const header = ["Nomor Tampil", "Nama Sekolah", "Nama Tim", "Tingkatan", "Status Verifikasi", "Status Upload Berkas", "Status Daftar Ulang"];
     const rows = visibleRegistrations.map((registration) => [
@@ -427,7 +405,6 @@ export default function RegistrationManagement({
               {registration.status !== "APPROVED" && <IconButton className="registration-card-icon-action" icon={Check} label={`Verifikasi ${registration.teamName || registration.participantName}`} variant="approve" disabled={busy} onClick={() => updateRegistration(registration.id, "APPROVED")} />}
               {registration.status === "PENDING" && <IconButton className="registration-card-icon-action" icon={X} label={`Tolak pendaftaran ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => requestRejection("REGISTRATION", registration.id)} />}
               {registration.status === "APPROVED" && <IconButton className="registration-card-icon-action" icon={reregApproved ? CheckCircle2 : Check} label={reregApproved ? `Daftar ulang disetujui ${registration.teamName || registration.participantName}` : `Setujui daftar ulang ${registration.teamName || registration.participantName}`} variant="approve" active={reregApproved} disabled={busy || reregApproved} onClick={() => approveReregistration(registration.id)} />}
-              {registration.status === "APPROVED" && onRegistrationWithdrawal && <button className={`button button-small button-outline${registration.withdrawn ? "" : " text-rose-600 dark:text-rose-400"}`} type="button" disabled={busy} onClick={() => toggleWithdrawal(registration)}>{registration.withdrawn ? "Aktifkan Kembali" : "Mengundurkan Diri"}</button>}
               <IconButton className="registration-card-icon-action" icon={Eye} label={`Lihat detail ${registration.teamName || registration.participantName}`} variant="view" disabled={previewBusy} onClick={() => openPreview(registration)} />
               {onRegistrationDelete && <IconButton className="registration-card-icon-action" icon={Trash2} label={`Hapus pendaftaran ${school} — ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => deleteRegistration(registration)} />}
               {registration.reRegistrationStatus === "PENDING" && <IconButton className="registration-card-icon-action" icon={X} label={`Tolak daftar ulang ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => rejectReregistration(registration.id)} />}
