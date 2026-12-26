@@ -1007,6 +1007,15 @@ body .font-mono-label,
   font-variant-numeric: tabular-nums lining-nums;
 }
 
+.participant-app .participant-assessment-stats > article > span {
+  display: block;
+  color: var(--hud-muted) !important;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .participant-score-details,
 .participant-ranking-category,
 .participant-assessment-title,
