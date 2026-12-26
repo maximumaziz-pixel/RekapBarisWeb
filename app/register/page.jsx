@@ -82,7 +82,7 @@ export default function RegisterPage() {
         <div className="auth-page-heading-row">
           <span className="auth-page-eyebrow">REKAP BARIS / REGISTRASI</span>
           <div className="flex shrink-0 items-center gap-2">
-            <Link href="/" className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm font-semibold text-slate-700 hover:bg-amber-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 dark:text-slate-200" aria-label="Kembali ke Beranda"><Home size={17} aria-hidden="true" /><span>Beranda</span></Link>
+            <Link href="/" className="auth-page-home-link inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm font-semibold text-slate-700 hover:bg-amber-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 dark:text-slate-200" aria-label="Kembali ke Beranda"><Home size={17} aria-hidden="true" /><span>Beranda</span></Link>
             <ThemeSwitcher compact className="hud-theme-switcher--nav" />
           </div>
         </div>
@@ -127,7 +127,7 @@ export default function RegisterPage() {
               <input className="hud-input min-h-11" value={form.eventName} onChange={(event) => update('eventName', event.target.value)} required maxLength={150} />
             </label>
           </>}
-          <button className="auth-page-primary !rounded-full !min-h-11 sm:!min-h-12 !bg-gradient-to-b !from-amber-300 !via-amber-400 !to-amber-500 !text-slate-950 !border !border-amber-300/70 !font-bold hover:!from-amber-200 hover:!via-amber-300 hover:!to-amber-400 hover:!shadow-gold active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 disabled:!opacity-60" type="submit" disabled={submitting}>{submitting ? <><LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> Membuat akun...</> : <>Daftar &amp; Buat Akun<ArrowRight size={17} /></>}</button>
+          <button className="auth-page-primary !rounded-full !min-h-11 sm:!min-h-12 !bg-gradient-to-b !from-amber-300 !via-amber-400 !to-amber-500 !text-slate-950 !border !border-amber-300/70 !font-bold hover:!from-amber-200 hover:!via-amber-300 hover:!to-amber-400 hover:!shadow-gold active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 disabled:!opacity-60" type="submit" disabled={submitting}>{submitting ? <span className="auth-button-content"><LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> Membuat akun...</span> : <><span>Daftar &amp; Buat Akun</span><ArrowRight className="auth-page-button-arrow" size={17} /></>}</button>
           <p className="auth-register-consent">
             {role === 'DEWAN_JURI'
               ? 'Akun Dewan Juri menunggu verifikasi Admin/Tim Rekap sebelum dapat digunakan.'

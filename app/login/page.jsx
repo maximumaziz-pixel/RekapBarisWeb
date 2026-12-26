@@ -163,7 +163,7 @@ export default function LoginPage() {
         <div className="auth-page-heading-row">
           <span className="auth-page-eyebrow">REKAP BARIS / {isResetMode || forgotMode ? 'RESET PASSWORD' : 'MASUK'}</span>
           <div className="flex shrink-0 items-center gap-2">
-            <Link href="/" className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm font-semibold text-slate-700 hover:bg-amber-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 dark:text-slate-200" aria-label="Kembali ke Beranda"><ArrowLeft size={16} aria-hidden="true" /><Home size={17} aria-hidden="true" /><span className="sr-only">Beranda</span></Link>
+            <Link href="/" className="auth-page-home-link inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-sm font-semibold text-slate-700 hover:bg-amber-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 dark:text-slate-200" aria-label="Kembali ke Beranda"><ArrowLeft size={16} aria-hidden="true" /><Home size={17} aria-hidden="true" /><span className="sr-only">Beranda</span></Link>
             <ThemeSwitcher compact className="hud-theme-switcher--nav" />
           </div>
         </div>
@@ -183,12 +183,12 @@ export default function LoginPage() {
               <button className="min-h-11 min-w-11 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400" type="button" aria-label={showConfirmPassword ? 'Sembunyikan konfirmasi password' : 'Tampilkan konfirmasi password'} aria-pressed={showConfirmPassword} onClick={() => setShowConfirmPassword((value) => !value)}>{showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>
             </span>
           </label>
-          <button className={`auth-page-primary ${primaryButtonClasses}`} type="submit" disabled={submitting}>{submitting ? <><LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> Menyimpan...</> : <>Simpan Password<ArrowRight size={17} /></>}</button>
+          <button className={`auth-page-primary ${primaryButtonClasses}`} type="submit" disabled={submitting}>{submitting ? <span className="auth-button-content"><LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> Menyimpan...</span> : <><span>Simpan Password</span><ArrowRight className="auth-page-button-arrow" size={17} /></>}</button>
         </form> : resetComplete ? <p className="auth-page-switch"><Link href="/login">Kembali ke Login</Link></p> : forgotMode ? <form className="auth-page-form" onSubmit={submitForgotPassword}>
           <label>Nomor WhatsApp Terdaftar
             <input className="hud-input min-h-11" autoComplete="tel" type="tel" value={resetPhone} onChange={(event) => { setResetPhone(event.target.value); setForgotSent(false); }} required minLength={8} maxLength={30} placeholder="08xxxxxxxxxx" />
           </label>
-          <button className={`auth-page-primary ${primaryButtonClasses}`} type="submit" disabled={submitting}>{submitting ? <><LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> Mengirim...</> : <>{forgotSent ? 'Kirim Ulang Tautan' : 'Kirim Tautan Reset'}<ArrowRight size={17} /></>}</button>
+          <button className={`auth-page-primary ${primaryButtonClasses}`} type="submit" disabled={submitting}>{submitting ? <span className="auth-button-content"><LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> Mengirim...</span> : <><span>{forgotSent ? 'Kirim Ulang Tautan' : 'Kirim Tautan Reset'}</span><ArrowRight className="auth-page-button-arrow" size={17} /></>}</button>
           {forgotSent && <div className="auth-page-success" role="status">Jika nomor terdaftar, instruksi reset password akan dikirim melalui WhatsApp.</div>}
           <p className="auth-page-switch"><button type="button" onClick={() => { setForgotMode(false); setError(''); }}>Kembali ke Login</button></p>
         </form> : <>
@@ -203,7 +203,7 @@ export default function LoginPage() {
               </span>
             </label>
             <button className="auth-page-forgot min-h-11 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400" type="button" onClick={() => { setForgotMode(true); setError(''); }}>Lupa Password?</button>
-            <button className={`auth-page-primary ${primaryButtonClasses}`} type="submit" disabled={submitting}>{submitting ? <><LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> Memeriksa akun...</> : <>Masuk<ArrowRight size={17} /></>}</button>
+            <button className={`auth-page-primary ${primaryButtonClasses}`} type="submit" disabled={submitting}>{submitting ? <span className="auth-button-content"><LoaderCircle className="animate-spin" size={17} aria-hidden="true" /> Memeriksa akun...</span> : <><span>Masuk</span><ArrowRight className="auth-page-button-arrow" size={17} /></>}</button>
           </form>
           <div className="auth-page-divider"><span>atau</span></div>
           <button className="auth-page-google !rounded-full !min-h-11 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400" type="button" onClick={loginWithGoogle} disabled={submitting}><b aria-hidden="true">G</b> Masuk dengan Akun Google</button>
