@@ -2668,15 +2668,15 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
           onLoadParticipants={loadEventParticipants}
           onRegistrationStatus={async (id, status) => {
             await api(`/admin/registrations/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
-            await refreshDashboard();
+            await onRefresh?.();
           }}
           onRegistrationReRegistrationStatus={async (id, status) => {
             await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, { method: "PATCH", body: JSON.stringify({ status }) });
-            await refreshDashboard();
+            await onRefresh?.();
           }}
           onRegistrationDelete={async (id) => {
             const result = await api(`/admin/registrations/${encodeURIComponent(id)}`, { method: "DELETE" });
-            await refreshDashboard();
+            await onRefresh?.();
             return result;
           }}
           onLoadRegistrationPreview={(id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`)}
@@ -2722,7 +2722,7 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
           }}
           onRegistrationTierChange={async (eventId, registrationId, tierId) => {
             await api(`/admin/scoring/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(registrationId)}/tier`, { method: "PATCH", body: JSON.stringify({ tierId }) });
-            await refreshDashboard();
+            await onRefresh?.();
           }}
           hideRegistrationReview
         /> : section === "payments" && user?.role === "ADMIN" ? <>

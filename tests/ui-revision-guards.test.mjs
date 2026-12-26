@@ -96,6 +96,16 @@ test("ToggleSwitch keeps the accessible switch state", () => {
   assert.match(source, /aria-checked=\{isChecked\}/);
 });
 
+test("dashboard registration actions use the supplied refresh callback", () => {
+  const source = read("src/AppShared.jsx");
+  const dashboardPage = source.slice(source.indexOf("export function DashboardPage("));
+
+  assert.notEqual(dashboardPage, source);
+  assert.doesNotMatch(dashboardPage, /\brefreshDashboard\b/);
+  assert.equal((dashboardPage.match(/await onRefresh\?\.\(\)/g) || []).length, 4);
+  assert.doesNotMatch(read("src/components/RegistrationManagement.jsx"), /\brefreshDashboard\b/);
+});
+
 test("scoring formula checklist escapes modal clipping and keeps its footer visible", () => {
   const source = read("src/components/ScoringFormatConfiguration.jsx");
   assert.match(source, /createPortal\(/);
