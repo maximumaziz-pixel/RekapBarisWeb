@@ -65,13 +65,15 @@ test("announcement table only includes time and penalty columns for overall scor
   assert.equal(announcementTableColumnCount("overall", 4), 11);
 });
 
-test("school and team names are combined without duplicate values", () => {
+test("registered school and team names are ordered without falling back to participant names", () => {
   assert.equal(formatSchoolTeamName({
-    teamName: "Garuda", participantName: "Peserta", institution: "SMA Negeri 1"
-  }), "Garuda · Peserta · SMA Negeri 1");
+    schoolName: "SMA Negeri 1", teamName: "Garuda", participantName: "Nama akun"
+  }), "SMA Negeri 1 · Garuda");
   assert.equal(formatSchoolTeamName({
-    teamName: "Garuda", participantName: "garuda", institution: "SMA Negeri 1"
-  }), "Garuda · SMA Negeri 1");
+    teamName: "Garuda", participantName: "Nama akun", institution: "SMA Negeri 1"
+  }), "SMA Negeri 1 · Garuda");
+  assert.equal(formatSchoolTeamName({ teamName: "Garuda" }), "Garuda");
+  assert.equal(formatSchoolTeamName({ participantName: "Nama akun" }), "Tim belum bernama");
 });
 
 test("announcement rows follow configured rank with highest values first", () => {

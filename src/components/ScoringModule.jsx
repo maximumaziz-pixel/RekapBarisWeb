@@ -252,6 +252,7 @@ export default function ScoringModule({
   const [dirtyDraft, setDirtyDraft] = useState(false);
   const [leaderboardStage, setLeaderboardStage] = useState("events");
   const scoringLoadSequence = useRef(0);
+  const socketRefreshTimer = useRef(null);
   const isScoreReviewFullscreen = isAdminScoreEditor
     && ["participants", "participant-sheet"].includes(scoreEditorStage);
 
@@ -309,6 +310,10 @@ export default function ScoringModule({
 
   const scoringLoadMode = mode === "configuration"
     ? "config"
+    : isRankedResultView && (!eventDetailOpen || leaderboardStage === "tiers")
+      ? "score-edit"
+      : isRankedResultView
+        ? "results"
     : isAdminScoreEditor && scoreEditorStage === "tiers"
       ? "score-edit"
       : isAdminScoreEditor && scoreEditorStage === "roster"
@@ -472,20 +477,26 @@ export default function ScoringModule({
     const shouldRefreshForUpdate = (update) => {
       if (update?.eventId !== eventId) return;
       if (update.tierId && tierId && update.tierId !== tierId) return;
+      if ((isRankedResultView && (!eventDetailOpen || leaderboardStage === "tiers"))
+        || (isAdminScoreEditor && scoreEditorStage === "tiers")) return;
       return true;
     };
-    const refreshMasterForEvent = (update) => {
+    const scheduleRefresh = (update, message) => {
       if (!shouldRefreshForUpdate(update)) return;
+      if (socketRefreshTimer.current) window.clearTimeout(socketRefreshTimer.current);
+      socketRefreshTimer.current = window.setTimeout(() => {
+        socketRefreshTimer.current = null;
+        load({ preserveDrafts: true }).catch((loadError) => {
+          setError(`${message}: ${loadError.message}`);
+        });
+      }, 1700);
+    };
+    const refreshMasterForEvent = (update) => {
       if (isAdminScoreEditor && scoreEditorStage === "penalties") return;
-      load({ preserveDrafts: true }).catch((loadError) => {
-        setError(`Nilai tersimpan, tetapi rekap belum dapat diperbarui: ${loadError.message}`);
-      });
+      scheduleRefresh(update, "Nilai tersimpan, tetapi rekap belum dapat diperbarui");
     };
     const refreshConfigurationForEvent = (update) => {
-      if (!shouldRefreshForUpdate(update)) return;
-      load({ preserveDrafts: true }).catch((loadError) => {
-        setError(`Konfigurasi berubah, tetapi rekap belum dapat diperbarui: ${loadError.message}`);
-      });
+      scheduleRefresh(update, "Konfigurasi berubah, tetapi rekap belum dapat diperbarui");
     };
     socket.on("scoring:master-updated", refreshMasterForEvent);
     socket.on("scoring:configuration-updated", refreshConfigurationForEvent);
@@ -493,12 +504,21 @@ export default function ScoringModule({
       socket.off("scoring:master-updated", refreshMasterForEvent);
       socket.off("scoring:configuration-updated", refreshConfigurationForEvent);
       socket.disconnect();
+      if (socketRefreshTimer.current) {
+        window.clearTimeout(socketRefreshTimer.current);
+        socketRefreshTimer.current = null;
+      }
     };
-  }, [eventId, isAdminScoreEditor, load, mode, scoreEditorStage, tierId]);
+  }, [eventDetailOpen, eventId, isAdminScoreEditor, isRankedResultView, leaderboardStage, load, mode, scoreEditorStage, tierId]);
 
   const judges = scoring?.judges || scoring?.configuration?.judges || [];
   const criteria = scoring?.criteria || [];
   const participants = scoring?.participants || [];
+  const resultParticipantsById = new Map(participants.map((participant) => [participant.registrationId, participant]));
+  const attachResultParticipant = (participant) => ({
+    ...(resultParticipantsById.get(participant.registrationId) || {}),
+    ...participant
+  });
   const config = scoring?.configuration;
   const activeTier = scoring?.activeTier;
   const canEditJudgeScores = isAdmin && !judgeScoresReadOnly && activeTier?.scoresLocked !== true;
@@ -1000,7 +1020,7 @@ export default function ScoringModule({
             : null;
           if (!Number.isInteger(value) || (value !== 0 && value < minimumScore) || value > criterion.maxScore
             || (value !== 0 && (value - minimumScore) % valueIncrement !== 0)) {
-            setError(`Nilai ${criterion.categoryName} — ${criterion.name} untuk ${participant.teamName || participant.participantName} harus 0 (tidak dilaksanakan) atau bilangan bulat antara ${minimumScore} sampai ${criterion.maxScore}.`);
+            setError(`Nilai ${criterion.categoryName} — ${criterion.name} untuk ${formatSchoolTeamName(participant)} harus 0 (tidak dilaksanakan) atau bilangan bulat antara ${minimumScore} sampai ${criterion.maxScore}.`);
             return;
           }
           if (value === 0 && !zeroReason && (!existing || Number(existing.value) !== 0)) {
@@ -1223,7 +1243,7 @@ export default function ScoringModule({
   };
 
   const reportDataFor = (participant) => {
-    const displayName = formatSchoolTeamName(participant) || participant.teamName || participant.participantName || "Peserta";
+    const displayName = formatSchoolTeamName(participant);
     return {
       displayName,
       number: participant.number || "—",
@@ -2006,19 +2026,19 @@ export default function ScoringModule({
           {participants.map((participant) => {
             const status = statusFor(participant);
             return <div className="scoring-participant-row ui-account-row-card" key={participant.registrationId}>
-              <div><strong>{participant.teamName || participant.participantName}</strong><small>{participant.teamName ? participant.participantName : "Peserta event"}</small></div>
+              <div><strong>{formatSchoolTeamName(participant)}</strong><small>Nomor tampil: {participant.number || "—"}</small></div>
               <span className={`scoring-entry-status ${status.className}`}>{status.label}</span>
               <div className="admin-score-row-actions ui-card-actions">
                 <IconButton
                   icon={canEditJudgeScores ? Pencil : Eye}
                   variant={canEditJudgeScores ? "edit" : "view"}
-                  label={`${canEditJudgeScores ? "Edit nilai" : "Lihat nilai"} ${participant.teamName || participant.participantName}`}
+                  label={`${canEditJudgeScores ? "Edit nilai" : "Lihat nilai"} ${formatSchoolTeamName(participant)}`}
                   onClick={() => { setSelectedParticipantId(participant.registrationId); setTab("recap"); setScoreEditHistory([]); setScoreEditFuture([]); setScoreEditorStage("scores"); }}
                 />
                 <IconButton
                   icon={Clock3}
                   variant="edit"
-                  label={`Input waktu dan penalti ${participant.teamName || participant.participantName}`}
+                  label={`Input waktu dan penalti ${formatSchoolTeamName(participant)}`}
                   onClick={() => { setSelectedParticipantId(participant.registrationId); setScoreEditorStage("penalties"); }}
                 />
               </div>
@@ -2217,7 +2237,7 @@ export default function ScoringModule({
         {!isAdminScoreEditor && participantAssignments.length > 0 && <details className="scoring-tier-assignment">
           <summary>Atur tingkatan peserta ({participantAssignments.length})</summary>
           <div>{participantAssignments.map((participant) => <label key={participant.registrationId}>
-            <span>{participant.teamName || participant.participantName}</span>
+            <span>{formatSchoolTeamName(participant)}</span>
             <select value={participant.tierId} disabled={tierBusy} onChange={(event) => assignParticipantTier(participant.registrationId, event.target.value)}>
               {(scoring.tiers || []).map((tier) => <option key={tier.id} value={tier.id}>{tier.name}{tier.system === "GRAND_FINAL" ? " · Grand Final" : ""}</option>)}
             </select>
@@ -2237,10 +2257,10 @@ export default function ScoringModule({
               {participants.map((participant) => {
                 const status = statusFor(participant);
                 return <div className="scoring-participant-row ui-account-row-card" key={participant.registrationId}>
-                  <div><strong>{participant.teamName || participant.participantName}</strong><small>{participant.teamName ? participant.participantName : "Peserta event"}</small></div>
+                  <div><strong>{formatSchoolTeamName(participant)}</strong><small>Nomor tampil: {participant.number || "—"}</small></div>
                   <span className={`scoring-entry-status ${status.className}`}>{status.label}</span>
                   <div className="ui-card-actions">
-                    <IconButton icon={Pencil} variant="edit" label={`Input nilai ${participant.teamName || participant.participantName}`} onClick={() => setSelectedParticipantId(participant.registrationId)} />
+                    <IconButton icon={Pencil} variant="edit" label={`Input nilai ${formatSchoolTeamName(participant)}`} onClick={() => setSelectedParticipantId(participant.registrationId)} />
                   </div>
                 </div>;
               })}
@@ -2354,7 +2374,7 @@ export default function ScoringModule({
                   <span>Nama peserta: <strong>{participant.participantName}</strong></span>
                 </div>}
                 <div className="panel-heading">
-                  <div><span className="eyebrow">PESERTA</span><h3>{participant.teamName || participant.participantName}</h3></div>
+                  <div><span className="eyebrow">PESERTA</span><h3>{formatSchoolTeamName(participant)}</h3></div>
                   <div className="admin-score-total-summary">
                     <strong><span className={`scoring-entry-status ${statusFor(participant).className}`}>{statusFor(participant).label}</span> Total gabungan semua Juri: {scoreText(totals[participant.registrationId] ?? 0)}</strong>
                     {isAdminScoreEditor && activeJudge && <span>Subtotal {labelOf(activeJudge)}: {scoreText(selectedJudgeTotal)}</span>}
@@ -2705,7 +2725,7 @@ export default function ScoringModule({
       {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat hasil penilaian...</p> : !participants.length && !(isAnnouncementView && (manualPlacementsForType.length || (tab === "all" && manualRankingPlacements.length))) ? <p className="empty-inline">Belum ada data peserta untuk ditampilkan.</p> : (() => {
           const resultParticipants = tab === "master"
             ? scoring.masterParticipants || participants
-            : (scoring.rankings || []).find((item) => item.id === tab)?.participants || [];
+            : ((scoring.rankings || []).find((item) => item.id === tab)?.participants || []).map(attachResultParticipant);
           const group = (scoring.rankings || []).find((item) => item.id === tab);
           const shownCategories = isAdminScoreEditor && scoreEditorStage === "judge-master"
             ? resultCategories.map((category) => ({
@@ -2763,7 +2783,8 @@ export default function ScoringModule({
                   if (isManualPlacement(placement)) return { placement, index, participant: null, manual: getManualResult(placement) };
                   const rankingId = rankingIdForType(placement.scoreType, scoring?.rankings || []);
                   const ranking = (scoring.rankings || []).find((item) => item.id === rankingId);
-                  const participant = ranking?.participants?.find((item) => item.rank === Number(placement.rankOrder));
+                  const rankedParticipant = ranking?.participants?.find((item) => item.rank === Number(placement.rankOrder));
+                  const participant = rankedParticipant ? attachResultParticipant(rankedParticipant) : null;
                   return { placement, index, participant, manual: null };
                 });
                 return { ...card, placements, categories: tableCategories, includesOverall, rows };
@@ -2940,8 +2961,8 @@ export default function ScoringModule({
                 number: participant.number,
                 logoUrl: participant.hasTeamLogo ? `/api/events/${encodeURIComponent(scoring?.event?.id || selectedEvent?.id || eventId)}/participants/${encodeURIComponent(participant.registrationId)}/logo` : "",
                 tierName: activeTier?.name,
-                teamName: participant.teamName || participant.participantName,
-                participantName: participant.teamName ? participant.participantName : "",
+                schoolName: participant.schoolName || participant.institution,
+                teamName: participant.teamName,
                 institution: participant.institution,
                 score: participant.rankingTotal
               }))} />

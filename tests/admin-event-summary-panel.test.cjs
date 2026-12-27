@@ -146,7 +146,7 @@ test("native event summary renders API metrics and keeps transaction data aggreg
     selectedId: "event-1",
     summary,
   }));
-  assert.match(markup, /Tim A · Sekolah A/);
+  assert.match(markup, /Sekolah A · Tim A/);
   assert.match(markup, /Rp\s*150\.000/);
   assert.match(markup, /Rp\s*40\.000/);
   assert.match(markup, /Rp\s*190\.000/);

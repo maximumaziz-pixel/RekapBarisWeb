@@ -5,6 +5,7 @@ import EventRowCard from "./EventRowCard.jsx";
 import IconButton from "./IconButton.jsx";
 import { resolveScoringPhaseTier } from "../utils/scoring-phases.js";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
+import { formatSchoolTeamName } from "../utils/ranking-awards.js";
 
 async function request(path, options = {}) {
   const response = await fetch(`/api${path}`, {
@@ -113,7 +114,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
     if (saving || !participant.registrationId) return;
     const withdrawn = !participant.withdrawn;
     const action = withdrawn ? "mengundurkan diri" : "mengaktifkan kembali";
-    if (!window.confirm(`Yakin ingin ${action} ${participant.teamName || participant.participantName}?`)) return;
+    if (!window.confirm(`Yakin ingin ${action} ${formatSchoolTeamName(participant)}?`)) return;
     setSaving(true);
     setError("");
     setNotice("");
@@ -267,7 +268,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
                       <div><h2>{activeTier.name}{hasGrandFinal && <span className="grand-final-badge">{activeTier.system === "GRAND_FINAL" ? "GRAND FINAL" : "PENYISIHAN"}</span>}</h2><p>{tierParticipants.length} regu · Nomor tampil tersedia 1–100</p></div>
                 </div>
                 {tierParticipants.length ? tierParticipants.map((participant) => <article className="participant-config-row hud-card" key={participant.registrationId}>
-                  <div className="participant-config-name"><strong>{participant.teamName || participant.participantName}</strong>{participant.teamName && participant.participantName && participant.teamName !== participant.participantName && <span>{participant.participantName}</span>}{participant.withdrawn && <span className="text-rose-600 dark:text-rose-400">Mengundurkan diri · nomor tampil dilepas</span>}</div>
+                  <div className="participant-config-name"><strong>{formatSchoolTeamName(participant)}</strong>{participant.withdrawn && <span className="text-rose-600 dark:text-rose-400">Mengundurkan diri · nomor tampil dilepas</span>}</div>
                   <label>Tingkatan
                     <select value={participant.tierId} disabled={saving || participant.withdrawn || !data.tiers.length} onChange={(event) => changeTier(participant, event.target.value)}>
                       {data.tiers.filter((tier) => tier.system !== "GRAND_FINAL").map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}
@@ -301,7 +302,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
                       variant="danger"
                       disabled={saving || deleting}
                       onClick={() => setDeleteTarget(participant)}
-                      label={`Hapus peserta ${participant.teamName || participant.participantName}`}
+                      label={`Hapus peserta ${formatSchoolTeamName(participant)}`}
                     />
                   </div>
                 </article>) : <div className="participant-config-empty">Belum ada regu pada tingkatan ini. Pilih tingkatan regu lain untuk memindahkannya.</div>}

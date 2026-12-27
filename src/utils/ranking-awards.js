@@ -23,9 +23,10 @@ export function rankingIdForAwardScoreType(scoreType, availableRankingIds = []) 
   return "overall";
 }
 
-export function formatSchoolTeamName({ teamName, participantName, institution } = {}) {
+export function formatSchoolTeamName({ schoolName, teamName, institution } = {}) {
+  schoolName = String(schoolName || institution || "").trim();
   const seen = new Set();
-  return [teamName, participantName, institution]
+  const names = [schoolName, teamName]
     .map((value) => String(value || "").trim())
     .filter((value) => {
       const key = value.toLocaleLowerCase("id-ID");
@@ -34,6 +35,7 @@ export function formatSchoolTeamName({ teamName, participantName, institution } 
       return true;
     })
     .join(" · ");
+  return names || "Tim belum bernama";
 }
 
 export function buildRankingAwardCards(rankingAwards = [], rankings = []) {

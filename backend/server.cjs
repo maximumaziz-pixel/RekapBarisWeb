@@ -100,6 +100,7 @@ const {
 } = require("./event-dates.cjs");
 const { scoringSettingsSchema } = require("./scoring-settings-schema.cjs");
 const { isAccountActiveForSession } = require("./account-auth-policy.cjs");
+const { buildScoringResultsPayload } = require("./scoring-results.cjs");
 const { createTicketReceiptToken, isValidTicketReceiptToken } = require("./public-ticket-receipt.cjs");
 const {
   assertApprovedJudge,
@@ -6716,7 +6717,8 @@ app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, as
             scoringTierId: true,
             grandFinalTierId: true,
             scoringNumber: true,
-            scoringPhaseRecaps: true
+            scoringPhaseRecaps: true,
+            user: { select: { institution: true } }
           }
         }
       }
@@ -6732,23 +6734,9 @@ app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, as
     ));
   }
 
-  if (mode !== "full") throw apiError(400, "Mode data penilaian tidak valid.");
+  if (mode !== "full" && mode !== "results") throw apiError(400, "Mode data penilaian tidak valid.");
   const event = await getScoringEvent(req.params.eventId, typeof req.query.tierId === "string" ? req.query.tierId : undefined);
-  const [summary, judgeSubmissions] = await Promise.all([
-    Promise.resolve(scoringSummary(event)),
-    prisma.judgeScoreSubmission.findMany({
-      where: { eventId: event.id, tierId: event.activeTier.id },
-      orderBy: [{ registrationId: "asc" }, { submittedAt: "desc" }],
-      select: {
-        id: true,
-        registrationId: true,
-        judgeId: true,
-        locked: true,
-        submittedAt: true,
-        judge: { select: { name: true, username: true } }
-      }
-    })
-  ]);
+  const summary = scoringSummary(event);
   const registrationsById = new Map(event.allRegistrations.map((registration) => [registration.id, registration]));
   const participantPresentation = (participant) => {
     const registrationId = participant.registrationId || participant.id;
@@ -6763,6 +6751,28 @@ app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, as
         : "")
     };
   };
+  if (mode === "results") {
+    return res.json(buildScoringResultsPayload({
+      event,
+      tiers: event.scoringTiers,
+      activeTier: event.activeTier,
+      configuration: event.formatConfiguration || {},
+      summary,
+      participantPresentation
+    }));
+  }
+  const judgeSubmissions = await prisma.judgeScoreSubmission.findMany({
+      where: { eventId: event.id, tierId: event.activeTier.id },
+      orderBy: [{ registrationId: "asc" }, { submittedAt: "desc" }],
+      select: {
+        id: true,
+        registrationId: true,
+        judgeId: true,
+        locked: true,
+        submittedAt: true,
+        judge: { select: { name: true, username: true } }
+      }
+    });
   res.json({
     event: { id: event.id, name: event.name },
     tiers: event.scoringTiers,

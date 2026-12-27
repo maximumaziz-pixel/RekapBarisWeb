@@ -118,6 +118,7 @@ function buildScoringConfigurationPayload(event, requestedTierId) {
     registrationId: registration.id,
     participantName: registration.participantName,
     teamName: registration.teamName,
+    institution: registration.institution || registration.user?.institution || "",
     tierId: registration.scoringTierId || configuredTiers.find((tier) => tier.system !== "GRAND_FINAL")?.id || "default",
     grandFinalTierId: registration.grandFinalTierId || null,
     scoringNumber: registration.scoringNumber ?? null,

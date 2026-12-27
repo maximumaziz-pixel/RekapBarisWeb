@@ -132,7 +132,7 @@ export default function ResultsPage({ onHome, id }) {
         ?.participants?.find((item) => Number(item.rank) === Number(placement.rankOrder));
     const schoolTeam = formatSchoolTeamName({
       ...(participant || {}),
-      ...(manual.schoolName ? { teamName: manual.schoolName, participantName: "" } : {})
+      ...(manual.schoolName ? { schoolName: manual.schoolName, teamName: "" } : {})
     });
     return {
       key: placement.id,

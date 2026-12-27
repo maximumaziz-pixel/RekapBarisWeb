@@ -182,7 +182,7 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
           <span className="juri-participant-number font-mono tabular-nums">{participant.number}</span>
           <ParticipantLogo url={participant.profilePhotoUrl} name={participant.schoolOrigin || participant.teamName} />
           <div className="juri-participant-info">
-            <strong>{formatSchoolTeamName({ teamName: participant.teamName, institution: participant.schoolOrigin }) || 'Nama sekolah/tim belum tersedia'}</strong>
+            <strong>{formatSchoolTeamName({ teamName: participant.teamName, schoolName: participant.schoolOrigin })}</strong>
             <small>{participant.tierName}{selectedEvent ? '' : ` · ${event.name}`}</small>
             {!participant.scoringReady && participant.scoringReadinessIssue
               && <small className="juri-scoring-readiness-issue" role="status">{participant.scoringReadinessIssue}</small>}
@@ -200,8 +200,8 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
               ? <IconButton
                 icon={busy ? LoaderCircle : Send}
                 label={busy
-                  ? `Mengirim draft nilai ${participant.teamName || participant.name}`
-                  : `Kirim ulang draft nilai ${participant.teamName || participant.name}`}
+                  ? `Mengirim draft nilai ${formatSchoolTeamName({ teamName: participant.teamName, schoolName: participant.schoolOrigin })}`
+                  : `Kirim ulang draft nilai ${formatSchoolTeamName({ teamName: participant.teamName, schoolName: participant.schoolOrigin })}`}
                 variant="approve"
                 className={`juri-draft-resend-button${busy ? ' is-loading' : ''}`}
                 type="button"

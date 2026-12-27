@@ -1,5 +1,6 @@
 import { Award, Check, Shield, Ticket, Vote } from "lucide-react";
 import ParticipantAvatar from "./ParticipantAvatar.jsx";
+import { formatSchoolTeamName } from "../utils/ranking-awards.js";
 
 export default function CompetitionParticipantCard({
   participant,
@@ -16,7 +17,7 @@ export default function CompetitionParticipantCard({
   actionType = "vote",
   children
 }) {
-  const teamName = participant.institution || participant.teamName || participant.participantName || "Nama sekolah belum tersedia";
+  const teamName = formatSchoolTeamName(participant);
   const displayValue = displayNumber ? participant.number ?? participant.scoringNumber : rank;
   const formattedDisplayValue = displayValue == null ? "—" : String(displayValue).padStart(2, "0");
 

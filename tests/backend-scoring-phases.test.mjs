@@ -188,7 +188,10 @@ test("configuration payload keeps active participant assignments minimal and exc
         scoringNumber: 7,
         scoringPhaseRecaps: { __registrationState: { withdrawal: { active: false } } },
         withdrawn: false,
-        user: { image: `data:image/png;base64,${"x".repeat(100_000)}` }
+        user: {
+          institution: "Sekolah Aktif",
+          image: `data:image/png;base64,${"x".repeat(100_000)}`
+        }
       },
       {
         id: "withdrawn-registration",
@@ -206,6 +209,7 @@ test("configuration payload keeps active participant assignments minimal and exc
     registrationId: "active-registration",
     participantName: "Peserta Aktif",
     teamName: "Tim Aktif",
+    institution: "Sekolah Aktif",
     tierId: "tier-1",
     grandFinalTierId: null,
     scoringNumber: 7,
@@ -214,6 +218,7 @@ test("configuration payload keeps active participant assignments minimal and exc
     registrationId: "withdrawn-registration",
     participantName: "Peserta Mundur",
     teamName: "Tim Mundur",
+    institution: "",
     tierId: "tier-1",
     grandFinalTierId: null,
     scoringNumber: null,
