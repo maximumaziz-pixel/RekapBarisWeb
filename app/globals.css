@@ -1436,14 +1436,16 @@ a.bg-brand-blue:hover,
   .juri-score-page .juri-score-overview { align-items: stretch; }
   .juri-score-page .juri-score-overview .juri-score-total { align-self: center; margin-left: auto; }
 }
-.juri-score-table-scroll { width: 100%; overflow-x: auto; background: rgb(var(--brand-surface)); border: 1px solid rgb(var(--brand-border)); border-radius: 10px; }
+.juri-score-table-scroll { width: 100%; overflow-x: auto; background: rgb(var(--brand-surface)); border: 1px solid rgb(var(--brand-border)); border-radius: 8px; }
 .juri-score-table { width: 100%; min-width: max-content; border-collapse: collapse; color: rgb(var(--brand-text)); font-size: 11px; }
-.juri-score-form { display: grid; min-width: 0; gap: 14px; }
+.juri-score-form { display: grid; min-width: 0; gap: 10px; }
 .juri-score-table th, .juri-score-table td { padding: 5px; border: 1px solid rgb(var(--brand-border)); text-align: center; }
 .juri-score-table thead th { background: rgb(var(--brand-bg)); font-size: 11px; font-weight: 800; }
 .juri-score-table thead tr:first-child th:nth-child(2) { min-width: 250px; text-align: left; }
+.juri-score-page .juri-score-table .juri-score-note-column,
+.juri-score-table-shell .juri-score-table .juri-score-note-column { width: 50px !important; min-width: 44px !important; max-width: 52px !important; }
 .juri-score-table .juri-score-zero-heading { min-width: 40px; color: #334155; background: #e2e8f0; }
-.juri-score-category-row th { padding: 8px; color: #fff; background: rgb(var(--brand-blue)); text-align: left; }
+.juri-score-category-row th { padding: 7px 8px; color: #fff; background: rgb(var(--brand-blue)); text-align: left; }
 .juri-score-section-row th { padding: 7px 10px; color: rgb(var(--brand-text)); background: rgb(var(--brand-bg)); text-align: left; font-size: 12px; }
 .juri-score-subsection-row th { padding: 6px 10px; color: rgb(var(--brand-text)); background: rgb(var(--brand-bg)); text-align: left; font-size: 11px; font-weight: 750; }
 .juri-score-category-total-row th, .juri-score-category-total-row td { padding: 8px; color: rgb(var(--brand-text)); background: rgb(var(--brand-bg)); font-weight: 850; text-align: right; }
@@ -1454,13 +1456,13 @@ a.bg-brand-blue:hover,
 .juri-score-item-row > td:nth-child(2) { min-width: 250px; text-align: left; }
 .juri-score-item-row > td:nth-child(2) strong { display: block; font-size: 11px; }
 .juri-score-item-row > td:nth-child(2) small { display: block; margin-top: 3px; color: rgb(var(--brand-muted)); font-size: 11px; }
-.juri-score-item-row > td:has(.juri-score-static-choice) { min-width: 44px; padding: 4px; }
+.juri-score-item-row > td:has(.juri-score-static-choice) { min-width: 44px; padding: 3px 2px; }
 .juri-score-static-choice { display: inline-flex; min-width: 38px; min-height: 36px; align-items: center; justify-content: center; padding: 3px 6px; color: #172334; background: rgb(255 255 255 / .25); border: 1px solid rgb(23 35 52 / .18); border-radius: 5px; font-size: 11.8px; font-weight: 850; }
 .juri-score-static-choice.is-selected { color: #111827; background: #fff; border: 2px solid rgb(var(--brand-blue)); box-shadow: 0 0 0 2px rgb(var(--brand-blue) / .15); }
 .juri-score-zero-cell { background: #e2e8f0; }
 .juri-score-zero-cell .juri-score-static-choice { background: #fff; }
 .juri-score-item-row .juri-score-empty-cell { min-width: 44px; background: rgb(var(--brand-bg)); }
-.juri-score-reason-cell { min-width: 150px; color: rgb(var(--brand-muted)); font-size: 11px; }
+.juri-score-reason-cell { width: 50px; min-width: 44px !important; max-width: 52px; padding: 4px 2px !important; color: rgb(var(--brand-muted)); font-size: 11px; text-align: center; white-space: nowrap; }
 .juri-score-page { width: min(100%, 1440px); max-width: 1440px; min-width: 0; }
 .juri-score-page .juri-score-identity {
   display: grid;
@@ -3021,7 +3023,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 }
 
 .juri-score-table-shell .juri-score-table .juri-score-category-row th {
-  padding: 8px 10px;
+  padding: 7px 8px;
   text-align: left;
   color: rgb(var(--brand-text));
   background-color: rgb(var(--brand-bg));
@@ -3212,7 +3214,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 @media (min-width: 1101px) {
   .juri-score-table-shell .juri-score-table .juri-score-number-column { width: 48px; }
   .juri-score-table-shell .juri-score-table .juri-score-item-column { width: 220px; }
-  .juri-score-table-shell .juri-score-table .juri-score-note-column { width: 64px; }
+  .juri-score-table-shell .juri-score-table .juri-score-note-column { width: 50px; }
 }
 
 @media (min-width: 900px) and (max-width: 1100px) {
@@ -3220,7 +3222,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .juri-score-page .juri-score-form { padding: 10px; gap: 10px; }
   .juri-score-table-shell .juri-score-table .juri-score-number-column { width: 38px; }
   .juri-score-table-shell .juri-score-table .juri-score-item-column { width: 165px; }
-  .juri-score-table-shell .juri-score-table .juri-score-note-column { width: 46px; }
+  .juri-score-table-shell .juri-score-table .juri-score-note-column { width: 48px; }
 }
 
 @media (min-width: 720px) and (max-width: 899px) {
@@ -3228,7 +3230,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .juri-score-page .juri-score-form { padding: 8px; gap: 8px; }
   .juri-score-table-shell .juri-score-table .juri-score-number-column { width: 30px; }
   .juri-score-table-shell .juri-score-table .juri-score-item-column { width: 128px; }
-  .juri-score-table-shell .juri-score-table .juri-score-note-column { width: 36px; }
+  .juri-score-table-shell .juri-score-table .juri-score-note-column { width: 48px; }
 }
 
 @media (min-width: 600px) and (max-width: 719px) {
@@ -3236,7 +3238,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .juri-score-page .juri-score-form { padding: 6px; gap: 8px; }
   .juri-score-table-shell .juri-score-table .juri-score-number-column { width: 26px; }
   .juri-score-table-shell .juri-score-table .juri-score-item-column { width: 104px; }
-  .juri-score-table-shell .juri-score-table .juri-score-note-column { width: 30px; }
+  .juri-score-table-shell .juri-score-table .juri-score-note-column { width: 48px; }
   .juri-score-table-shell .juri-score-item-row > td:nth-child(2) { padding: 4px; }
   .juri-score-table-shell .juri-score-item-row > td:nth-child(2) strong { font-size: 11px; line-height: 1.15; }
   .juri-score-table-shell .juri-score-item-row button,
@@ -3620,7 +3622,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 }
 
 .juri-score-page .juri-score-table .juri-score-category-row th {
-  padding: 8px 10px;
+  padding: 7px 8px;
   text-align: left;
 }
 
@@ -3683,7 +3685,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 @media (min-width: 1101px) {
   .juri-score-page .juri-score-table .juri-score-number-column { width: 48px; }
   .juri-score-page .juri-score-table .juri-score-item-column { width: 220px; }
-  .juri-score-page .juri-score-table .juri-score-note-column { width: 64px; }
+  .juri-score-page .juri-score-table .juri-score-note-column { width: 50px; }
 }
 
 @media (min-width: 900px) and (max-width: 1100px) {
@@ -3691,7 +3693,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .juri-score-page .juri-score-form { padding: 10px; gap: 10px; }
   .juri-score-page .juri-score-table .juri-score-number-column { width: 38px; }
   .juri-score-page .juri-score-table .juri-score-item-column { width: 165px; }
-  .juri-score-page .juri-score-table .juri-score-note-column { width: 46px; }
+  .juri-score-page .juri-score-table .juri-score-note-column { width: 48px; }
 }
 
 @media (min-width: 720px) and (max-width: 899px) {
@@ -3699,7 +3701,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .juri-score-page .juri-score-form { padding: 8px; gap: 8px; }
   .juri-score-page .juri-score-table .juri-score-number-column { width: 30px; }
   .juri-score-page .juri-score-table .juri-score-item-column { width: 128px; }
-  .juri-score-page .juri-score-table .juri-score-note-column { width: 36px; }
+  .juri-score-page .juri-score-table .juri-score-note-column { width: 48px; }
 }
 
 @media (min-width: 600px) and (max-width: 719px) {
@@ -3707,7 +3709,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .juri-score-page .juri-score-form { padding: 6px; gap: 8px; }
   .juri-score-page .juri-score-table .juri-score-number-column { width: 26px; }
   .juri-score-page .juri-score-table .juri-score-item-column { width: 104px; }
-  .juri-score-page .juri-score-table .juri-score-note-column { width: 30px; }
+  .juri-score-page .juri-score-table .juri-score-note-column { width: 48px; }
   .juri-score-page .juri-score-item-row > td:nth-child(2) { padding: 4px 4px; }
   .juri-score-page .juri-score-item-row > td:nth-child(2) strong { font-size: 11px; line-height: 1.15; }
   .juri-score-page .juri-score-item-row button,
@@ -3799,7 +3801,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 }
 
 .juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-note-column {
-  width: 64px !important;
+  width: 50px !important;
 }
 
 .juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed thead {
@@ -3851,7 +3853,7 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 }
 
 .juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-category-row th {
-  padding: 8px 10px !important;
+  padding: 7px 8px !important;
   color: rgb(var(--brand-text)) !important;
   background-color: rgb(var(--brand-bg)) !important;
   text-align: left !important;
@@ -3921,10 +3923,17 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 
 .juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-reason-cell,
 .juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-item-row > td:first-child {
-  padding: 5px 3px !important;
+  padding: 4px 2px !important;
   font-size: 12px !important;
   font-variant-numeric: tabular-nums !important;
   white-space: nowrap !important;
+}
+
+.juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-reason-cell {
+  width: 50px !important;
+  min-width: 44px !important;
+  max-width: 52px !important;
+  text-align: center !important;
 }
 
 .juri-score-table-shell.juri-score-table-shell--desktop-fixed .juri-score-table--desktop-fixed .juri-score-category-total-row th {

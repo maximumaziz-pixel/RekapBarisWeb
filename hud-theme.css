@@ -8406,3 +8406,50 @@ html body .participant-app .participant-registration-detail-heading h1 {
     display: none;
   }
 }
+
+@media (max-width: 1100px) {
+  .juri-score-page .juri-score-cards {
+    gap: 8px;
+  }
+
+  html body .juri-score-page .juri-score-category-card:not(.participant-judge-detail-page *):not(.score-review-page *):not(.score-review *):not(.juri-score-table--desktop-fixed *) {
+    gap: 8px;
+    padding: 9px !important;
+    border-radius: 8px !important;
+  }
+
+  .juri-score-page .juri-score-category-card > h3 {
+    padding: 7px 9px;
+    font-size: 16px;
+  }
+
+  .juri-score-page .juri-score-category-fields {
+    gap: 7px;
+  }
+
+  html body .juri-score-page .juri-score-aspect-card:not(.participant-judge-detail-page *):not(.score-review-page *):not(.score-review *):not(.juri-score-table--desktop-fixed *) {
+    gap: 8px;
+    padding: 8px !important;
+    border-radius: 8px !important;
+  }
+
+  .juri-score-page .juri-score-aspect-options {
+    gap: 5px;
+  }
+
+  html body .juri-score-page .juri-score-card-choice:not(.participant-judge-detail-page *):not(.score-review-page *):not(.score-review *):not(.juri-score-table--desktop-fixed *) {
+    min-width: 46px;
+    min-height: 44px;
+    padding: 4px 7px;
+    border-radius: 7px !important;
+    clip-path: none !important;
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 700px) {
+  html body .juri-score-page .juri-score-card-choice:not(.participant-judge-detail-page *):not(.score-review-page *):not(.score-review *):not(.juri-score-table--desktop-fixed *) {
+    min-width: 42px;
+    min-height: 44px;
+  }
+}

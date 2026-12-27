@@ -153,6 +153,27 @@ test("announcement PDF prints every configured table in flow and protects number
   ));
 });
 
+test("juri scoring keeps compact KET columns and separated square tablet score controls", () => {
+  const globalStyles = read("app/globals.css");
+  assert.match(globalStyles, /\.juri-score-table-shell \.juri-score-table \.juri-score-note-column\s*\{\s*width:\s*50px\s*!important;/);
+  assert.match(globalStyles, /\.juri-score-reason-cell\s*\{[^}]*max-width:\s*52px;[^}]*text-align:\s*center;[^}]*white-space:\s*nowrap;/);
+
+  const compactRules = [];
+  hud.walkAtRules("media", (media) => {
+    if (media.params !== "(max-width: 1100px)") return;
+    media.walkRules((rule) => compactRules.push(rule));
+  });
+  const choice = compactRules.find((rule) => rule.selector.includes(".juri-score-page .juri-score-card-choice"));
+  const options = compactRules.find((rule) => rule.selector === ".juri-score-page .juri-score-aspect-options");
+  assert.ok(choice);
+  assert.equal(declarations(choice)["min-height"], "44px");
+  assert.equal(declarations(choice)["border-radius"], "7px");
+  assert.equal(choice.nodes.find((node) => node.prop === "border-radius").important, true);
+  assert.equal(declarations(choice)["clip-path"], "none");
+  assert.equal(choice.nodes.find((node) => node.prop === "clip-path").important, true);
+  assert.equal(declarations(options).gap, "5px");
+});
+
 test("R4 juri-spin animation has a keyframe definition", () => {
   const keyframes = new Set();
   for (const file of cssFiles) {
