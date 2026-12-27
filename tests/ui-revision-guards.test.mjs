@@ -174,6 +174,14 @@ test("juri scoring keeps compact KET columns and separated square tablet score c
   assert.equal(declarations(options).gap, "5px");
 });
 
+test("organizer payment verification only queries tickets and hides vote filters", () => {
+  const verification = read("src/components/ManualPaymentVerificationCard.jsx");
+  assert.match(verification, /organizerMode \? \["TICKET"\]/);
+  assert.match(verification, /\{!organizerMode && <label>Jenis transaksi/);
+  assert.match(verification, /organizerMode \? "Verifikasi Tiket" : "Verifikasi Vote & Tiket"/);
+  assert.match(read("src/AppShared.jsx"), /<ManualPaymentVerificationCard onRequest=\{api\} organizerMode \/>/);
+});
+
 test("R4 juri-spin animation has a keyframe definition", () => {
   const keyframes = new Set();
   for (const file of cssFiles) {

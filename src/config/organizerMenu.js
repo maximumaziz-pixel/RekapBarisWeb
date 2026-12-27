@@ -5,7 +5,6 @@ import {
   Ticket,
   Trophy,
   Users,
-  Vote,
 } from "lucide-react";
 
 export const ORGANIZER_MENU_ITEMS = [
@@ -46,15 +45,14 @@ export const ORGANIZER_MENU_ITEMS = [
   },
   {
     id: "voting-tiket",
-    label: "Voting & Tiket",
-    mobileLabel: "Layanan",
-    shortLabel: "Layanan",
+    label: "Tiket",
+    mobileLabel: "Tiket",
+    shortLabel: "Tiket",
     group: "Layanan & Hari-H",
-    icon: Vote,
+    icon: Ticket,
     tabs: [
-      { id: "voting-config", label: "E-Voting", section: "voting-config", icon: Vote },
       { id: "ticketing-config", label: "E-Tiketing", section: "ticketing-config", icon: Ticket },
-      { id: "manual-payment-verification", label: "Verifikasi Vote & Tiket", section: "manual-payment-verification", icon: ClipboardCheck },
+      { id: "manual-payment-verification", label: "Verifikasi Tiket", section: "manual-payment-verification", icon: ClipboardCheck },
     ],
   },
   {
@@ -77,7 +75,7 @@ export const ORGANIZER_MENU_ALIASES = {
   registrations: { menu: "peserta", tab: "registrations" },
   "participant-config": { menu: "peserta", tab: "participant-config" },
   leaderboard: { menu: "hasil", tab: "leaderboard" },
-  "voting-config": { menu: "voting-tiket", tab: "voting-config" },
+  "voting-config": { menu: "voting-tiket", tab: "ticketing-config" },
   "ticketing-config": { menu: "voting-tiket", tab: "ticketing-config" },
   "manual-payment-verification": { menu: "voting-tiket", tab: "manual-payment-verification" },
   scanner: { menu: "qr-scanner", tab: "scan" },

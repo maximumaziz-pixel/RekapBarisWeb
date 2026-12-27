@@ -1462,20 +1462,15 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
         {organizerSection === "staff" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat manajemen staf...</span></div>}>
           <EventStaffManagement events={data.events} onRefresh={onRefresh} />
         </Suspense>}
-        {organizerSection === "voting-config" && <>
-          <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat konfigurasi E-Voting...</span></div>}>
-            <VotingConfigCard events={data.events} onRequest={api} organizerMode />
-          </Suspense>
-        </>}
         {organizerSection === "ticketing-config" && <>
           <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat konfigurasi E-Tiketing...</span></div>}>
             <TicketingConfigCard events={data.events} onRequest={api} organizerMode />
           </Suspense>
         </>}
         {organizerSection === "manual-payment-verification" && <>
-          <PanelTitle kicker="VOTING & TIKET" title="Verifikasi QRIS Manual" text="Tinjau bukti pembayaran, sesuaikan jumlah sesuai mutasi, lalu setujui atau anulir transaksi." />
+          <PanelTitle kicker="E-TIKETING" title="Verifikasi Tiket" text="Tinjau bukti pembayaran tiket, sesuaikan jumlah sesuai mutasi, lalu setujui atau anulir transaksi." />
           <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat verifikasi transaksi...</span></div>}>
-            <ManualPaymentVerificationCard onRequest={api} />
+            <ManualPaymentVerificationCard onRequest={api} organizerMode />
           </Suspense>
         </>}
         {organizerSection === "scanner" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={api} /></Suspense>}

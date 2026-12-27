@@ -49,6 +49,8 @@ test("payments tab is available only to ADMIN, including legacy direct links", (
 
   assert.ok(adminPaymentTabs.some((tab) => tab.id === "payments"));
   assert.ok(adminPaymentTabs.some((tab) => tab.id === "manual-payment-verification"));
+  assert.ok(adminPaymentTabs.some((tab) => tab.id === "voting-config"));
+  assert.ok(adminPaymentTabs.some((tab) => tab.id === "ticketing-config"));
   assert.ok(staffPaymentTabs.some((tab) => tab.id === "manual-payment-verification"));
   assert.ok(!staffPaymentTabs.some((tab) => tab.id === "payments"));
   assert.deepEqual(resolveAdminMenuSelection("voting-tiket", "payments", "TIM_REKAP"), {

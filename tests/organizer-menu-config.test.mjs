@@ -44,6 +44,31 @@ test("all legacy organizer links resolve to a configured menu tab", () => {
   }
 });
 
+test("organizer ticket menu excludes voting and redirects legacy voting tabs to tickets", () => {
+  const serviceMenu = ORGANIZER_MENU_ITEMS.find((menu) => menu.id === "voting-tiket");
+  assert.equal(serviceMenu.label, "Tiket");
+  assert.equal(serviceMenu.mobileLabel, "Tiket");
+  assert.deepEqual(serviceMenu.tabs.map((tab) => tab.id), [
+    "ticketing-config",
+    "manual-payment-verification",
+  ]);
+  assert.deepEqual(resolveOrganizerMenuSelection("voting-tiket", "voting-config"), {
+    menuId: "voting-tiket",
+    tabId: "ticketing-config",
+    section: "ticketing-config",
+  });
+  assert.deepEqual(resolveOrganizerMenuSelection("voting-config", ""), {
+    menuId: "voting-tiket",
+    tabId: "ticketing-config",
+    section: "ticketing-config",
+  });
+  assert.deepEqual(resolveOrganizerMenuSelection("manual-payment-verification", ""), {
+    menuId: "voting-tiket",
+    tabId: "manual-payment-verification",
+    section: "manual-payment-verification",
+  });
+});
+
 test("Organizer mobile navigation includes all five menus exactly once", () => {
   assert.deepEqual(ORGANIZER_MOBILE_PRIMARY_IDS, ["event", "peserta", "hasil", "voting-tiket", "qr-scanner"]);
   assert.deepEqual(ORGANIZER_MOBILE_SECONDARY_IDS, []);

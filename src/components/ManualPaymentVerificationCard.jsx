@@ -10,9 +10,9 @@ const formatPrice = (amount) => new Intl.NumberFormat("id-ID", {
 
 const paymentQuantityLabel = (payment) => payment.paymentType === "VOTE" ? "vote" : "tiket";
 
-export default function ManualPaymentVerificationCard({ onRequest }) {
+export default function ManualPaymentVerificationCard({ onRequest, organizerMode = false }) {
   const [status, setStatus] = useState("PENDING");
-  const [type, setType] = useState("ALL");
+  const [type, setType] = useState(organizerMode ? "TICKET" : "ALL");
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -27,7 +27,7 @@ export default function ManualPaymentVerificationCard({ onRequest }) {
     let active = true;
     setLoading(true);
     setError("");
-    const types = type === "ALL" ? ["VOTE", "TICKET"] : [type];
+    const types = organizerMode ? ["TICKET"] : type === "ALL" ? ["VOTE", "TICKET"] : [type];
     Promise.all(types.map(async (paymentType) => {
       const endpoint = paymentType === "VOTE" ? "voting" : "ticketing";
       const { payments: rows = [] } = await onRequest(
@@ -46,7 +46,7 @@ export default function ManualPaymentVerificationCard({ onRequest }) {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [onRequest, status, type]);
+  }, [onRequest, organizerMode, status, type]);
 
   const moderate = async (payment, action, quantity) => {
     setBusy(true);
@@ -86,16 +86,16 @@ export default function ManualPaymentVerificationCard({ onRequest }) {
   return <section className="dashboard-config-card manual-payment-verification">
     <header className="dashboard-config-heading">
       <span className="dashboard-config-icon"><Check size={19} /></span>
-      <div><span className="eyebrow">KONFIRMASI QRIS MANUAL</span><h2>Verifikasi Vote & Tiket</h2><p>ACC transaksi hanya setelah mencocokkan bukti dan mutasi pembayaran.</p></div>
+      <div><span className="eyebrow">KONFIRMASI QRIS MANUAL</span><h2>{organizerMode ? "Verifikasi Tiket" : "Verifikasi Vote & Tiket"}</h2><p>ACC transaksi hanya setelah mencocokkan bukti dan mutasi pembayaran.</p></div>
     </header>
     <div className="manual-verification-filters">
-      <label>Jenis transaksi
+      {!organizerMode && <label>Jenis transaksi
         <select value={type} onChange={(event) => setType(event.target.value)}>
           <option value="ALL">Semua</option>
           <option value="VOTE">E-Voting</option>
           <option value="TICKET">E-Ticketing</option>
         </select>
-      </label>
+      </label>}
       <label>Status
         <select value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="PENDING">Menunggu</option>

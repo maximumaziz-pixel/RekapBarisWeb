@@ -535,6 +535,9 @@ function requireStaffOrOwnedEvent(req, res, next) {
       .catch(next);
   }
   if (!isOrganizerRole(req.user?.role)) return next(apiError(403, "Akses khusus Admin, Tim Rekap, atau penyelenggara event."));
+  if (/\/voting-config(?:\/|$)/.test(req.path)) {
+    return next(apiError(403, "Fitur E-Voting hanya dapat dikelola Admin atau Tim Rekap."));
+  }
   const eventId = req.params.eventId || req.params.id;
   if (!eventId) return next(apiError(400, "ID event tidak tersedia."));
   prisma.event.findUnique({ where: { id: eventId }, select: { id: true, organizerId: true } })
@@ -5160,9 +5163,10 @@ app.post("/api/payments/vote/manual", publicVotingLimiter, publicCheckoutLimiter
   }
 }));
 
-async function requireManualVotingPaymentActor(req, eventId) {
+async function requireManualVotingPaymentActor(req, eventId, paymentType = "TICKET") {
   if (isStaffRole(req.user?.role)) return;
   if (!isOrganizerRole(req.user?.role)) throw apiError(403, "Akses khusus Admin atau penyelenggara event.");
+  if (paymentType === "VOTE") throw apiError(403, "Verifikasi pembayaran E-Voting hanya dapat dilakukan Admin atau Tim Rekap.");
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { organizerId: true } });
   if (!event || event.organizerId !== req.user.id) throw apiError(403, "Anda tidak dapat mengelola transaksi event ini.");
 }
@@ -5170,6 +5174,7 @@ async function requireManualVotingPaymentActor(req, eventId) {
 app.get("/api/admin/voting/manual-payments", requireAuth, asyncRoute(async (req, res) => {
   const isStaff = isStaffRole(req.user.role);
   if (!isStaff && !isOrganizerRole(req.user.role)) throw apiError(403, "Akses khusus Admin atau penyelenggara event.");
+  if (!isStaff) throw apiError(403, "Verifikasi pembayaran E-Voting hanya dapat dilakukan Admin atau Tim Rekap.");
   const eventId = typeof req.query.eventId === "string" ? req.query.eventId : "";
   const status = ["PENDING", "SETTLED", "CANCELLED", "ALL"].includes(req.query.status) ? req.query.status : "PENDING";
   const payments = await prisma.payment.findMany({
@@ -5228,7 +5233,7 @@ app.get("/api/admin/voting/manual-payments/:id/proof", requireAuth, asyncRoute(a
     include: { event: { select: { id: true, organizerId: true } } }
   });
   if (!payment?.eventId || !payment.event) throw apiError(404, "Bukti transaksi tidak ditemukan.");
-  await requireManualVotingPaymentActor(req, payment.eventId);
+  await requireManualVotingPaymentActor(req, payment.eventId, "VOTE");
   const metadata = parseManualVoteMetadata(payment.supportMessage);
   const proofKey = metadata?.proofKey;
   if (typeof proofKey !== "string" || !/^[a-f0-9-]+\.(jpg|png|webp)$/i.test(proofKey)) {
@@ -5251,7 +5256,7 @@ app.post("/api/admin/voting/manual-payments/:id/approve", requireAuth, asyncRout
     include: { event: { select: { id: true, organizerId: true } }, registration: { select: { teamName: true, participantName: true } } }
   });
   if (!payment?.eventId || !payment.event || !payment.registrationId) throw apiError(404, "Transaksi QRIS Manual tidak ditemukan.");
-  await requireManualVotingPaymentActor(req, payment.eventId);
+  await requireManualVotingPaymentActor(req, payment.eventId, "VOTE");
   const metadata = parseManualVoteMetadata(payment.supportMessage);
   if (!metadata?.proofKey || payment.status !== "PENDING") throw apiError(409, "Transaksi sudah diproses atau bukan QRIS Manual.");
   const quantity = input.quantity ?? metadata.requestedQuantity;
@@ -5292,7 +5297,7 @@ app.post("/api/admin/voting/manual-payments/:id/reject", requireAuth, asyncRoute
     include: { event: { select: { id: true, organizerId: true } } }
   });
   if (!payment?.eventId || !payment.event) throw apiError(404, "Transaksi QRIS Manual tidak ditemukan.");
-  await requireManualVotingPaymentActor(req, payment.eventId);
+  await requireManualVotingPaymentActor(req, payment.eventId, "VOTE");
   const metadata = parseManualVoteMetadata(payment.supportMessage);
   if (!metadata?.proofKey || !["PENDING", "SETTLED"].includes(payment.status)) {
     throw apiError(409, "Transaksi sudah ditolak/dianulir atau bukan QRIS Manual.");
