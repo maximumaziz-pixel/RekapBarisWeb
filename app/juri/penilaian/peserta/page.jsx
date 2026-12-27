@@ -7,9 +7,11 @@ export default async function JuriParticipantsRoute({ searchParams }) {
     searchParams,
   ]);
   const selectedEventId = typeof query?.eventId === 'string' ? query.eventId : '';
+  const selectedTierId = typeof query?.tierId === 'string' ? query.tierId : '';
   return <JuriParticipantsPage
     events={assignments.events}
     error={assignments.error}
     selectedEventId={selectedEventId}
+    selectedTierId={selectedTierId}
   />;
 }

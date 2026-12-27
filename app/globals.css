@@ -2605,6 +2605,7 @@ table th {
   .portal-shell-bottom-nav > button > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .responsive-portal-shell.has-no-bottom-nav .portal-shell-page-content { padding-bottom: 16px; }
   .portal-shell-bottom-nav.has-three-primary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .portal-shell-bottom-nav.has-two-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .portal-shell-bottom-nav {
     position: fixed;
     z-index: 40;

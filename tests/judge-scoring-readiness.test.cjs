@@ -170,6 +170,8 @@ test("dashboard API marks a participant ready for an assigned scoring group", as
     "scoringCategoriesForEvent",
     "normalizeAssignedCategories",
     "normalizeScoringTierKey",
+    "adminParticipantProfilePhotoUrl",
+    "publicEventPosterUrl",
     "normalizeScoringTiers",
     "criterionMatchesScoringTier",
     "registrationMatchesScoringTier",
@@ -191,6 +193,8 @@ test("dashboard API marks a participant ready for an assigned scoring group", as
     () => categories,
     (_categories, assigned) => assigned,
     normalizeScoringTierKey,
+    () => "",
+    (_eventId, posterUrl) => posterUrl || "",
     (tiers) => tiers,
     () => true,
     () => true,
@@ -207,7 +211,7 @@ test("dashboard API marks a participant ready for an assigned scoring group", as
   const response = await fetch(`http://127.0.0.1:${server.address().port}/api/dashboard`);
   const body = await response.json();
 
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, body.error);
   assert.equal(body.events[0].participants[0].scoringReady, true);
   assert.equal(body.events[0].participants[0].scoringReadinessIssue, "");
   assert.deepEqual(body.events[0].assignedCategories, ["Gerakan"]);

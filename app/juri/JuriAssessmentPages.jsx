@@ -3,20 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarDays, CheckCircle2, Clock3, ClipboardList, GraduationCap, LoaderCircle, MapPin, RefreshCw, Send, UsersRound, Wifi, WifiOff } from 'lucide-react';
+import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, ClipboardList, GraduationCap, LoaderCircle, MapPin, RefreshCw, Send, UsersRound, Wifi, WifiOff } from 'lucide-react';
 import IconButton from '../../src/components/IconButton.jsx';
-import EventRowCard from '../../src/components/EventRowCard.jsx';
 import { formatEventCompetitionDates } from '../../src/utils/eventDates.js';
 import { formatSchoolTeamName } from '../../src/utils/ranking-awards.js';
 import { getJuriAssignmentTierId } from './assignment-utils.js';
 import useJuriAssignments from './useJuriAssignments.js';
-
-function AssessmentTabs({ active }) {
-  return <nav className="member-dashboard-tabs admin-menu-tabs juri-assessment-tabs" aria-label="Halaman penilaian">
-    <Link href="/juri/penilaian/event" aria-current={active === 'event' ? 'page' : undefined} className={active === 'event' ? 'is-active' : ''}>Event</Link>
-    <Link href="/juri/penilaian/peserta" aria-current={active === 'peserta' ? 'page' : undefined} className={active === 'peserta' ? 'is-active' : ''}>Peserta</Link>
-  </nav>;
-}
 
 function AssignmentStatus({ isOnline, loadingDrafts, draftCount }) {
   return <div className="juri-assessment-status">
@@ -45,49 +37,62 @@ function ParticipantLogo({ url, name }) {
   />;
 }
 
-export function JuriEventsPage({ events, error }) {
+export function JuriAssessmentSelectionPage({ events, error, selectedEventId = '' }) {
   const { isOnline, loadingDrafts, progress } = useJuriAssignments(events);
+  const selectedEvent = events.find((event) => event.id === selectedEventId);
+  const selectedProgress = progress.perEvent.find(({ event }) => event.id === selectedEvent?.id);
 
   return <section className="participant-page juri-dashboard juri-assessment-page">
     <header className="juri-assessment-heading">
-      <div><h1>Event yang akan dinilai</h1></div>
+      <div>
+        <p className="juri-assessment-step">Langkah 1{selectedEvent ? ' selesai' : ''} · Langkah 2</p>
+        <h1>{selectedEvent ? 'Pilih tingkatan' : 'Pilih event penilaian'}</h1>
+      </div>
       <AssignmentStatus isOnline={isOnline} loadingDrafts={loadingDrafts} draftCount={progress.draftCount} />
     </header>
-    <AssessmentTabs active="event" />
     {error && <p className="participant-alert" role="alert">{error}</p>}
-    {events.length ? <div className="event-row-list">
-      {progress.perEvent.map(({ event, scored, total, remaining }) => <EventRowCard
+    {!error && selectedEventId && !selectedEvent && <p className="participant-alert" role="status">Event yang dipilih tidak ditemukan atau tidak lagi ditugaskan kepada Anda.</p>}
+    {!selectedEvent && events.length > 0 && <div className="juri-selection-grid" aria-label="Event yang ditugaskan">
+      {progress.perEvent.map(({ event, scored, total, remaining }) => <Link
+        className="juri-selection-card"
+        href={`/juri/penilaian?eventId=${encodeURIComponent(event.id)}`}
         key={event.id}
-        className="juri-event-card"
-        status="Event ditugaskan"
-        statusTone="active"
-        title={event.name}
-        metadata={[
-          <><MapPin size={14} />{event.institution || 'Penyelenggara'}</>,
-          <><CalendarDays size={14} />{formatEventCompetitionDates(event)}</>,
-          <><ClipboardList size={14} /><span className="juri-event-assigned-categories">
-            {(event.assignedCategories || []).length
-              ? event.assignedCategories.map((label) => <span className="juri-event-assigned-category" key={label}>{label}</span>)
-              : <span>Materi belum tersedia</span>}
-          </span></>,
-        ]}
-        metrics={[
-          { label: 'peserta dinilai', value: `${scored}/${total}` },
-          { label: 'belum dinilai', value: remaining },
-        ]}
-        actions={<IconButton
-          icon={UsersRound}
-          label={`Lihat peserta untuk ${event.name}`}
-          href={`/juri/penilaian/peserta?eventId=${encodeURIComponent(event.id)}`}
-          variant="view"
-          className="juri-event-view-button"
-        />}
-      />)}
-    </div> : !error && <div className="participant-empty"><p>Belum ada event aktif yang ditugaskan kepada Anda.</p></div>}
+      >
+        <span className="juri-selection-card-step"><CalendarDays size={15} />Langkah 1 · Event</span>
+        <strong>{event.name}</strong>
+        <span><MapPin size={14} />{event.institution || 'Penyelenggara'} · {formatEventCompetitionDates(event)}</span>
+        <span><ClipboardList size={14} />{(event.assignedCategories || []).join(', ') || 'Materi belum tersedia'}</span>
+        <span className="juri-selection-card-progress">{scored}/{total} peserta dinilai · {remaining} tersisa</span>
+      </Link>)}
+    </div>}
+    {selectedEvent && <div className="juri-tier-selection">
+      <Link href="/juri/penilaian" className="juri-compact-back"><ArrowLeft size={15} />Pilih event lain</Link>
+      <div className="juri-selected-event-summary">
+        <span>EVENT TERPILIH</span><strong>{selectedEvent.name}</strong>
+        <small>{selectedEvent.institution || 'Penyelenggara'}</small>
+      </div>
+      <div className="juri-tier-selection-grid">
+        {(selectedEvent.tiers || []).map((tier) => {
+          const count = selectedProgress?.participants.filter(({ participant }) => participant.phaseTierId === tier.id).length || 0;
+          return <Link
+            href={`/juri/penilaian/peserta?eventId=${encodeURIComponent(selectedEvent.id)}&tierId=${encodeURIComponent(tier.id)}`}
+            className="juri-tier-selection-card"
+            key={tier.id}
+          >
+            <span>Langkah 2 · Tingkatan</span>
+            <strong>{tier.name}</strong>
+            <small>{count} peserta · {tier.system === 'GRAND_FINAL' ? 'Grand Final' : 'Penilaian'}</small>
+            <span className="juri-tier-selection-action"><UsersRound size={15} />Pilih peserta</span>
+          </Link>;
+        })}
+      </div>
+      {!(selectedEvent.tiers || []).length && <div className="participant-empty"><p>Belum ada tingkatan penilaian pada event ini.</p></div>}
+    </div>}
+    {!error && !events.length && <div className="participant-empty"><p>Belum ada event aktif yang ditugaskan kepada Anda.</p></div>}
   </section>;
 }
 
-export function JuriParticipantsPage({ events, error, selectedEventId = '' }) {
+export function JuriParticipantsPage({ events, error, selectedEventId = '', selectedTierId = '' }) {
   const router = useRouter();
   const [filter, setFilter] = useState('all');
   const {
@@ -95,9 +100,12 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '' }) {
   } = useJuriAssignments(events);
   const selectedEvent = events.find((event) => event.id === selectedEventId);
   const effectiveEventId = selectedEvent?.id || '';
+  const selectedTier = selectedEvent?.tiers?.find((tier) => tier.id === selectedTierId);
   const assignments = progress.perEvent
     .filter(({ event }) => !effectiveEventId || event.id === effectiveEventId)
-    .flatMap(({ event, participants }) => participants.map((assignment) => ({ ...assignment, event })));
+    .flatMap(({ event, participants }) => participants
+      .filter(({ participant }) => !selectedTierId || participant.phaseTierId === selectedTierId)
+      .map((assignment) => ({ ...assignment, event })));
   const counts = {
     all: assignments.length,
     unscored: assignments.filter(({ scored }) => !scored).length,
@@ -115,13 +123,21 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '' }) {
     const query = eventId ? `?eventId=${encodeURIComponent(eventId)}` : '';
     router.push(`/juri/penilaian/peserta${query}`);
   };
+  const changeTier = (tierId) => {
+    const query = new URLSearchParams();
+    if (selectedEvent) query.set('eventId', selectedEvent.id);
+    if (tierId) query.set('tierId', tierId);
+    router.push(`/juri/penilaian/peserta${query.size ? `?${query}` : ''}`);
+  };
 
   return <section className="participant-page juri-dashboard juri-assessment-page">
     <header className="juri-assessment-heading">
-      <div><h1>Peserta yang akan dinilai</h1></div>
+      <div>
+        <Link href={selectedEvent ? `/juri/penilaian?eventId=${encodeURIComponent(selectedEvent.id)}` : '/juri/penilaian'} className="juri-compact-back"><ArrowLeft size={15} />Kembali</Link>
+        <h1>{selectedTier ? `Peserta · ${selectedTier.name}` : 'Daftar Peserta'}</h1>
+      </div>
       <AssignmentStatus isOnline={isOnline} loadingDrafts={loadingDrafts} draftCount={progress.draftCount} />
     </header>
-    <AssessmentTabs active="peserta" />
     {error && <p className="participant-alert" role="alert">{error}</p>}
     {!error && events.length > 1 && <label className="juri-assessment-event-filter">
       <span>Event</span>
@@ -130,7 +146,15 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '' }) {
         {events.map((event) => <option value={event.id} key={event.id}>{event.name}</option>)}
       </select>
     </label>}
-    {!error && selectedEventId && !selectedEvent && <p className="participant-alert" role="status">Event yang dipilih tidak ditemukan. Menampilkan semua event.</p>}
+    {!error && selectedEvent && <label className="juri-assessment-tier-filter">
+      <span>Tingkatan</span>
+      <select value={selectedTier ? selectedTier.id : ''} onChange={(event) => changeTier(event.target.value)}>
+        <option value="">Semua tingkatan</option>
+        {(selectedEvent.tiers || []).map((tier) => <option value={tier.id} key={tier.id}>{tier.name}</option>)}
+      </select>
+    </label>}
+    {!error && selectedEventId && !selectedEvent && <p className="participant-alert" role="status">Event yang dipilih tidak ditemukan atau tidak lagi ditugaskan kepada Anda.</p>}
+    {!error && selectedTierId && !selectedTier && <p className="participant-alert" role="status">Tingkatan yang dipilih tidak ditemukan pada event ini.</p>}
     <div className="member-dashboard-tabs admin-menu-tabs juri-participant-filters" role="tablist" aria-label="Filter status peserta">
       {[
         ['all', 'Semua'],
@@ -156,7 +180,7 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '' }) {
         const href = `/juri/scoring/${encodeURIComponent(event.id)}/${encodeURIComponent(participant.id)}?tierId=${encodeURIComponent(tierId)}`;
         return <article className="juri-participant-row" key={key}>
           <span className="juri-participant-number font-mono tabular-nums">{participant.number}</span>
-          <ParticipantLogo url={participant.logoUrl} name={participant.teamName || participant.schoolOrigin} />
+          <ParticipantLogo url={participant.profilePhotoUrl} name={participant.schoolOrigin || participant.teamName} />
           <div className="juri-participant-info">
             <strong>{formatSchoolTeamName({ teamName: participant.teamName, institution: participant.schoolOrigin }) || 'Nama sekolah/tim belum tersedia'}</strong>
             <small>{participant.tierName}{selectedEvent ? '' : ` · ${event.name}`}</small>
@@ -168,7 +192,7 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '' }) {
               {scored ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}
               {scored ? 'Sudah Dinilai' : 'Belum Dinilai'}
             </span>
-            <small>Jumlah nilai tersimpan: <strong className="font-mono tabular-nums">{participant.totalScore}</strong></small>
+            {typeof participant.savedScoreCount === 'number' && <small>Jumlah nilai tersimpan: <strong className="font-mono tabular-nums">{participant.savedScoreCount}</strong></small>}
           </div>
           <div className="juri-participant-actions">
             {hasDraft && <span className="juri-draft-status"><RefreshCw size={13} />Draft belum terkirim</span>}

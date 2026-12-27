@@ -7830,3 +7830,232 @@ html body .participant-app .participant-registration-detail-heading h1 {
     min-height: 42px;
   }
 }
+
+.juri-selection-grid,
+.juri-tier-selection-grid,
+.juri-dashboard-event-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.juri-selection-card,
+.juri-tier-selection-card {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+  padding: 16px;
+  color: rgb(var(--brand-text));
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-border);
+  border-radius: 14px;
+  text-decoration: none;
+}
+
+.juri-selection-card:hover,
+.juri-tier-selection-card:hover {
+  border-color: rgb(var(--brand-gold) / .7);
+  box-shadow: 0 8px 24px rgb(15 23 42 / .08);
+}
+
+.juri-selection-card > :is(span),
+.juri-tier-selection-card > :is(span, small) {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  color: rgb(var(--brand-muted));
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.juri-selection-card > strong,
+.juri-tier-selection-card > strong {
+  color: rgb(var(--brand-text));
+  font-size: 16px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.juri-selection-card-progress {
+  padding-top: 8px;
+  border-top: 1px solid var(--hud-border);
+  font-weight: 700;
+}
+
+.juri-tier-selection {
+  display: grid;
+  gap: 14px;
+}
+
+.juri-compact-back {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 36px;
+  align-items: center;
+  gap: 6px;
+  color: rgb(var(--brand-blue));
+  font-size: 12px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.juri-assessment-step,
+.juri-dashboard-event-label {
+  margin: 0 0 3px;
+  color: rgb(var(--brand-muted));
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.juri-selected-event-summary {
+  display: grid;
+  gap: 4px;
+  padding: 13px 15px;
+  background: rgb(var(--brand-blue) / .07);
+  border: 1px solid rgb(var(--brand-blue) / .18);
+  border-radius: 12px;
+}
+
+.juri-selected-event-summary > span {
+  color: rgb(var(--brand-muted));
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+
+.juri-selected-event-summary > strong {
+  color: rgb(var(--brand-text));
+  font-size: 14px;
+}
+
+.juri-selected-event-summary > small {
+  color: rgb(var(--brand-muted));
+}
+
+.juri-tier-selection-action {
+  color: rgb(var(--brand-blue)) !important;
+  font-weight: 800;
+}
+
+.juri-dashboard-event-card {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+}
+
+.juri-dashboard-event-poster,
+.juri-dashboard-event-poster-fallback {
+  display: grid;
+  width: 100%;
+  min-height: 170px;
+  max-height: 270px;
+  place-items: center;
+  object-fit: contain;
+  background: rgb(15 23 42 / .06);
+}
+
+.juri-dashboard-event-poster-fallback {
+  align-content: center;
+  gap: 8px;
+  color: rgb(var(--brand-muted));
+  font-size: 12px;
+}
+
+.juri-dashboard-event-details {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 8px;
+  padding: 14px;
+}
+
+.juri-dashboard-event-details h3 {
+  margin: 0;
+  color: rgb(var(--brand-text));
+  font-size: 15px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.juri-dashboard-event-details p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: rgb(var(--brand-muted));
+  font-size: 12px;
+}
+
+.juri-dashboard-event-details .juri-assessment-link {
+  min-height: 44px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.juri-assessment-tier-filter {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  color: rgb(var(--brand-muted));
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.juri-assessment-tier-filter select {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  color: rgb(var(--brand-text));
+  background: var(--hud-surface);
+  border: 1px solid var(--hud-border);
+  border-radius: 10px;
+}
+
+@media (min-width: 640px) {
+  .juri-selection-grid,
+  .juri-tier-selection-grid,
+  .juri-dashboard-event-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .juri-dashboard-event-card {
+    grid-template-columns: minmax(145px, .75fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .juri-dashboard-event-poster,
+  .juri-dashboard-event-poster-fallback {
+    height: 100%;
+    min-height: 175px;
+    max-height: 250px;
+  }
+
+  .juri-dashboard-event-details {
+    padding: 16px;
+  }
+
+  .juri-portal-shell .juri-participant-list-heading,
+  .juri-portal-shell .juri-participant-row {
+    grid-template-columns: 58px 46px minmax(150px, 1.3fr) minmax(150px, .8fr) minmax(125px, auto);
+    align-items: center;
+    gap: 13px;
+  }
+
+  .juri-portal-shell .juri-participant-list-heading {
+    display: grid;
+  }
+}
+
+@media (max-width: 1023px) {
+  .juri-portal-shell .juri-participant-list-heading {
+    display: none;
+  }
+}

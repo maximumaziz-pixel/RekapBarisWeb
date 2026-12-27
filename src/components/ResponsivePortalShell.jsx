@@ -294,7 +294,7 @@ export default function ResponsivePortalShell({
       <div className={`portal-shell-page-content${pageContentClassName ? ` ${pageContentClassName}` : ''}`}>{children}</div>
     </main>
 
-    {!hideBottomNavigation && <nav className={`portal-shell-bottom-nav glass-nav${primaryItems.length === 3 && secondaryItems.length === 0 ? ' has-three-primary' : ''}${primaryItems.length === 4 && secondaryItems.length === 0 ? ' has-four-primary' : ''}`} aria-label={`Navigasi ${roleLabel}`}>
+    {!hideBottomNavigation && <nav className={`portal-shell-bottom-nav glass-nav${primaryItems.length === 2 && secondaryItems.length === 0 ? ' has-two-primary' : ''}${primaryItems.length === 3 && secondaryItems.length === 0 ? ' has-three-primary' : ''}${primaryItems.length === 4 && secondaryItems.length === 0 ? ' has-four-primary' : ''}`} aria-label={`Navigasi ${roleLabel}`}>
       {primaryItems.map((item) => {
         const Icon = item.icon;
         const active = item.active ? item.active(pathname, hash) : pathname === (item.href || '').split('#')[0];

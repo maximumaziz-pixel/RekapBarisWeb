@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { CalendarDays, ClipboardList, LayoutDashboard, LogOut, UserRound, Users, X } from 'lucide-react';
+import { ClipboardList, LayoutDashboard, LogOut, X } from 'lucide-react';
 import { compressImageFile } from '../../src/utils/compress-image.js';
 import ResponsivePortalShell from '../../src/components/ResponsivePortalShell.jsx';
 import ActionButton from '../../src/components/ActionButton.jsx';
@@ -62,29 +62,7 @@ export default function JuriShell({ user, children }) {
     icon: ClipboardList,
     active: (currentPath) => currentPath.startsWith('/juri/penilaian') || currentPath.startsWith('/juri/scoring/'),
   };
-  const eventItem = {
-    href: '/juri/penilaian/event',
-    label: 'Event',
-    shortLabel: 'Event',
-    group: 'Penilaian',
-    icon: CalendarDays,
-    active: (currentPath) => currentPath === '/juri/penilaian/event' || currentPath.startsWith('/juri/scoring/'),
-  };
-  const participantItem = {
-    href: '/juri/penilaian/peserta',
-    label: 'Peserta',
-    group: 'Penilaian',
-    icon: Users,
-    active: (currentPath) => currentPath === '/juri/penilaian/peserta',
-  };
-  const profileItem = {
-    label: 'Profil',
-    shortLabel: 'Profil',
-    group: 'Akun',
-    icon: UserRound,
-    onSelect: openProfile,
-  };
-  const navigationItems = [dashboardItem, assessmentItem, eventItem, participantItem];
+  const navigationItems = [dashboardItem, assessmentItem];
 
   const logoutFromProfile = async () => {
     setProfileError('');
@@ -153,7 +131,7 @@ export default function JuriShell({ user, children }) {
     roleLabel="Dewan Juri"
     shellClassName="juri-portal-shell"
     storageKey="rb-dashboard-sidebar-collapsed:DEWAN_JURI"
-    primaryItems={[dashboardItem, assessmentItem, eventItem, profileItem]}
+    primaryItems={[dashboardItem, assessmentItem]}
     secondaryItems={[]}
     sidebarItems={navigationItems}
     onProfile={openProfile}

@@ -1,9 +1,25 @@
 'use client';
 
 import Link from 'next/link';
-import { CheckCircle2, Clock3, Trophy, Users, Wifi, WifiOff } from 'lucide-react';
+import { useState } from 'react';
+import { CalendarDays, CheckCircle2, Clock3, MapPin, Trophy, Users, Wifi, WifiOff } from 'lucide-react';
 import DashboardWelcomeBanner from '../../../src/components/DashboardWelcomeBanner.jsx';
 import useJuriAssignments from '../useJuriAssignments.js';
+
+function AssignedEventPoster({ event }) {
+  const [failed, setFailed] = useState(false);
+  if (!event.posterUrl || failed) {
+    return <div className="juri-dashboard-event-poster-fallback"><CalendarDays size={28} aria-hidden="true" /><span>Poster belum tersedia</span></div>;
+  }
+  return <img
+    className="juri-dashboard-event-poster"
+    src={event.posterUrl}
+    alt={`Poster ${event.name}`}
+    loading="lazy"
+    decoding="async"
+    onError={() => setFailed(true)}
+  />;
+}
 
 export default function JuriDashboard({ user, events, error }) {
   const { isOnline, loadingDrafts, progress } = useJuriAssignments(events);
@@ -35,9 +51,20 @@ export default function JuriDashboard({ user, events, error }) {
     <p className="juri-dashboard-status" role="status">
       {loadingDrafts ? 'Memuat draft lokal...' : `${progress.draftCount} draft lokal belum terkirim`}
     </p>
+    <div className="juri-dashboard-event-grid" aria-label="Event yang ditugaskan">
+      {events.map((event) => <article className="juri-dashboard-event-card hud-card" key={event.id}>
+        <AssignedEventPoster event={event} />
+        <div className="juri-dashboard-event-details">
+          <span className="juri-dashboard-event-label">Event ditugaskan</span>
+          <h3>{event.name}</h3>
+          <p><MapPin size={14} />{event.institution || 'Penyelenggara'}</p>
+          <Link className="juri-assessment-link is-primary" href={`/juri/penilaian?eventId=${encodeURIComponent(event.id)}`}>Pilih event &amp; tingkatan</Link>
+        </div>
+      </article>)}
+      {!events.length && !error && <div className="participant-empty"><p>Belum ada event aktif yang ditugaskan kepada Anda.</p></div>}
+    </div>
     <nav className="juri-dashboard-actions" aria-label="Pintasan penilaian">
-      <Link className="juri-assessment-link is-primary" href="/juri/penilaian/event">Lihat event yang akan dinilai</Link>
-      <Link className="juri-assessment-link" href="/juri/penilaian/peserta">Lihat peserta yang akan dinilai</Link>
+      <Link className="juri-assessment-link is-primary" href="/juri/penilaian">Mulai alur Penilaian</Link>
     </nav>
   </section>;
 }

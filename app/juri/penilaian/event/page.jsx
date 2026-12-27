@@ -1,7 +1,5 @@
-import { loadJuriAssignments } from '../../assignments.js';
-import { JuriEventsPage } from '../../JuriAssessmentPages.jsx';
+import { redirect } from 'next/navigation';
 
 export default async function JuriEventsRoute() {
-  const assignments = await loadJuriAssignments();
-  return <JuriEventsPage events={assignments.events} error={assignments.error} />;
+  redirect('/juri/penilaian');
 }

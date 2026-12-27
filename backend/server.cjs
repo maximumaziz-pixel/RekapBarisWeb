@@ -419,6 +419,14 @@ function publicParticipantProfilePhotoUrl(eventId, registrationId, userOrUrl) {
   return `/api/events/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(registrationId)}/profile-photo`;
 }
 
+function publicEventPosterUrl(eventId, posterUrl) {
+  if (typeof posterUrl !== "string" || !posterUrl) return "";
+  if (/^data:image\//i.test(posterUrl)) {
+    return `/api/events/${encodeURIComponent(eventId)}/poster`;
+  }
+  return posterUrl;
+}
+
 function adminParticipantProfilePhotoUrl(registrationId, user) {
   const source = profilePhotoSource(user);
   if (!source) return "";
@@ -2048,7 +2056,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
                 scoringTime: true,
                 scoringPhaseRecaps: true,
                 createdAt: true,
-                user: { select: { institution: true, image: true } },
+                user: { select: { institution: true, image: true, avatarUrl: true } },
                 scores: {
                   where: { judgeId: id },
                   select: { criterionId: true }
@@ -2103,7 +2111,8 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
             id: registration.id,
             teamName: registration.teamName || registration.participantName,
             schoolOrigin: registration.user?.institution || "",
-            logoUrl: registration.user?.image || "",
+            profilePhotoUrl: adminParticipantProfilePhotoUrl(registration.id, registration.user),
+            savedScoreCount: scoredIds.size,
             tierId,
             tierName,
             phaseTierId: tierId,
@@ -2123,7 +2132,7 @@ app.get("/api/dashboard", requireAuth, asyncRoute(async (req, res) => {
         id: event.id,
         name: event.name,
         institution: event.institution,
-        posterUrl: event.posterUrl,
+        posterUrl: publicEventPosterUrl(event.id, event.posterUrl),
         date: event.date,
         startsAt: event.startsAt,
         competitionDateRange: competitionDateRange(eventCompetitionTiers(savedConfiguration), event.startsAt),
@@ -8619,14 +8628,26 @@ app.get("/api/admin/registrations/:id/profile-photo", requireAuth, asyncRoute(as
   const registration = await prisma.eventRegistration.findUnique({
     where: { id: req.params.id },
     select: {
+      status: true,
       user: { select: { avatarUrl: true, image: true } },
-      event: { select: { id: true, organizerId: true } }
+      event: { select: { id: true, organizerId: true, status: true } }
     }
   });
   if (!registration) throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
+  let assignedJudge = false;
+  if (req.user.role === "DEWAN_JURI") {
+    assertApprovedJudge(req.user);
+    assignedJudge = registration.status === "APPROVED"
+      && registration.event.status === "APPROVED"
+      && Boolean(await prisma.judgeAssignment.findFirst({
+        where: { eventId: registration.event.id, judgeId: req.user.id },
+        select: { id: true }
+      }));
+  }
   if (!isStaffRole(req.user.role)
     && !(isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)
-    && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, registration.event.id, ["registrations"]))) {
+    && !(req.user.role === "EVENT_STAFF" && await hasEventStaffPermission(req.user.id, registration.event.id, ["registrations"]))
+    && !assignedJudge) {
     throw apiError(403, "Anda tidak memiliki akses untuk melihat foto profil peserta ini.");
   }
   const source = profilePhotoSource(registration.user);

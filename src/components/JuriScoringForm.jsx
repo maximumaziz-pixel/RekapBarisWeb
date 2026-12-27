@@ -18,6 +18,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
   const [voiceNoteUrl, setVoiceNoteUrl] = useState("");
   const [voiceNoteError, setVoiceNoteError] = useState("");
   const [recording, setRecording] = useState(false);
+  const [savingVoiceNote, setSavingVoiceNote] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [cardLayout, setCardLayout] = useState(false);
   const fieldRefs = useRef({});
@@ -28,6 +29,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
   const recordingChunks = useRef([]);
   const recordingTimer = useRef(null);
   const recordingStartedAt = useRef(0);
+  const recordingCompletion = useRef(null);
 
   const stopRecording = useCallback(() => {
     if (recordingTimer.current) {
@@ -60,6 +62,9 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
         ...(mimeType ? { mimeType } : {}),
         audioBitsPerSecond: 40000
       });
+      let resolveRecording;
+      const completion = new Promise((resolve) => { resolveRecording = resolve; });
+      recordingCompletion.current = { recorder, promise: completion, resolve: resolveRecording };
       recordingChunks.current = [];
       recorder.ondataavailable = (event) => {
         if (event.data.size) recordingChunks.current.push(event.data);
@@ -69,15 +74,23 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
         const type = recorder.mimeType || mimeType || "audio/webm";
         const blob = new Blob(recordingChunks.current, { type });
         recordingChunks.current = [];
+        let completedFile = null;
         if (!blob.size) {
           setVoiceNoteError("Rekaman kosong. Coba rekam kembali.");
         } else if (blob.size > 5 * 1024 * 1024) {
           setVoiceNoteError("Ukuran voice note melebihi 5 MB. Rekam ulang dengan durasi lebih singkat.");
         } else {
           const extension = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
-          setVoiceNote(new File([blob], `koreksian-${Date.now()}.${extension}`, { type }));
+          completedFile = new File([blob], `koreksian-${Date.now()}.${extension}`, { type });
+          setVoiceNote(completedFile);
           setVoiceNoteError("");
         }
+        const completionState = recordingCompletion.current;
+        if (completionState?.recorder === recorder) {
+          completionState.resolve(completedFile);
+          recordingCompletion.current = null;
+        }
+        if (mediaRecorder.current === recorder) mediaRecorder.current = null;
       };
       recorder.start(1000);
       mediaRecorder.current = recorder;
@@ -261,35 +274,65 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
 
   const submit = async ({ returnToList = true } = {}) => {
     setNotice("");
-    if (recording) {
-      setError("Selesaikan rekaman koreksian sebelum menyimpan penilaian.");
-      return;
-    }
     if (!validate()) return;
+    let submissionVoiceNote = voiceNote;
+    const pendingRecording = recordingCompletion.current;
+    if (pendingRecording) {
+      setBusy(true);
+      setSavingVoiceNote(true);
+      setError("");
+      setNotice("");
+      if (pendingRecording.recorder.state === "recording") stopRecording();
+      let timeoutId;
+      try {
+        submissionVoiceNote = await Promise.race([
+          pendingRecording.promise,
+          new Promise((_, reject) => {
+            timeoutId = window.setTimeout(() => reject(new Error("Perekaman voice note tidak berhenti. Coba lagi.")), 10000);
+          })
+        ]);
+      } catch (stopError) {
+        setError(stopError.message || "Voice note tidak dapat diselesaikan.");
+        setBusy(false);
+        setSavingVoiceNote(false);
+        return;
+      } finally {
+        if (timeoutId) window.clearTimeout(timeoutId);
+      }
+      if (!submissionVoiceNote) {
+        setError("Voice note kosong atau tidak valid. Rekam ulang sebelum menyimpan penilaian.");
+        setBusy(false);
+        setSavingVoiceNote(false);
+        return;
+      }
+      setVoiceNote(submissionVoiceNote);
+    }
     if (!navigator.onLine) {
-      if (voiceNote) {
+      if (submissionVoiceNote) {
         setError("Voice note belum dapat dikirim tanpa koneksi. Rekaman tetap tersimpan pada form ini; kirim saat koneksi tersedia.");
+        setBusy(false);
+        setSavingVoiceNote(false);
         return;
       }
       saveOffline({ returnToList });
       return;
     }
-    setBusy(true);
+    if (!pendingRecording) setBusy(true);
     try {
-      const body = voiceNote ? new FormData() : JSON.stringify({ scores: makeScores() });
-      if (voiceNote) {
+      const body = submissionVoiceNote ? new FormData() : JSON.stringify({ scores: makeScores() });
+      if (submissionVoiceNote) {
         body.set("scores", JSON.stringify(makeScores()));
-        body.set("voiceNote", voiceNote, voiceNote.name);
+        body.set("voiceNote", submissionVoiceNote, submissionVoiceNote.name);
       }
       const response = await fetch(`/api/juri/scoring/${encodeURIComponent(eventId)}/${encodeURIComponent(participantId)}?tierId=${encodeURIComponent(tierId || "default")}`, {
         method: "POST",
         credentials: "include",
-        ...(!voiceNote ? { headers: { "Content-Type": "application/json" } } : {}),
+        ...(!submissionVoiceNote ? { headers: { "Content-Type": "application/json" } } : {}),
         body
       });
       const result = await response.json();
       if (!response.ok) {
-        if (response.status >= 500 && !voiceNote) {
+        if (response.status >= 500 && !submissionVoiceNote) {
           saveOffline({ returnToList });
           return;
         }
@@ -297,7 +340,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
       }
       localStorage.removeItem(draftKey(eventId, participantId, tierId));
       window.dispatchEvent(new Event("juri-score-drafts-updated"));
-      if (voiceNote && result.voiceNote) {
+      if (submissionVoiceNote && result.voiceNote) {
         setForm((current) => current ? { ...current, voiceNote: result.voiceNote } : current);
       }
       setVoiceNote(null);
@@ -306,7 +349,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
       else setNotice(result.message || "Penilaian tersimpan di server.");
     } catch (requestError) {
       if (requestError instanceof TypeError) {
-        if (voiceNote) {
+        if (submissionVoiceNote) {
           setError("Koneksi terputus. Voice note tetap tersimpan pada form ini; coba kirim lagi saat koneksi tersedia.");
         } else {
           saveOffline({ returnToList });
@@ -316,6 +359,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
       }
     } finally {
       setBusy(false);
+      setSavingVoiceNote(false);
     }
   };
 
@@ -356,6 +400,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
       <div className="juri-score-total hud-card">Total sementara: <strong className="font-mono tabular-nums">{total.toLocaleString("id-ID", { maximumFractionDigits: 2 })}</strong></div>
     </div>
     {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
+    {savingVoiceNote && <div className="form-alert juri-score-notice" role="status">Menghentikan &amp; menyimpan voice note...</div>}
     {notice && <div className="form-alert juri-score-notice" role="status"><CheckCircle2 size={16} />{notice}</div>}
 
     <form className="juri-score-entry-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
@@ -373,7 +418,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
       />
       <div className="juri-score-submit-bar hud-card">
         <p>Setiap item wajib diisi satu kali. Pilihan hanya dapat satu nilai untuk setiap item.</p>
-        <div><button className="button button-primary" type="submit" disabled={busy || recording}><Send size={16} />{busy ? "Menyimpan..." : "Kirim Penilaian"}</button></div>
+        <div><button className="button button-primary" type="submit" disabled={busy}><Send size={16} />{busy ? savingVoiceNote ? "Menyimpan voice note..." : "Menyimpan..." : "Kirim Penilaian"}</button></div>
       </div>
     </form>
 
