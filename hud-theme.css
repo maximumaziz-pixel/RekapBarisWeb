@@ -6401,6 +6401,99 @@ html body .participant-app .participant-registration-detail-heading h1 {
   .public-site-shell .home-scroll-hint { bottom: 20px; }
 }
 
+.public-site-shell .home-hero-carousel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--hud-border);
+  background: color-mix(in srgb, var(--hud-surface-solid) 94%, transparent);
+  box-shadow: 0 18px 48px rgb(15 23 42 / .16);
+  transition: box-shadow .25s ease, transform .25s ease;
+}
+.public-site-shell .home-hero-carousel:hover { box-shadow: 0 22px 56px rgb(15 23 42 / .2); transform: translateY(-2px); }
+.public-site-shell .home-hero-poster-link {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, var(--hud-glow), transparent 70%);
+}
+.public-site-shell .home-hero-poster-link > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: home-hero-poster-in .45s ease both;
+}
+.public-site-shell .home-hero-poster-fallback {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  padding: 24px;
+  color: var(--hud-text);
+  text-align: center;
+}
+.public-site-shell .home-hero-poster-fallback img { width: 40%; max-height: 40%; object-fit: contain; opacity: .8; }
+.public-site-shell .home-hero-poster-fallback span { font-size: clamp(14px, 2vw, 20px); font-weight: 800; }
+.public-site-shell .home-hero-poster-fallback small { color: var(--hud-muted); font-size: 11px; }
+.public-site-shell .home-hero-carousel-arrow {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  color: var(--hud-text);
+  border: 1px solid var(--hud-border);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--hud-surface-solid) 88%, transparent);
+  box-shadow: 0 4px 14px rgb(15 23 42 / .14);
+  cursor: pointer;
+  opacity: .8;
+  transform: translateY(-50%);
+  transition: opacity .18s ease, background .18s ease;
+}
+.public-site-shell .home-hero-carousel-arrow:hover { background: var(--hud-surface-solid); opacity: 1; }
+.public-site-shell .home-hero-carousel-arrow.is-previous { left: 10px; }
+.public-site-shell .home-hero-carousel-arrow.is-next { right: 10px; }
+.public-site-shell .home-hero-carousel-dots {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 10px;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  pointer-events: none;
+}
+.public-site-shell .home-hero-carousel-dots button {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / .9);
+  border-radius: 50%;
+  background: rgb(15 23 42 / .45);
+  box-shadow: 0 1px 5px rgb(15 23 42 / .28);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: width .18s ease, background .18s ease;
+}
+.public-site-shell .home-hero-carousel-dots button.is-active { width: 20px; border-radius: 99px; background: var(--hud-primary); }
+@keyframes home-hero-poster-in { from { opacity: .45; transform: scale(1.015); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .public-site-shell .home-hero-poster-link > img { animation: none; }
+  .public-site-shell .home-hero-carousel,
+  .public-site-shell .home-hero-carousel-arrow,
+  .public-site-shell .home-hero-carousel-dots button { transition: none; }
+}
+
 @media (max-width: 639px) {
   .public-route-topbar-inner { min-height: 54px; padding: 6px 12px; }
   .public-route-brand { gap: 6px; font-size: 13px; }
@@ -8058,4 +8151,84 @@ html body .participant-app .participant-registration-detail-heading h1 {
   .juri-portal-shell .juri-participant-list-heading {
     display: none;
   }
+}
+
+@media (min-width: 1024px) {
+  .public-site-shell .home-hero-content {
+    display: grid;
+    width: min(1240px, 100%);
+    max-width: 1240px;
+    grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr);
+    align-items: center;
+    column-gap: clamp(24px, 4vw, 64px);
+    text-align: left;
+  }
+  .public-site-shell .home-hero .home-hero-brand-title {
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+    min-height: clamp(320px, 42vh, 420px);
+  }
+  .public-site-shell .home-hero .home-hero-brand-title img {
+    width: 100%;
+    max-height: clamp(320px, 42vh, 420px);
+  }
+  .public-site-shell .home-hero-feature-column {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+  }
+  .public-site-shell .home-hero-carousel {
+    width: min(100%, 340px);
+    height: clamp(300px, 42vh, 420px);
+    margin-inline: auto;
+  }
+  .public-site-shell .home-hero-actions {
+    display: flex;
+    width: min(100%, 440px);
+    flex-direction: row;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .public-site-shell .home-hero-actions > button {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+  .public-site-shell .home-hero-actions .button-primary { flex: 1 1 0; }
+  .public-site-shell .home-hero-footnote {
+    justify-content: center;
+    margin-top: 9px;
+    text-align: center;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .public-site-shell .home-hero-content {
+    display: flex;
+    width: min(100%, 700px);
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .public-site-shell .home-hero .home-hero-brand-title { width: min(100%, 560px); }
+  .public-site-shell .home-hero .home-hero-brand-title img { max-height: 34vh; }
+  .public-site-shell .home-hero-feature-column { display: flex; width: min(100%, 520px); flex-direction: column; align-items: center; }
+  .public-site-shell .home-hero-carousel { width: min(100%, 260px); height: clamp(240px, 34vh, 330px); }
+  .public-site-shell .home-hero-actions { width: 100%; flex-direction: row; justify-content: center; gap: 12px; margin-top: 14px; }
+  .public-site-shell .home-hero-actions > button { flex: 1 1 0; min-height: 48px; }
+  .public-site-shell .home-hero-footnote { margin-top: 10px; text-align: center; }
+}
+
+@media (max-width: 639px) {
+  .public-site-shell .home-hero-content { display: flex; width: min(100%, 440px); flex-direction: column; align-items: center; gap: 16px; }
+  .public-site-shell .home-hero .home-hero-brand-title { width: min(100%, 390px); }
+  .public-site-shell .home-hero-feature-column { display: flex; width: 100%; flex-direction: column; align-items: center; }
+  .public-site-shell .home-hero-carousel { width: min(100%, 230px); height: clamp(210px, 31vh, 280px); }
+  .public-site-shell .home-hero-actions { width: 100%; flex-direction: column; align-items: stretch; gap: 9px; margin-top: 14px; }
+  .public-site-shell .home-hero-actions > button { width: 100%; min-height: 48px; justify-content: center; padding-inline: 12px; }
+  .public-site-shell .home-hero-footnote { margin-top: 10px; text-align: center; }
 }

@@ -1108,11 +1108,11 @@ function App() {
 }
 
 export function HomePage({
-  products, catalogEntries, contentErrors = {}, onRegister, onExplore, onOpenCatalog, onTerms, onPrivacy, onRefund
+  products, catalogEntries, events = [], contentErrors = {}, onRegister, onExplore, onOpenCatalog, onTerms, onPrivacy, onRefund
 }) {
   return (
     <>
-      <HeroSection onOrganizeEvent={onRegister} onRegister={onRegister} onExplore={onExplore} />
+      <HeroSection events={events} onOrganizeEvent={onRegister} onRegister={onRegister} onExplore={onExplore} />
       <section className="trust-strip">
         <div className="section-wrap trust-inner"><span>DIRANCANG UNTUK KOMUNITAS</span><div><Users size={16} /> Penyelenggara</div><div><Trophy size={16} /> Peserta &amp; juri</div><div><CreditCard size={16} /> Penonton</div></div>
       </section>

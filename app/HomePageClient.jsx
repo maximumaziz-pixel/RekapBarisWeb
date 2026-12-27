@@ -63,6 +63,7 @@ export default function HomePageClient() {
   const pathname = usePathname();
   const [products, setProducts] = useState([]);
   const [catalogEntries, setCatalogEntries] = useState([]);
+  const [events, setEvents] = useState([]);
   const [contentErrors, setContentErrors] = useState({});
   const [user, setUser] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -98,13 +99,19 @@ export default function HomePageClient() {
   useEffect(() => {
     let active = true;
     const loadPublicContent = async () => {
-      const [productsResult, catalogResult] = await Promise.allSettled([
+      const eventListRequest = request('/api/events').then((data) => {
+        if (!Array.isArray(data.events)) throw new Error('Respons daftar event dari server tidak valid.');
+        return data.events;
+      });
+      const [productsResult, catalogResult, eventsResult] = await Promise.allSettled([
         request('/api/merch'),
         request('/api/catalog'),
+        eventListRequest,
       ]);
       if (!active) return;
       if (productsResult.status === 'fulfilled') setProducts(productsResult.value.products || []);
       if (catalogResult.status === 'fulfilled') setCatalogEntries(catalogResult.value.entries || []);
+      if (eventsResult.status === 'fulfilled') setEvents(eventsResult.value);
       setContentErrors({
         products: productsResult.status === 'rejected',
         catalog: catalogResult.status === 'rejected',
@@ -233,6 +240,7 @@ export default function HomePageClient() {
     <SourceHomePage
       products={products}
       catalogEntries={catalogEntries}
+      events={events}
       contentErrors={contentErrors}
       onRegister={() => router.push('/register')}
       onExplore={() => (document.getElementById('katalog') || document.getElementById('tentang'))?.scrollIntoView({ behavior: 'smooth' })}
