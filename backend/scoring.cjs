@@ -3,6 +3,15 @@ const {
   normalizeScoringTierKey
 } = require("./scoring-assignment.cjs");
 
+function parsePerformanceTime(value) {
+  const match = /^(\d{2}):([0-5]\d)$/.exec(value || "");
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+function isValidPerformanceTime(value) {
+  return value === "" || parsePerformanceTime(value) !== null;
+}
+
 function scoringSummary(event) {
   const criteria = event.criteria.filter((criterion) => criterion.active);
   const configuration = event.scoringConfiguration || event.scoringFormat?.configuration;
@@ -186,10 +195,6 @@ function scoringSummary(event) {
     };
   });
   const maxPerformanceTime = configuration?.settings?.maxPerformanceTime;
-  const parsePerformanceTime = (value) => {
-    const match = /^(\d{2}):([0-5]\d)$/.exec(value || "");
-    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
-  };
   const comparisonForSingle = (participant, selection) => {
     if (!selection || typeof selection !== "object") return null;
     if (selection.type === "time") {
@@ -596,4 +601,9 @@ function scoringHistoryForParticipant(summary, registrationId, configuration, ti
   };
 }
 
-module.exports = { scoringSummary, scoringHistoryForParticipant };
+module.exports = {
+  isValidPerformanceTime,
+  parsePerformanceTime,
+  scoringSummary,
+  scoringHistoryForParticipant
+};

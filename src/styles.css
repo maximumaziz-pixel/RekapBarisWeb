@@ -1269,6 +1269,10 @@ h1 em, h2 em { color: var(--green); font-style: normal; }
 .admin-score-participant-meta strong { color: var(--ink); }
 .admin-performance-time { display: grid; gap: 6px; width: min(100%, 260px); margin-bottom: 16px; color: var(--muted); font-size: 12.8px; font-weight: 700; }
 .admin-performance-time input { min-height: 40px; padding: 8px 10px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 7px; font: inherit; }
+.performance-time-warning { margin: -5px 0 10px; padding: 7px 9px; color: #854d0e; background: #fef3c7; border: 1px solid #fde68a; border-radius: 7px; font-size: 11px; line-height: 1.45; }
+.dark .performance-time-warning,
+:root[data-theme="dark"] .performance-time-warning { color: #fde68a; background: rgb(120 53 15 / .24); border-color: rgb(251 191 36 / .24); }
+.scoring-final-summary .performance-time-warning { display: block; margin: -4px 0 0; text-align: left; }
 .admin-penalty-sheet .scoring-table-scroll { margin-bottom: 12px; }
 .admin-penalty-sheet .scoring-penalty-table input { width: 100%; max-width: 120px; min-height: 36px; text-align: center; }
 .admin-penalty-editor { min-width: 0; }

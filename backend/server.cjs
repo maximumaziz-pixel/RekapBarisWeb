@@ -62,7 +62,11 @@ const {
   sendTicketConfirmationWhatsApp,
   sendVoteConfirmationWhatsApp
 } = require("./whatsapp.cjs");
-const { scoringHistoryForParticipant, scoringSummary } = require("./scoring.cjs");
+const {
+  isValidPerformanceTime,
+  scoringHistoryForParticipant,
+  scoringSummary
+} = require("./scoring.cjs");
 const { canAdminEditJudgeScores } = require("./scoring-admin-edit.cjs");
 const {
   canManageParticipantRanking,
@@ -6869,7 +6873,7 @@ app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireAdminScoresOr
     recaps: z.array(z.object({
       registrationId: z.string().min(1),
       penaltyQuantities: z.record(z.number().int().min(0).max(100000)),
-      performanceTime: z.string().trim().max(5).regex(/^$|^\d{2}:[0-5]\d$/)
+      performanceTime: z.string().trim().max(5).refine(isValidPerformanceTime, "Waktu tampil harus menggunakan format MM:SS.")
     })).max(500)
   }), req.body);
   if (input.scores.length && !canAdminEditJudgeScores(req.user?.role)) {
@@ -6880,12 +6884,6 @@ app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireAdminScoresOr
     throw apiError(423, `Nilai tingkat ${event.activeTier.name} sedang terkunci final.`);
   }
   const configuration = event.scoringConfiguration;
-  const maxPerformanceTime = configuration?.settings?.maxPerformanceTime;
-  const timeToSeconds = (value) => {
-    const match = /^(\d{2}):([0-5]\d)$/.exec(value || "");
-    return match ? Number(match[1]) * 60 + Number(match[2]) : null;
-  };
-  const maximumSeconds = timeToSeconds(maxPerformanceTime);
   const registrations = new Map(event.registrations
     .filter((registration) => registration.status === "APPROVED")
     .map((registration) => [registration.id, registration]));
@@ -6963,8 +6961,6 @@ app.post("/api/admin/scoring/:eventId/upload", requireAuth, requireAdminScoresOr
     if (!registrations.has(recap.registrationId)) throw apiError(400, "Daftar rekap memuat peserta yang tidak aktif atau belum disetujui pada tingkatan ini.");
     if (recapIds.has(recap.registrationId)) throw apiError(400, "Daftar rekap memuat peserta ganda.");
     if (Object.keys(recap.penaltyQuantities).some((id) => !penaltyIds.has(id))) throw apiError(400, "Daftar rekap memuat pinalti yang tidak tersedia.");
-    const timeSeconds = timeToSeconds(recap.performanceTime);
-    if (timeSeconds !== null && maximumSeconds !== null && timeSeconds > maximumSeconds) throw apiError(400, `Waktu tampil tidak boleh melebihi ${maxPerformanceTime}.`);
     recapIds.add(recap.registrationId);
   }
   await prisma.$transaction(async (tx) => {
@@ -7876,7 +7872,7 @@ app.post("/api/events/:eventId/scores", requireAuth, asyncRoute(async (req, res)
 app.put("/api/admin/scoring/:eventId/participants/:registrationId/recap", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
   const input = parse(z.object({
     penaltyQuantities: z.record(z.number().int().min(0).max(100000)),
-    performanceTime: z.string().trim().max(5).regex(/^$|^\d{2}:[0-5]\d$/)
+    performanceTime: z.string().trim().max(5).refine(isValidPerformanceTime, "Waktu tampil harus menggunakan format MM:SS.")
   }), req.body);
   const targetRegistration = await prisma.eventRegistration.findFirst({
     where: { id: req.params.registrationId, eventId: req.params.eventId, status: "APPROVED" },
@@ -7891,15 +7887,6 @@ app.put("/api/admin/scoring/:eventId/participants/:registrationId/recap", requir
   const registration = event.registrations.find((item) => item.id === req.params.registrationId);
   if (!registration) throw apiError(404, "Peserta tidak terdaftar atau belum disetujui pada event ini.");
   const configuration = event.scoringConfiguration;
-  const maximumTime = configuration?.settings?.maxPerformanceTime;
-  const maximumMatch = /^(\d{2}):([0-5]\d)$/.exec(maximumTime || "");
-  const timeMatch = /^(\d{2}):([0-5]\d)$/.exec(input.performanceTime);
-  if (input.performanceTime && !timeMatch) throw apiError(400, "Waktu tampil harus menggunakan format MM:SS.");
-  if (timeMatch && maximumMatch) {
-    const timeSeconds = Number(timeMatch[1]) * 60 + Number(timeMatch[2]);
-    const maximumSeconds = Number(maximumMatch[1]) * 60 + Number(maximumMatch[2]);
-    if (timeSeconds > maximumSeconds) throw apiError(400, `Waktu tampil tidak boleh melebihi ${maximumTime}.`);
-  }
   const availableIds = new Set((configuration?.penalties || []).map((penalty) => penalty.id));
   if (Object.keys(input.penaltyQuantities).some((id) => !availableIds.has(id))) {
     throw apiError(400, "Daftar pinalti berisi pilihan yang tidak valid.");

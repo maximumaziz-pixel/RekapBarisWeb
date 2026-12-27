@@ -2,7 +2,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { scoringHistoryForParticipant, scoringSummary } = require("../backend/scoring.cjs");
+const {
+  isValidPerformanceTime,
+  parsePerformanceTime,
+  scoringHistoryForParticipant,
+  scoringSummary
+} = require("../backend/scoring.cjs");
 const { canAdminEditJudgeScores } = require("../backend/scoring-admin-edit.cjs");
 const { normalizeScoringTiers } = require("../backend/scoring-phases.cjs");
 const {
@@ -154,14 +159,14 @@ test("ordered tie-breakers apply the next configured comparison when the first i
   assert.deepEqual(results.slice(0, 2).map((item) => item.rank), [1, 2]);
 });
 
-test("time tie-breaker favors the latest valid time not exceeding the maximum", () => {
+test("over-limit performance time remains valid and loses the time tie-break without being truncated", () => {
   const event = eventFixture();
-  event.scoringConfiguration.settings.maxPerformanceTime = "05:00";
+  event.scoringConfiguration.settings.maxPerformanceTime = "09:00";
   event.scoringConfiguration.settings.tieBreakers = { overall: { type: "time" } };
   event.registrations.forEach((registration) => { registration.scoringTime = "04:00"; });
-  event.registrations[0].scoringTime = "04:30";
-  event.registrations[1].scoringTime = "05:10";
-  event.registrations[2].scoringTime = "04:45";
+  event.registrations[0].scoringTime = "08:50";
+  event.registrations[1].scoringTime = "09:00";
+  event.registrations[2].scoringTime = "09:05";
   event.scores = [
     ...["r1", "r2", "r3"].flatMap((registrationId) => [
       { registrationId, criterionId: "pbb", judgeLabel: "Juri 1", value: 80 },
@@ -171,8 +176,12 @@ test("time tie-breaker favors the latest valid time not exceeding the maximum", 
   event.scoringConfiguration.judges = [{ label: "Juri 1", categoryIds: ["pbb-category", "costume-category"] }];
 
   const results = scoringSummary(event).participants;
-  assert.deepEqual(results.slice(0, 3).map((item) => item.registrationId), ["r3", "r1", "r2"]);
-  assert.deepEqual(results.slice(0, 2).map((item) => item.rank), [1, 2]);
+  assert.equal(isValidPerformanceTime("09:05"), true);
+  assert.equal(parsePerformanceTime("09:05"), 545);
+  assert.equal(isValidPerformanceTime("09:60"), false);
+  assert.deepEqual(results.slice(0, 3).map((item) => item.registrationId), ["r2", "r1", "r3"]);
+  assert.deepEqual(results.slice(0, 3).map((item) => item.rank), [1, 2, 3]);
+  assert.equal(results[2].performanceTime, "09:05");
   assert.equal(results[2].comparisonValue, null);
 });
 

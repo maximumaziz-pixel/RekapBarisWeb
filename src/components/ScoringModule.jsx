@@ -94,6 +94,12 @@ const parseTimeSeconds = (value) => {
   const match = /^(\d{2}):([0-5]\d)$/.exec(value || "");
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 };
+const performanceTimeWarning = (value, maximumTime) => {
+  const actualSeconds = parseTimeSeconds(value);
+  const maximumSeconds = parseTimeSeconds(maximumTime);
+  if (actualSeconds === null || maximumSeconds === null || actualSeconds <= maximumSeconds) return "";
+  return `Melebihi batas waktu ${maximumTime} (+${timeText(actualSeconds - maximumSeconds)}) — tetap dapat disimpan.`;
+};
   const comparisonText = (value, group) => {
     const values = Array.isArray(value) ? value : [value];
     return values.map((item, index) => group?.comparisonTypes?.[index] === "time" ? timeText(item) : scoreText(item)).join(" / ");
@@ -2585,18 +2591,14 @@ export default function ScoringModule({
                     <label>Waktu tampil <small>Input manual Admin</small>
                       <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} onChange={(event) => {
                         const nextTime = formatTimeInput(event.target.value);
-                        const maximumTime = parseTimeSeconds(config?.settings?.maxPerformanceTime);
-                        const nextTimeValue = parseTimeSeconds(nextTime);
-                        if (nextTimeValue !== null && maximumTime !== null && nextTimeValue > maximumTime) {
-                          setError(`Waktu tampil tidak boleh melebihi ${config.settings.maxPerformanceTime}.`);
-                          return;
-                        }
                         setError("");
                         setPerformanceTimeDrafts((current) => ({ ...current, [participant.registrationId]: nextTime }));
                         setDeviceSaved(false);
                         setDirtyDraft(true);
                       }} />
                     </label>
+                    {performanceTimeWarning(performanceTimeDrafts[participant.registrationId], config?.settings?.maxPerformanceTime)
+                      && <p className="performance-time-warning" role="status">{performanceTimeWarning(performanceTimeDrafts[participant.registrationId], config?.settings?.maxPerformanceTime)}</p>}
                     <p>Nilai akhir sementara <strong>{scoreText(totals[participant.registrationId] ?? 0)}</strong></p>
                   </div>
                 </div>}
@@ -2632,19 +2634,15 @@ export default function ScoringModule({
             </div>
             <label className="admin-performance-time">Waktu tampil (MM:SS)
               <input type="text" inputMode="numeric" placeholder="09:45" value={performanceTimeDrafts[participant.registrationId] || ""} onChange={(event) => {
-                const nextTime = event.target.value.replace(/[^0-9:]/g, "").slice(0, 5);
-                const maximumTime = parseTimeSeconds(config?.settings?.maxPerformanceTime);
-                const nextTimeValue = parseTimeSeconds(nextTime);
-                if (nextTimeValue !== null && maximumTime !== null && nextTimeValue > maximumTime) {
-                  setError(`Waktu tampil tidak boleh melebihi ${config.settings.maxPerformanceTime}.`);
-                  return;
-                }
+                const nextTime = formatTimeInput(event.target.value);
                 setError("");
                 setPerformanceTimeDrafts((current) => ({ ...current, [participant.registrationId]: nextTime }));
                 setDeviceSaved(false);
                 setDirtyDraft(true);
               }} />
             </label>
+            {performanceTimeWarning(performanceTimeDrafts[participant.registrationId], config?.settings?.maxPerformanceTime)
+              && <p className="performance-time-warning" role="status">{performanceTimeWarning(performanceTimeDrafts[participant.registrationId], config?.settings?.maxPerformanceTime)}</p>}
             <div className="scoring-table-scroll">
               <table className="scoring-sheet-table scoring-penalty-table">
                 <thead><tr><th>Jenis penalti</th><th>Jumlah kejadian</th><th>Pengurangan nilai</th></tr></thead>
