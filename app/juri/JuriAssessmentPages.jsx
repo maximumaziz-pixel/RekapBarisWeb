@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, ClipboardList, GraduationCap, LoaderCircle, MapPin, RefreshCw, Send, UsersRound, Wifi, WifiOff } from 'lucide-react';
 import IconButton from '../../src/components/IconButton.jsx';
 import { formatEventCompetitionDates } from '../../src/utils/eventDates.js';
@@ -93,7 +92,6 @@ export function JuriAssessmentSelectionPage({ events, error, selectedEventId = '
 }
 
 export function JuriParticipantsPage({ events, error, selectedEventId = '', selectedTierId = '' }) {
-  const router = useRouter();
   const [filter, setFilter] = useState('all');
   const {
     drafts, isOnline, loadingDrafts, notice, progress, sendDraft, sendingDraft,
@@ -119,40 +117,12 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
     || (filter === 'submitted' && scored)
   ));
 
-  const changeEvent = (eventId) => {
-    const query = eventId ? `?eventId=${encodeURIComponent(eventId)}` : '';
-    router.push(`/juri/penilaian/peserta${query}`);
-  };
-  const changeTier = (tierId) => {
-    const query = new URLSearchParams();
-    if (selectedEvent) query.set('eventId', selectedEvent.id);
-    if (tierId) query.set('tierId', tierId);
-    router.push(`/juri/penilaian/peserta${query.size ? `?${query}` : ''}`);
-  };
-
   return <section className="participant-page juri-dashboard juri-assessment-page">
     <header className="juri-assessment-heading">
-      <div>
-        <Link href={selectedEvent ? `/juri/penilaian?eventId=${encodeURIComponent(selectedEvent.id)}` : '/juri/penilaian'} className="juri-compact-back"><ArrowLeft size={15} />Kembali</Link>
-        <h1>{selectedTier ? `Peserta · ${selectedTier.name}` : 'Daftar Peserta'}</h1>
-      </div>
+      <Link href={selectedEvent ? `/juri/penilaian?eventId=${encodeURIComponent(selectedEvent.id)}` : '/juri/penilaian'} className="juri-compact-back"><ArrowLeft size={15} />Kembali</Link>
       <AssignmentStatus isOnline={isOnline} loadingDrafts={loadingDrafts} draftCount={progress.draftCount} />
     </header>
     {error && <p className="participant-alert" role="alert">{error}</p>}
-    {!error && events.length > 1 && <label className="juri-assessment-event-filter">
-      <span>Event</span>
-      <select value={selectedEvent ? selectedEvent.id : ''} onChange={(event) => changeEvent(event.target.value)}>
-        <option value="">Semua Event</option>
-        {events.map((event) => <option value={event.id} key={event.id}>{event.name}</option>)}
-      </select>
-    </label>}
-    {!error && selectedEvent && <label className="juri-assessment-tier-filter">
-      <span>Tingkatan</span>
-      <select value={selectedTier ? selectedTier.id : ''} onChange={(event) => changeTier(event.target.value)}>
-        <option value="">Semua tingkatan</option>
-        {(selectedEvent.tiers || []).map((tier) => <option value={tier.id} key={tier.id}>{tier.name}</option>)}
-      </select>
-    </label>}
     {!error && selectedEventId && !selectedEvent && <p className="participant-alert" role="status">Event yang dipilih tidak ditemukan atau tidak lagi ditugaskan kepada Anda.</p>}
     {!error && selectedTierId && !selectedTier && <p className="participant-alert" role="status">Tingkatan yang dipilih tidak ditemukan pada event ini.</p>}
     <div className="member-dashboard-tabs admin-menu-tabs juri-participant-filters" role="tablist" aria-label="Filter status peserta">
@@ -167,9 +137,9 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
     </div>
     <div className="juri-participant-list">
       {visibleAssignments.length > 0 && <div className="juri-participant-list-heading" aria-hidden="true">
-        <span>Nomor Tampil</span>
+        <span>No. Tampil</span>
         <span className="juri-participant-avatar-heading">Avatar</span>
-        <span>Identitas Tim</span>
+        <span>Nama Tim</span>
         <span>Status Penilaian</span>
         <span>Aksi</span>
       </div>}
@@ -183,7 +153,7 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
           <ParticipantLogo url={participant.profilePhotoUrl} name={participant.schoolOrigin || participant.teamName} />
           <div className="juri-participant-info">
             <strong>{formatSchoolTeamName({ teamName: participant.teamName, schoolName: participant.schoolOrigin })}</strong>
-            <small>{participant.tierName}{selectedEvent ? '' : ` · ${event.name}`}</small>
+            {!selectedEvent && <small>{event.name}</small>}
             {!participant.scoringReady && participant.scoringReadinessIssue
               && <small className="juri-scoring-readiness-issue" role="status">{participant.scoringReadinessIssue}</small>}
           </div>

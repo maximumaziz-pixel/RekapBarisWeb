@@ -314,7 +314,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
         setSavingVoiceNote(false);
         return;
       }
-      saveOffline({ returnToList });
+      saveOffline();
       return;
     }
     if (!pendingRecording) setBusy(true);
@@ -333,7 +333,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
       const result = await response.json();
       if (!response.ok) {
         if (response.status >= 500 && !submissionVoiceNote) {
-          saveOffline({ returnToList });
+          saveOffline();
           return;
         }
         throw new Error(result.error || "Penilaian tidak berhasil dikirim.");
@@ -352,7 +352,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
         if (submissionVoiceNote) {
           setError("Koneksi terputus. Voice note tetap tersimpan pada form ini; coba kirim lagi saat koneksi tersedia.");
         } else {
-          saveOffline({ returnToList });
+          saveOffline();
         }
       } else {
         setError(requestError.message || "Penilaian tidak berhasil dikirim.");

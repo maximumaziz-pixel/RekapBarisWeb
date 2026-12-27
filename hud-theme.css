@@ -8326,3 +8326,83 @@ html body .participant-app .participant-registration-detail-heading h1 {
     border-radius: 12px;
   }
 }
+
+.juri-portal-shell .juri-assessment-page {
+  gap: 8px;
+  padding-top: 0;
+}
+.juri-portal-shell .juri-assessment-page .juri-assessment-heading {
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.juri-portal-shell .juri-assessment-page .juri-assessment-heading > .juri-compact-back {
+  min-height: 34px;
+  padding-block: 4px;
+}
+.juri-portal-shell .juri-assessment-page .juri-assessment-status {
+  flex-wrap: nowrap;
+  gap: 7px;
+  white-space: nowrap;
+}
+.juri-portal-shell .juri-assessment-page .juri-participant-filters {
+  margin-top: 0;
+}
+
+@media (min-width: 1024px) {
+  .juri-portal-shell:not(.is-scoring-route) .juri-assessment-page .juri-participant-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    overflow: visible;
+    background: transparent;
+    border: 0;
+  }
+  .juri-portal-shell:not(.is-scoring-route) .juri-assessment-page .juri-participant-list-heading,
+  .juri-portal-shell:not(.is-scoring-route) .juri-assessment-page .juri-participant-row {
+    display: grid;
+    grid-template-columns: minmax(84px, .42fr) 64px minmax(220px, 1.6fr) minmax(190px, .9fr) minmax(150px, auto);
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .juri-portal-shell:not(.is-scoring-route) .juri-assessment-page .juri-participant-list-heading {
+    min-height: 42px;
+    padding: 8px 16px;
+    color: var(--hud-muted);
+    background: color-mix(in srgb, var(--hud-primary) 5%, var(--hud-surface-solid));
+    border: 1px solid var(--hud-border);
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .juri-portal-shell:not(.is-scoring-route) .juri-assessment-page .juri-participant-list-heading > span {
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .juri-portal-shell:not(.is-scoring-route) .juri-assessment-page .juri-participant-row {
+    min-height: 76px;
+    padding: 12px 16px;
+    background: var(--hud-surface) !important;
+    border: 1px solid var(--hud-border) !important;
+    border-radius: 12px !important;
+  }
+  .juri-portal-shell:not(.is-scoring-route) .juri-assessment-page .juri-participant-number,
+  .juri-portal-shell:not(.is-scoring-route) .juri-assessment-page .juri-participant-logo,
+  .juri-portal-shell:not(.is-scoring-route) .juri-assessment-page .juri-participant-info,
+  .juri-portal-shell:not(.is-scoring-route) .juri-assessment-page .juri-participant-score,
+  .juri-portal-shell:not(.is-scoring-route) .juri-assessment-page .juri-participant-actions {
+    grid-column: auto;
+    grid-row: auto;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 1023px) {
+  .juri-portal-shell .juri-assessment-page .juri-participant-list-heading {
+    display: none;
+  }
+}

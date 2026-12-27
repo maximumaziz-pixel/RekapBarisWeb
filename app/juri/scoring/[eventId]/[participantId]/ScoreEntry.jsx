@@ -533,7 +533,7 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
       setHasLocalChanges(false);
       setNotice(result.message || 'Nilai berhasil disimpan.');
       setConfirmOpen(false);
-      router.refresh();
+      router.push(`/juri/penilaian/peserta?eventId=${encodeURIComponent(eventId)}&tierId=${encodeURIComponent(scoringTierId)}`);
     } catch (requestError) {
       if (requestError instanceof TypeError || requestError?.name === 'TimeoutError' || requestError?.name === 'AbortError') {
         if (voiceNote) {
