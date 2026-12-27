@@ -8232,3 +8232,97 @@ html body .participant-app .participant-registration-detail-heading h1 {
   .public-site-shell .home-hero-actions > button { width: 100%; min-height: 48px; justify-content: center; padding-inline: 12px; }
   .public-site-shell .home-hero-footnote { margin-top: 10px; text-align: center; }
 }
+
+.public-site-shell .home-hero-carousel {
+  display: flex;
+  width: 100%;
+  height: auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.public-site-shell .home-hero-carousel:hover { box-shadow: none; transform: none; }
+.public-site-shell .home-hero-poster-frame {
+  position: relative;
+  width: min(100%, 315px);
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border: 1px solid var(--hud-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--hud-surface-solid) 94%, transparent);
+  box-shadow: 0 18px 48px rgb(15 23 42 / .16);
+}
+.public-site-shell .home-hero-poster-link {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+.public-site-shell .home-hero-poster-link > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.public-site-shell .home-hero-carousel-dots {
+  position: static;
+  display: flex;
+  min-height: 14px;
+  justify-content: center;
+  gap: 7px;
+  pointer-events: auto;
+}
+.public-site-shell .home-hero-carousel-arrow {
+  width: 36px;
+  height: 36px;
+  color: var(--hud-text);
+  background: color-mix(in srgb, var(--hud-surface-solid) 68%, transparent);
+  opacity: .58;
+}
+.public-site-shell .home-hero-carousel-arrow:hover,
+.public-site-shell .home-hero-carousel:hover .home-hero-carousel-arrow { opacity: .9; }
+.public-site-shell .home-hero-carousel-arrow.is-previous { left: 4px; }
+.public-site-shell .home-hero-carousel-arrow.is-next { right: 4px; }
+
+@media (min-width: 1024px) {
+  .public-site-shell .home-hero .home-hero-brand-title {
+    min-height: clamp(260px, 42vh, 420px);
+  }
+  .public-site-shell .home-hero .home-hero-brand-title img {
+    max-height: clamp(260px, 42vh, 420px);
+  }
+  .public-site-shell .home-hero-carousel { width: min(100%, 440px); }
+  .public-site-shell .home-hero-poster-frame {
+    width: min(100%, clamp(195px, 31.5vh, 315px));
+    max-height: 420px;
+  }
+  .public-site-shell .home-hero-actions {
+    width: min(100%, 470px);
+    gap: 8px;
+  }
+  .public-site-shell .home-hero-actions > button {
+    min-width: 0;
+    padding-inline: clamp(9px, 1vw, 16px);
+    white-space: nowrap;
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .public-site-shell .home-hero-carousel { width: min(100%, 330px); }
+  .public-site-shell .home-hero-poster-frame {
+    width: min(100%, clamp(180px, 25.5vh, 247px));
+    max-height: 330px;
+  }
+}
+
+@media (max-width: 639px) {
+  .public-site-shell .home-hero-carousel { width: 100%; }
+  .public-site-shell .home-hero-poster-frame {
+    width: min(100%, 285px);
+    max-height: 380px;
+    border-radius: 12px;
+  }
+}
