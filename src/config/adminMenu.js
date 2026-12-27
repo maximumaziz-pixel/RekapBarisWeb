@@ -123,11 +123,12 @@ export const ADMIN_MENU_ALIASES = {
   merch: { menu: "katalog", tab: "merchandise" },
 };
 
-export const ADMIN_MOBILE_PRIMARY_IDS = ["dashboard", "peserta", "hasil-lomba", "qr-scanner"];
-export const ADMIN_MOBILE_SECONDARY_IDS = ["event", "aturan-penilaian", "voting-tiket", "katalog", "akun"];
+export const ADMIN_MOBILE_PRIMARY_IDS = ["dashboard", "event", "peserta", "hasil-lomba"];
+export const ADMIN_MOBILE_SECONDARY_IDS = ["aturan-penilaian", "voting-tiket", "qr-scanner", "katalog", "akun"];
 
 const mobileLabels = {
   dashboard: "Dashboard",
+  event: "Event",
   peserta: "Peserta",
   "hasil-lomba": "Hasil",
   "qr-scanner": "Scan",

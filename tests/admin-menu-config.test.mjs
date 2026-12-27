@@ -38,8 +38,8 @@ test("Admin menu has nine canonical entries and preserves all legacy section ali
 });
 
 test("Admin mobile navigation has four primary and five secondary menu entries", () => {
-  assert.deepEqual(ADMIN_MOBILE_PRIMARY_IDS, ["dashboard", "peserta", "hasil-lomba", "qr-scanner"]);
-  assert.deepEqual(ADMIN_MOBILE_SECONDARY_IDS, ["event", "aturan-penilaian", "voting-tiket", "katalog", "akun"]);
+  assert.deepEqual(ADMIN_MOBILE_PRIMARY_IDS, ["dashboard", "event", "peserta", "hasil-lomba"]);
+  assert.deepEqual(ADMIN_MOBILE_SECONDARY_IDS, ["aturan-penilaian", "voting-tiket", "qr-scanner", "katalog", "akun"]);
   assert.equal(ADMIN_MOBILE_PRIMARY_IDS.length + ADMIN_MOBILE_SECONDARY_IDS.length, 9);
 });
 

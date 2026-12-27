@@ -62,6 +62,7 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
     <ResponsivePortalShell
       user={user}
       roleLabel={roleLabel}
+      shellClassName="admin-dashboard-shell"
       storageKey={collapseKey}
       sidebarItems={dashboardMenus}
       primaryItems={primaryItems}

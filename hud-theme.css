@@ -7277,3 +7277,556 @@ html body .participant-app .participant-registration-detail-heading h1 {
     flex-wrap: nowrap;
   }
 }
+
+.admin-dashboard-page,
+.admin-dashboard-shell {
+  min-width: 0;
+}
+
+.admin-dashboard-page .admin-menu-tabs,
+.admin-dashboard-page .scoring-tabs,
+.admin-dashboard-shell .admin-menu-tabs {
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+
+.admin-dashboard-page .admin-menu-tabs > *,
+.admin-dashboard-page .scoring-tabs > *,
+.admin-dashboard-shell .admin-menu-tabs > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.admin-dashboard-page .registration-list-controls > :is(button, a),
+.admin-dashboard-page .registration-list-controls .registration-list-export,
+.admin-dashboard-page .registration-list-controls .registration-list-refresh {
+  min-height: 42px;
+}
+
+.admin-dashboard-page .registration-participant-list {
+  min-width: 0;
+}
+
+.admin-dashboard-page .registration-card-actions {
+  min-width: max-content;
+  align-items: center;
+  justify-content: flex-end;
+  overflow: visible;
+}
+
+.admin-dashboard-page .registration-card-actions > .registration-card-icon-action {
+  flex: 0 0 40px;
+}
+
+.admin-dashboard-page .participant-config-actions {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.admin-dashboard-page .participant-config-actions > .ui-icon-button {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  flex: 0 0 40px;
+}
+
+.admin-dashboard-page .scoring-config-item-head,
+.admin-dashboard-page .scoring-config-item-row {
+  grid-template-columns: minmax(150px, 1.25fr) minmax(115px, .9fr) minmax(135px, 1fr) 56px 56px 56px minmax(125px, 1fr) 40px;
+  gap: 7px;
+}
+
+.admin-dashboard-page .scoring-config-item-row .scoring-config-scale-fields > .scoring-config-field > .scoring-config-compact-number {
+  width: 100%;
+  min-width: 0;
+}
+
+.admin-dashboard-page .scoring-config-fullscreen-content {
+  min-width: 0;
+  padding-bottom: 8px;
+}
+
+.admin-dashboard-page .scoring-config-fullscreen-footer {
+  bottom: var(--portal-mobile-bottom-nav-height, 0px);
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .admin-dashboard-shell .portal-shell-sidebar {
+    display: flex;
+    width: 76px;
+    padding-inline: 8px;
+  }
+  .admin-dashboard-shell .portal-shell-sidebar-heading {
+    justify-content: center;
+    gap: 0;
+    padding-inline: 0;
+  }
+  .admin-dashboard-shell .portal-shell-brand {
+    justify-content: center;
+  }
+  .admin-dashboard-shell .portal-shell-brand-mark {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+  .admin-dashboard-shell :is(
+    .portal-shell-brand-copy,
+    .portal-shell-collapse,
+    .portal-shell-account > span:last-child,
+    .portal-shell-link > span
+  ) {
+    display: none;
+  }
+  .admin-dashboard-shell :is(.portal-shell-account, .portal-shell-link) {
+    justify-content: center;
+  }
+  .admin-dashboard-shell .portal-shell-link {
+    padding-inline: 0;
+  }
+  .admin-dashboard-shell .portal-shell-main {
+    min-height: 100dvh;
+    margin-left: 76px;
+  }
+  .admin-dashboard-shell.responsive-portal-shell.is-collapsed .portal-shell-main {
+    margin-left: 76px;
+  }
+  .admin-dashboard-shell :is(.portal-shell-mobile-header, .portal-shell-bottom-nav) {
+    display: none;
+  }
+  .admin-dashboard-shell .portal-shell-page-content {
+    width: 100%;
+    padding: 18px 20px 24px;
+  }
+  .admin-dashboard-shell .dashboard-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-dashboard-shell .dashboard-panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-dashboard-page .dashboard-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-dashboard-page .dashboard-panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-dashboard-page .participant-tier-card-grid,
+  .admin-dashboard-page .leaderboard-selection-grid.leaderboard-tier-grid,
+  .admin-dashboard-page .event-management-section .event-list-grid,
+  .admin-dashboard-page .scoring-config-dashboard > .event-row-list,
+  .admin-dashboard-page .participant-config-page > .event-row-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-dashboard-page .participant-config-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .admin-dashboard-page .participant-config-list > .participant-config-list-heading,
+  .admin-dashboard-page .participant-config-list > .participant-config-empty,
+  .admin-dashboard-page .participant-config-list > .participant-config-save-actions {
+    grid-column: 1 / -1;
+  }
+  .admin-dashboard-page .participant-config-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 10px;
+    padding: 12px;
+  }
+  .admin-dashboard-page .participant-config-row > .participant-config-name,
+  .admin-dashboard-page .participant-config-row > .participant-phase-assignment,
+  .admin-dashboard-page .participant-config-row > .participant-config-actions {
+    grid-column: 1 / -1;
+  }
+  .admin-dashboard-page .registration-list-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-dashboard-page .registration-search {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .admin-dashboard-page .registration-list-export,
+  .admin-dashboard-page .registration-list-refresh {
+    width: 100%;
+    justify-content: center;
+  }
+  .admin-dashboard-page .scoring-config-tier-row,
+  .admin-dashboard-page .scoring-config-penalty-row,
+  .admin-dashboard-page .scoring-config-edit-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-dashboard-page .scoring-config-item-head {
+    display: none;
+  }
+  .admin-dashboard-page .scoring-config-item-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "item item" "section subsection" "scale scale" "preview preview" "actions actions";
+    align-items: start;
+  }
+  .admin-dashboard-page .scoring-config-item-row > .scoring-config-field {
+    display: grid;
+    gap: 5px;
+    align-content: start;
+  }
+  .admin-dashboard-page .scoring-config-item-name { grid-area: item; }
+  .admin-dashboard-page .scoring-config-item-section { grid-area: section; }
+  .admin-dashboard-page .scoring-config-item-subsection { grid-area: subsection; }
+  .admin-dashboard-page .scoring-config-scale-fields {
+    display: grid;
+    grid-area: scale;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .admin-dashboard-page .scoring-config-scale-fields > .scoring-config-field {
+    display: grid;
+    gap: 5px;
+  }
+  .admin-dashboard-page .scoring-config-item-row > .scoring-config-score-preview { grid-area: preview; }
+  .admin-dashboard-page .scoring-config-item-row > .ui-card-actions {
+    grid-area: actions;
+    justify-content: flex-end;
+  }
+  .admin-dashboard-page .scoring-config-tier-row {
+    grid-template-columns: minmax(0, 1fr) minmax(90px, .6fr);
+  }
+  .admin-dashboard-page .scoring-config-tier-row > .scoring-config-tier-format {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 767px) {
+  .admin-dashboard-page .dashboard-app-main {
+    min-width: 0;
+  }
+  .admin-dashboard-page .dashboard-content {
+    min-width: 0;
+  }
+  .admin-dashboard-page .admin-menu-tabs,
+  .admin-dashboard-page .scoring-tabs {
+    width: 100%;
+    gap: 6px;
+    padding: 4px;
+  }
+  .admin-dashboard-page .admin-menu-tabs > *,
+  .admin-dashboard-page .scoring-tabs > * {
+    min-height: 42px;
+    padding-inline: 10px;
+  }
+  .admin-dashboard-page .dashboard-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .admin-dashboard-page .dashboard-metric-grid .metric-card {
+    min-width: 0;
+    gap: 8px;
+    padding: 10px;
+  }
+  .admin-dashboard-page .dashboard-metric-grid .metric-top {
+    font-size: 10px;
+  }
+  .admin-dashboard-page .dashboard-metric-grid .metric-card > strong {
+    font-size: 20px;
+    overflow-wrap: anywhere;
+  }
+  .admin-dashboard-page .dashboard-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-dashboard-page .event-list-header,
+  .admin-dashboard-page .registration-list-heading {
+    align-items: stretch;
+    gap: 10px;
+  }
+  .admin-dashboard-page .event-list-header-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 8px;
+  }
+  .admin-dashboard-page .event-list-header-actions > .button {
+    min-width: 0;
+    min-height: 42px;
+    justify-content: center;
+    padding-inline: 8px;
+  }
+  .admin-dashboard-page .event-management-section > .event-row-list,
+  .admin-dashboard-page .event-management-section .event-list-grid,
+  .admin-dashboard-page .scoring-config-dashboard > .event-row-list,
+  .admin-dashboard-page .participant-config-page > .event-row-list,
+  .admin-dashboard-page .participant-tier-card-grid,
+  .admin-dashboard-page .leaderboard-selection-grid.leaderboard-tier-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-dashboard-page .registration-list-controls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .admin-dashboard-page .registration-list-controls > * {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+  }
+  .admin-dashboard-page .registration-list-controls .registration-search {
+    grid-column: auto;
+  }
+  .admin-dashboard-page .registration-participant-list {
+    gap: 8px !important;
+    border: 0 !important;
+    background: transparent;
+  }
+  .admin-dashboard-page .registration-participant-card {
+    grid-template-areas:
+      "number logo identity"
+      "verification verification verification"
+      "upload upload upload"
+      "reregistration reregistration reregistration"
+      "actions actions actions";
+    grid-template-columns: 58px 44px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--hud-border) !important;
+    border-radius: 10px !important;
+    background: var(--hud-surface) !important;
+  }
+  .admin-dashboard-page .registration-display-number {
+    width: 58px;
+    min-width: 58px;
+  }
+  .admin-dashboard-page .registration-display-number strong {
+    font-size: 24px;
+  }
+  .admin-dashboard-page .registration-display-number small {
+    white-space: normal;
+  }
+  .admin-dashboard-page .registration-team-logo {
+    width: 42px;
+    height: 42px;
+  }
+  .admin-dashboard-page .registration-status-column {
+    width: 100%;
+    min-height: 48px;
+    padding: 7px 9px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+  .admin-dashboard-page .registration-status-column > span {
+    white-space: normal;
+  }
+  .admin-dashboard-page .registration-card-actions {
+    grid-area: actions;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .admin-dashboard-page .registration-card-actions > .registration-card-icon-action {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    min-height: 42px;
+    flex-basis: 42px;
+  }
+  .admin-dashboard-page .participant-config-list {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+  }
+  .admin-dashboard-page .participant-config-list > * {
+    grid-column: 1;
+  }
+  .admin-dashboard-page .participant-config-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 11px;
+  }
+  .admin-dashboard-page .participant-config-row > * {
+    grid-column: 1;
+  }
+  .admin-dashboard-page .participant-config-actions {
+    width: 100%;
+    justify-content: flex-end;
+    justify-self: stretch;
+    align-self: center;
+    gap: 8px;
+  }
+  .admin-dashboard-page .participant-config-actions > .ui-icon-button {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    min-height: 42px;
+    flex-basis: 42px;
+  }
+  .admin-dashboard-page .scoring-config-item-head {
+    display: none;
+  }
+  .admin-dashboard-page .scoring-config-item-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "item item" "section subsection" "scale scale" "preview preview" "actions actions";
+    gap: 8px;
+    padding: 8px;
+  }
+  .admin-dashboard-page .scoring-config-item-row > .scoring-config-field {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+  }
+  .admin-dashboard-page .scoring-config-item-name { grid-area: item; }
+  .admin-dashboard-page .scoring-config-item-section { grid-area: section; }
+  .admin-dashboard-page .scoring-config-item-subsection { grid-area: subsection; }
+  .admin-dashboard-page .scoring-config-scale-fields {
+    display: grid;
+    grid-area: scale;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .admin-dashboard-page .scoring-config-scale-fields > .scoring-config-field {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+  }
+  .admin-dashboard-page .scoring-config-scale-fields .scoring-config-compact-number {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 3px;
+    text-align: center;
+  }
+  .admin-dashboard-page .scoring-config-item-row > .scoring-config-score-preview { grid-area: preview; }
+  .admin-dashboard-page .scoring-config-item-row > .ui-card-actions {
+    grid-area: actions;
+    justify-content: flex-end;
+  }
+  .admin-dashboard-page .scoring-config-fullscreen {
+    gap: 8px;
+  }
+  .admin-dashboard-page .scoring-config-fullscreen-header {
+    top: 50px;
+  }
+  .admin-dashboard-page .scoring-config-fullscreen-footer {
+    bottom: var(--portal-mobile-bottom-nav-height, calc(48px + env(safe-area-inset-bottom)));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .admin-dashboard-page .scoring-config-fullscreen-content {
+    padding-bottom: 12px;
+  }
+  .admin-dashboard-page .scoring-config-tier-row,
+  .admin-dashboard-page .scoring-config-penalty-row,
+  .admin-dashboard-page .scoring-config-edit-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-dashboard-page :is(.voting-price-settings, .voting-close-controls, .ticket-category-editor) {
+    min-width: 0;
+  }
+  .admin-dashboard-page .voting-price-settings > *,
+  .admin-dashboard-page .ticket-price-row > *,
+  .admin-dashboard-page .ticket-payment-settings > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .admin-dashboard-page .competition-participant-card {
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: 42px 44px minmax(0, 1fr) 40px;
+    gap: 8px;
+    padding: 10px;
+  }
+  .admin-dashboard-page .competition-participant-rank {
+    width: 42px;
+    height: 42px;
+  }
+  .admin-dashboard-page .competition-participant-logo {
+    width: 44px;
+    height: 44px;
+  }
+  .admin-dashboard-page .competition-participant-action,
+  .admin-dashboard-page .competition-participant-checkout {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 767px) {
+  .dashboard-app-page.admin-dashboard-page,
+  .dashboard-app-page.admin-dashboard-page.is-sidebar-collapsed {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    min-height: 100dvh;
+  }
+  .dashboard-app-page.admin-dashboard-page .dashboard-app-sidebar {
+    display: flex;
+    width: 76px;
+    padding-inline: 8px;
+  }
+  .dashboard-app-page.admin-dashboard-page .dashboard-app-sidebar-header {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .dashboard-app-page.admin-dashboard-page :is(
+    .dashboard-app-brand-copy,
+    .dashboard-app-sidebar-nav > button > span,
+    .dashboard-app-sidebar-nav > button small,
+    .dashboard-app-sidebar-footer > button > span,
+    .dashboard-app-collapse
+  ) {
+    display: none;
+  }
+  .dashboard-app-page.admin-dashboard-page :is(
+    .dashboard-app-sidebar-nav > button,
+    .dashboard-app-sidebar-footer > button
+  ) {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .dashboard-app-shell-active .dashboard-mobile-header {
+    display: none;
+  }
+  .dashboard-app-page.admin-dashboard-page .dashboard-app-main {
+    min-width: 0;
+    padding: 14px;
+  }
+  .dashboard-app-page.admin-dashboard-page > .dashboard-app-main > .dashboard-content {
+    padding: 12px;
+  }
+  body:has(.dashboard-app-page.admin-dashboard-page) .dashboard-mobile-bottom-nav {
+    display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .admin-dashboard-shell .portal-shell-mobile-header {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .admin-dashboard-shell .portal-shell-mobile-brand {
+    flex: 1 1 auto;
+  }
+  .admin-dashboard-shell .portal-shell-role-badge {
+    max-width: 27vw;
+  }
+  .admin-dashboard-shell .portal-shell-page-content {
+    padding: 10px 10px calc(var(--portal-mobile-bottom-nav-height) + 24px);
+  }
+  .admin-dashboard-page .dashboard-app-main {
+    padding: 10px 10px calc(48px + env(safe-area-inset-bottom) + 18px);
+  }
+  .admin-dashboard-page .dashboard-app-main > .dashboard-content {
+    padding: 10px;
+  }
+  .admin-dashboard-page .registration-pagination {
+    display: grid;
+    gap: 8px;
+  }
+  .admin-dashboard-page .registration-pagination > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .admin-dashboard-page .registration-pagination button {
+    min-height: 42px;
+  }
+}
