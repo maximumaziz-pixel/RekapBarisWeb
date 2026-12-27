@@ -105,6 +105,8 @@ const {
 } = require("./judge-score-submissions.cjs");
 const {
   buildScoreEditSelectionPayload,
+  buildScorePenaltyEditPayload,
+  buildScoreRosterPayload,
   buildScoringConfigurationPayload,
   getRegistrationTiers,
   grandFinalTierFor,
@@ -6579,6 +6581,77 @@ app.patch("/api/admin/scoring/:eventId/tiers/:tierId/participant-ranking", requi
 
 app.get("/api/admin/scoring/:eventId", requireAuth, requireStaffOrOwnedEvent, asyncRoute(async (req, res) => {
   const mode = typeof req.query.mode === "string" ? req.query.mode : "score-edit";
+  if (mode === "score-roster") {
+    const tierId = typeof req.query.tierId === "string" ? req.query.tierId : undefined;
+    const event = await getScoringEvent(req.params.eventId, tierId);
+    const summary = scoringSummary(event);
+    const scoreCounts = new Map();
+    for (const entry of event.scores) {
+      scoreCounts.set(entry.registrationId, (scoreCounts.get(entry.registrationId) || 0) + 1);
+    }
+    const participants = summary.participants.map((participant) => ({
+      ...participant,
+      savedScoreCount: scoreCounts.get(participant.registrationId) || 0,
+      expectedScoreCount: participant.scores.reduce((count, score) => count + score.expected, 0)
+    }));
+    return res.json(buildScoreRosterPayload(event, event.activeTier, participants));
+  }
+
+  if (mode === "penalties") {
+    const tierId = typeof req.query.tierId === "string" ? req.query.tierId : "";
+    const registrationId = typeof req.query.registrationId === "string" ? req.query.registrationId : "";
+    if (!tierId || !registrationId) throw apiError(400, "tierId dan registrationId wajib diisi.");
+
+    const event = await prisma.event.findUnique({
+      where: { id: req.params.eventId },
+      select: {
+        id: true,
+        name: true,
+        scoringConfiguration: true,
+        scoringFormat: { select: { configuration: true } },
+        registrations: {
+          where: { id: registrationId, status: "APPROVED" },
+          select: {
+            id: true,
+            participantName: true,
+            teamName: true,
+            scoringTierId: true,
+            grandFinalTierId: true,
+            scoringNumber: true,
+            scoringTime: true,
+            scoringPenalties: true,
+            scoringPhaseRecaps: true
+          }
+        }
+      }
+    });
+    if (!event) throw apiError(404, "Event tidak ditemukan.");
+    const savedConfiguration = event.scoringConfiguration || event.scoringFormat?.configuration || null;
+    const tiers = normalizeScoringTiers(
+      savedConfiguration?.tiers?.length
+        ? savedConfiguration.tiers
+        : [{ id: "default", name: "Tingkat 1", configuration: savedConfiguration }],
+      savedConfiguration
+    );
+    const activeTier = tiers.find((tier) => [tier.id, tier.name].some((value) => (
+      normalizeScoringTierKey(value) === normalizeScoringTierKey(tierId)
+    )));
+    if (!activeTier) throw apiError(404, "Tingkatan event tidak ditemukan.");
+    const registration = event.registrations[0];
+    const defaultRegularTierId = tiers.find((tier) => tier.system !== "GRAND_FINAL")?.id || "default";
+    if (!registration || isRegistrationWithdrawn(registration)
+      || !registrationMatchesScoringTier(registration, activeTier, defaultRegularTierId)) {
+      throw apiError(404, "Peserta tidak ditemukan pada tingkatan ini.");
+    }
+
+    const recap = recapForTier(registration, activeTier);
+    return res.json(buildScorePenaltyEditPayload(event, activeTier, {
+      ...registration,
+      scoringPenalties: recap.scoringPenalties,
+      scoringTime: recap.scoringTime
+    }));
+  }
+
   if (mode === "score-edit") {
     const event = await prisma.event.findUnique({
       where: { id: req.params.eventId },

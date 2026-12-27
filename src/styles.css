@@ -1271,6 +1271,9 @@ h1 em, h2 em { color: var(--green); font-style: normal; }
 .admin-performance-time input { min-height: 40px; padding: 8px 10px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 7px; font: inherit; }
 .admin-penalty-sheet .scoring-table-scroll { margin-bottom: 12px; }
 .admin-penalty-sheet .scoring-penalty-table input { width: 100%; max-width: 120px; min-height: 36px; text-align: center; }
+.admin-penalty-editor { min-width: 0; }
+.admin-penalty-editor > .panel-heading { flex-wrap: wrap; }
+.admin-penalty-editor > .panel-heading > div { min-width: 0; }
 .admin-score-editor-module .scoring-participant-row { grid-template-columns: minmax(0, 1fr) auto auto; }
 .admin-score-editor-module .admin-master-table { min-width: 900px; }
 @media (max-width: 680px) {
@@ -1279,6 +1282,9 @@ h1 em, h2 em { color: var(--green); font-style: normal; }
   .admin-score-row-actions .button { flex: 1 1 180px; }
   .admin-score-editor-toolbar .button { flex: 1 1 42%; }
   .admin-penalty-participant, .admin-score-participant-meta { grid-template-columns: minmax(0, 1fr); }
+  .admin-penalty-editor > .panel-heading > .button { min-height: 42px; }
+  .admin-penalty-editor .admin-performance-time { width: 100%; max-width: none; }
+  .admin-penalty-editor .admin-score-editor-toolbar > .button { flex: 1 1 100%; min-height: 42px; }
 }
 
 .product-image { background: linear-gradient(145deg, #e0f2fe, #7dd3fc); }

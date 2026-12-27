@@ -184,6 +184,54 @@ function buildScoreEditSelectionPayload(event, requestedTierId) {
   });
 }
 
+function buildScorePenaltyEditPayload(event, tier, registration) {
+  const savedConfiguration = tier.configuration || event.scoringConfiguration || event.scoringFormat?.configuration || {};
+  const configuredPenalties = Array.isArray(savedConfiguration.penalties)
+    ? savedConfiguration.penalties.map(({ id, name, value }) => ({ id, name, value }))
+    : [];
+  const penaltyQuantities = registration.scoringPenalties && typeof registration.scoringPenalties === "object"
+    ? registration.scoringPenalties
+    : {};
+
+  return sanitizeApiPayload({
+    event: { id: event.id, name: event.name },
+    activeTier: { id: tier.id, name: tier.name, scoresLocked: tier.scoresLocked === true },
+    configuration: {
+      penalties: configuredPenalties,
+      settings: {
+        maxPerformanceTime: tier.maxPerformanceTime
+          ?? savedConfiguration.settings?.maxPerformanceTime
+          ?? ""
+      }
+    },
+    participants: [{
+      registrationId: registration.id,
+      participantName: registration.participantName,
+      teamName: registration.teamName,
+      number: registration.scoringNumber ?? null,
+      performanceTime: registration.scoringTime || "",
+      penalties: Object.entries(penaltyQuantities)
+        .filter(([, quantity]) => Number(quantity) > 0)
+        .map(([id, quantity]) => ({ id, quantity: Number(quantity) }))
+    }]
+  });
+}
+
+function buildScoreRosterPayload(event, activeTier, participants) {
+  return sanitizeApiPayload({
+    event: { id: event.id, name: event.name },
+    activeTier: { id: activeTier.id, name: activeTier.name, scoresLocked: activeTier.scoresLocked === true },
+    participants: participants.map((participant) => ({
+      registrationId: participant.registrationId,
+      participantName: participant.participantName,
+      teamName: participant.teamName,
+      number: participant.number ?? null,
+      savedScoreCount: participant.savedScoreCount,
+      expectedScoreCount: participant.expectedScoreCount
+    }))
+  });
+}
+
 function getRegistrationTiers(configuration) {
   const savedTiers = configuration?.eventDetails?.registrationTiers;
   const tiers = normalizeScoringTiers(
@@ -211,6 +259,8 @@ module.exports = {
   comparableTierName,
   buildScoringConfigurationPayload,
   buildScoreEditSelectionPayload,
+  buildScorePenaltyEditPayload,
+  buildScoreRosterPayload,
   getRegistrationTiers,
   grandFinalTierFor,
   normalizeScoringTiers

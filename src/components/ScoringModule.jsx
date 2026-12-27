@@ -301,6 +301,17 @@ export default function ScoringModule({
     }
   }, [events, eventId, mode, isAdminScoreEditor, scoreEditorStage, initialEventId]);
 
+  const scoringLoadMode = mode === "configuration"
+    ? "config"
+    : isAdminScoreEditor && scoreEditorStage === "tiers"
+      ? "score-edit"
+      : isAdminScoreEditor && scoreEditorStage === "roster"
+        ? "score-roster"
+      : isAdminScoreEditor && scoreEditorStage === "penalties"
+        ? "penalties"
+        : "full";
+  const scoringLoadRegistrationId = scoringLoadMode === "penalties" ? selectedParticipantId : "";
+
   const load = useCallback(async ({ preserveDrafts = false } = {}) => {
     if (mode === "configuration") {
       const formatResult = await request("/admin/scoring-formats", { timeoutMs: 30_000 });
@@ -311,10 +322,11 @@ export default function ScoringModule({
       return;
     }
     const scoringParams = new URLSearchParams();
-    if (mode === "configuration") scoringParams.set("mode", "config");
-    else if (isAdminScoreEditor && scoreEditorStage === "tiers") scoringParams.set("mode", "score-edit");
-    else scoringParams.set("mode", "full");
+    scoringParams.set("mode", scoringLoadMode);
     if (tierId) scoringParams.set("tierId", tierId);
+    if (scoringLoadRegistrationId) {
+      scoringParams.set("registrationId", scoringLoadRegistrationId);
+    }
     const scoringQuery = scoringParams.toString();
     const result = await request(`/admin/scoring/${eventId}${scoringQuery ? `?${scoringQuery}` : ""}`, {
       timeoutMs: mode === "configuration" ? 30_000 : 0
@@ -389,7 +401,7 @@ export default function ScoringModule({
       setDeviceSaved(Boolean(deviceDraft));
       setDirtyDraft(false);
     }
-  }, [eventId, tierId, mode, isAdminScoreEditor, judgeScoresReadOnly, scoreEditorStage]);
+  }, [eventId, tierId, mode, isAdminScoreEditor, scoringLoadMode, scoringLoadRegistrationId]);
 
   const runScoringLoad = useCallback(() => {
     const sequence = ++scoringLoadSequence.current;
@@ -405,8 +417,6 @@ export default function ScoringModule({
   }, [load]);
 
   useEffect(() => {
-    setError("");
-    setScoring(null);
     setDrafts({});
     setScoreZeroReasons({});
     scoreDraftEditsRef.current.clear();
@@ -415,11 +425,16 @@ export default function ScoringModule({
     setDeviceSaved(false);
     setDirtyDraft(false);
     setSelectedParticipantId("");
+  }, [eventId, tierId]);
+
+  useEffect(() => {
+    setError("");
+    setScoring(null);
     runScoringLoad();
     return () => {
       scoringLoadSequence.current += 1;
     };
-  }, [load, runScoringLoad]);
+  }, [runScoringLoad]);
 
   useEffect(() => {
     if (!isAdminScoreEditor || scoreEditorStage !== "participant-sheet" || !eventId || !tierId || !selectedParticipantId) {
@@ -448,20 +463,32 @@ export default function ScoringModule({
   useEffect(() => {
     if (mode !== "recap" || !eventId) return undefined;
     const socket = io();
-    const refreshForEvent = (update) => {
+    const shouldRefreshForUpdate = (update) => {
       if (update?.eventId !== eventId) return;
+      if (update.tierId && tierId && update.tierId !== tierId) return;
+      return true;
+    };
+    const refreshMasterForEvent = (update) => {
+      if (!shouldRefreshForUpdate(update)) return;
+      if (isAdminScoreEditor && scoreEditorStage === "penalties") return;
       load({ preserveDrafts: true }).catch((loadError) => {
         setError(`Nilai tersimpan, tetapi rekap belum dapat diperbarui: ${loadError.message}`);
       });
     };
-    socket.on("scoring:master-updated", refreshForEvent);
-    socket.on("scoring:configuration-updated", refreshForEvent);
+    const refreshConfigurationForEvent = (update) => {
+      if (!shouldRefreshForUpdate(update)) return;
+      load({ preserveDrafts: true }).catch((loadError) => {
+        setError(`Konfigurasi berubah, tetapi rekap belum dapat diperbarui: ${loadError.message}`);
+      });
+    };
+    socket.on("scoring:master-updated", refreshMasterForEvent);
+    socket.on("scoring:configuration-updated", refreshConfigurationForEvent);
     return () => {
-      socket.off("scoring:master-updated", refreshForEvent);
-      socket.off("scoring:configuration-updated", refreshForEvent);
+      socket.off("scoring:master-updated", refreshMasterForEvent);
+      socket.off("scoring:configuration-updated", refreshConfigurationForEvent);
       socket.disconnect();
     };
-  }, [eventId, load, mode]);
+  }, [eventId, isAdminScoreEditor, load, mode, scoreEditorStage, tierId]);
 
   const judges = scoring?.judges || scoring?.configuration?.judges || [];
   const criteria = scoring?.criteria || [];
@@ -1092,12 +1119,16 @@ export default function ScoringModule({
   })), [config, criteria, drafts, judges, participants, penaltyDrafts, penalties, scoreCategories]);
 
   const statusFor = (participant) => {
-    const savedCount = (scoring?.scoreEntries || []).filter((entry) => entry.registrationId === participant.registrationId).length;
-    const expectedCount = criteria.reduce((count, criterion) => count + judges.filter((judge) => isCriterionAssignedToCategories(
-      criterion,
-      new Set(judge.categoryIds || []),
-      config?.categories || []
-    )).length, 0);
+    const savedCount = typeof participant.savedScoreCount === "number"
+      ? participant.savedScoreCount
+      : (scoring?.scoreEntries || []).filter((entry) => entry.registrationId === participant.registrationId).length;
+    const expectedCount = typeof participant.expectedScoreCount === "number"
+      ? participant.expectedScoreCount
+      : criteria.reduce((count, criterion) => count + judges.filter((judge) => isCriterionAssignedToCategories(
+        criterion,
+        new Set(judge.categoryIds || []),
+        config?.categories || []
+      )).length, 0);
     const draftedCount = criteria.reduce((count, criterion) => count + judges.filter((judge) => {
       const value = drafts[scoreDraftKey(participant.registrationId, criterion.id, judge)];
       return isCriterionAssignedToCategories(criterion, new Set(judge.categoryIds || []), config?.categories || [])
@@ -2586,6 +2617,8 @@ export default function ScoringModule({
         Nilai Juri tingkat ini terkunci final. Waktu tampil dan penalti tetap dapat diperbarui.
       </p>}
       {!scoring || scoring.activeTier?.id !== tierId ? <p className="empty-inline">Memuat data peserta...</p>
+        : !participants.some((participant) => participant.registrationId === selectedParticipantId)
+          ? <p className="empty-inline" role="status">Data peserta untuk tingkatan ini tidak tersedia. Kembali ke daftar peserta lalu pilih ulang.</p>
         : participants.filter((participant) => participant.registrationId === selectedParticipantId).map((participant) => {
           const currentPenalties = penaltyDrafts[participant.registrationId] || {};
           const penaltyTotal = penalties.reduce((sum, penalty) => sum + (Number(currentPenalties[penalty.id] || 0) * penalty.value), 0);

@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
+  buildScorePenaltyEditPayload,
+  buildScoreRosterPayload,
   buildScoreEditSelectionPayload,
   buildScoringConfigurationPayload,
   getRegistrationTiers,
@@ -14,6 +16,80 @@ const {
   parseInlineMediaDataUri,
   sanitizeApiPayload
 } = require("../backend/api-payload-sanitizer.cjs");
+
+test("builds a minimal ready-to-edit time and penalties payload with empty saved recaps", () => {
+  const largeMedia = `data:audio/webm;base64,${"a".repeat(250_000)}`;
+  const event = {
+    id: "event-penalties",
+    name: "Event Penalti",
+    scoringConfiguration: {
+      posterUrl: largeMedia,
+      tiers: [{
+        id: "smp",
+        name: "SMP/MTs",
+        maxPerformanceTime: "10:00",
+        configuration: {
+          penalties: [{ id: "late", name: "Terlambat", value: 5 }],
+          settings: { maxPerformanceTime: "09:00", voiceNote: largeMedia }
+        }
+      }]
+    }
+  };
+
+  const payload = buildScorePenaltyEditPayload(
+    event,
+    event.scoringConfiguration.tiers[0],
+    {
+      id: "registration-1",
+      participantName: "Regu Uji",
+      teamName: "SMP Uji",
+      scoringNumber: 4,
+      scoringTime: "",
+      scoringPenalties: {}
+    }
+  );
+
+  assert.equal(payload.event.id, "event-penalties");
+  assert.deepEqual(payload.activeTier, { id: "smp", name: "SMP/MTs", scoresLocked: false });
+  assert.equal(payload.configuration.settings.maxPerformanceTime, "10:00");
+  assert.deepEqual(payload.configuration.penalties, [{ id: "late", name: "Terlambat", value: 5 }]);
+  assert.deepEqual(payload.participants, [{
+    registrationId: "registration-1",
+    participantName: "Regu Uji",
+    teamName: "SMP Uji",
+    number: 4,
+    performanceTime: "",
+    penalties: []
+  }]);
+  assert.ok(Buffer.byteLength(JSON.stringify(payload)) < 2_000);
+});
+
+test("builds a compact score roster payload with precomputed status counts", () => {
+  const payload = buildScoreRosterPayload(
+    { id: "event-roster", name: "Event Roster", posterUrl: `data:image/png;base64,${"x".repeat(250_000)}` },
+    { id: "tier-smp", name: "SMP/MTs", scoresLocked: true },
+    [{
+      registrationId: "registration-1",
+      participantName: "Regu Uji",
+      teamName: "SMP Uji",
+      number: 4,
+      savedScoreCount: 6,
+      expectedScoreCount: 8,
+      scores: Array.from({ length: 8 }, () => ({ judgeScores: [{ value: 10 }] }))
+    }]
+  );
+
+  assert.deepEqual(payload.activeTier, { id: "tier-smp", name: "SMP/MTs", scoresLocked: true });
+  assert.deepEqual(payload.participants, [{
+    registrationId: "registration-1",
+    participantName: "Regu Uji",
+    teamName: "SMP Uji",
+    number: 4,
+    savedScoreCount: 6,
+    expectedScoreCount: 8
+  }]);
+  assert.ok(Buffer.byteLength(JSON.stringify(payload)) < 1_000);
+});
 
 test("normalizes each grand-final tier as a distinct phase paired to its regular tier", () => {
   const tiers = normalizeScoringTiers([
