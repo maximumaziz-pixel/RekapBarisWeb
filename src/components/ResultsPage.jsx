@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, CalendarDays, Download, MapPin, Trophy, Users } from "lucide-react";
-import { formatSchoolTeamName, rankingIdForAwardScoreType } from "../utils/ranking-awards.js";
+import { buildAnnouncementTables } from "../utils/ranking-awards.js";
+import AnnouncementResultsTables from "./AnnouncementResultsTables.jsx";
 import LeaderboardCards from "./LeaderboardCards.jsx";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 import { startVisiblePolling } from "../utils/visible-polling.js";
@@ -123,25 +124,11 @@ export default function ResultsPage({ onHome, id }) {
 
   const backToChoices = () => navigate({ eventId: route.eventId, tierId: route.tierId });
   const goToEvents = () => navigate({});
-  const announcementRows = (result?.announcementPlacements || []).map((placement, index) => {
-    const manual = placement.manual || {};
-    const rankingId = rankingIdForAwardScoreType(placement.scoreType);
-    const participant = placement.scoreType === "manual" || placement.rankOrder === "manual"
-      ? null
-      : result.rankings?.find((ranking) => ranking.id === rankingId)
-        ?.participants?.find((item) => Number(item.rank) === Number(placement.rankOrder));
-    const schoolTeam = formatSchoolTeamName({
-      ...(participant || {}),
-      ...(manual.schoolName ? { schoolName: manual.schoolName, teamName: "" } : {})
-    });
-    return {
-      key: placement.id,
-      rowNumber: index + 1,
-      number: manual.displayNumber || participant?.number || placement.rankOrder || "—",
-      schoolTeam,
-      total: manual.totalScore || participant?.total || "—",
-      placementName: placement.placementName
-    };
+  const announcementTables = buildAnnouncementTables({
+    awardCategories: result?.announcement?.categories,
+    rankings: result?.rankings,
+    scoreCategories: result?.announcement?.scoreCategories,
+    manualResults: result?.announcement?.manualResults
   });
 
   return <>{!id && <PublicNavigation />}<section id={id} className={`results-page section-wrap public-results-page${id ? " home-anchor-section home-scroll-reveal" : " public-route-page"}`}>
@@ -221,13 +208,14 @@ export default function ResultsPage({ onHome, id }) {
         : loadingResults && !result
           ? <div className="results-message">Memuat hasil kejuaraan...</div>
           : isAnnouncement
-            ? announcementRows.length
-              ? <div className="public-result-print-area">
-                <div className="public-result-heading"><span>PENGUMUMAN PERLOMBAAN</span><h2>{selectedEvent?.name}</h2><p>{selectedTier?.name}</p></div>
-                <div className="results-table-scroll hud-card"><table className="public-announcement-table">
-                  <thead><tr><th className="announcement-no-heading">No.</th><th className="announcement-display-number-heading">No. Tampil</th><th>NAMA SEKOLAH/TIM</th><th>Total</th><th className="championship-number-heading">NOMOR<br />KEJUARAAN</th></tr></thead>
-                  <tbody>{announcementRows.map((row) => <tr key={row.key}><td className="announcement-no-cell">{row.rowNumber}</td><td className="announcement-display-number-cell">{row.number}</td><td>{row.schoolTeam || "—"}</td><td>{row.total}</td><td>{row.placementName}</td></tr>)}</tbody>
-                </table></div>
+            ? announcementTables.length
+              ? <div className="public-result-print-area announcement-public-print-area">
+                <AnnouncementResultsTables
+                  tables={announcementTables}
+                  eventName={result?.event?.name || selectedEvent?.name}
+                  tierName={result?.tier?.name || selectedTier?.name}
+                  judges={result?.announcement?.judges}
+                />
               </div>
               : <div className="results-empty"><Trophy size={25} /><h2>Pengumuman belum tersedia</h2><p>Belum ada susunan hasil yang dapat diumumkan untuk tingkatan ini.</p></div>
             : !leaderboardRankings.length

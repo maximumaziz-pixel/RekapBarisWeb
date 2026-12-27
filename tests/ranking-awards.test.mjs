@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   announcementTableColumnCount,
+  announcementCategoryTotal,
+  buildAnnouncementTables,
   buildRankingAwardCards,
   championshipTypeForRank,
   formatSchoolTeamName,
@@ -88,4 +90,47 @@ test("announcement rows follow configured rank with highest values first", () =>
   assert.equal(championshipTypeForRank([
     { name: "UTAMA", placements: [{ scoreType: "Nilai Akhir", rankOrder: 1 }] }
   ], "overall", 1), "UTAMA");
+});
+
+test("announcement tables include configured score columns and the ranked participant's score", () => {
+  const participant = {
+    registrationId: "registration-1",
+    rank: 1,
+    number: 12,
+    schoolName: "SMA Negeri 1",
+    teamName: "Garuda",
+    total: 88,
+    rankingTotal: 92,
+    performanceTime: "09:05",
+    penaltyTotal: 2,
+    categoryTotals: [
+      { id: "pbb", name: "PBB", total: 50 },
+      { id: "danton", name: "Danton", rankingGroup: "danton", total: 42 }
+    ]
+  };
+  const tables = buildAnnouncementTables({
+    awardCategories: [{
+      name: "PBB Terbaik",
+      placements: [{ id: "pbb-first", name: "PBB Terbaik 1", scoreType: "PBB Terbaik", rankOrder: 1 }]
+    }, {
+      name: "UTAMA",
+      placements: [{ id: "overall-first", name: "Juara Utama 1", scoreType: "Nilai Akhir", rankOrder: 1 }]
+    }],
+    rankings: [
+      { id: "pbb", categoryIds: ["pbb"], participants: [participant] },
+      { id: "overall", participants: [participant] }
+    ],
+    scoreCategories: [
+      { id: "pbb", name: "PBB", rankingGroup: "pbb" },
+      { id: "danton", name: "Danton", rankingGroup: "danton" }
+    ]
+  });
+
+  assert.equal(tables.length, 2);
+  assert.equal(tables[0].categories[0].name, "PBB");
+  assert.equal(tables[0].rows[0].participant.rankingTotal, 92);
+  assert.equal(tables[1].categories.length, 2);
+  assert.equal(tables[1].includesOverall, true);
+  assert.equal(tables[1].rows[0].participant.schoolName, "SMA Negeri 1");
+  assert.equal(announcementCategoryTotal(participant, tables[1].categories[1]), 42);
 });

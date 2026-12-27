@@ -8,12 +8,14 @@ import ScoringFormatConfiguration from "./ScoringFormatConfiguration.jsx";
 import RankingConfiguration from "./RankingConfiguration.jsx";
 import {
   buildRankingAwardCards,
+  buildAnnouncementTables,
   announcementTableColumnCount,
   formatSchoolTeamName,
   rankingIdForAwardScoreType,
   placementNameForRank,
   sortParticipantsByConfiguredRank
 } from "../utils/ranking-awards.js";
+import AnnouncementResultsTables from "./AnnouncementResultsTables.jsx";
 import LeaderboardCards from "./LeaderboardCards.jsx";
 import {
   ArrowLeft, ArrowRight, CalendarDays, Check, ChevronRight, ClipboardList, Clock3, Download,
@@ -2760,97 +2762,27 @@ export default function ScoringModule({
             const orderedResultParticipants = sortParticipantsByConfiguredRank(resultParticipants);
             const getManualResult = (placement) => manualRankingDraft.find((result) => result.placementId === placement.id) || {};
             if (tab === "all") {
-              const isManualPlacement = (placement) => placement.scoreType === "manual" || placement.rankOrder === "manual";
-              const allManualPlacements = rankingAwardCards.flatMap((card) => card.placements.filter(isManualPlacement));
-              const announcementTables = rankingAwardCards.map((card) => {
-                const placements = [...card.placements].sort((a, b) => {
-                  const rankA = Number(a.rankOrder === "manual" ? getManualResult(a).displayNumber : a.rankOrder);
-                  const rankB = Number(b.rankOrder === "manual" ? getManualResult(b).displayNumber : b.rankOrder);
-                  return (Number.isFinite(rankA) ? rankA : Number.MAX_SAFE_INTEGER)
-                    - (Number.isFinite(rankB) ? rankB : Number.MAX_SAFE_INTEGER);
-                });
-                const tableCategories = [...new Map(placements.flatMap((placement) => {
-                  const typeId = rankingIdForType(placement.scoreType, scoring?.rankings || []);
-                  const ranking = (scoring.rankings || []).find((item) => item.id === typeId);
-                  if (typeId === "overall") return scoreCategories;
-                  if (Array.isArray(ranking?.categoryIds)) {
-                    return mergeDantonCategories(scoreCategories.filter((category) => ranking.categoryIds.includes(category.id)));
-                  }
-                  return mergeDantonCategories(scoreCategories.filter((category) => rankingGroupOfCategory(category) === typeId));
-                }).map((category) => [category.id, category])).values()];
-                const includesOverall = placements.some((placement) => rankingIdForType(placement.scoreType, scoring?.rankings || []) === "overall");
-                const rows = placements.map((placement, index) => {
-                  if (isManualPlacement(placement)) return { placement, index, participant: null, manual: getManualResult(placement) };
-                  const rankingId = rankingIdForType(placement.scoreType, scoring?.rankings || []);
-                  const ranking = (scoring.rankings || []).find((item) => item.id === rankingId);
-                  const rankedParticipant = ranking?.participants?.find((item) => item.rank === Number(placement.rankOrder));
-                  const participant = rankedParticipant ? attachResultParticipant(rankedParticipant) : null;
-                  return { placement, index, participant, manual: null };
-                });
-                return { ...card, placements, categories: tableCategories, includesOverall, rows };
+              const announcementTables = buildAnnouncementTables({
+                awardCategories: rankingAwards,
+                rankings: scoring?.rankings || [],
+                scoreCategories,
+                manualResults: manualRankingDraft,
+                resolveParticipant: attachResultParticipant
               });
+              const allManualPlacements = announcementTables.flatMap((table) => table.placements.filter((placement) => (
+                placement.scoreType === "manual" || placement.rankOrder === "manual"
+              )));
               return <>
-                <div className="announcement-result-scroll announcement-all-tables">
-                  {announcementTables.map((table) => <section className="announcement-all-table-section" key={table.id}>
-                    <div className="scoring-table-scroll">
-                      <div className="scoring-result-table-head"><span>{table.categoryName}</span><span>{activeTier?.name || "Tingkatan"}</span></div>
-                      <table className="scoring-master-table scoring-result-grid announcement-result-table">
-                        <colgroup>
-                          <col className="announcement-col-no" />
-                          <col className="announcement-col-display-number" />
-                          <col className="announcement-col-team" />
-                          {table.categories.map((category) => <col className="announcement-col-score" key={category.id} />)}
-                          {table.includesOverall && <><col className="announcement-col-time" /><col className="announcement-col-penalty" /></>}
-                          <col className="announcement-col-total" />
-                          <col className="announcement-col-award" />
-                        </colgroup>
-                        <thead>
-                          <tr className="leaderboard-print-heading"><th colSpan={announcementTableColumnCount(table.includesOverall ? "overall" : table.tabId, table.categories.length)}>
-                            <div className="leaderboard-print-brand"><img src="/branding/rekap-baris-symbol.png" alt="Logo Rekap Baris" decoding="async" /><div>
-                              <strong>{scoring?.event.name || "Pengumuman Event"}</strong>
-                              <span>Tingkatan: {activeTier?.name || "—"}</span>
-                            </div></div>
-                          </th></tr>
-                          <tr>
-                            <th className="announcement-no-heading">No.</th><th className="announcement-display-number-heading">No. Tampil</th><th>NAMA SEKOLAH/TIM</th>
-                            {table.categories.map((category) => <th key={category.id}>{category.name}</th>)}
-                            {table.includesOverall && <><th>Waktu tampil</th><th>Pinalti</th></>}
-                            <th>Total</th><th className="championship-number-heading">NOMOR<br />KEJUARAAN</th>
-                          </tr>
-                        </thead>
-                        <tbody>{table.rows.map(({ placement, index, participant, manual }) => {
-                          const editable = isManualPlacement(placement);
-                          return <tr key={placement.id} className={editable && manualAnnouncementEditing ? "announcement-editing-row" : ""}>
-                            <td className="announcement-no-cell">{index + 1}</td>
-                            <td className="announcement-display-number-cell">{editable && manualAnnouncementEditing
-                              ? <input aria-label={`Nomor tampil untuk ${placement.placementName}`} value={manual.displayNumber || ""}
-                                onChange={(event) => updateManualRankingField(placement.id, "displayNumber", event.target.value)} />
-                              : manual?.displayNumber || participant?.number || "—"}</td>
-                            <td>{editable && manualAnnouncementEditing
-                              ? <input aria-label={`Nama sekolah/tim untuk ${placement.placementName}`} value={manual.schoolName || ""}
-                                onChange={(event) => updateManualRankingField(placement.id, "schoolName", event.target.value)} />
-                              : manual?.schoolName || formatSchoolTeamName(participant || {}) || "—"}</td>
-                            {table.categories.map((category) => <td key={category.id}>{participant ? scoreText(categoryTotalFor(participant, category)) : "—"}</td>)}
-                            {table.includesOverall && <><td>{participant?.performanceTime || "—"}</td><td>{participant ? scoreText(participant.penaltyTotal ?? 0) : "—"}</td></>}
-                            <td>{editable && manualAnnouncementEditing
-                              ? <input aria-label={`Total nilai untuk ${placement.placementName}`} inputMode="decimal" value={manual.totalScore || ""}
-                                onChange={(event) => updateManualRankingField(placement.id, "totalScore", event.target.value)} />
-                              : manual?.totalScore || scoreText(participant?.rankingTotal ?? participant?.total)}</td>
-                            <td>{placement.placementName}</td>
-                          </tr>;
-                        })}</tbody>
-                      </table>
-                    </div>
-                    {table.placements.some(isManualPlacement) && <button className="button button-outline button-small announcement-edit-button" type="button" onClick={() => setManualAnnouncementEditing((current) => !current)}>
-                      <Pencil size={14} /> {manualAnnouncementEditing ? "Selesai mengedit" : "Edit tabel"}
-                    </button>}
-                  </section>)}
-                  <div className="announcement-signatures">
-                    {judges.map((judge) => <div key={judge.id || judge.label || judge.name}>
-                      <strong>Dewan Juri</strong><span>{labelOf(judge)}</span><i aria-hidden="true" /><small>Tanda tangan</small>
-                    </div>)}
-                  </div>
-                </div>
+                <AnnouncementResultsTables
+                  tables={announcementTables}
+                  eventName={scoring?.event.name || "Pengumuman Event"}
+                  tierName={activeTier?.name}
+                  judges={judges}
+                  manualEditing={manualAnnouncementEditing}
+                  onToggleManualEditing={() => setManualAnnouncementEditing((current) => !current)}
+                  onManualFieldChange={updateManualRankingField}
+                  getCategoryTotal={categoryTotalFor}
+                />
                 {allManualPlacements.length > 0 && <div className="leaderboard-print-actions">
                   <button className="button button-primary" type="button" disabled={busy} onClick={() => saveManualAnnouncementResults(allManualPlacements)}>
                     <Download size={16} /> Simpan hasil manual

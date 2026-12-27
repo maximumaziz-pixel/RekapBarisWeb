@@ -136,8 +136,11 @@ test("announcement PDF prints every configured table in flow and protects number
   assert.match(scoring, /clonedTable\.querySelectorAll\("\.leaderboard-print-heading"\)/);
   assert.match(scoring, /announcement-display-number-heading/);
 
-  const results = read("src/components/ResultsPage.jsx");
-  assert.match(results, /<th className="announcement-display-number-heading">No\. Tampil<\/th>/);
+  const sharedAnnouncement = read("src/components/AnnouncementResultsTables.jsx");
+  assert.match(sharedAnnouncement, /<th className="announcement-display-number-heading">No\. Tampil<\/th>/);
+  assert.match(sharedAnnouncement, /<th>NAMA SEKOLAH\/TIM<\/th>/);
+  assert.match(sharedAnnouncement, /<th>Waktu tampil<\/th><th>Pinalti<\/th>/);
+  assert.match(read("src/components/ResultsPage.jsx"), /<AnnouncementResultsTables/);
 
   const stylesheet = postcss.parse(read("src/styles.css"));
   assert.ok(rules(stylesheet).some((rule) =>

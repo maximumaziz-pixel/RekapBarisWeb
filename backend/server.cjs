@@ -6430,19 +6430,25 @@ app.get("/api/results", publicResultsLimiter, publicResultCache, asyncRoute(asyn
     ? scoringEvent.formatConfiguration?.settings?.rankingAwards || {}
     : {};
   const manualResults = Array.isArray(rankingAwards.manualResults) ? rankingAwards.manualResults : [];
-  const announcementPlacements = (Array.isArray(rankingAwards.categories) ? rankingAwards.categories : [])
-    .flatMap((category, categoryIndex) => (
-      (Array.isArray(category?.placements) ? category.placements : []).map((placement, placementIndex) => ({
-        id: placement.id || `placement-${categoryIndex + 1}-${placementIndex + 1}`,
-        categoryName: category.name || "Pengumuman",
-        placementName: placement.name || "Nomor kejuaraan",
+  const awardCategories = (Array.isArray(rankingAwards.categories) ? rankingAwards.categories : [])
+    .map((category, categoryIndex) => ({
+      name: category.name || `Kategori ${categoryIndex + 1}`,
+      placements: (Array.isArray(category?.placements) ? category.placements : []).map((placement, placementIndex) => ({
+        id: placement.id || `award-${categoryIndex + 1}-${placementIndex + 1}`,
+        name: placement.name || `Nomor kategori ${placementIndex + 1}`,
+        championshipType: placement.championshipType || category.name || `Kategori ${categoryIndex + 1}`,
         scoreType: placement.scoreType || "",
-        rankOrder: placement.rankOrder ?? "",
-        ...(placement.scoreType === "manual" || placement.rankOrder === "manual"
-          ? { manual: manualResults.find((result) => result.placementId === placement.id) || null }
-          : {})
+        rankOrder: placement.rankOrder ?? ""
       }))
-    ));
+    }));
+  const scoreCategories = [...new Map([
+    ...(scoringEvent.formatConfiguration?.categories || []),
+    ...(summary?.participants || []).flatMap((participant) => participant.categoryTotals || [])
+  ].filter((category) => category?.id).map((category) => [category.id, {
+    id: category.id,
+    name: category.name || category.id,
+    rankingGroup: category.rankingGroup
+  }])).values()];
   res.json({
     event,
     tier: {
@@ -6452,7 +6458,17 @@ app.get("/api/results", publicResultsLimiter, publicResultCache, asyncRoute(asyn
     },
     mode,
     publication,
-    announcementPlacements,
+    announcement: mode === "announcement" && isPublished ? {
+      categories: awardCategories,
+      manualResults: manualResults.map((result) => ({
+        placementId: result.placementId,
+        displayNumber: result.displayNumber,
+        schoolName: result.schoolName,
+        totalScore: result.totalScore
+      })),
+      scoreCategories,
+      judges: (scoringEvent.scoringConfiguration?.judges || []).map(({ id, label }) => ({ id, label }))
+    } : null,
     rankings: (summary?.rankings || []).map((ranking) => ({
       id: ranking.id,
       name: ranking.name,
@@ -6470,11 +6486,21 @@ app.get("/api/results", publicResultsLimiter, publicResultCache, asyncRoute(asyn
           logoUrl: participant.hasTeamLogo ? `/api/events/${encodeURIComponent(event.id)}/participants/${encodeURIComponent(participant.registrationId)}/logo` : "",
           participantName: participant.participantName,
           teamName: participant.teamName,
+          schoolName: participant.institution,
           institution: participant.institution,
           tierName: scoringEvent.activeTier.name,
-          total: participant.rankingTotal
+          total: participant.total,
+          rankingTotal: participant.rankingTotal,
+          categoryTotals: (participant.categoryTotals || []).map((category) => ({
+            id: category.id,
+            name: category.name,
+            rankingGroup: category.rankingGroup,
+            total: category.total
+          })),
+          performanceTime: participant.performanceTime,
+          penaltyTotal: participant.penaltyTotal
         }))
-    })).filter((ranking) => Boolean(ranking.formulaType))
+    })).filter((ranking) => mode === "announcement" || Boolean(ranking.formulaType))
   });
 }));
 

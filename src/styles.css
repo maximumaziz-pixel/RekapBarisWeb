@@ -974,6 +974,10 @@ h1 em, h2 em { color: var(--green); font-style: normal; }
 .announcement-signatures small { color: var(--muted); }
 .announcement-all-table-section { min-width: 0; }
 .announcement-all-table-section + .announcement-all-table-section { margin-top: 14px; }
+.announcement-all-tables { width: 100%; min-width: 0; }
+.announcement-all-tables .scoring-master-table { min-width: 760px; }
+.announcement-public-print-area { width: 100%; min-width: 0; }
+.announcement-all-tables .scoring-table-scroll { overscroll-behavior-x: contain; scroll-behavior: smooth; }
 .scoring-master-table,
 .scoring-master-table th,
 .scoring-master-table td,
