@@ -99,6 +99,34 @@ test("PWA install prompt is global, install-aware, and dismissed only for the cu
   assert.doesNotMatch(read("src/AppShared.jsx"), /PWAInstallBanner/);
 });
 
+test("homepage poster stays constrained in normal flow above the hero actions", () => {
+  const featureColumn = rules(hud).filter((rule) => rule.selector === ".public-site-shell .home-hero-feature-column").at(-1);
+  const posterFrame = rules(hud).filter((rule) => (
+    rule.selector === ".public-site-shell .home-hero-poster-frame" && declarations(rule).display
+  )).at(-1);
+  const posterImage = rules(hud).filter((rule) => rule.selector === ".public-site-shell .home-hero-poster-frame > .home-hero-poster-link > img").at(-1);
+  const actions = rules(hud).filter((rule) => (
+    rule.selector === ".public-site-shell .home-hero-actions" && declarations(rule).position
+  )).at(-1);
+
+  assert.deepEqual(
+    (({ display, "flex-direction": direction, gap, "min-height": minHeight }) => ({ display, direction, gap, minHeight }))(declarations(featureColumn)),
+    { display: "flex", direction: "column", gap: "14px", minHeight: "0" }
+  );
+  assert.equal(declarations(posterFrame).display, "flex");
+  assert.equal(declarations(posterFrame).height, "clamp(240px, 44vh, 360px)");
+  assert.equal(declarations(posterFrame).overflow, "hidden");
+  assert.equal(declarations(posterFrame).flex, "0 0 auto");
+  assert.equal(declarations(posterImage).width, "auto");
+  assert.equal(declarations(posterImage).height, "100%");
+  assert.equal(declarations(posterImage)["max-width"], "100%");
+  assert.equal(declarations(posterImage)["max-height"], "100%");
+  assert.equal(declarations(posterImage)["object-fit"], "contain");
+  assert.equal(declarations(actions).position, "static");
+  assert.equal(declarations(actions)["flex-wrap"], "nowrap");
+  assert.match(read("hud-theme.css"), /@media \(min-width: 1024px\)\s*\{\s*\.public-site-shell \.home-hero-poster-frame\s*\{\s*height: clamp\(300px, 48vh, 410px\)/);
+});
+
 test("IconButton exposes its link, label, and boolean disclosure contracts", () => {
   const source = read("src/components/IconButton.jsx");
   assert.match(source, /if\s*\(href\)/);

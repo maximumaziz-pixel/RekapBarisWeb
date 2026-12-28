@@ -8792,3 +8792,131 @@ html body .participant-app .participant-registration-detail-heading h1 {
     min-height: 44px;
   }
 }
+
+.public-site-shell .home-hero-feature-column {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.public-site-shell .home-hero-carousel {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  overflow: visible;
+}
+
+.public-site-shell .home-hero-poster-frame {
+  display: flex;
+  width: 100%;
+  height: clamp(240px, 44vh, 360px);
+  min-height: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.public-site-shell .home-hero-poster-frame > .home-hero-poster-link {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.public-site-shell .home-hero-poster-frame > .home-hero-poster-link > img {
+  display: block;
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 0 1 auto;
+  object-fit: contain;
+  border-radius: 12px;
+}
+
+.public-site-shell .home-hero-carousel-controls {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.public-site-shell .home-hero-carousel-controls .home-hero-carousel-arrow {
+  position: static;
+  flex: 0 0 36px;
+  transform: none;
+}
+
+.public-site-shell .home-hero-carousel-controls .home-hero-carousel-dots {
+  position: static;
+  min-height: 36px;
+  flex: 0 1 auto;
+  align-items: center;
+  pointer-events: auto;
+}
+
+.public-site-shell .home-hero-actions {
+  position: static;
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  flex: 0 0 auto;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.public-site-shell .home-hero-actions > button {
+  min-width: 0;
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+.public-site-shell .home-hero-actions > button:last-child {
+  flex: 0 0 auto;
+}
+
+.public-site-shell .home-hero-footnote {
+  margin: 0;
+}
+
+@media (min-width: 1024px) {
+  .public-site-shell .home-hero-poster-frame {
+    height: clamp(300px, 48vh, 410px);
+  }
+}
+
+@media (max-width: 1023px) {
+  .public-site-shell .home-hero-poster-frame {
+    height: clamp(240px, 44vh, 360px);
+  }
+
+  .public-site-shell .home-hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .public-site-shell .home-hero-actions > button,
+  .public-site-shell .home-hero-actions > button:last-child {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+}
