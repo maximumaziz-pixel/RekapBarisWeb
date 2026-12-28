@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Building2, CalendarDays, CheckCircle2, Clock3, MapPin, Medal, Minus, Plus, Search, Share2, ShieldCheck, Trophy, Users, Vote, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, CalendarDays, CheckCircle2, Clock3, MapPin, Medal, Minus, Plus, Search, Share2, ShieldCheck, Trophy, Users, Volume2, VolumeX, Vote, X } from 'lucide-react';
 import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi } from '../utils/publicCheckout.js';
 import { formatEventCompetitionDates, formatWibDateTime, isEventCompleted } from '../utils/eventDates.js';
-import { announceVoteSuccess, orderVotingParticipants } from '../utils/publicVotingLive.js';
+import { orderVotingParticipants } from '../utils/publicVotingLive.js';
 import EventDirectoryCard from '../components/EventDirectoryCard.jsx';
 import ParticipantAvatar from '../components/ParticipantAvatar.jsx';
 import PublicNavigation from '../components/PublicNavigation.jsx';
@@ -63,12 +63,42 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
   const [currentTime, setCurrentTime] = useState(Date.now());
   const [shareToast, setShareToast] = useState('');
   const [highlightedParticipantId, setHighlightedParticipantId] = useState('');
-  const spokenVoteIds = useRef(new Set());
+  const [speechEnabled, setSpeechEnabled] = useState(false);
+  const [audioNotice, setAudioNotice] = useState(null);
+  const [audioNoticeClosing, setAudioNoticeClosing] = useState(false);
+  const audioSeenVoteIds = useRef(new Set());
+  const eventAudioReadyRef = useRef(false);
+  const speechEnabledRef = useRef(false);
+  const speechQueueRef = useRef([]);
+  const speechBusyRef = useRef(false);
+  const speechRunIdRef = useRef(0);
+  const speechAudioRef = useRef(null);
+  const sadborAudioRef = useRef(null);
+  const audioUnlockPromiseRef = useRef(Promise.resolve());
+  const audioPrimedRef = useRef(false);
+  const audioPrimingRef = useRef(false);
+  const speechTimeoutRef = useRef(null);
+  const speechNextTimerRef = useRef(null);
+  const speechCloseTimerRef = useRef(null);
+  const processSpeechQueueRef = useRef(null);
   const processedRealtimeVoteIds = useRef(new Set());
   const processedReversedVoteIds = useRef(new Set());
   const ownVoteIds = useRef(new Set());
   const participantCardRefs = useRef(new Map());
   const scrolledCandidateRef = useRef('');
+
+  useEffect(() => () => {
+    speechRunIdRef.current += 1;
+    window.clearTimeout(speechTimeoutRef.current);
+    window.clearTimeout(speechNextTimerRef.current);
+    window.clearTimeout(speechCloseTimerRef.current);
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    speechAudioRef.current?.pause();
+    sadborAudioRef.current?.pause();
+    speechAudioRef.current = null;
+    sadborAudioRef.current = null;
+    speechQueueRef.current = [];
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -102,14 +132,23 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
 
   useEffect(() => {
     if (!selectedEventId) {
+      eventAudioReadyRef.current = false;
       setEventDetail(null);
       return undefined;
     }
     const controller = new AbortController();
+    eventAudioReadyRef.current = false;
     setLoadingDetail(true);
     setEventDetail(null);
     requestPublicApi(`/api/events/${encodeURIComponent(selectedEventId)}`, { signal: controller.signal })
       .then(({ event }) => {
+        for (const vote of event.recentVotes || []) {
+          if (vote.id) audioSeenVoteIds.current.add(vote.id);
+        }
+        for (const message of event.supportMessages || []) {
+          if (message.paymentId) audioSeenVoteIds.current.add(message.paymentId);
+        }
+        eventAudioReadyRef.current = true;
         setEventDetail(event);
         const params = new URLSearchParams(window.location.search);
         const requestedTierId = params.get('tierId');
@@ -187,6 +226,159 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
   const countdownProgress = votingClosedAt
     ? Math.min(100, Math.max(0, 100 - countdownTotalSeconds / (7 * 24 * 60 * 60) * 100))
     : 0;
+
+  function finishSpeechNotification(runId, delay = 1100) {
+    if (runId !== speechRunIdRef.current) return;
+    window.clearTimeout(speechTimeoutRef.current);
+    speechTimeoutRef.current = null;
+    speechAudioRef.current = null;
+    window.clearTimeout(speechNextTimerRef.current);
+    speechNextTimerRef.current = window.setTimeout(() => {
+      if (runId !== speechRunIdRef.current) return;
+      setAudioNoticeClosing(true);
+      speechCloseTimerRef.current = window.setTimeout(() => {
+        if (runId !== speechRunIdRef.current) return;
+        setAudioNotice(null);
+        setAudioNoticeClosing(false);
+        speechBusyRef.current = false;
+        if (speechEnabledRef.current && speechQueueRef.current.length) {
+          processSpeechQueueRef.current?.();
+        }
+      }, 180);
+    }, delay);
+  }
+
+  function primeSadborAudio() {
+    if (audioPrimedRef.current || audioPrimingRef.current) return;
+    if (!sadborAudioRef.current) {
+      sadborAudioRef.current = new Audio('/audio/sadbor.mp3');
+      sadborAudioRef.current.preload = 'auto';
+    }
+    const audio = sadborAudioRef.current;
+    audioPrimingRef.current = true;
+    audio.muted = true;
+    audioUnlockPromiseRef.current = audio.play()
+      .then(() => {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = false;
+        audioPrimedRef.current = true;
+        audioPrimingRef.current = false;
+      })
+      .catch(() => {
+        audio.muted = false;
+        audioPrimingRef.current = false;
+      });
+  }
+
+  async function playSadbor(runId) {
+    if (runId !== speechRunIdRef.current) return;
+    await audioUnlockPromiseRef.current;
+    if (runId !== speechRunIdRef.current) return;
+    setAudioNotice((current) => current && ({ ...current, status: 'music' }));
+    const audio = sadborAudioRef.current || new Audio('/audio/sadbor.mp3');
+    audio.muted = false;
+    audio.currentTime = 0;
+    speechAudioRef.current = audio;
+    audio.preload = 'auto';
+    audio.addEventListener('ended', () => finishSpeechNotification(runId), { once: true });
+    audio.addEventListener('error', () => finishSpeechNotification(runId), { once: true });
+    speechTimeoutRef.current = window.setTimeout(() => finishSpeechNotification(runId), 60000);
+    audio.play().catch(() => finishSpeechNotification(runId, 0));
+  }
+
+  function processSpeechQueue() {
+    if (speechBusyRef.current || !speechEnabledRef.current || !speechQueueRef.current.length) return;
+    const notification = speechQueueRef.current.shift();
+    const runId = ++speechRunIdRef.current;
+    speechBusyRef.current = true;
+    setAudioNoticeClosing(false);
+    setAudioNotice({ ...notification, status: 'speaking' });
+    const phrase = `${notification.supporterName} mendukung ${notification.teamName} sebanyak ${notification.quantity} vote.${notification.message ? ` Pesan dukungannya: ${notification.message}.` : ''}`;
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+      playSadbor(runId);
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(phrase);
+    utterance.lang = 'id-ID';
+    utterance.rate = 1;
+    const indonesianVoice = window.speechSynthesis.getVoices()
+      .find((voice) => voice.lang?.toLowerCase().startsWith('id'));
+    if (indonesianVoice) utterance.voice = indonesianVoice;
+    let speechFinished = false;
+    const onSpeechFinished = () => {
+      if (speechFinished || runId !== speechRunIdRef.current) return;
+      speechFinished = true;
+      window.clearTimeout(speechTimeoutRef.current);
+      playSadbor(runId);
+    };
+    utterance.onend = onSpeechFinished;
+    utterance.onerror = onSpeechFinished;
+    speechTimeoutRef.current = window.setTimeout(() => {
+      if (!speechFinished && runId === speechRunIdRef.current) {
+        window.speechSynthesis.cancel();
+        onSpeechFinished();
+      }
+    }, Math.max(12000, Math.min(50000, phrase.length * 140)));
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      onSpeechFinished();
+    }
+  }
+  processSpeechQueueRef.current = processSpeechQueue;
+
+  function stopSpeechNotification() {
+    speechRunIdRef.current += 1;
+    window.clearTimeout(speechTimeoutRef.current);
+    window.clearTimeout(speechNextTimerRef.current);
+    window.clearTimeout(speechCloseTimerRef.current);
+    speechTimeoutRef.current = null;
+    speechNextTimerRef.current = null;
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    speechAudioRef.current?.pause();
+    if (sadborAudioRef.current && sadborAudioRef.current !== speechAudioRef.current) sadborAudioRef.current.pause();
+    speechAudioRef.current = null;
+    setAudioNotice(null);
+    setAudioNoticeClosing(false);
+    speechBusyRef.current = false;
+    if (speechEnabledRef.current && speechQueueRef.current.length) {
+      processSpeechQueueRef.current?.();
+    }
+  }
+
+  function toggleSpeech() {
+    const enabled = !speechEnabledRef.current;
+    speechEnabledRef.current = enabled;
+    setSpeechEnabled(enabled);
+    if (enabled) {
+      primeSadborAudio();
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.getVoices();
+        window.speechSynthesis.resume();
+      }
+    } else {
+      speechQueueRef.current = [];
+      stopSpeechNotification();
+    }
+  }
+
+  function testSpeech() {
+    if (!speechEnabledRef.current) {
+      speechEnabledRef.current = true;
+      setSpeechEnabled(true);
+    }
+    primeSadborAudio();
+    speechQueueRef.current.push({
+      id: `test-${Date.now()}`,
+      supporterName: 'Contoh Pendukung',
+      teamName: 'SMP Negeri',
+      quantity: 5,
+      message: 'Tetap semangat, kalian pasti bisa!'
+    });
+    processSpeechQueueRef.current?.();
+  }
 
   useEffect(() => {
     if (activeTab === 'panggung' && !selectedTierId && votingTiers.length) {
@@ -267,7 +459,7 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
   }, [isQrisPreviewOpen]);
 
   useEffect(() => {
-    if (!selectedEventId || !selectedTierId) return undefined;
+    if (!selectedEventId) return undefined;
 
     const socket = io();
     socket.emit('voting:subscribe', { eventId: selectedEventId });
@@ -296,16 +488,20 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
         }));
       }
 
-      if (!spokenVoteIds.current.has(vote.paymentId)) {
-        spokenVoteIds.current.add(vote.paymentId);
-        announceVoteSuccess({
-          participantName: vote.participantName,
-          supporterName: vote.supporterName,
-          supportMessage: vote.supportMessage,
-          quantity: vote.quantity,
-          own: ownVoteIds.current.has(vote.paymentId),
-        });
+      if (!audioSeenVoteIds.current.has(vote.paymentId)) {
+        audioSeenVoteIds.current.add(vote.paymentId);
+        if (eventAudioReadyRef.current && speechEnabledRef.current) {
+          speechQueueRef.current.push({
+            id: vote.paymentId,
+            supporterName: vote.supporterName || 'Pendukung',
+            teamName: vote.participantName || 'Pasukan pilihan',
+            quantity: vote.quantity || 0,
+            message: vote.supportMessage || vote.message || ''
+          });
+          processSpeechQueueRef.current?.();
+        }
       }
+
     };
     const handleVoteReversed = (vote) => {
       if (vote?.eventId !== selectedEventId || !vote.paymentId || !vote.registrationId) return;
@@ -341,18 +537,20 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
       socket.off('public-support:message', handleSupportMessage);
       socket.disconnect();
     };
-  }, [selectedEventId, selectedTierId]);
+  }, [selectedEventId]);
 
   function announceOwnVote(paymentId, participantName, voteQuantity) {
-    if (!paymentId || spokenVoteIds.current.has(paymentId)) return;
-    spokenVoteIds.current.add(paymentId);
-    announceVoteSuccess({
-      participantName,
-      supporterName: customer.name.trim(),
-      supportMessage: customer.message.trim(),
+    if (!paymentId || audioSeenVoteIds.current.has(paymentId)) return;
+    audioSeenVoteIds.current.add(paymentId);
+    if (!eventAudioReadyRef.current || !speechEnabledRef.current) return;
+    speechQueueRef.current.push({
+      id: paymentId,
+      supporterName: customer.name.trim() || 'Pendukung',
+      teamName: participantName || 'Pasukan pilihan',
       quantity: voteQuantity,
-      own: true,
+      message: customer.message.trim()
     });
+    processSpeechQueueRef.current?.();
   }
 
   async function payVote(event) {
@@ -500,7 +698,16 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
                 <button type="button" className={activeTab === 'home' ? 'is-active' : ''} onClick={() => selectTab('home')}>Home</button>
                 <button type="button" className={activeTab === 'panggung' ? 'is-active' : ''} onClick={() => selectTab('panggung')}>Panggung{!votingClosed && <i aria-label="Voting aktif" />}</button>
               </nav>
-              <span className={`evoting-live-badge${votingUnavailable ? ' is-closed' : ''}`}><i /> {votingUnavailable ? 'DITUTUP' : 'LIVE'}</span>
+              <div className="evoting-nav-status">
+                <span className={`evoting-live-badge${votingUnavailable ? ' is-closed' : ''}`}><i /> {votingUnavailable ? 'DITUTUP' : 'LIVE'}</span>
+                <div className="evoting-audio-controls" aria-label="Kontrol suara dukungan">
+                  <span>{speechEnabled ? 'Suara aktif' : 'Suara nonaktif'}</span>
+                  <button type="button" className={speechEnabled ? 'is-enabled' : ''} onClick={toggleSpeech} aria-label={speechEnabled ? 'Nonaktifkan suara dukungan' : 'Aktifkan suara dukungan'} title={speechEnabled ? 'Nonaktifkan suara dukungan' : 'Aktifkan suara dukungan'}>
+                    {speechEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+                  </button>
+                  <button type="button" className="evoting-audio-test" onClick={testSpeech}>Coba Suara</button>
+                </div>
+              </div>
             </header>
             {pageError && <p role="alert" className="public-page-error">{pageError}</p>}
             {activeTab === 'home' ? (
@@ -742,6 +949,12 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
           <a href={qrisImageUrl} download>Unduh barcode</a>
         </section>
       </div>}
+      {audioNotice && <aside className={`evoting-audio-toast${audioNoticeClosing ? ' is-closing' : ''}`} role="status" aria-live="polite">
+        <button type="button" className="evoting-audio-toast-close" aria-label="Hentikan suara" onClick={stopSpeechNotification}><X size={15} /></button>
+        <div className="evoting-audio-toast-status"><span className="evoting-audio-wave"><i /><i /><i /><i /></span>{audioNotice.status === 'music' ? 'Memutar musik...' : 'Membacakan pesan...'}</div>
+        <strong>{audioNotice.supporterName} · {audioNotice.quantity} vote <span>→</span> {audioNotice.teamName}</strong>
+        {audioNotice.message && <q>{audioNotice.message}</q>}
+      </aside>}
       {shareToast && <div className="evoting-share-toast" role="status" aria-live="polite">{shareToast}</div>}
     </main>
     </>

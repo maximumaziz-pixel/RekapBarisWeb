@@ -10570,6 +10570,13 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 .evoting-redesign .evoting-live-badge.is-closed { color: #c0c3cb; }
 .evoting-redesign .evoting-live-badge.is-closed i,
 .evoting-redesign .evoting-state.closed i { background: #89909d; box-shadow: none; }
+.evoting-redesign .evoting-nav-status { display: flex; align-items: center; justify-self: end; gap: 12px; }
+.evoting-redesign .evoting-nav-status .evoting-live-badge { justify-self: auto; }
+.evoting-redesign .evoting-audio-controls { display: flex; align-items: center; gap: 6px; color: #aeb8c5; font-size: 10px; white-space: nowrap; }
+.evoting-redesign .evoting-audio-controls > button { display: inline-flex; min-width: 32px; height: 32px; align-items: center; justify-content: center; padding: 0 8px; border: 1px solid #ffffff20; border-radius: 999px; color: #c1cbd4; background: #111820; cursor: pointer; }
+.evoting-redesign .evoting-audio-controls > button.is-enabled { color: #06151c; border-color: #54deef; background: #54deef; }
+.evoting-redesign .evoting-audio-controls > .evoting-audio-test { min-width: 0; height: 30px; color: #d7e1e9; border-color: #3dd5f344; background: #0c1820; font-size: 10px; font-weight: 750; }
+.evoting-redesign .evoting-audio-controls > .evoting-audio-test:hover { color: #07151b; background: #54deef; }
 .evoting-redesign .evoting-home { display: grid; grid-template-columns: minmax(270px, .75fr) minmax(0, 1.5fr); align-items: stretch; gap: 20px; }
 .evoting-redesign .evoting-poster-card,
 .evoting-redesign .evoting-panel { min-width: 0; overflow: hidden; border: 1px solid var(--evoting-border); border-radius: 17px; background: linear-gradient(145deg, #15171e, #101116); box-shadow: 0 16px 48px #0003; }
@@ -10937,10 +10944,41 @@ html[data-evoting-active="true"] .evoting-redesign .public-qris-preview-overlay 
   min-width: 100%;
   gap: 50px;
   white-space: nowrap;
-  animation: evotingTickerScroll 42s linear infinite;
+  animation: evotingTickerScroll 21s linear infinite;
 }
 .evoting-redesign .evoting-ticker-content > span { flex: 0 0 auto; color: #c1cbd4; font-size: 11px; }
 .evoting-redesign .evoting-ticker:hover .evoting-ticker-content { animation-play-state: paused; }
+.evoting-audio-toast {
+  position: fixed;
+  z-index: 125;
+  right: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  display: grid;
+  width: min(390px, calc(100vw - 32px));
+  gap: 8px;
+  padding: 15px 40px 14px 15px;
+  border: 1px solid #3dd5f36e;
+  border-radius: 15px;
+  color: #f8fafc;
+  background: linear-gradient(145deg, #111a22, #090d12);
+  box-shadow: 0 14px 40px #0009;
+  animation: evotingAudioToastIn .22s ease-out both;
+  will-change: transform, opacity;
+}
+.evoting-audio-toast.is-closing { animation: evotingAudioToastOut .18s ease-in both; }
+.evoting-audio-toast-close { position: absolute; top: 8px; right: 8px; display: grid; width: 27px; height: 27px; place-items: center; border: 1px solid #ffffff20; border-radius: 50%; color: #b8c5d0; background: #ffffff08; cursor: pointer; }
+.evoting-audio-toast-status { display: flex; align-items: center; gap: 8px; color: #6be4f3; font-size: 10px; font-weight: 850; letter-spacing: .04em; }
+.evoting-audio-toast > strong { color: #eef4f7; font-size: 12px; line-height: 1.45; }
+.evoting-audio-toast > strong span { color: #63deef; }
+.evoting-audio-toast > q { overflow: hidden; color: #bac6d0; font-size: 11px; font-style: italic; line-height: 1.45; text-overflow: ellipsis; }
+.evoting-audio-wave { display: inline-flex; height: 14px; align-items: center; gap: 2px; }
+.evoting-audio-wave i { display: block; width: 2px; height: 5px; border-radius: 3px; background: currentColor; animation: evotingAudioWave .7s ease-in-out infinite alternate; }
+.evoting-audio-wave i:nth-child(2) { height: 11px; animation-delay: .12s; }
+.evoting-audio-wave i:nth-child(3) { height: 8px; animation-delay: .24s; }
+.evoting-audio-wave i:nth-child(4) { height: 4px; animation-delay: .36s; }
+@keyframes evotingAudioToastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes evotingAudioToastOut { to { opacity: 0; transform: translateY(6px); } }
+@keyframes evotingAudioWave { to { transform: scaleY(.4); opacity: .65; } }
 .evoting-redesign .evoting-stage-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .evoting-redesign .evoting-side-column { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .evoting-redesign .evoting-podium {
@@ -11130,6 +11168,12 @@ html[data-evoting-active="true"] .evoting-redesign .public-qris-preview-overlay 
 
 @media (max-width: 680px) {
   .evoting-redesign { padding: 26px 13px calc(105px + env(safe-area-inset-bottom)); }
+  .evoting-redesign .evoting-nav-status { grid-column: 2; grid-row: 1; gap: 7px; }
+  .evoting-redesign .evoting-nav-status .evoting-live-badge { display: none; }
+  .evoting-redesign .evoting-audio-controls { gap: 4px; font-size: 9px; }
+  .evoting-redesign .evoting-audio-controls > button { min-width: 30px; height: 30px; padding: 0 6px; }
+  .evoting-redesign .evoting-audio-controls > .evoting-audio-test { height: 28px; padding-inline: 8px; }
+  .evoting-audio-toast { right: 12px; bottom: calc(94px + env(safe-area-inset-bottom)); left: 12px; width: auto; }
   .evoting-redesign .evoting-stage-layout { grid-template-columns: minmax(0, 1fr); }
   .evoting-redesign .evoting-podium {
     grid-template-columns: repeat(3, minmax(0, 1fr));
