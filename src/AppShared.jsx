@@ -65,6 +65,7 @@ const CatalogManagementSection = lazy(() => import("./components/CatalogManageme
 const ScoringModule = lazy(() => import("./components/ScoringModule.jsx"));
 const ResultsPage = lazy(() => import("./components/ResultsPage.jsx"));
 const ParticipantConfigurationSection = lazy(() => import("./components/ParticipantConfigurationSection.jsx"));
+const ParticipantAttendanceSection = lazy(() => import("./components/ParticipantAttendanceSection.jsx"));
 const EVotingPage = lazy(() => import("./views/EVotingPage.jsx"));
 const TicketingPage = lazy(() => import("./views/TicketingPage.jsx"));
 const TermsPage = lazy(() => import("./views/TermsPage.jsx"));
@@ -1436,6 +1437,9 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
         {organizerSection === "participant-config" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat konfigurasi peserta...</span></div>}>
           <ParticipantConfigurationSection events={data.events} />
         </Suspense>}
+        {organizerSection === "attendance" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat absensi peserta...</span></div>}>
+          <ParticipantAttendanceSection events={data.events} />
+        </Suspense>}
         {organizerSection === "leaderboard" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat leaderboard...</span></div>}>
           <ScoringModule key="organizer-leaderboard" events={data.events} mode="recap" initialTab="overall" />
         </Suspense>}
@@ -2698,7 +2702,7 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
             return result;
           }}
           onLoadRegistrationPreview={(id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`)}
-        /> : section === "scoring-config" ? <ScoringConfigSection events={data.events} onReturnDashboard={() => setSection("overview")} /> : section === "participant-config" ? <ParticipantConfigurationSection events={data.events} /> : section === "leaderboard" ? <ScoringModule key="scoring-leaderboard" events={data.events} mode="recap" initialTab="overall" syncQuery={syncAdminQuery} /> : section === "event-summary" ? <EventSummaryDashboard events={data.events} onLoadSummary={loadEventSummary} /> : section === "ranking-config" ? <ScoringConfigSection key="ranking-config" events={data.events} variant="ranking" onReturnDashboard={() => setSection("overview")} /> : section === "announcement" ? <ScoringModule key="announcement-config" events={data.events} mode="recap" initialTab="announcement" syncQuery={syncAdminQuery} /> : section === "voting-config" ? <>
+        /> : section === "scoring-config" ? <ScoringConfigSection events={data.events} onReturnDashboard={() => setSection("overview")} /> : section === "participant-config" ? <ParticipantConfigurationSection events={data.events} /> : section === "attendance" ? <ParticipantAttendanceSection events={data.events} /> : section === "leaderboard" ? <ScoringModule key="scoring-leaderboard" events={data.events} mode="recap" initialTab="overall" syncQuery={syncAdminQuery} /> : section === "event-summary" ? <EventSummaryDashboard events={data.events} onLoadSummary={loadEventSummary} /> : section === "ranking-config" ? <ScoringConfigSection key="ranking-config" events={data.events} variant="ranking" onReturnDashboard={() => setSection("overview")} /> : section === "announcement" ? <ScoringModule key="announcement-config" events={data.events} mode="recap" initialTab="announcement" syncQuery={syncAdminQuery} /> : section === "voting-config" ? <>
           <PanelTitle kicker="PENGATURAN PLATFORM" title="Konfigurasi E-Voting" text="Pilih event dan tingkatan, lalu kelola nominasi peserta. Pengaturan harga hanya tersedia untuk Admin." />
           <VotingConfigCard events={data.events} onRequest={onRequest} canSetPrice={user?.role === "ADMIN"} />
         </> : section === "ticketing-config" ? <>

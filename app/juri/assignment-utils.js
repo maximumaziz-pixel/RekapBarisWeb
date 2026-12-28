@@ -2,6 +2,10 @@ export function getJuriAssignmentTierId(participant) {
   return participant.phaseTierId || participant.tierId || 'default';
 }
 
+export function hasSavedJuriScore(assignment) {
+  return Boolean(assignment?.scored || Number(assignment?.participant?.savedScoreCount) > 0);
+}
+
 export function getJuriAssignmentKey(eventId, participant, tierId = getJuriAssignmentTierId(participant)) {
   return `${eventId}:${participant.id}:${tierId}`;
 }

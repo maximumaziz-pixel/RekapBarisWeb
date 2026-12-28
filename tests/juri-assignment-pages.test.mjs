@@ -4,6 +4,7 @@ import {
   getJuriAssignmentKey,
   getJuriAssignmentProgress,
   getJuriAssignmentTierId,
+  hasSavedJuriScore,
 } from '../app/juri/assignment-utils.js';
 
 test('builds assignment keys using the participant tier with the existing default fallback', () => {
@@ -11,6 +12,12 @@ test('builds assignment keys using the participant tier with the existing defaul
   assert.equal(getJuriAssignmentTierId({ tierId: 'regular' }), 'regular');
   assert.equal(getJuriAssignmentTierId({}), 'default');
   assert.equal(getJuriAssignmentKey('event-1', { id: 'participant-1', tierId: 'final' }), 'event-1:participant-1:final');
+});
+
+test('Juri participant is marked scored when this judge has persisted any score', () => {
+  assert.equal(hasSavedJuriScore({ scored: false, participant: { savedScoreCount: 1 } }), true);
+  assert.equal(hasSavedJuriScore({ scored: false, participant: { savedScoreCount: 0 } }), false);
+  assert.equal(hasSavedJuriScore({ scored: true, participant: { savedScoreCount: 0 } }), true);
 });
 
 test('shares tier-aware scored and draft progress across Juri assignment pages', () => {

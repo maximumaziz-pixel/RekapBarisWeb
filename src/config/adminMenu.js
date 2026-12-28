@@ -41,6 +41,7 @@ export const ADMIN_MENU_ITEMS = [
     tabs: [
       { id: "registrations", label: "Pendaftaran", section: "registrations" },
       { id: "participant-config", label: "Konfigurasi Peserta", section: "participant-config" },
+      { id: "attendance", label: "Absensi", section: "attendance", adminOnly: true },
     ],
   },
   {
@@ -109,6 +110,7 @@ export const ADMIN_MENU_ALIASES = {
   events: { menu: "event", tab: "event-management" },
   registrations: { menu: "peserta", tab: "registrations" },
   "participant-config": { menu: "peserta", tab: "participant-config" },
+  attendance: { menu: "peserta", tab: "attendance" },
   "scoring-config": { menu: "aturan-penilaian", tab: "scoring-config" },
   "ranking-config": { menu: "aturan-penilaian", tab: "ranking-config" },
   "score-edit": { menu: "hasil-lomba", tab: "score-edit" },

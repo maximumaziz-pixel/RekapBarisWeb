@@ -6388,6 +6388,49 @@ html body .participant-app .participant-registration-detail-heading h1 {
   .public-route-page { padding-bottom: calc(94px + env(safe-area-inset-bottom)) !important; }
 }
 
+html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored {
+  color: #374151 !important;
+  background: #e5e7eb !important;
+  border-color: #9ca3af !important;
+}
+html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored .juri-participant-number,
+html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored .juri-participant-info > strong,
+html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored .juri-participant-score small {
+  color: #4b5563 !important;
+}
+html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored .juri-score-status.is-scored {
+  color: #4b5563 !important;
+  background: #d1d5db !important;
+  border-color: #9ca3af !important;
+}
+html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored .juri-assessment-link.is-primary.is-scored,
+html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored .juri-draft-resend-button {
+  color: #374151 !important;
+  background: #d1d5db !important;
+  border-color: #9ca3af !important;
+}
+:root:is(.dark, [data-theme="dark"]) body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored {
+  color: #e4e4e7 !important;
+  background: #27272a !important;
+  border-color: #52525b !important;
+}
+:root:is(.dark, [data-theme="dark"]) body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored .juri-participant-number,
+:root:is(.dark, [data-theme="dark"]) body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored .juri-participant-info > strong,
+:root:is(.dark, [data-theme="dark"]) body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored .juri-participant-score small {
+  color: #d4d4d8 !important;
+}
+:root:is(.dark, [data-theme="dark"]) body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored .juri-score-status.is-scored {
+  color: #e4e4e7 !important;
+  background: #3f3f46 !important;
+  border-color: #71717a !important;
+}
+:root:is(.dark, [data-theme="dark"]) body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored .juri-assessment-link.is-primary.is-scored,
+:root:is(.dark, [data-theme="dark"]) body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scored .juri-draft-resend-button {
+  color: #e4e4e7 !important;
+  background: #3f3f46 !important;
+  border-color: #71717a !important;
+}
+
 @media (min-width: 1280px) {
   .public-events-page .public-event-card-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .public-site-shell .home-hero {

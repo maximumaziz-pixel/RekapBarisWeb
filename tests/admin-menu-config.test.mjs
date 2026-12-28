@@ -13,6 +13,7 @@ test("Admin menu has nine canonical entries and preserves all legacy section ali
   assert.equal(ADMIN_MENU_ITEMS.length, 9);
   assert.deepEqual(Object.keys(ADMIN_MENU_ALIASES).sort(), [
     "announcement",
+    "attendance",
     "event-summary",
     "events",
     "leaderboard",
@@ -58,9 +59,23 @@ test("payments tab is available only to ADMIN, including legacy direct links", (
     tabId: "voting-config",
     section: "voting-config",
   });
+
   assert.deepEqual(resolveAdminMenuSelection("payments", "", "TIM_REKAP"), {
     menuId: "voting-tiket",
     tabId: "voting-config",
     section: "voting-config",
+  });
+});
+
+test("ADMIN Peserta menu includes Absensi while TIM_REKAP does not", () => {
+  const participantTabs = getAdminMenus("ADMIN").find((menu) => menu.id === "peserta").tabs;
+  const staffParticipantTabs = getAdminMenus("TIM_REKAP").find((menu) => menu.id === "peserta").tabs;
+
+  assert.ok(participantTabs.some((tab) => tab.id === "attendance" && tab.section === "attendance"));
+  assert.ok(!staffParticipantTabs.some((tab) => tab.id === "attendance"));
+  assert.deepEqual(resolveAdminMenuSelection("attendance", "", "ADMIN"), {
+    menuId: "peserta",
+    tabId: "attendance",
+    section: "attendance",
   });
 });

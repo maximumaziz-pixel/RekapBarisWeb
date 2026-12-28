@@ -45,6 +45,11 @@ const {
   validateRegistrationDraftFile
 } = require("./registration-draft-upload.cjs");
 const { isReceiptNumberUniqueViolation, nextReceiptNumber } = require("./receipt-number.cjs");
+const {
+  buildAttendanceListPage,
+  getAttendanceState,
+  setAttendanceState
+} = require("./participant-attendance.cjs");
 const { z } = require("zod");
 const QRCode = require("qrcode");
 const { loginAttemptKey } = require("./auth-rate-limit.cjs");
@@ -8571,6 +8576,131 @@ app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req
       : null,
     reRegistrationScannedAt: registration.reRegistrationScannedAt
   })) });
+}));
+
+app.get("/api/admin/events/:eventId/attendance", requireAuth, requireAdminOrOwnedEvent, asyncRoute(async (req, res) => {
+  const event = await prisma.event.findUnique({
+    where: { id: req.params.eventId },
+    select: {
+      id: true,
+      scoringConfiguration: true,
+      scoringFormat: { select: { configuration: true } }
+    }
+  });
+  if (!event) throw apiError(404, "Event tidak ditemukan.");
+  const savedConfiguration = event.scoringConfiguration || event.scoringFormat?.configuration || {};
+  const tiers = normalizeScoringTiers(savedConfiguration.tiers, savedConfiguration);
+  const publicTiers = tiers.map(({ id, name, system }) => ({ id, name, system }));
+  const tierId = typeof req.query.tierId === "string" ? req.query.tierId : "";
+  if (!tierId) return res.json({ tiers: publicTiers, participants: [], total: 0, attendedCount: 0, page: 1, hasMore: false });
+  const selectedTier = tiers.find((tier) => tier.id === tierId);
+  if (!selectedTier) throw apiError(404, "Tingkatan event tidak ditemukan.");
+  const requestedPage = req.query.page === undefined ? 1 : Number(req.query.page);
+  if (!Number.isSafeInteger(requestedPage) || requestedPage < 1 || requestedPage > 10000) {
+    throw apiError(400, "Nomor halaman absensi tidak valid.");
+  }
+  const registrations = await prisma.eventRegistration.findMany({
+    where: { eventId: event.id, status: "APPROVED" },
+    orderBy: [
+      { scoringNumber: { sort: "asc", nulls: "last" } },
+      { createdAt: "asc" },
+      { participantName: "asc" }
+    ],
+    select: {
+      id: true,
+      teamName: true,
+      scoringTierId: true,
+      grandFinalTierId: true,
+      scoringNumber: true,
+      scoringPhaseRecaps: true,
+      user: { select: { institution: true } }
+    }
+  });
+  const defaultRegularTierId = tiers.find((tier) => tier.system !== "GRAND_FINAL")?.id || "default";
+  const activeParticipants = registrations
+    .filter((registration) => !isRegistrationWithdrawn(registration)
+      && registrationMatchesScoringTier(registration, selectedTier, defaultRegularTierId))
+    .map((registration) => ({
+      ...registration,
+      teamName: registration.teamName || registration.user?.institution || "Tim tanpa nama"
+    }));
+  let pagePayload;
+  try {
+    pagePayload = buildAttendanceListPage(activeParticipants, requestedPage);
+  } catch (error) {
+    if (error instanceof RangeError) throw apiError(413, error.message);
+    throw error;
+  }
+  res.json({ tiers: publicTiers, ...pagePayload });
+}));
+
+app.get("/api/admin/events/:eventId/attendance/:registrationId", requireAuth, requireAdminOrOwnedEvent, asyncRoute(async (req, res) => {
+  const registration = await prisma.eventRegistration.findFirst({
+    where: { id: req.params.registrationId, eventId: req.params.eventId, status: "APPROVED" },
+    select: {
+      id: true,
+      teamName: true,
+      scoringNumber: true,
+      scoringPhaseRecaps: true,
+      user: { select: { institution: true } },
+      rosterMembers: {
+        orderBy: { createdAt: "asc" },
+        take: 30,
+        select: { id: true, name: true, position: true, photoKey: true }
+      }
+    }
+  });
+  if (!registration || isRegistrationWithdrawn(registration)) throw apiError(404, "Peserta tidak ditemukan.");
+  const personnel = registration.rosterMembers.map(({ photoKey, ...member }) => {
+    let photoUrl = "";
+    if (photoKey && isInlineDataUri(photoKey)) {
+      photoUrl = `/api/admin/registrations/${encodeURIComponent(registration.id)}/legacy-roster-photo/${encodeURIComponent(member.id)}`;
+    } else if (photoKey && registrationRosterFilePath(photoKey)) {
+      photoUrl = `/api/admin/registrations/${encodeURIComponent(registration.id)}/files/${encodeURIComponent(photoKey)}`;
+    }
+    return { ...member, photoUrl };
+  });
+  const { attended, markedAt } = getAttendanceState(registration.scoringPhaseRecaps);
+  res.json({
+    registration: {
+      id: registration.id,
+      teamName: registration.teamName || registration.user?.institution || "Tim tanpa nama",
+      displayNumber: registration.scoringNumber,
+      attended,
+      markedAt
+    },
+    personnel
+  });
+}));
+
+app.patch("/api/admin/events/:eventId/attendance/:registrationId", requireAuth, requireAdminOrOwnedEvent, asyncRoute(async (req, res) => {
+  const input = z.object({ attended: z.boolean() }).strict().safeParse(req.body);
+  if (!input.success) throw apiError(400, "Status absensi harus berupa nilai benar atau salah.");
+  let updated;
+  try {
+    updated = await prisma.$transaction(async (tx) => {
+      const current = await tx.eventRegistration.findFirst({
+        where: { id: req.params.registrationId, eventId: req.params.eventId, status: "APPROVED" },
+        select: { id: true, scoringPhaseRecaps: true }
+      });
+      if (!current || isRegistrationWithdrawn(current)) throw apiError(404, "Peserta tidak ditemukan.");
+      return tx.eventRegistration.update({
+        where: { id: current.id },
+        data: {
+          scoringPhaseRecaps: setAttendanceState(
+            current.scoringPhaseRecaps,
+            input.data.attended,
+            req.user.id
+          )
+        },
+        select: { scoringPhaseRecaps: true }
+      });
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (error.code === "P2034") throw apiError(409, "Status peserta sedang diperbarui. Muat ulang lalu coba kembali.");
+    throw error;
+  }
+  res.json(getAttendanceState(updated.scoringPhaseRecaps));
 }));
 
 app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (req, res) => {

@@ -6,7 +6,7 @@ import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, ClipboardList, Graduatio
 import IconButton from '../../src/components/IconButton.jsx';
 import { formatEventCompetitionDates } from '../../src/utils/eventDates.js';
 import { formatSchoolTeamName } from '../../src/utils/ranking-awards.js';
-import { getJuriAssignmentTierId } from './assignment-utils.js';
+import { getJuriAssignmentTierId, hasSavedJuriScore } from './assignment-utils.js';
 import useJuriAssignments from './useJuriAssignments.js';
 
 function AssignmentStatus({ isOnline, loadingDrafts, draftCount }) {
@@ -104,17 +104,18 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
     .flatMap(({ event, participants }) => participants
       .filter(({ participant }) => !selectedTierId || participant.phaseTierId === selectedTierId)
       .map((assignment) => ({ ...assignment, event })));
+  const hasSavedScores = (assignment) => hasSavedJuriScore(assignment);
   const counts = {
     all: assignments.length,
-    unscored: assignments.filter(({ scored }) => !scored).length,
+    unscored: assignments.filter((assignment) => !hasSavedScores(assignment)).length,
     draft: assignments.filter(({ hasDraft }) => hasDraft).length,
-    submitted: assignments.filter(({ scored }) => scored).length,
+    submitted: assignments.filter((assignment) => hasSavedScores(assignment)).length,
   };
-  const visibleAssignments = assignments.filter(({ scored, hasDraft }) => (
+  const visibleAssignments = assignments.filter((assignment) => (
     filter === 'all'
-    || (filter === 'unscored' && !scored)
-    || (filter === 'draft' && hasDraft)
-    || (filter === 'submitted' && scored)
+    || (filter === 'unscored' && !hasSavedScores(assignment))
+    || (filter === 'draft' && assignment.hasDraft)
+    || (filter === 'submitted' && hasSavedScores(assignment))
   ));
 
   return <section className="participant-page juri-dashboard juri-assessment-page">
@@ -145,10 +146,11 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
       </div>}
       {visibleAssignments.map(({ event, participant, key, scored, hasDraft }) => {
         const tierId = getJuriAssignmentTierId(participant);
+        const hasSavedScores = hasSavedJuriScore({ scored, participant });
         const draft = drafts[key];
         const busy = sendingDraft === key;
         const href = `/juri/scoring/${encodeURIComponent(event.id)}/${encodeURIComponent(participant.id)}?tierId=${encodeURIComponent(tierId)}`;
-        return <article className="juri-participant-row" key={key}>
+        return <article className={`juri-participant-row${hasSavedScores ? ' is-scored' : ''}`} key={key}>
           <span className="juri-participant-number font-mono tabular-nums">{participant.number}</span>
           <ParticipantLogo url={participant.profilePhotoUrl} name={participant.schoolOrigin || participant.teamName} />
           <div className="juri-participant-info">
@@ -158,9 +160,9 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
               && <small className="juri-scoring-readiness-issue" role="status">{participant.scoringReadinessIssue}</small>}
           </div>
           <div className="juri-participant-score">
-            <span className={`juri-score-status ${scored ? 'is-scored' : 'is-unscored'}`}>
-              {scored ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}
-              {scored ? 'Sudah Dinilai' : 'Belum Dinilai'}
+            <span className={`juri-score-status ${hasSavedScores ? 'is-scored' : 'is-unscored'}`}>
+              {hasSavedScores ? <CheckCircle2 size={14} /> : <Clock3 size={14} />}
+              {hasSavedScores ? 'Sudah Dinilai' : 'Belum Dinilai'}
             </span>
             {typeof participant.savedScoreCount === 'number' && <small>Jumlah nilai tersimpan: <strong className="font-mono tabular-nums">{participant.savedScoreCount}</strong></small>}
           </div>
@@ -178,8 +180,8 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
                 disabled={busy || !isOnline}
                 onClick={() => sendDraft(event, participant, draft)}
               />
-              : <Link className={`juri-assessment-link is-primary${participant.scoringReady ? '' : ' is-disabled'}`} aria-disabled={!participant.scoringReady} href={href} onClick={(clickEvent) => { if (!participant.scoringReady) clickEvent.preventDefault(); }}>
-                <GraduationCap size={15} />{scored ? 'Ubah Nilai' : 'Input Nilai'}
+              : <Link className={`juri-assessment-link is-primary${hasSavedScores ? ' is-scored' : ''}${participant.scoringReady ? '' : ' is-disabled'}`} aria-disabled={!participant.scoringReady} href={href} onClick={(clickEvent) => { if (!participant.scoringReady) clickEvent.preventDefault(); }}>
+                <GraduationCap size={15} />{hasSavedScores ? 'Edit Nilai' : 'Input Nilai'}
               </Link>}
           </div>
         </article>;

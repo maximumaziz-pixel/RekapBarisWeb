@@ -32,6 +32,7 @@ export const ORGANIZER_MENU_ITEMS = [
     tabs: [
       { id: "registrations", label: "Pendaftaran", section: "registrations" },
       { id: "participant-config", label: "Konfigurasi Peserta", section: "participant-config" },
+      { id: "attendance", label: "Absensi", section: "attendance" },
     ],
   },
   {
@@ -74,6 +75,7 @@ export const ORGANIZER_MENU_ALIASES = {
   staff: { menu: "event", tab: "staff" },
   registrations: { menu: "peserta", tab: "registrations" },
   "participant-config": { menu: "peserta", tab: "participant-config" },
+  attendance: { menu: "peserta", tab: "attendance" },
   leaderboard: { menu: "hasil", tab: "leaderboard" },
   "voting-config": { menu: "voting-tiket", tab: "ticketing-config" },
   "ticketing-config": { menu: "voting-tiket", tab: "ticketing-config" },

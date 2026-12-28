@@ -20,6 +20,7 @@ test("Organizer navigation has five canonical menu entries", () => {
 
 test("all legacy organizer links resolve to a configured menu tab", () => {
   assert.deepEqual(Object.keys(ORGANIZER_MENU_ALIASES).sort(), [
+    "attendance",
     "create",
     "dashboard",
     "events",
@@ -52,6 +53,16 @@ test("organizer ticket menu excludes voting and redirects legacy voting tabs to 
     "ticketing-config",
     "manual-payment-verification",
   ]);
+  assert.deepEqual(ORGANIZER_MENU_ITEMS.find((menu) => menu.id === "peserta").tabs.map((tab) => tab.label), [
+    "Pendaftaran",
+    "Konfigurasi Peserta",
+    "Absensi",
+  ]);
+  assert.deepEqual(resolveOrganizerMenuSelection("attendance", ""), {
+    menuId: "peserta",
+    tabId: "attendance",
+    section: "attendance",
+  });
   assert.deepEqual(resolveOrganizerMenuSelection("voting-tiket", "voting-config"), {
     menuId: "voting-tiket",
     tabId: "ticketing-config",
