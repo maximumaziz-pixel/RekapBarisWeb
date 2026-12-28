@@ -2,15 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { Award, CalendarDays, CheckCircle2, ChevronRight, MapPin, Minus, Plus, School, Search, Users, Vote, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, CalendarDays, CheckCircle2, Clock3, MapPin, Medal, Minus, Plus, Search, Share2, ShieldCheck, Trophy, Users, Vote, X } from 'lucide-react';
 import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi } from '../utils/publicCheckout.js';
 import { formatEventCompetitionDates, formatWibDateTime, isEventCompleted } from '../utils/eventDates.js';
 import { announceVoteSuccess, orderVotingParticipants } from '../utils/publicVotingLive.js';
-import CompetitionParticipantCard from '../components/CompetitionParticipantCard.jsx';
 import EventDirectoryCard from '../components/EventDirectoryCard.jsx';
-import PublicLiveSupportMarquee from '../components/PublicLiveSupportMarquee.jsx';
-import { getParticipantAvatar } from '../utils/participantAvatar.js';
+import ParticipantAvatar from '../components/ParticipantAvatar.jsx';
 import PublicNavigation from '../components/PublicNavigation.jsx';
+import { formatSchoolTeamName } from '../utils/ranking-awards.js';
 
 function getEventStatus(event) {
   if (isEventCompleted(event)) return { value: 'completed', label: 'Event Telah Terlaksana' };
@@ -21,13 +20,30 @@ function getEventStatus(event) {
   return { value: 'ongoing', label: 'Berlangsung' };
 }
 
+function getCountdownParts(target, now) {
+  const distance = target ? Math.max(0, new Date(target).getTime() - now) : 0;
+  const seconds = Math.floor(distance / 1000);
+  return {
+    days: Math.floor(seconds / 86400),
+    hours: Math.floor((seconds % 86400) / 3600),
+    minutes: Math.floor((seconds % 3600) / 60),
+    seconds: seconds % 60
+  };
+}
+
+function padCountdown(value) {
+  return String(value).padStart(2, '0');
+}
+
 export default function EVotingPage() {
   const [events, setEvents] = useState([]);
   const [search, setSearch] = useState('');
+  const [leaderboardSearch, setLeaderboardSearch] = useState('');
   const [eventStatusFilter, setEventStatusFilter] = useState('all');
   const [eventSort, setEventSort] = useState('default');
   const [selectedEventId, setSelectedEventId] = useState('');
   const [selectedTierId, setSelectedTierId] = useState('');
+  const [activeTab, setActiveTab] = useState('home');
   const [eventDetail, setEventDetail] = useState(null);
   const [selectedParticipant, setSelectedParticipant] = useState(null);
   const [quantity, setQuantity] = useState(1);
@@ -43,6 +59,7 @@ export default function EVotingPage() {
   const [pageError, setPageError] = useState('');
   const [paymentMessage, setPaymentMessage] = useState('');
   const [currentTime, setCurrentTime] = useState(Date.now());
+  const [copiedParticipantId, setCopiedParticipantId] = useState('');
   const spokenVoteIds = useRef(new Set());
   const processedRealtimeVoteIds = useRef(new Set());
   const processedReversedVoteIds = useRef(new Set());
@@ -53,6 +70,12 @@ export default function EVotingPage() {
     requestPublicApi('/api/events', { signal: controller.signal })
       .then(({ events: publicEvents = [] }) => {
         setEvents(publicEvents.filter((event) => ['APPROVED', 'COMPLETED'].includes(event.status)));
+        const params = new URLSearchParams(window.location.search);
+        const requestedEventId = params.get('eventId');
+        if (requestedEventId && publicEvents.some((event) => event.id === requestedEventId)) {
+          setSelectedEventId(requestedEventId);
+          setActiveTab(params.get('tab') === 'panggung' ? 'panggung' : 'home');
+        }
       })
       .catch((requestError) => {
         if (requestError.name !== 'AbortError') setPageError(requestError.message);
@@ -72,7 +95,17 @@ export default function EVotingPage() {
     setLoadingDetail(true);
     setEventDetail(null);
     requestPublicApi(`/api/events/${encodeURIComponent(selectedEventId)}`, { signal: controller.signal })
-      .then(({ event }) => setEventDetail(event))
+      .then(({ event }) => {
+        setEventDetail(event);
+        const params = new URLSearchParams(window.location.search);
+        const requestedTierId = params.get('tierId');
+        if (requestedTierId && event.tiers?.some((tier) => tier.id === requestedTierId)) {
+          setSelectedTierId(requestedTierId);
+        }
+        const requestedParticipantId = params.get('participantId');
+        const requestedParticipant = event.votingParticipants?.find((participant) => participant.id === requestedParticipantId);
+        if (requestedParticipant) setSelectedParticipant(requestedParticipant);
+      })
       .catch((requestError) => {
         if (requestError.name !== 'AbortError') setPageError(requestError.message);
       })
@@ -83,10 +116,10 @@ export default function EVotingPage() {
   }, [selectedEventId]);
 
   useEffect(() => {
-    if (!eventDetail?.votingClosedAt && !eventDetail?.tiers?.some((tier) => tier.votingClosedAt)) return undefined;
-    const timer = window.setInterval(() => setCurrentTime(Date.now()), 15000);
+    if (!selectedEventId) return undefined;
+    const timer = window.setInterval(() => setCurrentTime(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [eventDetail?.votingClosedAt, eventDetail?.tiers]);
+  }, [selectedEventId]);
 
   const filteredEvents = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -110,7 +143,8 @@ export default function EVotingPage() {
     eventDetail?.votingParticipants?.some((participant) => participant.tierId === tier.id)
   ));
   const selectedTier = eventDetail?.tiers?.find((tier) => tier.id === selectedTierId);
-  const votingClosedAt = selectedTier?.votingClosedAt || eventDetail?.votingClosedAt;
+  const countdownTier = selectedTier || votingTiers[0];
+  const votingClosedAt = countdownTier?.votingClosedAt || eventDetail?.votingClosedAt;
   const votingClosedBySchedule = Boolean(votingClosedAt
     && currentTime >= new Date(votingClosedAt).getTime());
   const selectedTierClosed = Boolean(selectedTier?.votingClosed || votingClosedBySchedule);
@@ -125,12 +159,91 @@ export default function EVotingPage() {
   const votingUnavailable = Boolean(eventDetail && (
     votingClosed || eventDetail.votingFeatureEnabled === false || eventDetail.votingEnabled !== true
   ));
-  const currentStep = selectedEventId ? selectedTierId ? 3 : 2 : 1;
   const visibleParticipants = useMemo(() => {
     return orderVotingParticipants((eventDetail?.votingParticipants || [])
       .filter((participant) => selectedTierId && participant.tierId === selectedTierId));
   }, [eventDetail, selectedTierId]);
-  const hasVotingStandings = visibleParticipants.some((participant) => Number(participant.votes) > 0);
+  const totalVotes = visibleParticipants.reduce((sum, participant) => sum + (Number(participant.votes) || 0), 0);
+  const podiumParticipants = visibleParticipants.slice(0, 3);
+  const leaderboardParticipants = visibleParticipants.slice(3);
+  const countdown = getCountdownParts(votingClosedAt, currentTime);
+  const countdownTotalSeconds = votingClosedAt
+    ? Math.max(0, (new Date(votingClosedAt).getTime() - currentTime) / 1000)
+    : 0;
+  const countdownProgress = votingClosedAt
+    ? Math.min(100, Math.max(0, 100 - countdownTotalSeconds / (7 * 24 * 60 * 60) * 100))
+    : 0;
+
+  useEffect(() => {
+    if (activeTab === 'panggung' && !selectedTierId && votingTiers.length) {
+      setSelectedTierId(votingTiers[0].id);
+    }
+  }, [activeTab, selectedTierId, votingTiers]);
+
+  function syncLocation(nextEventId, nextTab = 'home') {
+    const params = new URLSearchParams();
+    if (nextEventId) params.set('eventId', nextEventId);
+    if (nextEventId && nextTab === 'panggung') params.set('tab', 'panggung');
+    const query = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+  }
+
+  function selectEvent(eventId) {
+    setSelectedEventId(eventId);
+    setSelectedTierId('');
+    setSelectedParticipant(null);
+    setSearch('');
+    setLeaderboardSearch('');
+    setActiveTab('home');
+    setPageError('');
+    setError('');
+    setPaymentMessage('');
+    syncLocation(eventId, 'home');
+  }
+
+  function selectTab(tab) {
+    if (tab === 'panggung' && !selectedTierId && votingTiers.length) {
+      setSelectedTierId(votingTiers[0].id);
+    }
+    setSelectedParticipant(null);
+    setActiveTab(tab);
+    syncLocation(selectedEventId, tab);
+  }
+
+  function backToEvents() {
+    setSelectedEventId('');
+    setSelectedTierId('');
+    setSelectedParticipant(null);
+    setActiveTab('home');
+    syncLocation('');
+  }
+
+  async function shareParticipant(participant) {
+    const teamName = formatSchoolTeamName(participant);
+    const url = new URL(window.location.href);
+    url.searchParams.set('eventId', eventDetail.id);
+    url.searchParams.set('tab', 'panggung');
+    url.searchParams.set('tierId', participant.tierId);
+    url.searchParams.set('participantId', participant.id);
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `Dukung ${teamName}`, text: `Berikan dukungan untuk ${teamName} di ${eventDetail.name}.`, url: url.toString() });
+      } else {
+        await navigator.clipboard.writeText(url.toString());
+        setCopiedParticipantId(participant.id);
+        window.setTimeout(() => setCopiedParticipantId(''), 2200);
+      }
+    } catch (shareError) {
+      if (shareError?.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(url.toString());
+        setCopiedParticipantId(participant.id);
+        window.setTimeout(() => setCopiedParticipantId(''), 2200);
+      } catch (copyError) {
+        console.error('Link dukungan tidak dapat dibagikan atau disalin.', copyError);
+      }
+    }
+  }
 
   useEffect(() => {
     if (!isQrisPreviewOpen) return undefined;
@@ -308,56 +421,27 @@ export default function EVotingPage() {
   return (
     <>
     <PublicNavigation />
-    <main className="public-voting-page public-route-page">
-      <div className="public-page-shell">
-        <PublicLiveSupportMarquee messages={(eventDetail?.supportMessages || [])
-          .filter((message) => visibleParticipants.some((participant) => participant.id === message.registrationId))} />
-        <header className="public-page-heading">
-          <div className="public-page-heading-top">
-            <p className="public-brand-line">REKAP BARIS / E-VOTING</p>
-            <span className="public-directory-badge"><i /> DIREKTORI EVENT</span>
-          </div>
-          <div className="public-page-title-row">
-            <div>
-              {eventDetail && <button type="button" className="public-breadcrumb" onClick={() => {
-                if (selectedTierId) { setSelectedTierId(''); setSelectedParticipant(null); }
-                else { setSelectedEventId(''); setEventDetail(null); }
-              }}>← Kembali ke {selectedTierId ? 'Tingkatan' : 'Daftar Event'}</button>}
-              {eventDetail && <p className="public-selected-event"><CalendarDays size={17} /> Event Terpilih: {eventDetail.name}{selectedTierId ? ` — ${votingTiers.find((tier) => tier.id === selectedTierId)?.name || ''}` : ''}</p>}
-              <h1>{!selectedEventId ? 'Dukung Pasukan Pilihanmu.' : !selectedTierId ? 'Pilih Tingkatan Kompetisi' : 'Beri Vote Pasukan Pilihanmu'}</h1>
-              <p>{!selectedEventId
-                ? 'Pilih event untuk mulai voting.'
-                : !selectedTierId
-                  ? 'Pilih tingkatan peserta yang ingin dilihat.'
-                  : 'Pilih pasukan untuk memberi vote tanpa login.'}</p>
-            </div>
-            {!selectedEventId && <div className="public-event-count"><strong>{String(filteredEvents.length).padStart(2, '0')}</strong><span>event terkurasi</span></div>}
-          </div>
-        </header>
-
-        {pageError && <p role="alert" className="public-page-error">{pageError}</p>}
-        <nav className="public-checkout-steps" aria-label="Tahapan E-Voting">
-          {['Pilih Event Aktif', 'Pilih Tingkatan', 'Beri Vote'].map((label, index) => {
-            const step = index + 1;
-            return <div key={label} className={`public-checkout-step${step === currentStep ? ' is-active' : ''}${step < currentStep ? ' is-complete' : ''}`} aria-current={step === currentStep ? 'step' : undefined}>
-              <span>{step < currentStep ? <CheckCircle2 size={18} /> : String(step).padStart(2, '0')}</span>
-              <strong>Langkah {step}: {label}</strong>
-              {step < 3 && <ChevronRight size={18} className="public-step-arrow" />}
-            </div>;
-          })}
-        </nav>
+    <main className="public-voting-page public-route-page evoting-redesign">
+      <div className="public-page-shell evoting-shell">
         {!selectedEventId ? (
-          <section className="public-event-section">
-            <div className="public-event-toolbar">
-              <label className="public-search-field"><Search size={20} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari event atau penyelenggara..." /></label>
+          <>
+            <header className="evoting-directory-heading">
+              <p className="evoting-kicker">REKAP BARIS · E-VOTING</p>
+              <h1>Dukung pasukan pilihanmu.</h1>
+              <p>Pilih event untuk melihat kontestan dan memberikan dukungan.</p>
+              <span className="evoting-directory-count">{filteredEvents.length} event tersedia</span>
+            </header>
+            {pageError && <p role="alert" className="public-page-error">{pageError}</p>}
+            <div className="public-event-toolbar evoting-event-toolbar">
+              <label className="public-search-field"><Search size={19} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari event atau penyelenggara..." /></label>
               <label className="public-filter-field">Status
-                <select value={eventStatusFilter} onChange={(event) => setEventStatusFilter(event.target.value)}>
+                <select value={eventStatusFilter} onChange={(event) => setEventStatusFilter((event) => event.target.value)}>
                   <option value="all">Semua</option><option value="ongoing">Berlangsung</option><option value="upcoming">Akan Datang</option><option value="completed">Selesai</option>
                 </select>
               </label>
               <label className="public-filter-field">Urutkan
-                <select value={eventSort} onChange={(event) => setEventSort(event.target.value)}>
-                  <option value="default">Default</option><option value="date">Tanggal</option><option value="name">Nama Event</option>
+                <select value={eventSort} onChange={(event) => setEventSort((event) => event.target.value)}>
+                  <option value="default">Tanggal</option><option value="name">Nama Event</option>
                 </select>
               </label>
             </div>
@@ -374,69 +458,145 @@ export default function EVotingPage() {
                       key={event.id}
                       event={event}
                       index={index}
-                      action="Mulai Voting"
-                      disabled={event.votingFeatureEnabled === false || isEventCompleted(event)}
-                      onClick={() => { setSelectedEventId(event.id); setSelectedTierId(''); setSelectedParticipant(null); setPageError(''); setError(''); setPaymentMessage(''); }}
+                      action="Lihat Event"
+                      disabled={event.votingFeatureEnabled === false}
+                      showDetails
+                      onClick={() => selectEvent(event.id)}
                     />)}
                   </div>
                 </section>
               ))}
             </div>}
             {!loadingEvents && filteredEvents.length === 0 && <p className="public-empty-state">Event voting belum tersedia.</p>}
-            <p className="public-verification-note"><CheckCircle2 size={16} /> Event ditampilkan setelah melewati verifikasi tim Rekap Baris.</p>
-          </section>
-        ) : loadingDetail ? <p className="public-empty-state">Memuat detail event...</p> : eventDetail && !selectedTierId ? (
-          <section className="public-tier-section">
-            <div className="public-tier-grid">
-              {!votingTiers.length && <p className="public-empty-state">Belum ada peserta nominasi untuk event ini.</p>}
-              {votingTiers.map((tier, index) => {
-                const participantCount = eventDetail.votingParticipants.filter((participant) => participant.tierId === tier.id).length;
-                const badge = tier.system === 'GRAND_FINAL' || /purna|umum/i.test(tier.name) ? 'PURNA / UMUM' : tier.name.toUpperCase();
-                return <button key={tier.id} type="button" className={`public-tier-card tier-color-${index % 4}`} onClick={() => { setSelectedTierId(tier.id); setSelectedParticipant(null); }}>
-                  <span className="public-tier-icon">{tier.system === 'GRAND_FINAL' || /purna|umum/i.test(tier.name) ? <Award size={28} /> : <School size={28} />}</span>
-                  <span className="public-tier-badge">{badge}</span>
-                  <strong>{tier.name}</strong>
-                  <small>{tier.description || `Kompetisi lomba baris-berbaris tingkat ${tier.name}`}</small>
-                  <span className="public-tier-meta"><span><Users size={15} /> {participantCount} Tim Terdaftar</span><span>Status: {tier.votingClosed || (tier.votingClosedAt && currentTime >= new Date(tier.votingClosedAt).getTime()) ? 'Voting Ditutup · Hasil Tersedia' : 'Terbuka'}</span></span>
-                  <span className="voting-event-action">{tier.votingClosed || (tier.votingClosedAt && currentTime >= new Date(tier.votingClosedAt).getTime()) ? 'Lihat Hasil' : 'Pilih Tingkatan'} <ChevronRight size={16} /></span>
-                </button>;
-              })}
-            </div>
-            <p className="public-verification-note"><CheckCircle2 size={16} /> Event ditampilkan setelah melewati verifikasi tim Rekap Baris.</p>
-          </section>
-        ) : eventDetail && (
-          <section className="public-voting-results">
-            {votingUnavailable && <p className="public-page-error" role="status">
-              {eventDetail.votingFeatureEnabled === false
-                ? 'E-Voting dinonaktifkan oleh penyelenggara.'
-                : !eventDetail.votingEnabled
-                  ? 'E-Voting belum tersedia untuk event ini.'
-                  : votingClosedBySchedule
-                ? `E-Voting telah ditutup otomatis sesuai jadwal ${formatWibDateTime(votingClosedAt)}.`
-                : 'E-Voting telah ditutup karena event telah selesai.'}
-              {votingClosed && ' '} {votingClosed && 'Rekap perolehan vote akhir tetap ditampilkan.'}
-            </p>}
-            <div className="public-results-heading">
-              <div><p>{eventDetail.name} · {votingTiers.find((tier) => tier.id === selectedTierId)?.name}</p><h2>Daftar Pasukan</h2></div>
-              <span>Harga per vote <strong>{formatPublicPrice(eventDetail.votePrice)}</strong></span>
-            </div>
-            <div className="leaderboard-card-list">
-              {visibleParticipants.map((participant, index) => <CompetitionParticipantCard
-                key={`${participant.id}-${participant.tierId}`}
-                participant={{ ...participant, profilePhotoUrl: getParticipantAvatar(participant) }}
-                rank={index + 1}
-                showRankMedal={hasVotingStandings}
-                displayNumber
-                tierName={participant.tierName}
-                metricLabel="Perolehan Sementara"
-                metricValue={participant.votes}
-                actionLabel="Beri Vote"
-                actionDisabled={votingUnavailable}
-                onAction={() => chooseParticipant(participant)}
-              />)}
-              {!visibleParticipants.length && <p className="public-empty-state">Belum ada peserta yang dikonfigurasi untuk tingkatan ini.</p>}
-            </div>
-          </section>
+          </>
+        ) : loadingDetail ? <p className="public-empty-state">Memuat detail event...</p> : eventDetail && (
+          <>
+            <header className="evoting-event-nav">
+              <button type="button" className="evoting-back-button" onClick={backToEvents}><ArrowLeft size={17} /> Semua Voting</button>
+              <nav className="evoting-tabs" aria-label="Navigasi E-Voting">
+                <button type="button" className={activeTab === 'home' ? 'is-active' : ''} onClick={() => selectTab('home')}>Home</button>
+                <button type="button" className={activeTab === 'panggung' ? 'is-active' : ''} onClick={() => selectTab('panggung')}>Panggung{!votingClosed && <i aria-label="Voting aktif" />}</button>
+              </nav>
+              <span className={`evoting-live-badge${votingUnavailable ? ' is-closed' : ''}`}><i /> {votingUnavailable ? 'DITUTUP' : 'LIVE'}</span>
+            </header>
+            {pageError && <p role="alert" className="public-page-error">{pageError}</p>}
+            {activeTab === 'home' ? (
+              <section className="evoting-home">
+                <div className="evoting-poster-card">
+                  {eventDetail.posterUrl
+                    ? <img src={eventDetail.posterUrl} alt={`Poster ${eventDetail.name}`} />
+                    : <div className="evoting-poster-placeholder"><img src="/branding/rekap-baris-symbol.png" alt="" /><span>REKAP BARIS</span></div>}
+                </div>
+                <div className="evoting-home-content">
+                  <article className="evoting-panel evoting-event-info">
+                    <div className="evoting-status-row">
+                      <span className={votingUnavailable ? 'evoting-state closed' : 'evoting-state'}><i />{votingUnavailable ? 'Ditutup' : 'Buka'}</span>
+                      <span className="evoting-price">{formatPublicPrice(eventDetail.votePrice)} / vote</span>
+                      <span><Users size={15} /> {new Set((eventDetail.votingParticipants || []).map((participant) => participant.id)).size} kontestan</span>
+                    </div>
+                    <p className="evoting-kicker">PANGGUNG DUKUNGAN</p>
+                    <h1>{eventDetail.name}</h1>
+                    <p className="evoting-description">{eventDetail.description || 'Dukung kontestan favoritmu dan ikuti perolehan suara secara langsung.'}</p>
+                    <div className="evoting-event-facts">
+                      <div><CalendarDays size={18} /><span>Tanggal Event<strong>{formatEventCompetitionDates(eventDetail) || 'Jadwal segera diumumkan'}</strong></span></div>
+                      <div><MapPin size={18} /><span>Lokasi<strong>{eventDetail.location || 'Lokasi belum tersedia'}</strong></span></div>
+                      <div><Building2 size={18} /><span>Penyelenggara<strong>{eventDetail.institution || eventDetail.organizerName || 'Penyelenggara event'}</strong></span></div>
+                      <div><Clock3 size={18} /><span>Periode Voting<strong>{votingClosedAt ? formatPublicDate(votingClosedAt) : 'Sesuai jadwal event'}</strong></span></div>
+                    </div>
+                  </article>
+                  <article className="evoting-panel evoting-countdown-panel">
+                    <div className="evoting-countdown-heading"><span>Voting Berakhir Dalam</span><strong>{votingClosed ? 'Voting telah berakhir' : votingClosedAt ? formatWibDateTime(votingClosedAt) : 'Jadwal segera diumumkan'}</strong></div>
+                    <div className="evoting-countdown">
+                      {[['Hari', countdown.days], ['Jam', countdown.hours], ['Menit', countdown.minutes], ['Detik', countdown.seconds]].map(([label, value]) => <div key={label}><strong>{padCountdown(value)}</strong><span>{label}</span></div>)}
+                    </div>
+                    <div className="evoting-progress"><span style={{ width: `${countdownProgress}%` }} /></div>
+                    <button type="button" className="evoting-primary-button" disabled={!votingTiers.length} onClick={() => selectTab('panggung')}>Masuk Panggung &amp; Vote <ArrowRight size={18} /></button>
+                  </article>
+                </div>
+              </section>
+            ) : (
+              <section className="evoting-stage">
+                <div className="evoting-category-tabs" role="tablist" aria-label="Tingkatan kompetisi">
+                  {votingTiers.map((tier) => {
+                    const count = eventDetail.votingParticipants.filter((participant) => participant.tierId === tier.id).length;
+                    return <button type="button" role="tab" aria-selected={selectedTierId === tier.id} className={selectedTierId === tier.id ? 'is-active' : ''} key={tier.id} onClick={() => { setSelectedTierId(tier.id); setSelectedParticipant(null); }}>
+                      {tier.name} <span>· {count} kontestan</span>
+                    </button>;
+                  })}
+                </div>
+                {votingUnavailable && <p className="evoting-closed-note" role="status">Voting ditutup. Rekap suara akhir tetap ditampilkan.</p>}
+                <header className="evoting-panel evoting-category-header">
+                  <div><p className="evoting-kicker">TINGKATAN KOMPETISI</p><h1>{selectedTier?.name || 'Panggung'}</h1><span>{votingClosedAt ? `Voting ditutup ${formatWibDateTime(votingClosedAt)}` : 'Voting berlangsung sesuai jadwal event'}</span></div>
+                  <div className="evoting-category-countdown">{[['Hari', countdown.days], ['Jam', countdown.hours], ['Menit', countdown.minutes], ['Detik', countdown.seconds]].map(([label, value]) => <div key={label}><strong>{padCountdown(value)}</strong><span>{label}</span></div>)}</div>
+                  <div className="evoting-stat-cards"><div><Users size={18} /><span>Kontestan<strong>{visibleParticipants.length}</strong></span></div><div><Vote size={18} /><span>Total Vote<strong>{totalVotes.toLocaleString('id-ID')}</strong></span></div></div>
+                </header>
+                {!!(eventDetail.recentVotes || []).length && <div className="evoting-ticker" aria-label="Vote terbaru">
+                  <span><i /> VOTE MASUK</span><div>{[...eventDetail.recentVotes, ...eventDetail.recentVotes].map((vote, index) => <span key={`${vote.id}-${index}`}>{vote.supporterName} mendukung {vote.teamName} · {vote.quantity} vote{vote.message ? ` — “${vote.message}”` : ''}</span>)}</div>
+                </div>}
+                {!visibleParticipants.length ? <p className="public-empty-state">Belum ada peserta yang dikonfigurasi untuk tingkatan ini.</p> : (
+                  <>
+                    <div className="evoting-stage-layout">
+                      <div className="evoting-main-column">
+                        {!!podiumParticipants.length && <div className="evoting-podium">
+                          {podiumParticipants.map((participant, index) => {
+                            const rank = index + 1;
+                            const votes = Number(participant.votes) || 0;
+                            const leaderVotes = Number(podiumParticipants[0]?.votes) || 0;
+                            const secondPlaceVotes = Number(podiumParticipants[1]?.votes) || 0;
+                            const difference = rank === 1 ? leaderVotes - secondPlaceVotes : votes - leaderVotes;
+                            const teamName = formatSchoolTeamName(participant);
+                            const progress = leaderVotes ? Math.max(5, votes / leaderVotes * 100) : 0;
+                            return <article className={`evoting-podium-card rank-${rank}`} key={participant.id}>
+                              <div className="evoting-podium-rank">{rank === 1 ? <Trophy size={20} /> : <Medal size={19} />} <span>#{rank}</span></div>
+                              <ParticipantAvatar participant={participant} name={teamName} className="evoting-avatar" alt={`Foto ${teamName}`} />
+                              <h2>{teamName}</h2>
+                              <strong className="evoting-podium-votes">{votes.toLocaleString('id-ID')} <small>vote</small></strong>
+                              <span className="evoting-vote-difference">{difference > 0 ? '+' : ''}{difference.toLocaleString('id-ID')} dari {rank === 1 ? 'juara 2' : 'juara 1'}</span>
+                              <div className="evoting-progress"><span style={{ width: `${progress}%` }} /></div>
+                              <div className="evoting-podium-block">#{rank}</div>
+                              <div className="evoting-podium-actions">
+                                <button type="button" onClick={() => shareParticipant(participant)} aria-label={`Bagikan ${teamName}`}><Share2 size={16} /> {copiedParticipantId === participant.id ? 'Link disalin' : 'Bagikan'}</button>
+                                <button type="button" disabled={votingUnavailable} onClick={() => chooseParticipant(participant)}>Beri Vote</button>
+                              </div>
+                            </article>;
+                          })}
+                        </div>}
+                        <section className="evoting-panel evoting-leaderboard">
+                          <header><div><p className="evoting-kicker">PERINGKAT BERIKUTNYA</p><h2>Leaderboard #4+</h2></div>
+                            <label className="evoting-search"><Search size={17} /><input value={leaderboardSearch} onChange={(event) => setLeaderboardSearch(event.target.value)} placeholder="Cari peserta..." /></label>
+                          </header>
+                          <div className="evoting-leaderboard-list">
+                            {leaderboardParticipants.filter((participant) => formatSchoolTeamName(participant).toLocaleLowerCase('id-ID').includes(leaderboardSearch.trim().toLocaleLowerCase('id-ID'))).map((participant) => {
+                              const rank = visibleParticipants.indexOf(participant) + 1;
+                              return <article className="evoting-leaderboard-row" key={participant.id}>
+                                <span className="evoting-row-rank">#{rank}</span>
+                                <ParticipantAvatar participant={participant} name={formatSchoolTeamName(participant)} className="evoting-row-avatar" />
+                                <strong>{formatSchoolTeamName(participant)}</strong><span>{Number(participant.votes || 0).toLocaleString('id-ID')} vote</span>
+                                <button type="button" disabled={votingUnavailable} onClick={() => chooseParticipant(participant)}>Beri Vote</button>
+                              </article>;
+                            })}
+                            {!leaderboardParticipants.length && <p className="evoting-empty">Belum ada peringkat #4 atau berikutnya.</p>}
+                            {!!leaderboardParticipants.length && !leaderboardParticipants.some((participant) => formatSchoolTeamName(participant).toLocaleLowerCase('id-ID').includes(leaderboardSearch.trim().toLocaleLowerCase('id-ID'))) && <p className="evoting-empty">Peserta tidak ditemukan.</p>}
+                          </div>
+                        </section>
+                      </div>
+                      <aside className="evoting-side-column">
+                        <section className="evoting-panel evoting-supporters">
+                          <header><ShieldCheck size={19} /><h2>Top 10 Pendukung</h2></header>
+                          {(eventDetail.topSupporters || []).length ? <ol>{eventDetail.topSupporters.map((supporter, index) => <li key={`${supporter.name}-${index}`}><span>{index + 1}</span><strong>{supporter.name}</strong><b>{Number(supporter.votes || 0).toLocaleString('id-ID')}</b></li>)}</ol> : <p className="evoting-empty">Pendukung akan tampil setelah vote disetujui.</p>}
+                        </section>
+                        <section className="evoting-panel evoting-recent-votes">
+                          <header><Vote size={19} /><h2>Vote Masuk</h2></header>
+                          {(eventDetail.recentVotes || []).length ? <ol>{eventDetail.recentVotes.map((vote) => <li key={vote.id}><span>{vote.supporterName} mendukung <strong>{vote.teamName}</strong></span><b>+{vote.quantity}</b></li>)}</ol> : <p className="evoting-empty">Vote yang disetujui akan tampil di sini.</p>}
+                        </section>
+                      </aside>
+                    </div>
+                    <div className="evoting-support-bar"><span><strong>Dukung Kontestan</strong> · {selectedTier?.name}</span><button type="button" disabled={votingUnavailable || !visibleParticipants.length} onClick={() => chooseParticipant(visibleParticipants[0])}>Pilih Pasukan <ArrowRight size={17} /></button></div>
+                  </>
+                )}
+              </section>
+            )}
+          </>
         )}
       </div>
 

@@ -2812,6 +2812,14 @@ function parseManualVoteMetadata(supportMessage) {
   }
 }
 
+function sanitizePublicSupportMessage(message) {
+  return String(message || "")
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "")
+    .replace(/(?:\+?62|0)[\s().-]*\d(?:[\s().-]*\d){7,}/g, "")
+    .trim()
+    .slice(0, 280);
+}
+
 function isVotingClosed(event, now = new Date()) {
   return isEventCompleted(event)
     || Boolean(event.votingClosedAt && now.getTime() >= new Date(event.votingClosedAt).getTime());
@@ -3121,7 +3129,7 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
   const nominations = event.votingConfiguration?.registrationIds;
   const nominatedIds = Array.isArray(nominations) ? new Set(nominations) : null;
   const nominationsByTier = event.votingConfiguration?.registrationIdsByTier;
-  const [counts, ticketCounts, categoryPayments, supportPayments] = await Promise.all([
+  const [counts, ticketCounts, categoryPayments, supportPayments, supporterTotals, recentVotes] = await Promise.all([
     prisma.payment.groupBy({
       by: ["registrationId"],
       where: { eventId: event.id, type: "VOTE", status: "SETTLED", registrationId: { not: null } },
@@ -3152,6 +3160,32 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
         buyerName: true,
         supportMessage: true,
         registrationId: true,
+        createdAt: true,
+        registration: { select: { teamName: true, participantName: true } }
+      }
+    }),
+    prisma.payment.groupBy({
+      by: ["buyerName"],
+      where: {
+        eventId: event.id,
+        type: "VOTE",
+        status: "SETTLED",
+        buyerName: { not: null }
+      },
+      _sum: { quantity: true },
+      orderBy: { _sum: { quantity: "desc" } },
+      take: 10
+    }),
+    prisma.payment.findMany({
+      where: { eventId: event.id, type: "VOTE", status: "SETTLED" },
+      orderBy: { settledAt: "desc" },
+      take: 10,
+      select: {
+        id: true,
+        buyerName: true,
+        quantity: true,
+        supportMessage: true,
+        settledAt: true,
         createdAt: true,
         registration: { select: { teamName: true, participantName: true } }
       }
@@ -3199,7 +3233,7 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
     institution: event.institution,
     category: event.category,
     description: event.description,
-    posterUrl: event.posterUrl,
+    posterUrl: publicEventPosterUrl(event.id, event.posterUrl),
     startsAt: event.startsAt,
     endsAt: event.endsAt,
     competitionDateRange: competitionDateRange(
@@ -3280,6 +3314,24 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
         } : null;
       })
       .filter(Boolean),
+    topSupporters: supporterTotals.map((supporter) => ({
+      name: supporter.buyerName || "Pendukung",
+      votes: supporter._sum.quantity || 0
+    })),
+    recentVotes: recentVotes.map((payment) => {
+      const metadata = parseManualVoteMetadata(payment.supportMessage);
+      const supportMessage = payment.supportMessage?.startsWith("QRIS_MANUAL:")
+        ? (metadata?.supportMessage || "")
+        : (payment.supportMessage || "");
+      return {
+        id: payment.id,
+        supporterName: payment.buyerName || "Pendukung",
+        teamName: payment.registration?.teamName || payment.registration?.participantName || "Pasukan pilihan",
+        quantity: payment.quantity || 0,
+        message: sanitizePublicSupportMessage(supportMessage),
+        createdAt: payment.settledAt || payment.createdAt
+      };
+    }),
     ticketCategories: getEventTicketCategories(event)
       .filter((category) => category.active !== false)
       .map((category) => {

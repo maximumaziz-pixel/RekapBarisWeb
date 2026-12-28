@@ -10475,3 +10475,250 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .juri-welcome-banner .dashboard-welcome-title { font-size: 18px; }
   .directory-heading { align-items: flex-start; flex-direction: column; }
 }
+
+.evoting-redesign {
+  --evoting-bg: #07080b;
+  --evoting-surface: #111318;
+  --evoting-surface-raised: #171a21;
+  --evoting-border: rgba(255, 255, 255, .09);
+  --evoting-text: #f5f7fb;
+  --evoting-muted: #a4a9b5;
+  --evoting-cyan: #3dd5f3;
+  --evoting-blue: #1889e8;
+  min-height: 100vh;
+  padding: 28px 22px 54px;
+  color: var(--evoting-text);
+  background: radial-gradient(ellipse at 50% -18%, #102131 0%, transparent 42%), linear-gradient(180deg, #090a0d, var(--evoting-bg) 420px);
+  color-scheme: dark;
+}
+.evoting-redesign .evoting-shell { width: min(1240px, 100%); margin-inline: auto; }
+.evoting-redesign .evoting-kicker { margin: 0 0 8px; color: var(--evoting-cyan); font-size: 10px; font-weight: 850; letter-spacing: .16em; }
+.evoting-redesign .evoting-directory-heading { position: relative; margin: 10px 0 28px; padding: 22px 0; }
+.evoting-redesign .evoting-directory-heading h1 { margin: 0; color: var(--evoting-text); font-size: clamp(30px, 4vw, 48px); font-weight: 850; letter-spacing: -.045em; }
+.evoting-redesign .evoting-directory-heading > p:not(.evoting-kicker) { margin: 9px 0 0; color: var(--evoting-muted); }
+.evoting-redesign .evoting-directory-count { position: absolute; right: 0; bottom: 30px; color: #b7c0cc; font-size: 13px; }
+.evoting-redesign .evoting-event-toolbar { background: transparent; }
+.evoting-redesign .public-search-field,
+.evoting-redesign .public-filter-field { border-color: var(--evoting-border); background: var(--evoting-surface); color: #bbc1cc; }
+.evoting-redesign .public-search-field input,
+.evoting-redesign .public-filter-field select { color: var(--evoting-text); background: transparent; }
+.evoting-redesign .public-event-list-section { margin-top: 28px; }
+.evoting-redesign .public-event-list-heading h2 { color: var(--evoting-text); }
+.evoting-redesign .public-event-list-heading span { color: var(--evoting-muted); }
+.evoting-redesign .event-directory-poster-card { gap: 9px; padding: 9px; border: 1px solid var(--evoting-border); border-radius: 14px; background: var(--evoting-surface); }
+.evoting-redesign .event-directory-poster-details { display: grid; min-width: 0; gap: 4px; padding: 2px 3px; }
+.evoting-redesign .event-directory-poster-details strong { overflow: hidden; color: var(--evoting-text); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.evoting-redesign .event-directory-poster-details span { overflow: hidden; color: var(--evoting-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.evoting-redesign .event-directory-poster-action { background: linear-gradient(135deg, #1583dc, #0d64bb); }
+.evoting-redesign .public-empty-state { color: var(--evoting-muted); }
+.evoting-redesign .evoting-event-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; margin: 0 0 24px; padding: 12px 0 18px; border-bottom: 1px solid var(--evoting-border); }
+.evoting-redesign .evoting-back-button,
+.evoting-redesign .evoting-tabs button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 8px; border: 0; color: #c4c9d2; background: transparent; font-size: 13px; font-weight: 750; cursor: pointer; }
+.evoting-redesign .evoting-back-button { justify-self: start; padding: 0; }
+.evoting-redesign .evoting-back-button:hover { color: var(--evoting-cyan); }
+.evoting-redesign .evoting-tabs { display: flex; align-items: center; gap: 8px; padding: 4px; border: 1px solid var(--evoting-border); border-radius: 12px; background: #101217; }
+.evoting-redesign .evoting-tabs button { position: relative; min-width: 86px; padding: 0 15px; border-radius: 8px; }
+.evoting-redesign .evoting-tabs button.is-active { color: #03131b; background: var(--evoting-cyan); }
+.evoting-redesign .evoting-tabs button i,
+.evoting-redesign .evoting-live-badge i,
+.evoting-redesign .evoting-state i,
+.evoting-redesign .evoting-ticker > span i { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: #ff535d; }
+.evoting-redesign .evoting-tabs button i { position: absolute; top: 5px; right: 10px; }
+.evoting-redesign .evoting-live-badge { justify-self: end; display: inline-flex; align-items: center; gap: 8px; color: #8af0cb; font-size: 11px; font-weight: 850; letter-spacing: .1em; }
+.evoting-redesign .evoting-live-badge i,
+.evoting-redesign .evoting-state i { background: #26d994; box-shadow: 0 0 12px #26d99488; }
+.evoting-redesign .evoting-live-badge.is-closed { color: #c0c3cb; }
+.evoting-redesign .evoting-live-badge.is-closed i,
+.evoting-redesign .evoting-state.closed i { background: #89909d; box-shadow: none; }
+.evoting-redesign .evoting-home { display: grid; grid-template-columns: minmax(270px, .75fr) minmax(0, 1.5fr); align-items: stretch; gap: 20px; }
+.evoting-redesign .evoting-poster-card,
+.evoting-redesign .evoting-panel { min-width: 0; overflow: hidden; border: 1px solid var(--evoting-border); border-radius: 17px; background: linear-gradient(145deg, #15171e, #101116); box-shadow: 0 16px 48px #0003; }
+.evoting-redesign .evoting-poster-card { display: flex; height: clamp(480px, 64vh, 590px); min-height: 0; align-items: center; justify-content: center; padding: 14px; }
+.evoting-redesign .evoting-poster-card > img { display: block; width: 100%; height: 100%; max-height: 590px; object-fit: contain; border-radius: 11px; }
+.evoting-redesign .evoting-poster-placeholder { display: flex; min-height: 400px; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #9da5b3; font-weight: 800; letter-spacing: .13em; }
+.evoting-redesign .evoting-poster-placeholder img { width: 90px; height: 90px; object-fit: contain; }
+.evoting-redesign .evoting-home-content { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
+.evoting-redesign .evoting-event-info { padding: clamp(18px, 2.4vw, 30px); }
+.evoting-redesign .evoting-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 24px; color: #c6cbd4; font-size: 12px; }
+.evoting-redesign .evoting-status-row > span { display: inline-flex; align-items: center; gap: 7px; }
+.evoting-redesign .evoting-state { padding: 6px 10px; border: 1px solid #24d99444; border-radius: 20px; color: #83eac1; background: #18a87015; font-weight: 800; }
+.evoting-redesign .evoting-state.closed { border-color: var(--evoting-border); color: #b3b8c2; background: #ffffff08; }
+.evoting-redesign .evoting-price { color: var(--evoting-cyan); font-weight: 800; }
+.evoting-redesign .evoting-event-info h1 { margin: 0; color: var(--evoting-text); font-size: clamp(27px, 3.2vw, 42px); font-weight: 850; letter-spacing: -.04em; line-height: 1.08; }
+.evoting-redesign .evoting-description { max-width: 720px; margin: 12px 0 24px; color: var(--evoting-muted); line-height: 1.6; }
+.evoting-redesign .evoting-event-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.evoting-redesign .evoting-event-facts > div { display: flex; min-width: 0; gap: 11px; padding: 13px; border: 1px solid var(--evoting-border); border-radius: 11px; color: var(--evoting-cyan); background: #ffffff04; }
+.evoting-redesign .evoting-event-facts > div > span { display: grid; min-width: 0; gap: 5px; color: var(--evoting-muted); font-size: 11px; }
+.evoting-redesign .evoting-event-facts strong { overflow-wrap: anywhere; color: #eef0f4; font-size: 12px; font-weight: 700; }
+.evoting-redesign .evoting-countdown-panel { display: grid; grid-template-columns: 1fr auto; gap: 14px 20px; align-items: center; padding: 17px 20px; }
+.evoting-redesign .evoting-countdown-heading { display: grid; gap: 4px; }
+.evoting-redesign .evoting-countdown-heading > span { font-size: 15px; font-weight: 850; }
+.evoting-redesign .evoting-countdown-heading strong { color: var(--evoting-muted); font-size: 11px; font-weight: 600; }
+.evoting-redesign .evoting-countdown { display: flex; gap: 7px; }
+.evoting-redesign .evoting-countdown-panel > .evoting-progress { grid-column: 1 / -1; }
+.evoting-redesign .evoting-countdown > div,
+.evoting-redesign .evoting-category-countdown > div { display: grid; min-width: 48px; gap: 3px; justify-items: center; padding: 7px 8px; border: 1px solid var(--evoting-border); border-radius: 9px; background: #08090d; }
+.evoting-redesign .evoting-countdown strong,
+.evoting-redesign .evoting-category-countdown strong { color: #f6f7fa; font-size: 19px; font-variant-numeric: tabular-nums; }
+.evoting-redesign .evoting-countdown span,
+.evoting-redesign .evoting-category-countdown span { color: var(--evoting-muted); font-size: 9px; }
+.evoting-redesign .evoting-progress { height: 4px; overflow: hidden; border-radius: 4px; background: #ffffff16; }
+.evoting-redesign .evoting-progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #1275d1, var(--evoting-cyan)); transition: width .3s ease; }
+.evoting-redesign .evoting-primary-button { display: inline-flex; min-height: 46px; grid-column: 1 / -1; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: 10px; color: white; background: linear-gradient(110deg, #1478d2, #0d95c3); font-weight: 800; cursor: pointer; }
+.evoting-redesign .evoting-primary-button:disabled { opacity: .5; cursor: not-allowed; }
+.evoting-redesign .evoting-stage { display: grid; gap: 16px; }
+.evoting-redesign .evoting-category-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; }
+.evoting-redesign .evoting-category-tabs button { flex: 0 0 auto; min-height: 42px; padding: 0 15px; border: 1px solid var(--evoting-border); border-radius: 10px; color: #cad0da; background: var(--evoting-surface); font-size: 12px; font-weight: 750; cursor: pointer; }
+.evoting-redesign .evoting-category-tabs button span { color: var(--evoting-muted); font-weight: 500; }
+.evoting-redesign .evoting-category-tabs button.is-active { border-color: #3dd5f388; color: #05202a; background: var(--evoting-cyan); }
+.evoting-redesign .evoting-category-tabs button.is-active span { color: #124657; }
+.evoting-redesign .evoting-category-header { display: grid; grid-template-columns: minmax(180px, 1fr) auto auto; align-items: center; gap: 22px; padding: 20px 24px; }
+.evoting-redesign .evoting-category-header h1 { margin: 0 0 6px; color: var(--evoting-text); font-size: 25px; }
+.evoting-redesign .evoting-category-header > div:first-child > span { color: var(--evoting-muted); font-size: 11px; }
+.evoting-redesign .evoting-category-countdown { display: flex; gap: 6px; }
+.evoting-redesign .evoting-stat-cards { display: flex; gap: 8px; }
+.evoting-redesign .evoting-stat-cards > div { display: flex; min-width: 112px; align-items: center; gap: 9px; padding: 11px; border: 1px solid var(--evoting-border); border-radius: 10px; color: var(--evoting-cyan); background: #08090d; }
+.evoting-redesign .evoting-stat-cards span { display: grid; gap: 3px; color: var(--evoting-muted); font-size: 10px; }
+.evoting-redesign .evoting-stat-cards strong { color: var(--evoting-text); font-size: 16px; }
+.evoting-redesign .evoting-ticker { display: flex; min-width: 0; align-items: center; gap: 14px; overflow: hidden; padding: 11px 14px; border: 1px solid #3dd5f326; border-radius: 11px; color: #dce5ed; background: #0c1820; }
+.evoting-redesign .evoting-ticker > span { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; color: var(--evoting-cyan); font-size: 9px; font-weight: 900; letter-spacing: .11em; }
+.evoting-redesign .evoting-ticker > span i { width: 6px; height: 6px; flex-basis: 6px; }
+.evoting-redesign .evoting-ticker > div { display: flex; width: max-content; min-width: 100%; gap: 50px; white-space: nowrap; animation: evotingTickerScroll 42s linear infinite; }
+.evoting-redesign .evoting-ticker > div > span { color: #c1cbd4; font-size: 11px; }
+.evoting-redesign .evoting-ticker:hover > div { animation-play-state: paused; }
+@keyframes evotingTickerScroll { to { transform: translateX(-50%); } }
+.evoting-redesign .evoting-stage-layout { display: grid; grid-template-columns: minmax(0, 1fr) 285px; align-items: start; gap: 18px; }
+.evoting-redesign .evoting-main-column,
+.evoting-redesign .evoting-side-column { display: grid; min-width: 0; gap: 16px; }
+.evoting-redesign .evoting-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 12px; padding: 18px 0 0; }
+.evoting-redesign .evoting-podium-card { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: center; padding: 18px 13px 0; overflow: hidden; border: 1px solid var(--evoting-border); border-bottom: 0; border-radius: 15px 15px 0 0; text-align: center; background: linear-gradient(180deg, #171920, #101116); }
+.evoting-redesign .evoting-podium-card.rank-1 { padding-top: 28px; transform: translateY(-10px); border-color: #efbe4b55; background: linear-gradient(180deg, #292313, #15130f); }
+.evoting-redesign .evoting-podium-card.rank-2 { border-color: #e2e8f055; }
+.evoting-redesign .evoting-podium-card.rank-3 { border-color: #ce895255; }
+.evoting-redesign .evoting-podium-rank { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; color: #ffd05b; font-size: 13px; font-weight: 900; }
+.evoting-redesign .rank-2 .evoting-podium-rank { color: #dbe2ed; }
+.evoting-redesign .rank-3 .evoting-podium-rank { color: #d99970; }
+.evoting-redesign .participant-photo-avatar.evoting-avatar { width: 68px; height: 68px; flex: 0 0 68px; border: 2px solid #f0c65c; border-radius: 50%; background: #20232a; }
+.evoting-redesign .rank-2 .participant-photo-avatar.evoting-avatar { border-color: #dbe2ed; }
+.evoting-redesign .rank-3 .participant-photo-avatar.evoting-avatar { border-color: #cd8962; }
+.evoting-redesign .participant-photo-avatar.evoting-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.evoting-redesign .evoting-podium-card h2 { display: -webkit-box; min-height: 38px; overflow: hidden; margin: 10px 0 6px; color: #f3f5f9; font-size: 13px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.evoting-redesign .evoting-podium-votes { color: #f8d577; font-size: 21px; }
+.evoting-redesign .rank-2 .evoting-podium-votes { color: #e4e9f1; }
+.evoting-redesign .rank-3 .evoting-podium-votes { color: #e3a77f; }
+.evoting-redesign .evoting-podium-votes small { color: var(--evoting-muted); font-size: 10px; }
+.evoting-redesign .evoting-vote-difference { min-height: 23px; margin: 5px 0; color: var(--evoting-muted); font-size: 10px; }
+.evoting-redesign .evoting-podium-card > .evoting-progress { width: 100%; margin: 8px 0 12px; }
+.evoting-redesign .rank-1 .evoting-progress > span { background: linear-gradient(90deg, #d69a24, #ffe08a); }
+.evoting-redesign .evoting-podium-block { display: grid; width: calc(100% + 26px); min-height: 55px; place-items: center; color: #392907; background: linear-gradient(90deg, #d49b29, #ffdb70); font-size: 23px; font-weight: 950; }
+.evoting-redesign .rank-2 .evoting-podium-block { color: #242a33; background: linear-gradient(90deg, #9da9b8, #e6ecf4); }
+.evoting-redesign .rank-3 .evoting-podium-block { color: #3a2116; background: linear-gradient(90deg, #a8623f, #dfaa86); }
+.evoting-redesign .evoting-podium-actions { display: flex; width: 100%; gap: 7px; padding: 10px 0; }
+.evoting-redesign .evoting-podium-actions button { display: inline-flex; min-height: 36px; flex: 1; align-items: center; justify-content: center; gap: 5px; border: 1px solid var(--evoting-border); border-radius: 8px; color: #d7dce5; background: #ffffff08; font-size: 10px; font-weight: 750; cursor: pointer; }
+.evoting-redesign .evoting-podium-actions button:last-child { border-color: transparent; color: #06202a; background: var(--evoting-cyan); }
+.evoting-redesign .evoting-podium-actions button:disabled { opacity: .45; cursor: not-allowed; }
+.evoting-redesign .evoting-leaderboard { padding: 17px; }
+.evoting-redesign .evoting-leaderboard > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.evoting-redesign .evoting-leaderboard h2,
+.evoting-redesign .evoting-side-column h2 { margin: 0; color: var(--evoting-text); font-size: 15px; }
+.evoting-redesign .evoting-search { display: flex; width: min(240px, 50%); min-height: 38px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--evoting-border); border-radius: 9px; color: var(--evoting-muted); background: #090a0e; }
+.evoting-redesign .evoting-search input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--evoting-text); background: transparent; font-size: 11px; }
+.evoting-redesign .evoting-leaderboard-list { display: grid; }
+.evoting-redesign .evoting-leaderboard-row { display: grid; grid-template-columns: 38px 38px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-width: 0; padding: 10px 2px; border-top: 1px solid var(--evoting-border); }
+.evoting-redesign .evoting-row-rank { color: var(--evoting-cyan); font-size: 12px; font-weight: 900; }
+.evoting-redesign .participant-photo-avatar.evoting-row-avatar { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; background: #272a32; }
+.evoting-redesign .participant-photo-avatar.evoting-row-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.evoting-redesign .evoting-leaderboard-row > strong { overflow: hidden; color: #e9ebf0; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.evoting-redesign .evoting-leaderboard-row > span:nth-last-of-type(1) { color: var(--evoting-muted); font-size: 10px; white-space: nowrap; }
+.evoting-redesign .evoting-leaderboard-row button { min-height: 34px; padding: 0 10px; border: 0; border-radius: 8px; color: #08212b; background: var(--evoting-cyan); font-size: 10px; font-weight: 800; cursor: pointer; }
+.evoting-redesign .evoting-leaderboard-row button:disabled { opacity: .45; cursor: not-allowed; }
+.evoting-redesign .evoting-side-column { position: sticky; top: 18px; }
+.evoting-redesign .evoting-side-column > .evoting-panel { padding: 16px; }
+.evoting-redesign .evoting-side-column header { display: flex; align-items: center; gap: 9px; color: var(--evoting-cyan); }
+.evoting-redesign .evoting-side-column ol { display: grid; gap: 1px; margin: 12px 0 0; padding: 0; list-style: none; }
+.evoting-redesign .evoting-supporters li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--evoting-border); }
+.evoting-redesign .evoting-supporters li > span { color: var(--evoting-cyan); font-size: 11px; font-weight: 900; }
+.evoting-redesign .evoting-supporters li > strong { overflow: hidden; color: #e8ebf0; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.evoting-redesign .evoting-supporters li > b { color: #f2d783; font-size: 11px; }
+.evoting-redesign .evoting-recent-votes li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--evoting-border); color: #bec4ce; font-size: 10px; line-height: 1.45; }
+.evoting-redesign .evoting-recent-votes li > span { min-width: 0; }
+.evoting-redesign .evoting-recent-votes li strong { color: #f0f2f6; }
+.evoting-redesign .evoting-recent-votes li > b { flex: 0 0 auto; color: var(--evoting-cyan); }
+.evoting-redesign .evoting-empty { margin: 14px 0 0; color: var(--evoting-muted); font-size: 11px; line-height: 1.5; }
+.evoting-redesign .evoting-support-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 15px; border: 1px solid #3dd5f32b; border-radius: 11px; color: #aeb8c4; background: #0d1920; }
+.evoting-redesign .evoting-support-bar strong { color: #f3f5f7; }
+.evoting-redesign .evoting-support-bar button { display: inline-flex; min-height: 38px; align-items: center; gap: 8px; padding: 0 13px; border: 0; border-radius: 8px; color: #071d25; background: var(--evoting-cyan); font-size: 11px; font-weight: 850; cursor: pointer; }
+.evoting-redesign .evoting-support-bar button:disabled { opacity: .5; cursor: not-allowed; }
+.evoting-redesign .evoting-closed-note { margin: 0; padding: 12px 14px; border: 1px solid #ffffff18; border-radius: 10px; color: #c2c7d0; background: #ffffff08; font-size: 12px; }
+.evoting-redesign .public-checkout-overlay { background: #030407d9; backdrop-filter: blur(7px); }
+.evoting-redesign .public-checkout-panel { border: 1px solid var(--evoting-border); color: var(--evoting-text); background: #111318; }
+.evoting-redesign .public-checkout-panel :is(h2, label, .public-checkout-choice strong, .public-checkout-total span) { color: var(--evoting-text); }
+.evoting-redesign .public-checkout-panel .hud-input { border-color: var(--evoting-border); color: var(--evoting-text); background: #090a0e; }
+
+@media (max-width: 900px) {
+  .evoting-redesign .evoting-home { grid-template-columns: minmax(220px, .65fr) minmax(0, 1fr); gap: 13px; }
+  .evoting-redesign .evoting-poster-card { height: clamp(430px, 58vh, 520px); }
+  .evoting-redesign .evoting-event-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .evoting-redesign .evoting-category-header { grid-template-columns: 1fr auto; }
+  .evoting-redesign .evoting-stat-cards { grid-column: 1 / -1; }
+  .evoting-redesign .evoting-stage-layout { grid-template-columns: minmax(0, 1fr) 245px; gap: 12px; }
+  .evoting-redesign .evoting-podium { gap: 7px; }
+  .evoting-redesign .evoting-podium-card { padding-inline: 8px; }
+}
+@media (max-width: 680px) {
+  .evoting-redesign { padding: 16px 13px 32px; }
+  .evoting-redesign .evoting-directory-heading { margin: 0 0 17px; padding: 14px 0; }
+  .evoting-redesign .evoting-directory-heading h1 { font-size: 31px; }
+  .evoting-redesign .evoting-directory-count { position: static; display: block; margin-top: 10px; }
+  .evoting-redesign .evoting-event-toolbar { display: grid; grid-template-columns: 1fr 1fr; }
+  .evoting-redesign .evoting-event-toolbar .public-search-field { grid-column: 1 / -1; }
+  .evoting-redesign .evoting-event-nav { grid-template-columns: 1fr auto; gap: 11px; margin-bottom: 18px; padding: 4px 0 14px; }
+  .evoting-redesign .evoting-back-button { min-height: 36px; font-size: 11px; }
+  .evoting-redesign .evoting-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+  .evoting-redesign .evoting-live-badge { grid-column: 2; grid-row: 1; }
+  .evoting-redesign .evoting-home { grid-template-columns: 1fr; gap: 12px; }
+  .evoting-redesign .evoting-poster-card { min-height: 0; height: min(62vh, 390px); padding: 8px; }
+  .evoting-redesign .evoting-poster-card > img { width: 100%; height: 100%; max-height: 100%; }
+  .evoting-redesign .evoting-poster-placeholder { min-height: 280px; }
+  .evoting-redesign .evoting-home-content { gap: 11px; }
+  .evoting-redesign .evoting-event-info { padding: 17px; }
+  .evoting-redesign .evoting-status-row { gap: 8px; margin-bottom: 18px; }
+  .evoting-redesign .evoting-event-info h1 { font-size: 29px; }
+  .evoting-redesign .evoting-description { margin: 9px 0 17px; font-size: 13px; }
+  .evoting-redesign .evoting-event-facts { gap: 8px; }
+  .evoting-redesign .evoting-event-facts > div { gap: 7px; padding: 10px 8px; }
+  .evoting-redesign .evoting-event-facts strong { font-size: 10px; }
+  .evoting-redesign .evoting-countdown-panel { grid-template-columns: 1fr; padding: 14px; }
+  .evoting-redesign .evoting-countdown { justify-content: space-between; }
+  .evoting-redesign .evoting-countdown > div { min-width: 0; flex: 1; }
+  .evoting-redesign .evoting-category-tabs { margin-inline: -1px; }
+  .evoting-redesign .evoting-category-header { grid-template-columns: 1fr; gap: 12px; padding: 16px; }
+  .evoting-redesign .evoting-category-countdown { justify-content: flex-start; }
+  .evoting-redesign .evoting-stat-cards > div { min-width: 0; flex: 1; }
+  .evoting-redesign .evoting-ticker { gap: 9px; padding: 10px; }
+  .evoting-redesign .evoting-ticker > span { font-size: 8px; }
+  .evoting-redesign .evoting-ticker > div { gap: 25px; }
+  .evoting-redesign .evoting-stage-layout { grid-template-columns: 1fr; }
+  .evoting-redesign .evoting-side-column { position: static; grid-row: 2; }
+  .evoting-redesign .evoting-podium { grid-template-columns: 1fr; align-items: stretch; gap: 9px; padding-top: 6px; }
+  .evoting-redesign .evoting-podium-card { padding: 13px 6px 0; }
+  .evoting-redesign .evoting-podium-card.rank-1 { padding-top: 20px; transform: translateY(0); }
+  .evoting-redesign .evoting-podium-rank { gap: 3px; margin-bottom: 9px; font-size: 11px; }
+  .evoting-redesign .participant-photo-avatar.evoting-avatar { width: 52px; height: 52px; flex-basis: 52px; }
+  .evoting-redesign .evoting-podium-card h2 { min-height: 35px; font-size: 10px; }
+  .evoting-redesign .evoting-podium-votes { font-size: 17px; }
+  .evoting-redesign .evoting-vote-difference { font-size: 8px; }
+  .evoting-redesign .evoting-podium-block { width: calc(100% + 12px); min-height: 43px; font-size: 18px; }
+  .evoting-redesign .evoting-podium-actions { flex-direction: column; gap: 5px; }
+  .evoting-redesign .evoting-podium-actions button { min-height: 32px; font-size: 9px; }
+  .evoting-redesign .evoting-leaderboard { padding: 13px 10px; }
+  .evoting-redesign .evoting-leaderboard > header { align-items: flex-start; flex-direction: column; }
+  .evoting-redesign .evoting-search { width: 100%; }
+  .evoting-redesign .evoting-leaderboard-row { grid-template-columns: 28px 32px minmax(0, 1fr) auto; gap: 6px; padding: 9px 0; }
+  .evoting-redesign .participant-photo-avatar.evoting-row-avatar { width: 30px; height: 30px; flex-basis: 30px; }
+  .evoting-redesign .evoting-leaderboard-row > strong { font-size: 10px; }
+  .evoting-redesign .evoting-leaderboard-row > span:nth-last-of-type(1) { grid-column: 3; grid-row: 2; }
+  .evoting-redesign .evoting-leaderboard-row button { grid-column: 4; grid-row: 1 / 3; padding-inline: 8px; }
+  .evoting-redesign .evoting-support-bar { padding: 10px; font-size: 10px; }
+  .evoting-redesign .evoting-support-bar button { min-height: 36px; padding-inline: 9px; font-size: 10px; }
+}
