@@ -69,22 +69,21 @@ export default function HeroSection({ events = [], onOrganizeEvent, onRegister, 
                     <small>Lihat detail event</small>
                   </div>}
               </Link>
-              {upcomingEvents.length > 1 && <>
-                <button
-                  className="home-hero-carousel-arrow is-previous"
-                  type="button"
-                  aria-label="Poster event sebelumnya"
-                  onClick={showPreviousEvent}
-                ><ArrowLeft size={17} aria-hidden="true" /></button>
-                <button
-                  className="home-hero-carousel-arrow is-next"
-                  type="button"
-                  aria-label="Poster event berikutnya"
-                  onClick={showNextEvent}
-                ><ArrowRight size={17} aria-hidden="true" /></button>
-              </>}
             </div>
-            {upcomingEvents.length > 1 && <div className="home-hero-carousel-dots" aria-label="Pilih poster event">
+            {(upcomingEvents.length > 1) && <div className="home-hero-carousel-controls">
+              <button
+                className="home-hero-carousel-arrow is-previous"
+                type="button"
+                aria-label="Poster event sebelumnya"
+                onClick={showPreviousEvent}
+              ><ArrowLeft size={17} aria-hidden="true" /></button>
+              <button
+                className="home-hero-carousel-arrow is-next"
+                type="button"
+                aria-label="Poster event berikutnya"
+                onClick={showNextEvent}
+              ><ArrowRight size={17} aria-hidden="true" /></button>
+              <div className="home-hero-carousel-dots" aria-label="Pilih poster event">
                 {upcomingEvents.map((event, index) => <button
                   key={event.id}
                   className={index === activeEventIndex % upcomingEvents.length ? 'is-active' : ''}
@@ -93,7 +92,8 @@ export default function HeroSection({ events = [], onOrganizeEvent, onRegister, 
                   aria-current={index === activeEventIndex % upcomingEvents.length ? 'true' : undefined}
                   onClick={() => setActiveEventIndex(index)}
                 />)}
-              </div>}
+              </div>
+            </div>}
           </div>}
           <div className="home-hero-actions">
             <ActionButton size="lg" className="min-h-11 px-5" onClick={onOrganizeEvent}>

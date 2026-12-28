@@ -8401,6 +8401,231 @@ html body .participant-app .participant-registration-detail-heading h1 {
   }
 }
 
+@media (min-width: 1024px) {
+  .public-site-shell .home-hero {
+    min-height: min(760px, calc(100svh - 78px));
+    padding: 24px clamp(28px, 4vw, 64px) 48px;
+  }
+  .public-site-shell .home-hero-content {
+    display: grid;
+    width: min(1440px, 100%);
+    max-width: 1440px;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+    align-items: center;
+    column-gap: clamp(32px, 4vw, 64px);
+    text-align: left;
+  }
+  .public-site-shell .home-hero .home-hero-brand-title {
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+    height: clamp(420px, 62vh, 500px);
+    min-height: 0;
+  }
+  .public-site-shell .home-hero .home-hero-brand-title img {
+    width: 100%;
+    max-height: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .public-site-shell .home-hero-feature-column {
+    grid-column: 2;
+    grid-row: 1;
+    width: min(100%, 560px);
+    min-width: 0;
+    justify-self: center;
+  }
+  .public-site-shell .home-hero-carousel {
+    width: 100%;
+  }
+  .public-site-shell .home-hero-poster-frame {
+    width: 100%;
+    height: 420px;
+  }
+  .public-site-shell .home-hero-actions {
+    width: 100%;
+    max-width: 560px;
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .public-site-shell .home-hero-actions > button {
+    flex: 0 0 auto;
+    min-width: 0;
+    padding-inline: clamp(9px, 1vw, 16px);
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .public-site-shell .home-hero-actions .button-primary {
+    flex: 1 1 auto;
+  }
+  .public-site-shell .home-hero-footnote {
+    margin-top: 8px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .public-site-shell .home-hero-poster-frame { height: 440px; }
+}
+
+@media (min-width: 1536px) {
+  .public-site-shell .home-hero-poster-frame { height: 480px; }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .public-site-shell .home-hero {
+    min-height: 0;
+    padding: 36px 32px 64px;
+  }
+  .public-site-shell .home-hero-content {
+    display: flex;
+    width: min(100%, 760px);
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+  .public-site-shell .home-hero .home-hero-brand-title {
+    width: min(100%, 560px);
+    height: auto;
+    min-height: 0;
+  }
+  .public-site-shell .home-hero .home-hero-brand-title img {
+    width: 100%;
+    max-height: min(32vh, 260px);
+    height: auto;
+  }
+  .public-site-shell .home-hero-feature-column {
+    display: flex;
+    width: min(100%, 520px);
+    flex-direction: column;
+    align-items: center;
+  }
+  .public-site-shell .home-hero-carousel { width: 100%; }
+  .public-site-shell .home-hero-poster-frame {
+    width: 100%;
+    height: clamp(300px, 42vh, 400px);
+  }
+  .public-site-shell .home-hero-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .public-site-shell .home-hero-actions > button { flex: 1 1 0; min-height: 48px; }
+  .public-site-shell .home-hero-footnote { margin-top: 8px; }
+}
+
+@media (max-width: 639px) {
+  .public-site-shell .home-hero {
+    min-height: 0;
+    padding: 28px 20px 64px;
+  }
+  .public-site-shell .home-hero-content {
+    display: flex;
+    width: min(100%, 440px);
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .public-site-shell .home-hero .home-hero-brand-title {
+    width: min(100%, 390px);
+    height: auto;
+    min-height: 0;
+  }
+  .public-site-shell .home-hero .home-hero-brand-title img {
+    width: 100%;
+    max-height: min(30vh, 220px);
+    height: auto;
+  }
+  .public-site-shell .home-hero-feature-column {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+  }
+  .public-site-shell .home-hero-carousel { width: 100%; }
+  .public-site-shell .home-hero-poster-frame {
+    width: 100%;
+    height: min(380px, 52svh);
+    min-height: 260px;
+  }
+  .public-site-shell .home-hero-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+    margin-top: 12px;
+  }
+  .public-site-shell .home-hero-actions > button {
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  .public-site-shell .home-hero-footnote { margin-top: 8px; text-align: center; }
+}
+
+.public-site-shell .home-hero-carousel {
+  height: auto;
+  gap: 8px;
+  overflow: visible;
+}
+
+.public-site-shell .home-hero-poster-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
+
+.public-site-shell .home-hero-poster-link {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  overflow: visible;
+}
+
+.public-site-shell .home-hero-poster-link > img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  margin-inline: auto;
+  object-fit: contain;
+  border-radius: 12px;
+  animation: none;
+  transform: none;
+}
+
+.public-site-shell .home-hero-carousel-controls {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.public-site-shell .home-hero-carousel-controls .home-hero-carousel-arrow {
+  position: static;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  opacity: .8;
+  transform: none;
+}
+
+.public-site-shell .home-hero-carousel-controls .home-hero-carousel-dots {
+  position: static;
+  min-height: 36px;
+  align-items: center;
+  pointer-events: auto;
+}
+
 @media (max-width: 1023px) {
   .juri-portal-shell .juri-assessment-page .juri-participant-list-heading {
     display: none;
