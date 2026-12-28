@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { io } from "socket.io-client";
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, CalendarDays, Check, ClipboardList, Copy,
   ChevronDown, ChevronLeft, ChevronRight, Clock3, CreditCard, Download, Heart, House,
@@ -1472,7 +1473,7 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
         {organizerSection === "manual-payment-verification" && <>
           <PanelTitle kicker="E-TIKETING" title="Verifikasi Tiket" text="Tinjau bukti pembayaran tiket, sesuaikan jumlah sesuai mutasi, lalu setujui atau anulir transaksi." />
           <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat verifikasi transaksi...</span></div>}>
-            <ManualPaymentVerificationCard onRequest={api} organizerMode />
+            <ManualPaymentVerificationCard onRequest={api} organizerMode events={data.events} />
           </Suspense>
         </>}
         {organizerSection === "scanner" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={api} /></Suspense>}
@@ -2601,6 +2602,7 @@ function DashboardMobileNavigation({ user, roleLabel, activeId, primaryMenus, se
 export function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile, syncAdminQuery = false, userPagination = {}, onLoadUsers }) {
   const canDeleteUsers = Boolean(user?.isSuperAdmin);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readDashboardSidebarCollapsed(user?.role || "ADMIN"));
+  const [manualPendingCount, setManualPendingCount] = useState(0);
   useEffect(() => {
     try {
       window.localStorage.setItem(dashboardSidebarStorageKey(user?.role || "ADMIN"), String(sidebarCollapsed));
@@ -2608,6 +2610,31 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
       console.warn("Preferensi sidebar dashboard tidak dapat disimpan.", error);
     }
   }, [sidebarCollapsed, user?.role]);
+  useEffect(() => {
+    if (!["ADMIN", "TEAM", "TIM_REKAP"].includes(user?.role)) return undefined;
+    let active = true;
+    let refreshTimer;
+    const refreshCount = () => onRequest("/admin/voting/manual-payments?type=ALL&status=PENDING&page=1&pageSize=1")
+      .then((result) => {
+        if (active) setManualPendingCount(result.overallStatusSummary?.pending ?? result.statusSummary?.pending ?? 0);
+      })
+      .catch((error) => console.warn("Jumlah transaksi QRIS Manual menunggu gagal dimuat:", error.message));
+    void refreshCount();
+    const socket = io();
+    socket.on("connect", () => socket.emit("manual-payments:subscribe"));
+    socket.on("manual-payment:created", () => {
+      if (refreshTimer) return;
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = null;
+        void refreshCount();
+      }, 400);
+    });
+    return () => {
+      active = false;
+      socket.disconnect();
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+    };
+  }, [onRequest, user?.role]);
   const loadEventSummary = useCallback((id) => api(`/admin/events/${encodeURIComponent(id)}/summary`), []);
   const loadEventParticipants = useCallback(async (id) => {
     const result = await api(`/admin/events/${encodeURIComponent(id)}/participants`);
@@ -2649,6 +2676,7 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
         {activeMenu?.tabs.length > 1 && <nav className="member-dashboard-tabs admin-menu-tabs" aria-label={`Tab ${activeMenu.label}`}>
           {activeMenu.tabs.map((tab) => <button key={tab.id} type="button" className={selection.tabId === tab.id ? "is-active" : ""} aria-current={selection.tabId === tab.id ? "page" : undefined} onClick={() => setSection(tab.section)}>
             {tab.icon && <tab.icon size={15} aria-hidden="true" />}{tab.label}
+            {tab.section === "manual-payment-verification" && manualPendingCount > 0 && <span className="manual-pending-tab-badge">{manualPendingCount}</span>}
           </button>)}
         </nav>}
         {section === "overview" && !summary ? <div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat data dashboard...</span></div> : section === "overview" ? <>
@@ -2711,7 +2739,7 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
         </> : section === "manual-payment-verification" ? <>
           <PanelTitle kicker="VOTING & TIKET" title="Verifikasi QRIS Manual" text="Tinjau bukti pembayaran, sesuaikan jumlah sesuai mutasi, lalu setujui atau anulir transaksi." />
           <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat verifikasi transaksi...</span></div>}>
-            <ManualPaymentVerificationCard onRequest={onRequest} />
+            <ManualPaymentVerificationCard onRequest={onRequest} onPendingCount={setManualPendingCount} />
           </Suspense>
         </> : section === "scanner" ? <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={onRequest} /></Suspense> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" isAdmin={user?.role === "ADMIN"} canUnlockSubmissions={user?.role === "ADMIN"} syncQuery={syncAdminQuery} /> : section === "users" ? <UserManagementDashboard
           users={data.users}

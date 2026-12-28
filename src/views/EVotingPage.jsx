@@ -85,6 +85,7 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
   const [proofPreviewUrl, setProofPreviewUrl] = useState('');
   const [proofUploadError, setProofUploadError] = useState('');
   const [manualPaymentSubmitted, setManualPaymentSubmitted] = useState(false);
+  const manualPaymentSubmitLock = useRef(false);
   const [isQrisPreviewOpen, setIsQrisPreviewOpen] = useState(false);
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -599,6 +600,7 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
 
   async function payVote(event) {
     event.preventDefault();
+    if (usesManualQris && manualPaymentSubmitLock.current) return;
     setError('');
     setPaymentMessage('');
     if (votingClosed) {
@@ -623,6 +625,7 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
         return;
       }
     }
+    if (usesManualQris) manualPaymentSubmitLock.current = true;
     setProcessing(true);
     try {
       if (usesManualQris) {
@@ -667,6 +670,7 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
     } catch (requestError) {
       setError(requestError.message);
     } finally {
+      manualPaymentSubmitLock.current = false;
       setProcessing(false);
     }
   }

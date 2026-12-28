@@ -115,6 +115,7 @@ const { scoringSettingsSchema } = require("./scoring-settings-schema.cjs");
 const { isAccountActiveForSession } = require("./account-auth-policy.cjs");
 const { buildScoringResultsPayload } = require("./scoring-results.cjs");
 const { createTicketReceiptToken, isValidTicketReceiptToken } = require("./public-ticket-receipt.cjs");
+const { cleanupExpiredManualPaymentProofs } = require("./manual-payment-proof-cleanup.cjs");
 const {
   assertApprovedJudge,
   assertNoUnattributedScoreConflict,
@@ -207,9 +208,55 @@ const io = new SocketIOServer(server, {
   }
 });
 const liveScoreRoom = "/live-score";
+const manualPaymentAdminRoom = "manual-payment-admins";
+
+async function manualPaymentSocketUser(socket) {
+  if (socket.data.manualPaymentUser !== undefined) return socket.data.manualPaymentUser;
+  const cookies = String(socket.handshake.headers.cookie || "").split(";");
+  const sessionCookie = cookies.map((cookie) => cookie.trim()).find((cookie) => cookie.startsWith(`${cookieName}=`));
+  if (!sessionCookie) {
+    socket.data.manualPaymentUser = null;
+    return null;
+  }
+  let payload;
+  try {
+    const token = decodeURIComponent(sessionCookie.slice(cookieName.length + 1));
+    payload = jwt.verify(token, jwtSecret, { issuer: "rekapbaris.com" });
+  } catch {
+    socket.data.manualPaymentUser = null;
+    return null;
+  }
+  try {
+    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+    socket.data.manualPaymentUser = user && isAccountActiveForSession(user) && payload.ver === user.authVersion ? user : null;
+  } catch (error) {
+    socket.data.manualPaymentUser = null;
+    console.error("Could not authenticate manual payment socket:", error.message);
+  }
+  return socket.data.manualPaymentUser;
+}
 
 io.on("connection", (socket) => {
   socket.join(liveScoreRoom);
+  socket.on("manual-payments:subscribe", async () => {
+    const user = await manualPaymentSocketUser(socket);
+    if (user && isStaffRole(user.role)) socket.join(manualPaymentAdminRoom);
+  });
+  socket.on("manual-payments:subscribe-organizer-events", async (payload = {}) => {
+    const user = await manualPaymentSocketUser(socket);
+    if (!user || !isOrganizerRole(user.role) || !Array.isArray(payload.eventIds)) return;
+    const eventIds = [...new Set(payload.eventIds.filter((eventId) => typeof eventId === "string").slice(0, 100))];
+    if (!eventIds.length) return;
+    try {
+      const events = await prisma.event.findMany({
+        where: { id: { in: eventIds }, organizerId: user.id },
+        select: { id: true }
+      });
+      events.forEach((event) => socket.join(`manual-payment-organizer:${event.id}`));
+    } catch (error) {
+      console.error("Could not subscribe organizer to manual payment updates:", error.message);
+    }
+  });
   socket.on("voting:subscribe", async (payload = {}) => {
     if (typeof payload.eventId !== "string" || !payload.eventId.trim()) return;
     try {
@@ -272,6 +319,13 @@ const publicCheckoutLimiter = rateLimit({
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: { error: "Terlalu banyak percobaan checkout. Silakan coba lagi dalam 15 menit." }
+});
+const manualPaymentSubmissionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Terlalu banyak unggahan bukti QRIS Manual. Silakan coba lagi beberapa saat." }
 });
 const publicVotingLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -2833,6 +2887,29 @@ function sanitizePublicSupportMessage(message) {
     .slice(0, 280);
 }
 
+function manualPaymentSupportMessage(metadata) {
+  return String(metadata?.supportMessage || "")
+    .replace(/data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+/gi, "[gambar disembunyikan]")
+    .replace(/[A-Za-z0-9+/]{1024,}={0,2}/g, "[gambar disembunyikan]")
+    .slice(0, 500);
+}
+
+function manualPaymentInlineProof(metadata) {
+  const entry = Object.entries(metadata || {}).find(([key, value]) => (
+    /proof|image/i.test(key)
+    && typeof value === "string"
+    && (value.startsWith("data:image/") || (value.length >= 1024 && /^[A-Za-z0-9+/]+={0,2}$/.test(value)))
+  ));
+  if (!entry) return "";
+  const [, value] = entry;
+  if (value.startsWith("data:image/")) return value;
+  if (value.length < 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return "";
+  const mimeType = ["image/jpeg", "image/png", "image/webp"].includes(metadata.proofMimeType)
+    ? metadata.proofMimeType
+    : "image/jpeg";
+  return `data:${mimeType};base64,${value}`;
+}
+
 function getPublicVoteSupportMessage(supportMessage) {
   if (typeof supportMessage !== "string") return "";
   if (supportMessage.startsWith("QRIS_MANUAL:")) {
@@ -5097,8 +5174,15 @@ app.post("/api/payments/ticket", publicCheckoutLimiter, asyncRoute((req, res) =>
 app.post("/api/payments/vote", publicVotingLimiter, publicCheckoutLimiter, asyncRoute((req, res) => createPayment(req, res, "VOTE")));
 app.post("/api/payments/merch", requireAuth, asyncRoute((req, res) => createPayment(req, res, "MERCH")));
 
+const manualPaymentStagingPath = path.join(privateUploadPath, "manual-payment-staging");
 const manualVoteProofUpload = multer({
-  storage: multer.memoryStorage(),
+  storage: multer.diskStorage({
+    destination: (req, file, callback) => {
+      fs.mkdir(manualPaymentStagingPath, { recursive: true })
+        .then(() => callback(null, manualPaymentStagingPath), callback);
+    },
+    filename: (req, file, callback) => callback(null, crypto.randomUUID())
+  }),
   limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 10, parts: 11 },
   fileFilter: (req, file, callback) => {
     const allowed = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype);
@@ -5111,14 +5195,39 @@ function parseManualVoteProof(req, res, next) {
     return next(apiError(413, "Ukuran permintaan bukti pembayaran maksimal 6 MB."));
   }
   manualVoteProofUpload.single("proof")(req, res, (error) => {
-    if (!error) return next();
+    if (!error) {
+      if (req.file?.path) {
+        let cleaned = false;
+        const cleanupStagingFile = () => {
+          if (cleaned) return;
+          cleaned = true;
+          void fs.rm(req.file.path, { force: true }).catch((cleanupError) => {
+            console.error("Could not remove a staged manual payment proof:", cleanupError.message);
+          });
+        };
+        res.once("finish", cleanupStagingFile);
+        res.once("close", cleanupStagingFile);
+      }
+      return next();
+    }
     if (error.status) return next(error);
     if (error.code === "LIMIT_FILE_SIZE") return next(apiError(413, "Bukti pembayaran maksimal 5 MB."));
     return next(apiError(400, "Formulir bukti pembayaran tidak valid."));
   });
 }
 
-app.post("/api/payments/vote/manual", publicVotingLimiter, publicCheckoutLimiter, parseManualVoteProof, asyncRoute(async (req, res) => {
+async function validManualPaymentProof(file) {
+  const handle = await fs.open(file.path, "r");
+  try {
+    const header = Buffer.alloc(12);
+    const { bytesRead } = await handle.read(header, 0, header.length, 0);
+    return file.size > 0 && validRegistrationFile(header.subarray(0, bytesRead), file.mimetype);
+  } finally {
+    await handle.close();
+  }
+}
+
+app.post("/api/payments/vote/manual", manualPaymentSubmissionLimiter, parseManualVoteProof, asyncRoute(async (req, res) => {
   const input = parse(z.object({
     eventId: z.string().trim().min(1),
     registrationId: z.string().trim().min(1),
@@ -5130,7 +5239,7 @@ app.post("/api/payments/vote/manual", publicVotingLimiter, publicCheckoutLimiter
   }), req.body);
   const proof = req.file;
   if (!proof) throw apiError(400, "Unggah bukti transaksi terlebih dahulu.");
-  if (!validRegistrationFile(proof.buffer, proof.mimetype)) {
+  if (!await validManualPaymentProof(proof)) {
     throw apiError(415, "Bukti transaksi tidak valid atau format gambar tidak sesuai.");
   }
   const buyerPhone = normalizeIndonesianCheckoutPhone(input.buyerPhone);
@@ -5188,8 +5297,8 @@ app.post("/api/payments/vote/manual", publicVotingLimiter, publicCheckoutLimiter
   const proofDirectory = path.join(privateUploadPath, "manual-vote-proofs");
   const proofPath = path.join(proofDirectory, proofKey);
   await fs.mkdir(proofDirectory, { recursive: true });
-  await fs.writeFile(proofPath, proof.buffer, { flag: "wx", mode: 0o600 });
   try {
+    await fs.rename(proof.path, proofPath);
     const payment = await prisma.payment.create({
       data: {
         orderId: `qris_manual_${crypto.randomUUID()}`,
@@ -5230,6 +5339,12 @@ app.post("/api/payments/vote/manual", publicVotingLimiter, publicCheckoutLimiter
         supportMessage: input.supportMessage
       }));
     }
+    io.to(manualPaymentAdminRoom).emit("manual-payment:created", {
+      id: payment.id,
+      paymentType: "VOTE",
+      status: payment.status,
+      createdAt: new Date().toISOString()
+    });
     res.status(201).json({ paymentId: payment.id, status: payment.status, amount: payment.amount });
   } catch (error) {
     await fs.rm(proofPath, { force: true }).catch((cleanupError) => {
@@ -5252,82 +5367,153 @@ app.get("/api/admin/voting/manual-payments", requireAuth, asyncRoute(async (req,
   if (!isStaff && !isOrganizerRole(req.user.role)) throw apiError(403, "Akses khusus Admin atau penyelenggara event.");
   if (!isStaff) throw apiError(403, "Verifikasi pembayaran E-Voting hanya dapat dilakukan Admin atau Tim Rekap.");
   const eventId = typeof req.query.eventId === "string" ? req.query.eventId : "";
+  const paymentType = ["VOTE", "TICKET", "ALL"].includes(req.query.type) ? req.query.type : "VOTE";
   const status = ["PENDING", "SETTLED", "CANCELLED", "ALL"].includes(req.query.status) ? req.query.status : "PENDING";
-  const payments = await prisma.payment.findMany({
-    where: {
-      type: "VOTE",
-      orderId: { startsWith: "qris_manual_" },
-      ...(eventId ? { eventId } : {}),
-      ...(status !== "ALL" ? { status } : { status: { in: ["PENDING", "SETTLED", "CANCELLED"] } }),
-      ...(!isStaff ? { event: { organizerId: req.user.id } } : {})
-    },
-    orderBy: { createdAt: "desc" },
-    take: 300,
-    include: {
-      event: { select: { id: true, name: true, organizerId: true } },
-      registration: { select: { id: true, teamName: true, participantName: true, user: { select: { institution: true } } } }
-    }
-  });
-  const registrationIds = [...new Set(payments.map((payment) => payment.registrationId).filter(Boolean))];
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const pageSize = Math.min(50, Math.max(1, Number.parseInt(req.query.pageSize, 10) || 20));
+  const manualOrderFilter = paymentType === "ALL"
+    ? { OR: [{ orderId: { startsWith: "qris_manual_" } }, { orderId: { startsWith: "qris_manual_ticket_" } }] }
+    : paymentType === "TICKET"
+      ? { orderId: { startsWith: "qris_manual_ticket_" } }
+      : {
+          orderId: { startsWith: "qris_manual_" },
+          NOT: { orderId: { startsWith: "qris_manual_ticket_" } }
+        };
+  const whereWithoutStatus = {
+    type: paymentType === "ALL" ? { in: ["VOTE", "TICKET"] } : paymentType,
+    ...manualOrderFilter,
+    ...(eventId ? { eventId } : {})
+  };
+  const where = {
+    ...whereWithoutStatus,
+    ...(status !== "ALL" ? { status } : { status: { in: ["PENDING", "SETTLED", "CANCELLED"] } })
+  };
+  const summaryWhere = { type: { in: ["VOTE", "TICKET"] }, ...(eventId ? { eventId } : {}), OR: [
+    { orderId: { startsWith: "qris_manual_" } },
+    { orderId: { startsWith: "qris_manual_ticket_" } }
+  ] };
+  const [payments, total, selectedCounts, overallCounts] = await Promise.all([
+    prisma.payment.findMany({
+      where,
+      orderBy: status === "PENDING" ? [{ createdAt: "asc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "desc" }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      select: {
+        id: true,
+        type: true,
+        orderId: true,
+        status: true,
+        amount: true,
+        quantity: true,
+        unitPrice: true,
+        eventId: true,
+        registrationId: true,
+        buyerName: true,
+        buyerPhone: true,
+        buyerEmail: true,
+        ticketCategory: true,
+        supportMessage: true,
+        createdAt: true,
+        settledAt: true,
+        event: { select: { id: true, name: true } },
+        registration: { select: { id: true, teamName: true, participantName: true, user: { select: { institution: true } } } }
+      }
+    }),
+    prisma.payment.count({ where }),
+    prisma.payment.groupBy({ by: ["status"], where: whereWithoutStatus, _count: { _all: true } }),
+    paymentType === "ALL"
+      ? Promise.resolve(null)
+      : prisma.payment.groupBy({ by: ["status"], where: summaryWhere, _count: { _all: true } })
+  ]);
+  const statusSummary = Object.fromEntries(selectedCounts.map((entry) => [entry.status, entry._count._all]));
+  const overallStatusSummary = Object.fromEntries((overallCounts || selectedCounts).map((entry) => [entry.status, entry._count._all]));
+  const registrationIds = [...new Set(payments.filter((payment) => payment.type === "VOTE").map((payment) => payment.registrationId).filter(Boolean))];
   const voteTotals = registrationIds.length ? await prisma.payment.groupBy({
     by: ["registrationId"],
     where: publicVoteWhere({ ...(eventId ? { eventId } : {}), registrationId: { in: registrationIds } }),
     _sum: { quantity: true }
   }) : [];
   const votesByRegistration = new Map(voteTotals.map((row) => [row.registrationId, row._sum.quantity || 0]));
-  res.json({ payments: payments.map((payment) => {
-    const metadata = parseManualVoteMetadata(payment.supportMessage);
-    if (!metadata?.proofKey) return null;
-    const requestedQuantity = metadata.requestedQuantity || payment.quantity;
-    const approvedQuantity = payment.status === "SETTLED" ? (metadata.approvedQuantity || payment.quantity) : 0;
-    const currentVotes = votesByRegistration.get(payment.registrationId) || 0;
-    const votesBefore = payment.status === "SETTLED"
-      ? Math.max(0, currentVotes - approvedQuantity)
-      : currentVotes;
-    return {
-      id: payment.id,
-      eventId: payment.eventId,
-      eventName: payment.event?.name || "Event",
-      registrationId: payment.registrationId,
-      teamName: payment.registration?.user?.institution || payment.registration?.teamName || payment.registration?.participantName || "Tim",
-      buyerName: payment.buyerName || "",
-      buyerPhone: payment.buyerPhone || "",
-      status: payment.status,
-      requestedQuantity,
-      requestedAmount: metadata.requestedAmount || payment.amount,
-      approvedQuantity,
-      approvedAmount: payment.status === "SETTLED" ? payment.amount : 0,
-      votesBefore,
-      votesAfterApproval: votesBefore + (payment.status === "SETTLED" ? approvedQuantity : 0),
-      proofUrl: `/api/admin/voting/manual-payments/${encodeURIComponent(payment.id)}/proof`,
-      supportMessage: metadata.supportMessage || "",
-      decisionStatus: metadata.decisionStatus || "",
-      decisionReason: metadata.decisionReason || "",
-      decisionAt: metadata.decisionAt || "",
-      decisionBy: metadata.decisionBy || "",
-      decisionWhatsAppUrl: metadata.decisionWhatsAppUrl || "",
-      autoWhatsAppStatus: metadata.autoWhatsAppStatus || "",
-      createdAt: payment.createdAt
-    };
-  }).filter(Boolean) });
+  res.json({
+    payments: payments.flatMap((payment) => {
+      const metadata = parseManualVoteMetadata(payment.supportMessage);
+      const expectedMode = payment.type === "VOTE" ? "QRIS_MANUAL" : "QRIS_MANUAL_TICKET";
+      if (metadata?.paymentMode !== expectedMode) return [];
+      const requestedQuantity = metadata.requestedQuantity || payment.quantity;
+      const approvedQuantity = payment.status === "SETTLED" ? (metadata.approvedQuantity || payment.quantity) : 0;
+      const currentVotes = votesByRegistration.get(payment.registrationId) || 0;
+      const votesBefore = payment.status === "SETTLED"
+        ? Math.max(0, currentVotes - approvedQuantity)
+        : currentVotes;
+      const hasInlineProof = Boolean(manualPaymentInlineProof(metadata));
+      return [{
+        id: payment.id,
+        paymentType: payment.type,
+        eventId: payment.eventId,
+        eventName: payment.event?.name || "Event",
+        registrationId: payment.registrationId,
+        teamName: payment.registration?.user?.institution || payment.registration?.teamName || payment.registration?.participantName || "Tim",
+        categoryName: metadata.categoryName || payment.ticketCategory || "",
+        buyerName: payment.buyerName || "",
+        buyerPhone: payment.buyerPhone || "",
+        buyerEmail: payment.buyerEmail || "",
+        status: payment.status,
+        requestedQuantity,
+        requestedAmount: metadata.requestedAmount || payment.amount,
+        approvedQuantity,
+        approvedAmount: payment.status === "SETTLED" ? payment.amount : 0,
+        votesBefore,
+        votesAfterApproval: votesBefore + (payment.status === "SETTLED" ? approvedQuantity : 0),
+        hasProof: Boolean((metadata.proofKey || hasInlineProof) && !metadata.proofPurgedAt),
+        proofPurgedAt: metadata.proofPurgedAt || "",
+        proofUrl: payment.type === "VOTE"
+          ? `/api/admin/voting/manual-payments/${encodeURIComponent(payment.id)}/proof`
+          : `/api/admin/ticketing/manual-payments/${encodeURIComponent(payment.id)}/proof`,
+        supportMessage: manualPaymentSupportMessage(metadata),
+        decisionStatus: metadata.decisionStatus || "",
+        decisionReason: metadata.decisionReason || "",
+        decisionAt: metadata.decisionAt || metadata.approvedAt || metadata.rejectedAt || "",
+        decisionBy: metadata.decisionBy || metadata.approvedBy || metadata.rejectedBy || "",
+        decisionWhatsAppUrl: metadata.decisionWhatsAppUrl || "",
+        autoWhatsAppStatus: metadata.autoWhatsAppStatus || "",
+        createdAt: payment.createdAt
+      }];
+    }),
+    statusSummary: {
+      pending: statusSummary.PENDING || 0,
+      approved: statusSummary.SETTLED || 0,
+      rejected: statusSummary.CANCELLED || 0
+    },
+    overallStatusSummary: {
+      pending: overallStatusSummary.PENDING || 0,
+      approved: overallStatusSummary.SETTLED || 0,
+      rejected: overallStatusSummary.CANCELLED || 0
+    },
+    pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) }
+  });
 }));
 
 app.get("/api/admin/voting/manual-payments/:id/proof", requireAuth, asyncRoute(async (req, res) => {
   const payment = await prisma.payment.findFirst({
-    where: { id: req.params.id, type: "VOTE", orderId: { startsWith: "qris_manual_" } },
-    include: { event: { select: { id: true, organizerId: true } } }
+    where: { id: req.params.id, type: "VOTE", orderId: { startsWith: "qris_manual_" }, NOT: { orderId: { startsWith: "qris_manual_ticket_" } } },
+    select: { id: true, eventId: true, supportMessage: true, event: { select: { id: true, organizerId: true } } }
   });
   if (!payment?.eventId || !payment.event) throw apiError(404, "Bukti transaksi tidak ditemukan.");
   await requireManualVotingPaymentActor(req, payment.eventId, "VOTE");
   const metadata = parseManualVoteMetadata(payment.supportMessage);
+  if (metadata?.proofPurgedAt) throw apiError(404, "Bukti transaksi telah dihapus sesuai retensi.");
   const proofKey = metadata?.proofKey;
   if (typeof proofKey !== "string" || !/^[a-f0-9-]+\.(jpg|png|webp)$/i.test(proofKey)) {
+    const inlineProof = manualPaymentInlineProof(metadata);
+    if (inlineProof) return sendInlineImage(res, inlineProof, "private, no-store");
     throw apiError(404, "Bukti transaksi tidak ditemukan.");
   }
   const mimeType = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[path.extname(proofKey).slice(1).toLowerCase()];
-  const proofPath = path.resolve(privateUploadPath, "manual-vote-proofs", proofKey);
+  const proofDirectory = path.resolve(privateUploadPath, "manual-vote-proofs");
+  const proofPath = path.resolve(proofDirectory, proofKey);
+  if (!proofPath.startsWith(`${proofDirectory}${path.sep}`)) throw apiError(404, "Bukti transaksi tidak ditemukan.");
   res.type(mimeType);
-  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.sendFile(proofPath, (error) => {
     if (error && !res.headersSent) res.status(error.code === "ENOENT" ? 404 : 500).json({ error: error.code === "ENOENT" ? "Bukti transaksi tidak ditemukan." : "Bukti transaksi tidak dapat dibuka." });
@@ -5544,7 +5730,7 @@ app.post("/api/admin/voting/manual-payments/:id/reject", requireAuth, asyncRoute
   });
 }));
 
-app.post("/api/payments/ticket/manual", publicCheckoutLimiter, parseManualVoteProof, asyncRoute(async (req, res) => {
+app.post("/api/payments/ticket/manual", manualPaymentSubmissionLimiter, parseManualVoteProof, asyncRoute(async (req, res) => {
   const input = parse(z.object({
     eventId: z.string().trim().min(1),
     registrationId: z.string().trim().min(1),
@@ -5559,7 +5745,7 @@ app.post("/api/payments/ticket/manual", publicCheckoutLimiter, parseManualVotePr
   }), req.body);
   const proof = req.file;
   if (!proof) throw apiError(400, "Unggah bukti transaksi terlebih dahulu.");
-  if (!validRegistrationFile(proof.buffer, proof.mimetype)) {
+  if (!await validManualPaymentProof(proof)) {
     throw apiError(415, "Bukti transaksi tidak valid atau format gambar tidak sesuai.");
   }
   const buyerPhone = input.buyerPhone ? normalizeIndonesianCheckoutPhone(input.buyerPhone) : "";
@@ -5584,8 +5770,8 @@ app.post("/api/payments/ticket/manual", publicCheckoutLimiter, parseManualVotePr
   const proofPath = path.join(proofDirectory, proofKey);
   await fs.mkdir(proofDirectory, { recursive: true });
   let notificationCategoryName = "";
-  await fs.writeFile(proofPath, proof.buffer, { flag: "wx", mode: 0o600 });
   try {
+    await fs.rename(proof.path, proofPath);
     const payment = await prisma.$transaction(async (tx) => {
       const currentEvent = await tx.event.findUnique({
         where: { id: event.id },
@@ -5705,6 +5891,19 @@ app.post("/api/payments/ticket/manual", publicCheckoutLimiter, parseManualVotePr
         amount: payment.amount
       }));
     }
+    const createdAt = new Date().toISOString();
+    io.to(manualPaymentAdminRoom).emit("manual-payment:created", {
+      id: payment.id,
+      paymentType: "TICKET",
+      status: payment.status,
+      createdAt
+    });
+    io.to(`manual-payment-organizer:${event.id}`).emit("manual-payment:created", {
+      id: payment.id,
+      paymentType: "TICKET",
+      status: payment.status,
+      createdAt
+    });
     res.status(201).json({
       paymentId: payment.id,
       receiptToken: createTicketReceiptToken(payment.id, jwtSecret),
@@ -5725,26 +5924,42 @@ app.get("/api/admin/ticketing/manual-payments", requireAuth, asyncRoute(async (r
   if (!isStaff && !isOrganizerRole(req.user.role)) throw apiError(403, "Akses khusus Admin atau penyelenggara event.");
   const eventId = typeof req.query.eventId === "string" ? req.query.eventId : "";
   const status = ["PENDING", "SETTLED", "CANCELLED", "ALL"].includes(req.query.status) ? req.query.status : "PENDING";
-  const payments = await prisma.payment.findMany({
-    where: {
-      type: "TICKET",
-      orderId: { startsWith: "qris_manual_ticket_" },
-      ...(eventId ? { eventId } : {}),
-      ...(status !== "ALL" ? { status } : { status: { in: ["PENDING", "SETTLED", "CANCELLED"] } }),
-      ...(!isStaff ? { event: { organizerId: req.user.id } } : {})
-    },
-    orderBy: { createdAt: "desc" },
-    take: 300,
-    include: {
-      event: { select: { id: true, name: true, organizerId: true } },
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const pageSize = Math.min(50, Math.max(1, Number.parseInt(req.query.pageSize, 10) || 20));
+  const whereWithoutStatus = {
+    type: "TICKET",
+    orderId: { startsWith: "qris_manual_ticket_" },
+    ...(eventId ? { eventId } : {}),
+    ...(!isStaff ? { event: { organizerId: req.user.id } } : {})
+  };
+  const where = {
+    ...whereWithoutStatus,
+    ...(status !== "ALL" ? { status } : { status: { in: ["PENDING", "SETTLED", "CANCELLED"] } })
+  };
+  const [payments, total, statusCounts] = await Promise.all([
+    prisma.payment.findMany({
+    where,
+    orderBy: status === "PENDING" ? [{ createdAt: "asc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * pageSize,
+    take: pageSize,
+    select: {
+      id: true, type: true, status: true, amount: true, quantity: true, eventId: true,
+      registrationId: true, buyerName: true, buyerPhone: true, buyerEmail: true,
+      ticketCategory: true, supportMessage: true, createdAt: true,
+      event: { select: { id: true, name: true } },
       registration: { select: { teamName: true, participantName: true, user: { select: { institution: true } } } }
     }
-  });
+    }),
+    prisma.payment.count({ where }),
+    prisma.payment.groupBy({ by: ["status"], where: whereWithoutStatus, _count: { _all: true } })
+  ]);
+  const counts = Object.fromEntries(statusCounts.map((entry) => [entry.status, entry._count._all]));
   res.json({ payments: payments.map((payment) => {
     const metadata = parseManualVoteMetadata(payment.supportMessage);
-    if (metadata?.paymentMode !== "QRIS_MANUAL_TICKET" || !metadata.proofKey) return null;
+    if (metadata?.paymentMode !== "QRIS_MANUAL_TICKET") return null;
     return {
       id: payment.id,
+      paymentType: "TICKET",
       eventId: payment.eventId,
       eventName: payment.event?.name || "Event",
       categoryName: metadata.categoryName || payment.ticketCategory || "Tiket",
@@ -5756,29 +5971,44 @@ app.get("/api/admin/ticketing/manual-payments", requireAuth, asyncRoute(async (r
       requestedQuantity: metadata.requestedQuantity || payment.quantity,
       requestedAmount: metadata.requestedAmount || payment.amount,
       approvedQuantity: payment.status === "SETTLED" ? payment.quantity : 0,
+      hasProof: Boolean((metadata.proofKey || manualPaymentInlineProof(metadata)) && !metadata.proofPurgedAt),
+      proofPurgedAt: metadata.proofPurgedAt || "",
       proofUrl: `/api/admin/ticketing/manual-payments/${encodeURIComponent(payment.id)}/proof`,
-      supportMessage: metadata.supportMessage || "",
+      supportMessage: manualPaymentSupportMessage(metadata),
       createdAt: payment.createdAt
     };
-  }).filter(Boolean) });
+  }).filter(Boolean), statusSummary: {
+    pending: counts.PENDING || 0,
+    approved: counts.SETTLED || 0,
+    rejected: counts.CANCELLED || 0
+  }, overallStatusSummary: {
+    pending: counts.PENDING || 0,
+    approved: counts.SETTLED || 0,
+    rejected: counts.CANCELLED || 0
+  }, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
 }));
 
 app.get("/api/admin/ticketing/manual-payments/:id/proof", requireAuth, asyncRoute(async (req, res) => {
   const payment = await prisma.payment.findFirst({
     where: { id: req.params.id, type: "TICKET", orderId: { startsWith: "qris_manual_ticket_" } },
-    include: { event: { select: { id: true, organizerId: true } } }
+    select: { id: true, eventId: true, supportMessage: true, event: { select: { id: true, organizerId: true } } }
   });
   if (!payment?.eventId || !payment.event) throw apiError(404, "Bukti transaksi tidak ditemukan.");
   await requireManualVotingPaymentActor(req, payment.eventId);
   const metadata = parseManualVoteMetadata(payment.supportMessage);
+  if (metadata?.proofPurgedAt) throw apiError(404, "Bukti transaksi telah dihapus sesuai retensi.");
   const proofKey = metadata?.paymentMode === "QRIS_MANUAL_TICKET" ? metadata.proofKey : null;
   if (typeof proofKey !== "string" || !/^[a-f0-9-]+\.(jpg|png|webp)$/i.test(proofKey)) {
+    const inlineProof = manualPaymentInlineProof(metadata);
+    if (inlineProof) return sendInlineImage(res, inlineProof, "private, no-store");
     throw apiError(404, "Bukti transaksi tidak ditemukan.");
   }
   const mimeType = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[path.extname(proofKey).slice(1).toLowerCase()];
-  const proofPath = path.resolve(privateUploadPath, "manual-ticket-proofs", proofKey);
+  const proofDirectory = path.resolve(privateUploadPath, "manual-ticket-proofs");
+  const proofPath = path.resolve(proofDirectory, proofKey);
+  if (!proofPath.startsWith(`${proofDirectory}${path.sep}`)) throw apiError(404, "Bukti transaksi tidak ditemukan.");
   res.type(mimeType);
-  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.sendFile(proofPath, (error) => {
     if (error && !res.headersSent) res.status(error.code === "ENOENT" ? 404 : 500).json({ error: error.code === "ENOENT" ? "Bukti transaksi tidak ditemukan." : "Bukti transaksi tidak dapat dibuka." });
@@ -10323,6 +10553,33 @@ const voiceNoteCleanupTimer = setInterval(() => {
 }, 24 * 60 * 60 * 1000);
 voiceNoteCleanupTimer.unref();
 
+let manualPaymentProofCleanupRunning = false;
+async function runManualPaymentProofCleanup(label) {
+  if (manualPaymentProofCleanupRunning) return;
+  manualPaymentProofCleanupRunning = true;
+  try {
+    const summary = await cleanupExpiredManualPaymentProofs({
+      prisma,
+      directories: {
+        vote: path.join(privateUploadPath, "manual-vote-proofs"),
+        ticket: path.join(privateUploadPath, "manual-ticket-proofs")
+      }
+    });
+    console.log(
+      `${label} manual payment proof cleanup: ${summary.files} files, ${summary.inlineProofs} inline proofs, approximately ${summary.bytesFreed} bytes freed (${summary.scanned} transactions scanned).`
+    );
+  } catch (error) {
+    console.error(`${label} manual payment proof cleanup failed:`, error);
+  } finally {
+    manualPaymentProofCleanupRunning = false;
+  }
+}
+
+const manualPaymentProofCleanupTimer = setInterval(() => {
+  void runManualPaymentProofCleanup("Scheduled");
+}, 24 * 60 * 60 * 1000);
+manualPaymentProofCleanupTimer.unref();
+
 async function runVoiceNoteCleanup(label) {
   const retryDelays = [2000, 5000];
   for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
@@ -10344,11 +10601,13 @@ async function runVoiceNoteCleanup(label) {
 server.listen(port, () => {
   console.log(`Rekap Baris listening on port ${port}`);
   setTimeout(() => { void runVoiceNoteCleanup("Initial"); }, 1000);
+  setTimeout(() => { void runManualPaymentProofCleanup("Initial"); }, 5000);
 });
 
 async function shutdown(signal) {
   console.log(`${signal} received; shutting down.`);
   clearInterval(voiceNoteCleanupTimer);
+  clearInterval(manualPaymentProofCleanupTimer);
   io.close(async () => {
     await prisma.$disconnect();
     process.exit(0);

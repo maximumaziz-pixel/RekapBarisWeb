@@ -234,10 +234,11 @@ test("mobile judge score cards use configured score colors and keep selected out
 
 test("organizer payment verification only queries tickets and hides vote filters", () => {
   const verification = read("src/components/ManualPaymentVerificationCard.jsx");
-  assert.match(verification, /organizerMode \? \["TICKET"\]/);
+  assert.match(verification, /organizerMode \? "TICKET" : type/);
+  assert.match(verification, /const endpoint = organizerMode \? "ticketing" : "voting"/);
   assert.match(verification, /\{!organizerMode && <label>Jenis transaksi/);
   assert.match(verification, /organizerMode \? "Verifikasi Tiket" : "Verifikasi Vote & Tiket"/);
-  assert.match(read("src/AppShared.jsx"), /<ManualPaymentVerificationCard onRequest=\{api\} organizerMode \/>/);
+  assert.match(read("src/AppShared.jsx"), /<ManualPaymentVerificationCard onRequest=\{api\} organizerMode events=\{data\.events\} \/>/);
 });
 
 test("R4 juri-spin animation has a keyframe definition", () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { Award, CalendarDays, CheckCircle2, ChevronRight, MapPin, Minus, Plus, School, Search, Ticket, Users, X } from 'lucide-react';
 import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi } from '../utils/publicCheckout.js';
@@ -36,6 +36,7 @@ export default function TicketingPage() {
   const [buyerPhone, setBuyerPhone] = useState('');
   const [proofFile, setProofFile] = useState(null);
   const [manualPaymentSubmitted, setManualPaymentSubmitted] = useState(false);
+  const manualPaymentSubmitLock = useRef(false);
   const [manualPaymentReceipt, setManualPaymentReceipt] = useState(null);
   const [isQrisPreviewOpen, setIsQrisPreviewOpen] = useState(false);
   const [ticketReceipt, setTicketReceipt] = useState([]);
@@ -169,6 +170,7 @@ export default function TicketingPage() {
 
   async function checkout(event) {
     event.preventDefault();
+    if (usesManualQris && manualPaymentSubmitLock.current) return;
     setError('');
     setPaymentMessage('');
     if (eventDetail?.isCompleted || eventDetail?.status === 'COMPLETED' || eventDetail?.ticketingEnabled !== true || eventDetail?.ticketingFeatureEnabled === false) {
@@ -207,6 +209,7 @@ export default function TicketingPage() {
       setError('Pilih peserta dan tingkatan yang ingin ditonton.');
       return;
     }
+    if (usesManualQris) manualPaymentSubmitLock.current = true;
     setProcessing(true);
     try {
       if (usesManualQris) {
@@ -257,6 +260,7 @@ export default function TicketingPage() {
     } catch (requestError) {
       setError(requestError.message);
     } finally {
+      manualPaymentSubmitLock.current = false;
       setProcessing(false);
     }
   }

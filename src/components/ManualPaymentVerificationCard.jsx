@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { io } from "socket.io-client";
 import { Check, Eye, Pencil, X } from "lucide-react";
 import IconButton from "./IconButton.jsx";
 
@@ -10,7 +11,7 @@ const formatPrice = (amount) => new Intl.NumberFormat("id-ID", {
 
 const paymentQuantityLabel = (payment) => payment.paymentType === "VOTE" ? "vote" : "tiket";
 
-export default function ManualPaymentVerificationCard({ onRequest, organizerMode = false }) {
+export default function ManualPaymentVerificationCard({ onRequest, organizerMode = false, events = [], onPendingCount }) {
   const [status, setStatus] = useState("PENDING");
   const [type, setType] = useState(organizerMode ? "TICKET" : "ALL");
   const [payments, setPayments] = useState([]);
@@ -26,31 +27,67 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
   const [adjustingPaymentId, setAdjustingPaymentId] = useState("");
   const [adjustedQuantity, setAdjustedQuantity] = useState("");
   const [proofExpanded, setProofExpanded] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 0 });
+  const [statusSummary, setStatusSummary] = useState({ pending: 0, approved: 0, rejected: 0 });
+  const refreshTimer = useRef(null);
+
+  const loadPayments = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
+    setError("");
+    try {
+      const endpoint = organizerMode ? "ticketing" : "voting";
+      const paymentType = organizerMode ? "TICKET" : type;
+      const result = await onRequest(
+        `/admin/${endpoint}/manual-payments?type=${encodeURIComponent(paymentType)}&status=${encodeURIComponent(status)}&page=${page}&pageSize=20`
+      );
+      const rows = result.payments || [];
+      setPayments(rows.map((payment) => ({ ...payment, paymentType: payment.paymentType || paymentType })));
+      setPagination(result.pagination || { page: 1, total: rows.length, totalPages: rows.length ? 1 : 0 });
+      setStatusSummary(result.statusSummary || { pending: 0, approved: 0, rejected: 0 });
+      onPendingCount?.(result.overallStatusSummary?.pending ?? result.statusSummary?.pending ?? 0);
+      return rows;
+    } catch (loadError) {
+      setError(loadError.message);
+      return [];
+    } finally {
+      if (showLoading) setLoading(false);
+    }
+  }, [onRequest, onPendingCount, organizerMode, page, status, type]);
 
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError("");
-    const types = organizerMode ? ["TICKET"] : type === "ALL" ? ["VOTE", "TICKET"] : [type];
-    Promise.all(types.map(async (paymentType) => {
-      const endpoint = paymentType === "VOTE" ? "voting" : "ticketing";
-      const { payments: rows = [] } = await onRequest(
-        `/admin/${endpoint}/manual-payments?status=${encodeURIComponent(status)}`
-      );
-      return rows.map((payment) => ({ ...payment, paymentType }));
-    })).then((groups) => {
-      if (active) {
-        setPayments(groups.flat().sort((left, right) => (
-          new Date(right.createdAt || 0).getTime() - new Date(left.createdAt || 0).getTime()
-        )));
+    void loadPayments();
+  }, [loadPayments]);
+
+  useEffect(() => {
+    const socket = io();
+    const subscribe = () => {
+      if (organizerMode) {
+        socket.emit("manual-payments:subscribe-organizer-events", {
+          eventIds: events.map((event) => event.id).filter(Boolean)
+        });
+      } else {
+        socket.emit("manual-payments:subscribe");
       }
-    }).catch((loadError) => {
-      if (active) setError(loadError.message);
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
-  }, [onRequest, organizerMode, status, type]);
+    };
+    socket.on("connect", subscribe);
+    const refreshFromSocket = (payment) => {
+      if (organizerMode && payment.paymentType !== "TICKET") return;
+      if (!organizerMode && type !== "ALL" && payment.paymentType !== type) return;
+      if (refreshTimer.current) return;
+      refreshTimer.current = window.setTimeout(() => {
+        refreshTimer.current = null;
+        void loadPayments(false);
+      }, 400);
+    };
+    socket.on("manual-payment:created", refreshFromSocket);
+    return () => {
+      socket.off("manual-payment:created", refreshFromSocket);
+      socket.disconnect();
+      if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
+      refreshTimer.current = null;
+    };
+  }, [events, loadPayments, organizerMode, type]);
 
   const moderate = async (payment, action, { quantity, decision, reason } = {}) => {
     setBusy(true);
@@ -97,9 +134,7 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
       setDecisionReason("");
       setDecisionQuantity("");
       setAdjustingPaymentId("");
-      const { payments: refreshed = [] } = await onRequest(
-        `/admin/${endpoint}/manual-payments?status=${encodeURIComponent(status)}`
-      );
+      const refreshed = await loadPayments(false);
       if (payment.paymentType === "VOTE" && result.whatsappUrl) {
         const refreshedDecision = refreshed.find((item) => item.id === payment.id);
         if (refreshedDecision?.autoWhatsAppStatus) {
@@ -108,11 +143,6 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
             : current);
         }
       }
-      setPayments((current) => {
-        const others = current.filter((item) => item.paymentType !== payment.paymentType);
-        return [...others, ...refreshed.map((item) => ({ ...item, paymentType: payment.paymentType }))]
-          .sort((left, right) => new Date(right.createdAt || 0).getTime() - new Date(left.createdAt || 0).getTime());
-      });
     } catch (actionError) {
       setError(actionError.message);
     } finally {
@@ -150,24 +180,26 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
     <header className="dashboard-config-heading">
       <span className="dashboard-config-icon"><Check size={19} /></span>
       <div><span className="eyebrow">KONFIRMASI QRIS MANUAL</span><h2>{organizerMode ? "Verifikasi Tiket" : "Verifikasi Vote & Tiket"}</h2><p>ACC transaksi hanya setelah mencocokkan bukti dan mutasi pembayaran.</p></div>
+      <span className="manual-pending-count" aria-label={`${statusSummary.pending} transaksi menunggu`}>{statusSummary.pending} Menunggu</span>
     </header>
     <div className="manual-verification-filters">
       {!organizerMode && <label>Jenis transaksi
-        <select value={type} onChange={(event) => setType(event.target.value)}>
+        <select value={type} onChange={(event) => { setPage(1); setType(event.target.value); }}>
           <option value="ALL">Semua</option>
           <option value="VOTE">E-Voting</option>
           <option value="TICKET">E-Ticketing</option>
         </select>
       </label>}
       <label>Status
-        <select value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="PENDING">Menunggu</option>
-          <option value="SETTLED">Disetujui</option>
-          <option value="CANCELLED">Ditolak / Dianulir</option>
+        <select value={status} onChange={(event) => { setPage(1); setStatus(event.target.value); }}>
+          <option value="PENDING">Menunggu ({statusSummary.pending})</option>
+          <option value="SETTLED">Disetujui ({statusSummary.approved})</option>
+          <option value="CANCELLED">Ditolak ({statusSummary.rejected})</option>
           <option value="ALL">Semua</option>
         </select>
       </label>
     </div>
+    <p className="manual-verification-counts">{statusSummary.pending} menunggu · {statusSummary.approved} disetujui · {statusSummary.rejected} ditolak</p>
     {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
     {notice && <div className="form-alert" role="status">{notice}</div>}
     {decisionResult && <div className="manual-vote-decision-result" role="status">
@@ -187,6 +219,7 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
             <span>{payment.eventName}{payment.categoryName ? ` · ${payment.categoryName}` : ""}</span>
             <small>{payment.paymentType === "VOTE" ? "E-Voting" : "E-Ticketing"} · {payment.buyerName} · {payment.buyerPhone || payment.buyerEmail || "Kontak tidak tersedia"}</small>
             <small>{payment.requestedQuantity} {quantityLabel} · {formatPrice(payment.requestedAmount)}</small>
+            <small>Masuk {new Date(payment.createdAt).toLocaleString("id-ID")}</small>
             <span className={`manual-voting-status is-${payment.status.toLowerCase()}`}>
               {payment.status === "PENDING" ? "Menunggu Verifikasi" : payment.status === "SETTLED" && payment.decisionStatus === "PARTIAL" ? `Disetujui Sebagian · ${payment.approvedQuantity}/${payment.requestedQuantity}` : payment.status === "SETTLED" ? "Disetujui" : payment.decisionStatus === "REJECTED" ? "Ditolak" : "Ditolak / Dianulir"}
             </span>
@@ -234,17 +267,29 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
           </div>
         </article>;
       })}</div> : <p className="empty-inline">Tidak ada transaksi QRIS Manual pada filter ini.</p>}
+    {!loading && pagination.totalPages > 1 && <nav className="manual-verification-pagination" aria-label="Halaman transaksi">
+      <button type="button" disabled={page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Sebelumnya</button>
+      <span>Halaman {pagination.page} / {pagination.totalPages} · {pagination.total} transaksi</span>
+      <button type="button" disabled={page >= pagination.totalPages} onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))}>Berikutnya</button>
+    </nav>}
     {selectedPayment && <div className="manual-voting-proof-overlay" role="presentation" onClick={() => setSelectedPayment(null)}>
       <section className="manual-verification-detail" role="dialog" aria-modal="true" aria-label="Detail transaksi QRIS Manual" onClick={(event) => event.stopPropagation()}>
         <button type="button" aria-label="Tutup detail transaksi" onClick={() => setSelectedPayment(null)}><X size={20} /></button>
         <h3>{selectedPayment.paymentType === "VOTE" ? "Detail E-Voting" : "Detail E-Ticketing"}</h3>
-        <img
-          className={proofExpanded ? "is-expanded" : ""}
-          src={selectedPayment.proofUrl}
-          alt={`Bukti transfer ${selectedPayment.buyerName}`}
-          onClick={() => setProofExpanded((expanded) => !expanded)}
-        />
-        <small>Klik bukti untuk memperbesar atau mengecilkan.</small>
+        {selectedPayment.hasProof ? <>
+          <img
+            className={proofExpanded ? "is-expanded" : ""}
+            src={selectedPayment.proofUrl}
+            alt={`Bukti transfer ${selectedPayment.buyerName}`}
+            loading="lazy"
+            onClick={() => setProofExpanded((expanded) => !expanded)}
+          />
+          <small>Klik bukti untuk memperbesar atau mengecilkan.</small>
+        </> : <p className="manual-proof-unavailable">
+          {selectedPayment.proofPurgedAt
+            ? "Bukti transfer telah dihapus otomatis (retensi 30 hari)"
+            : "Bukti transfer tidak tersedia."}
+        </p>}
         <dl>
           <div><dt>Event</dt><dd>{selectedPayment.eventName}</dd></div>
           <div><dt>Tim / Sekolah</dt><dd>{selectedPayment.teamName}</dd></div>
