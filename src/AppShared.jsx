@@ -72,7 +72,7 @@ const PrivacyPage = lazy(() => import("./views/PrivacyPage.jsx"));
 const RefundPolicyPage = lazy(() => import("./views/RefundPolicyPage.jsx"));
 
 const navigation = [
-  { id: "home", tab: "home", label: "Home", mobileLabel: "Home", icon: House },
+  { id: "home", tab: "home", label: "Beranda", mobileLabel: "Beranda", icon: House },
   { id: "event", tab: "events", label: "Event", mobileLabel: "Event", icon: CalendarDays },
   { id: "result", tab: "results", label: "Result", mobileLabel: "Result", icon: Trophy },
   { id: "e-voting", tab: "voting", label: "E-Voting", mobileLabel: "E-Voting", icon: Vote },
@@ -253,7 +253,7 @@ function App() {
     };
   }, [activeTab]);
 
-  const sectionHref = (id) => `${activeTab === "home" ? "" : "/"}#${id}`;
+  const sectionHref = (id) => id === "e-voting" ? "/e-voting" : `${activeTab === "home" ? "" : "/"}#${id}`;
   const onNavigationClick = (id) => {
     setActiveNavSection(id);
   };

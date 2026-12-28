@@ -61,11 +61,14 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
   const [pageError, setPageError] = useState('');
   const [paymentMessage, setPaymentMessage] = useState('');
   const [currentTime, setCurrentTime] = useState(Date.now());
-  const [copiedParticipantId, setCopiedParticipantId] = useState('');
+  const [shareToast, setShareToast] = useState('');
+  const [highlightedParticipantId, setHighlightedParticipantId] = useState('');
   const spokenVoteIds = useRef(new Set());
   const processedRealtimeVoteIds = useRef(new Set());
   const processedReversedVoteIds = useRef(new Set());
   const ownVoteIds = useRef(new Set());
+  const participantCardRefs = useRef(new Map());
+  const scrolledCandidateRef = useRef('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -191,6 +194,22 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
     }
   }, [activeTab, selectedTierId, votingTiers]);
 
+  useEffect(() => {
+    if (activeTab !== 'panggung' || !selectedTierId || !visibleParticipants.length) return;
+    const params = new URLSearchParams(window.location.search);
+    const candidateId = params.get('candidate') || params.get('team');
+    if (!candidateId || candidateId === scrolledCandidateRef.current) return;
+    const participant = visibleParticipants.find((item) => item.id === candidateId || item.teamName === candidateId);
+    if (!participant) return;
+    const card = participantCardRefs.current.get(participant.id);
+    if (!card) return;
+    scrolledCandidateRef.current = candidateId;
+    setHighlightedParticipantId(participant.id);
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const timeout = window.setTimeout(() => setHighlightedParticipantId(''), 2600);
+    return () => window.clearTimeout(timeout);
+  }, [activeTab, selectedTierId, visibleParticipants]);
+
   function selectEvent(eventId) {
     router.push(`/e-voting/${encodeURIComponent(eventId)}`, { scroll: true });
   }
@@ -205,27 +224,35 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
     router.push('/e-voting', { scroll: true });
   }
 
-  async function shareParticipant(participant) {
+  async function shareParticipant(event, participant) {
+    event.stopPropagation();
     const teamName = formatSchoolTeamName(participant);
     const url = new URL(`/e-voting/${encodeURIComponent(eventDetail.id)}/panggung`, window.location.origin);
     url.searchParams.set('tierId', participant.tierId);
-    url.searchParams.set('participantId', participant.id);
+    url.searchParams.set('candidate', participant.id);
+    const copyLink = async () => {
+      await navigator.clipboard.writeText(url.toString());
+      setShareToast('Link tim disalin');
+      window.setTimeout(() => setShareToast(''), 2400);
+    };
     try {
       if (navigator.share) {
-        await navigator.share({ title: `Dukung ${teamName}`, text: `Berikan dukungan untuk ${teamName} di ${eventDetail.name}.`, url: url.toString() });
+        await navigator.share({
+          title: `Dukung ${teamName} di E-Voting ${eventDetail.name} — RekapBaris!`,
+          text: `Dukung ${teamName} di E-Voting ${eventDetail.name} — RekapBaris!`,
+          url: url.toString()
+        });
       } else {
-        await navigator.clipboard.writeText(url.toString());
-        setCopiedParticipantId(participant.id);
-        window.setTimeout(() => setCopiedParticipantId(''), 2200);
+        await copyLink();
       }
     } catch (shareError) {
       if (shareError?.name === 'AbortError') return;
       try {
-        await navigator.clipboard.writeText(url.toString());
-        setCopiedParticipantId(participant.id);
-        window.setTimeout(() => setCopiedParticipantId(''), 2200);
+        await copyLink();
       } catch (copyError) {
         console.error('Link dukungan tidak dapat dibagikan atau disalin.', copyError);
+        setShareToast('Link tim tidak dapat disalin');
+        window.setTimeout(() => setShareToast(''), 2400);
       }
     }
   }
@@ -547,7 +574,14 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
                             const difference = rank === 1 ? leaderVotes - secondPlaceVotes : votes - leaderVotes;
                             const teamName = formatSchoolTeamName(participant);
                             const progress = leaderVotes ? Math.max(5, votes / leaderVotes * 100) : 0;
-                            return <article className={`evoting-podium-card rank-${rank}`} key={participant.id}>
+                            return <article
+                              className={`evoting-podium-card rank-${rank}${highlightedParticipantId === participant.id ? ' is-highlighted' : ''}`}
+                              key={participant.id}
+                              ref={(node) => {
+                                if (node) participantCardRefs.current.set(participant.id, node);
+                                else participantCardRefs.current.delete(participant.id);
+                              }}
+                            >
                               <div className="evoting-podium-rank">{rank === 1 ? <Trophy size={20} /> : <Medal size={19} />} <span>#{rank}</span></div>
                               <ParticipantAvatar participant={participant} name={teamName} className="evoting-avatar" alt={`Foto ${teamName}`} />
                               <h2>{teamName}</h2>
@@ -556,8 +590,8 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
                               <div className="evoting-progress"><span style={{ width: `${progress}%` }} /></div>
                               <div className="evoting-podium-block">#{rank}</div>
                               <div className="evoting-podium-actions">
-                                <button className={`evoting-share-button${copiedParticipantId === participant.id ? ' has-copied' : ''}`} type="button" onClick={() => shareParticipant(participant)} aria-label={copiedParticipantId === participant.id ? 'Link disalin' : `Bagikan ${teamName}`} title={copiedParticipantId === participant.id ? 'Link disalin' : 'Bagikan'}>
-                                  <Share2 size={15} /><span>{copiedParticipantId === participant.id ? 'Disalin' : 'Bagikan'}</span>
+                                <button className="evoting-share-button" type="button" onClick={(event) => shareParticipant(event, participant)} aria-label={`Bagikan ${teamName}`} title={`Bagikan ${teamName}`}>
+                                  <Share2 size={15} />
                                 </button>
                                 <button className="evoting-vote-button" type="button" disabled={votingUnavailable} onClick={() => chooseParticipant(participant)}>Beri Vote</button>
                               </div>
@@ -571,11 +605,21 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
                           <div className="evoting-leaderboard-list">
                             {leaderboardParticipants.filter((participant) => formatSchoolTeamName(participant).toLocaleLowerCase('id-ID').includes(leaderboardSearch.trim().toLocaleLowerCase('id-ID'))).map((participant) => {
                               const rank = visibleParticipants.indexOf(participant) + 1;
-                              return <article className="evoting-leaderboard-row" key={participant.id}>
+                              return <article
+                                className={`evoting-leaderboard-row${highlightedParticipantId === participant.id ? ' is-highlighted' : ''}`}
+                                key={participant.id}
+                                ref={(node) => {
+                                  if (node) participantCardRefs.current.set(participant.id, node);
+                                  else participantCardRefs.current.delete(participant.id);
+                                }}
+                              >
                                 <span className="evoting-row-rank">#{rank}</span>
                                 <ParticipantAvatar participant={participant} name={formatSchoolTeamName(participant)} className="evoting-row-avatar" />
                                 <strong>{formatSchoolTeamName(participant)}</strong><span className="evoting-row-votes">{Number(participant.votes || 0).toLocaleString('id-ID')} vote</span>
-                                <button type="button" disabled={votingUnavailable} onClick={() => chooseParticipant(participant)}>Beri Vote</button>
+                                <div className="evoting-row-actions">
+                                  <button className="evoting-row-share" type="button" onClick={(event) => shareParticipant(event, participant)} aria-label={`Bagikan ${formatSchoolTeamName(participant)}`} title={`Bagikan ${formatSchoolTeamName(participant)}`}><Share2 size={15} /></button>
+                                  <button className="evoting-vote-button" type="button" disabled={votingUnavailable} onClick={() => chooseParticipant(participant)}>Beri Vote</button>
+                                </div>
                               </article>;
                             })}
                             {!leaderboardParticipants.length && <p className="evoting-empty">Belum ada peringkat #4 atau berikutnya.</p>}
@@ -594,7 +638,6 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
                         </section>
                       </aside>
                     </div>
-                    <div className="evoting-support-bar"><span><strong>Dukung Kontestan</strong> · {selectedTier?.name}</span><button type="button" disabled={votingUnavailable || !visibleParticipants.length} onClick={() => chooseParticipant(visibleParticipants[0])}>Pilih Pasukan <ArrowRight size={17} /></button></div>
                   </>
                 )}
               </section>
@@ -699,6 +742,7 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
           <a href={qrisImageUrl} download>Unduh barcode</a>
         </section>
       </div>}
+      {shareToast && <div className="evoting-share-toast" role="status" aria-live="polite">{shareToast}</div>}
     </main>
     </>
   );

@@ -3693,10 +3693,6 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 }
 
 @media (min-width: 768px) and (max-width: 1200px) {
-  .public-site-shell .desktop-nav {
-    display: flex;
-  }
-
   .public-site-shell .menu-toggle {
     display: none;
   }
@@ -6293,7 +6289,6 @@ html body .participant-app .participant-registration-detail-heading h1 {
 
 @media (min-width: 640px) {
   .public-route-topbar-inner { min-height: 64px; padding-inline: 16px; }
-  .public-route-links { display: flex; }
   .public-route-login { min-height: 36px; }
   .public-route-page { padding-bottom: 36px !important; }
   .public-events-page .public-event-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -6305,14 +6300,6 @@ html body .participant-app .participant-registration-detail-heading h1 {
   .public-ticketing-page .public-tier-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .public-voting-page .voting-event-choices,
   .public-ticketing-page .voting-event-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .public-site-shell .public-bottom-nav { display: none; }
-  .public-site-shell .desktop-nav { display: flex; }
-  .public-site-shell .desktop-nav .nav-link {
-    gap: 4px;
-    padding-inline: 6px;
-    font-size: 10px;
-  }
-  .public-site-shell .desktop-nav .nav-link svg { width: 15px; height: 15px; }
   .public-site-shell .topbar-inner { gap: 8px; padding-inline: 12px; }
   .public-site-shell .topbar .brand img { width: 36px; max-height: 36px; }
   .public-site-shell .topbar .brand span { font-size: 12px; }
@@ -6331,9 +6318,18 @@ html body .participant-app .participant-registration-detail-heading h1 {
 }
 
 @media (min-width: 1024px) {
+  .public-site-shell .public-bottom-nav { display: none; }
+  .public-site-shell .desktop-nav { display: flex; }
+  .public-site-shell .desktop-nav .nav-link {
+    gap: 4px;
+    padding-inline: 6px;
+    font-size: 10px;
+  }
+  .public-site-shell .desktop-nav .nav-link svg { width: 15px; height: 15px; }
   .public-route-topbar-inner { min-height: 68px; padding-inline: 24px; }
   .public-route-brand { font-size: 15px; }
   .public-route-brand img { width: 38px; height: 38px; }
+  .public-route-links { display: flex; }
   .public-route-link { gap: 7px; padding-inline: 10px; font-size: 12px; }
   .public-route-login { min-height: 40px; padding-inline: 13px; font-size: 12px; }
   .public-route-page { padding-bottom: 42px !important; }
@@ -6350,6 +6346,46 @@ html body .participant-app .participant-registration-detail-heading h1 {
   .public-site-shell .top-actions > .login-button { display: inline-flex; align-items: center; gap: 6px; }
   .public-site-shell .top-actions > .user-menu { display: flex; }
   .public-site-shell .top-actions > .mobile-account-button { display: none; }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .public-route-topbar-inner { min-height: 64px; gap: 8px; padding-inline: 16px; }
+  .public-route-brand { min-width: 0; white-space: nowrap; }
+  .public-route-actions { flex: 0 0 auto; }
+  .public-route-links { display: none; }
+  .public-route-bottom-nav {
+    position: fixed;
+    z-index: 50;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    min-height: calc(64px + env(safe-area-inset-bottom));
+    padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--hud-surface-solid) 94%, transparent);
+    border-top: 1px solid var(--hud-border);
+    box-shadow: 0 -8px 24px rgb(15 23 42 / .08);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+  .public-route-bottom-link {
+    display: flex;
+    min-width: 0;
+    min-height: 50px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: var(--hud-muted);
+    border-radius: 9px;
+    font-size: 10px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .public-route-bottom-link.is-active { color: var(--hud-primary); background: var(--hud-glow); }
+  .public-route-page { padding-bottom: calc(94px + env(safe-area-inset-bottom)) !important; }
 }
 
 @media (min-width: 1280px) {
@@ -6500,6 +6536,7 @@ html body .participant-app .participant-registration-detail-heading h1 {
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
   }
+
   .public-route-bottom-link {
     display: flex;
     min-width: 0;
