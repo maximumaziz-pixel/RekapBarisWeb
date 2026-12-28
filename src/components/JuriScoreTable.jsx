@@ -1,6 +1,12 @@
 import { Fragment, memo, useCallback, useMemo } from "react";
 import { buildScoringItemNumbers, groupScoringFieldsBySection } from "../utils/scoring-preview.js";
 
+const zeroChoiceStyle = { backgroundColor: "#fff", color: "#172334" };
+const scoreChoiceStyle = (option) => ({
+  backgroundColor: option.color || "#fff",
+  color: "#172334"
+});
+
 const JuriScoreItemRow = memo(function JuriScoreItemRow({
   field,
   index,
@@ -103,14 +109,14 @@ function JuriScoreTable({
               </div>
               <div className="juri-score-aspect-options">
                 {readOnly
-                  ? <span role="radio" aria-checked={zeroSelected} aria-disabled="true" className={`juri-score-card-choice font-mono tabular-nums${zeroSelected ? " is-selected" : ""}`}>0</span>
-                  : <button type="button" role="radio" aria-checked={zeroSelected} aria-label={`Nilai 0 untuk ${field.name}`} className={`juri-score-card-choice font-mono tabular-nums${zeroSelected ? " is-selected" : ""}`} onClick={() => onZero(field)}>0</button>}
+                  ? <span role="radio" aria-checked={zeroSelected} aria-disabled="true" className={`juri-score-card-choice font-mono tabular-nums${zeroSelected ? " is-selected" : ""}`} style={zeroChoiceStyle}>0</span>
+                  : <button type="button" role="radio" aria-checked={zeroSelected} aria-label={`Nilai 0 untuk ${field.name}`} className={`juri-score-card-choice font-mono tabular-nums${zeroSelected ? " is-selected" : ""}`} style={zeroChoiceStyle} onClick={() => onZero(field)}>0</button>}
                 {field.scoreColumns.filter(Boolean).map((option, optionIndex) => {
                   const selected = String(option.value) === String(currentValue);
                   return <Fragment key={`${field.id}:${option.value}:${optionIndex}`}>
                     {readOnly
-                      ? <span role="radio" aria-checked={selected} aria-disabled="true" className={`juri-score-card-choice font-mono tabular-nums${selected ? " is-selected" : ""}`}>{option.value}</span>
-                      : <button type="button" role="radio" aria-checked={selected} aria-label={`${option.levelName}, nilai ${option.value}, item ${field.name}`} title={`${option.levelName} · ${option.value}`} className={`juri-score-card-choice font-mono tabular-nums${selected ? " is-selected" : ""}`} onClick={() => onSelect(field, option)}>{option.value}</button>}
+                      ? <span role="radio" aria-checked={selected} aria-disabled="true" className={`juri-score-card-choice font-mono tabular-nums${selected ? " is-selected" : ""}`} style={scoreChoiceStyle(option)}>{option.value}</span>
+                      : <button type="button" role="radio" aria-checked={selected} aria-label={`${option.levelName}, nilai ${option.value}, item ${field.name}`} title={`${option.levelName} · ${option.value}`} className={`juri-score-card-choice font-mono tabular-nums${selected ? " is-selected" : ""}`} style={scoreChoiceStyle(option)} onClick={() => onSelect(field, option)}>{option.value}</button>}
                   </Fragment>;
                 })}
               </div>
@@ -130,14 +136,14 @@ function JuriScoreTable({
                   <div className="juri-score-aspect-heading"><span>{itemNumber}</span><div><strong title={field.name}>{field.name}</strong></div></div>
                   <div className="juri-score-aspect-options">
                     {readOnly
-                      ? <span role="radio" aria-checked={zeroSelected} aria-disabled="true" className={`juri-score-card-choice font-mono tabular-nums${zeroSelected ? " is-selected" : ""}`}>0</span>
-                      : <button type="button" role="radio" aria-checked={zeroSelected} aria-label={`Nilai 0 untuk ${field.name}`} className={`juri-score-card-choice font-mono tabular-nums${zeroSelected ? " is-selected" : ""}`} onClick={() => onZero(field)}>0</button>}
+                      ? <span role="radio" aria-checked={zeroSelected} aria-disabled="true" className={`juri-score-card-choice font-mono tabular-nums${zeroSelected ? " is-selected" : ""}`} style={zeroChoiceStyle}>0</span>
+                      : <button type="button" role="radio" aria-checked={zeroSelected} aria-label={`Nilai 0 untuk ${field.name}`} className={`juri-score-card-choice font-mono tabular-nums${zeroSelected ? " is-selected" : ""}`} style={zeroChoiceStyle} onClick={() => onZero(field)}>0</button>}
                     {field.scoreColumns.filter(Boolean).map((option, optionIndex) => {
                       const selected = String(option.value) === String(currentValue);
                       return <Fragment key={`${field.id}:${option.value}:${optionIndex}`}>
                         {readOnly
-                          ? <span role="radio" aria-checked={selected} aria-disabled="true" className={`juri-score-card-choice font-mono tabular-nums${selected ? " is-selected" : ""}`}>{option.value}</span>
-                          : <button type="button" role="radio" aria-checked={selected} aria-label={`${option.levelName}, nilai ${option.value}, item ${field.name}`} title={`${option.levelName} · ${option.value}`} className={`juri-score-card-choice font-mono tabular-nums${selected ? " is-selected" : ""}`} onClick={() => onSelect(field, option)}>{option.value}</button>}
+                          ? <span role="radio" aria-checked={selected} aria-disabled="true" className={`juri-score-card-choice font-mono tabular-nums${selected ? " is-selected" : ""}`} style={scoreChoiceStyle(option)}>{option.value}</span>
+                          : <button type="button" role="radio" aria-checked={selected} aria-label={`${option.levelName}, nilai ${option.value}, item ${field.name}`} title={`${option.levelName} · ${option.value}`} className={`juri-score-card-choice font-mono tabular-nums${selected ? " is-selected" : ""}`} style={scoreChoiceStyle(option)} onClick={() => onSelect(field, option)}>{option.value}</button>}
                       </Fragment>;
                     })}
                   </div>

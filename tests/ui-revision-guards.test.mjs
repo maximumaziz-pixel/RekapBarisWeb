@@ -220,6 +220,18 @@ test("juri scoring keeps compact KET columns and separated square tablet score c
   assert.equal(declarations(options).gap, "5px");
 });
 
+test("mobile judge score cards use configured score colors and keep selected outlines", () => {
+  const component = read("src/components/JuriScoreTable.jsx");
+  assert.match(component, /backgroundColor:\s*option\.color\s*\|\|\s*"#fff"/);
+  assert.equal((component.match(/style=\{scoreChoiceStyle\(option\)\}/g) || []).length, 4);
+  assert.equal((component.match(/style=\{zeroChoiceStyle\}/g) || []).length, 4);
+  assert.match(component, /className=\{`juri-score-card-choice font-mono tabular-nums\$\{selected \? " is-selected" : ""\}`\} style=\{scoreChoiceStyle\(option\)\}/);
+
+  const selectedStyles = rules(hud).filter((rule) => rule.selector === ".juri-score-card-choice.is-selected").at(-1);
+  assert.ok(selectedStyles);
+  assert.ok(declarations(selectedStyles)["box-shadow"]);
+});
+
 test("organizer payment verification only queries tickets and hides vote filters", () => {
   const verification = read("src/components/ManualPaymentVerificationCard.jsx");
   assert.match(verification, /organizerMode \? \["TICKET"\]/);
