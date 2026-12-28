@@ -46,6 +46,13 @@ const {
 } = require("./registration-draft-upload.cjs");
 const { isReceiptNumberUniqueViolation, nextReceiptNumber } = require("./receipt-number.cjs");
 const {
+  buildManualVoteDecisionMessage,
+  buildManualVoteWhatsAppUrl,
+  publicVoteWhere,
+  validateManualVoteApproval,
+  validateManualVoteRejectionReason
+} = require("./manual-vote-decisions.cjs");
+const {
   buildAttendanceListPage,
   getAttendanceState,
   setAttendanceState
@@ -61,6 +68,7 @@ const {
   getFonnteConfig,
   sendAccountRejectionWhatsApp,
   sendManualPaymentNotificationWhatsApp,
+  sendManualVoteDecisionWhatsApp,
   sendOrderStatusWhatsApp,
   sendPasswordResetWhatsApp,
   sendRegistrationStatusWhatsApp,
@@ -3069,7 +3077,7 @@ app.get("/api/events", publicLimiter, publicEventCache, asyncRoute(async (req, r
   const eventIds = events.map((event) => event.id);
   const voteCounts = eventIds.length ? await prisma.payment.groupBy({
     by: ["eventId"],
-    where: { eventId: { in: eventIds }, type: "VOTE", status: "SETTLED" },
+    where: publicVoteWhere({ eventId: { in: eventIds } }),
     _sum: { quantity: true }
   }) : [];
   const voteMap = new Map(voteCounts.map((row) => [row.eventId, row._sum.quantity || 0]));
@@ -3159,7 +3167,7 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
   const [counts, ticketCounts, categoryPayments, supportPayments, supporterTotals, recentVotes] = await Promise.all([
     prisma.payment.groupBy({
       by: ["registrationId"],
-      where: { eventId: event.id, type: "VOTE", status: "SETTLED", registrationId: { not: null } },
+      where: publicVoteWhere({ eventId: event.id, registrationId: { not: null } }),
       _sum: { quantity: true }
     }),
     prisma.payment.groupBy({
@@ -3193,18 +3201,16 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
     }),
     prisma.payment.groupBy({
       by: ["buyerName"],
-      where: {
+      where: publicVoteWhere({
         eventId: event.id,
-        type: "VOTE",
-        status: "SETTLED",
         buyerName: { not: null }
-      },
+      }),
       _sum: { quantity: true },
       orderBy: { _sum: { quantity: "desc" } },
       take: 10
     }),
     prisma.payment.findMany({
-      where: { eventId: event.id, type: "VOTE", status: "SETTLED" },
+      where: publicVoteWhere({ eventId: event.id }),
       orderBy: { settledAt: "desc" },
       take: 10,
       select: {
@@ -5265,7 +5271,7 @@ app.get("/api/admin/voting/manual-payments", requireAuth, asyncRoute(async (req,
   const registrationIds = [...new Set(payments.map((payment) => payment.registrationId).filter(Boolean))];
   const voteTotals = registrationIds.length ? await prisma.payment.groupBy({
     by: ["registrationId"],
-    where: { ...(eventId ? { eventId } : {}), registrationId: { in: registrationIds }, type: "VOTE", status: "SETTLED" },
+    where: publicVoteWhere({ ...(eventId ? { eventId } : {}), registrationId: { in: registrationIds } }),
     _sum: { quantity: true }
   }) : [];
   const votesByRegistration = new Map(voteTotals.map((row) => [row.registrationId, row._sum.quantity || 0]));
@@ -5275,7 +5281,9 @@ app.get("/api/admin/voting/manual-payments", requireAuth, asyncRoute(async (req,
     const requestedQuantity = metadata.requestedQuantity || payment.quantity;
     const approvedQuantity = payment.status === "SETTLED" ? (metadata.approvedQuantity || payment.quantity) : 0;
     const currentVotes = votesByRegistration.get(payment.registrationId) || 0;
-    const votesBefore = Math.max(0, currentVotes - approvedQuantity);
+    const votesBefore = payment.status === "SETTLED"
+      ? Math.max(0, currentVotes - approvedQuantity)
+      : currentVotes;
     return {
       id: payment.id,
       eventId: payment.eventId,
@@ -5288,10 +5296,17 @@ app.get("/api/admin/voting/manual-payments", requireAuth, asyncRoute(async (req,
       requestedQuantity,
       requestedAmount: metadata.requestedAmount || payment.amount,
       approvedQuantity,
+      approvedAmount: payment.status === "SETTLED" ? payment.amount : 0,
       votesBefore,
-      votesAfterApproval: votesBefore + (payment.status === "SETTLED" ? approvedQuantity : requestedQuantity),
+      votesAfterApproval: votesBefore + (payment.status === "SETTLED" ? approvedQuantity : 0),
       proofUrl: `/api/admin/voting/manual-payments/${encodeURIComponent(payment.id)}/proof`,
       supportMessage: metadata.supportMessage || "",
+      decisionStatus: metadata.decisionStatus || "",
+      decisionReason: metadata.decisionReason || "",
+      decisionAt: metadata.decisionAt || "",
+      decisionBy: metadata.decisionBy || "",
+      decisionWhatsAppUrl: metadata.decisionWhatsAppUrl || "",
+      autoWhatsAppStatus: metadata.autoWhatsAppStatus || "",
       createdAt: payment.createdAt
     };
   }).filter(Boolean) });
@@ -5319,25 +5334,94 @@ app.get("/api/admin/voting/manual-payments/:id/proof", requireAuth, asyncRoute(a
   });
 }));
 
+async function updateManualVoteDecisionWhatsAppStatus(paymentId, status) {
+  const payment = await prisma.payment.findUnique({
+    where: { id: paymentId },
+    select: { supportMessage: true }
+  });
+  const metadata = parseManualVoteMetadata(payment?.supportMessage);
+  if (!metadata) return;
+  await prisma.payment.update({
+    where: { id: paymentId },
+    data: {
+      supportMessage: `QRIS_MANUAL:${JSON.stringify({ ...metadata, autoWhatsAppStatus: status })}`
+    }
+  });
+}
+
+function sendManualVoteDecisionNonBlocking({ paymentId, phone, message }) {
+  if (!getFonnteConfig()) return "NOT_CONFIGURED";
+  sendWhatsAppNonBlocking("manual vote decision", async () => {
+    try {
+      await sendManualVoteDecisionWhatsApp({ phone, message });
+      await updateManualVoteDecisionWhatsAppStatus(paymentId, "SENT");
+    } catch (error) {
+      await updateManualVoteDecisionWhatsAppStatus(paymentId, "FAILED");
+      throw error;
+    }
+  });
+  return "PENDING";
+}
+
 app.post("/api/admin/voting/manual-payments/:id/approve", requireAuth, asyncRoute(async (req, res) => {
-  const input = parse(z.object({ quantity: z.number().int().min(1).optional() }), req.body || {});
+  const input = parse(z.object({
+    decision: z.enum(["FULL", "PARTIAL"]).optional(),
+    quantity: z.number().int().min(1).optional(),
+    reason: z.string().trim().max(500).optional()
+  }).strict(), req.body || {});
   const payment = await prisma.payment.findFirst({
     where: { id: req.params.id, type: "VOTE", orderId: { startsWith: "qris_manual_" } },
-    include: { event: { select: { id: true, organizerId: true } }, registration: { select: { teamName: true, participantName: true } } }
+    include: {
+      event: { select: { id: true, name: true, organizerId: true } },
+      registration: { select: { teamName: true, participantName: true, user: { select: { institution: true } } } }
+    }
   });
   if (!payment?.eventId || !payment.event || !payment.registrationId) throw apiError(404, "Transaksi QRIS Manual tidak ditemukan.");
   await requireManualVotingPaymentActor(req, payment.eventId, "VOTE");
   const metadata = parseManualVoteMetadata(payment.supportMessage);
   if (!metadata?.proofKey || payment.status !== "PENDING") throw apiError(409, "Transaksi sudah diproses atau bukan QRIS Manual.");
-  const quantity = input.quantity ?? metadata.requestedQuantity;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > metadata.requestedQuantity) {
-    throw apiError(400, "Jumlah vote yang disetujui harus 1 hingga jumlah yang diajukan.");
+  let decision;
+  try {
+    decision = validateManualVoteApproval({
+      requestedQuantity: metadata.requestedQuantity,
+      quantity: input.quantity,
+      decision: input.decision,
+      reason: input.reason
+    });
+  } catch (error) {
+    if (error instanceof RangeError) throw apiError(400, error.message);
+    throw error;
   }
+  const quantity = decision.approvedQuantity;
+  const decisionAt = new Date().toISOString();
+  const requestedQuantity = Number(metadata.requestedQuantity) || payment.quantity;
+  const teamName = payment.registration.user?.institution || payment.registration.teamName || payment.registration.participantName || "Tim";
+  const decisionMessage = decision.decision === "PARTIAL"
+    ? buildManualVoteDecisionMessage({
+        decision: "PARTIAL",
+        buyerName: payment.buyerName,
+        eventName: payment.event.name,
+        teamName,
+        requestedQuantity,
+        approvedQuantity: quantity,
+        reason: decision.reason
+      })
+    : "";
+  const decisionWhatsAppUrl = decisionMessage
+    ? buildManualVoteWhatsAppUrl(payment.buyerPhone, decisionMessage)
+    : "";
+  const autoWhatsAppStatus = decisionMessage && getFonnteConfig() ? "PENDING" : decisionMessage ? "NOT_CONFIGURED" : "";
   const nextMetadata = {
     ...metadata,
+    decisionStatus: decision.decision,
+    decisionReason: decision.reason,
+    decisionRequestedQuantity: requestedQuantity,
     approvedQuantity: quantity,
-    approvedAt: new Date().toISOString(),
-    approvedBy: req.user.id
+    decisionAt,
+    decisionBy: req.user.id,
+    approvedAt: decisionAt,
+    approvedBy: req.user.id,
+    ...(decisionMessage ? { decisionWhatsAppUrl, autoWhatsAppStatus } : {})
   };
   const updated = await prisma.payment.updateMany({
     where: { id: payment.id, status: "PENDING", type: "VOTE", orderId: { startsWith: "qris_manual_" } },
@@ -5350,6 +5434,7 @@ app.post("/api/admin/voting/manual-payments/:id/approve", requireAuth, asyncRout
     }
   });
   if (updated.count !== 1) throw apiError(409, "Transaksi sudah diproses oleh pengguna lain.");
+  publicEventCache.invalidate();
   const participantName = payment.registration.teamName || payment.registration.participantName || "Pasukan";
   io.to(`public-voting:${payment.eventId}`).emit("public-voting:vote", {
     eventId: payment.eventId,
@@ -5360,26 +5445,73 @@ app.post("/api/admin/voting/manual-payments/:id/approve", requireAuth, asyncRout
     supportMessage: getPublicVoteSupportMessage(payment.supportMessage),
     quantity
   });
-  res.json({ status: "SETTLED", quantity });
+  if (decisionMessage) {
+    sendManualVoteDecisionNonBlocking({
+      paymentId: payment.id,
+      phone: payment.buyerPhone,
+      message: decisionMessage
+    });
+  }
+  res.json({
+    status: "SETTLED",
+    decision: decision.decision,
+    requestedQuantity,
+    quantity,
+    reason: decision.reason,
+    whatsappUrl: decisionWhatsAppUrl,
+    autoWhatsAppStatus
+  });
 }));
 
 app.post("/api/admin/voting/manual-payments/:id/reject", requireAuth, asyncRoute(async (req, res) => {
+  const input = parse(z.object({ reason: z.string().max(500) }).strict(), req.body || {});
+  let decisionReason;
+  try {
+    decisionReason = validateManualVoteRejectionReason(input.reason);
+  } catch (error) {
+    if (error instanceof RangeError) throw apiError(400, error.message);
+    throw error;
+  }
   const payment = await prisma.payment.findFirst({
     where: { id: req.params.id, type: "VOTE", orderId: { startsWith: "qris_manual_" } },
-    include: { event: { select: { id: true, organizerId: true } } }
+    include: {
+      event: { select: { id: true, name: true, organizerId: true } },
+      registration: { select: { teamName: true, participantName: true, user: { select: { institution: true } } } }
+    }
   });
-  if (!payment?.eventId || !payment.event) throw apiError(404, "Transaksi QRIS Manual tidak ditemukan.");
+  if (!payment?.eventId || !payment.event || !payment.registrationId) throw apiError(404, "Transaksi QRIS Manual tidak ditemukan.");
   await requireManualVotingPaymentActor(req, payment.eventId, "VOTE");
   const metadata = parseManualVoteMetadata(payment.supportMessage);
   if (!metadata?.proofKey || !["PENDING", "SETTLED"].includes(payment.status)) {
     throw apiError(409, "Transaksi sudah ditolak/dianulir atau bukan QRIS Manual.");
   }
   const previousStatus = payment.status;
+  const requestedQuantity = Number(metadata.requestedQuantity) || payment.quantity;
+  const teamName = payment.registration.user?.institution || payment.registration.teamName || payment.registration.participantName || "Tim";
+  const decisionAt = new Date().toISOString();
+  const decisionMessage = buildManualVoteDecisionMessage({
+    decision: "REJECTED",
+    buyerName: payment.buyerName,
+    eventName: payment.event.name,
+    teamName,
+    requestedQuantity,
+    reason: decisionReason
+  });
+  const decisionWhatsAppUrl = buildManualVoteWhatsAppUrl(payment.buyerPhone, decisionMessage);
+  const autoWhatsAppStatus = getFonnteConfig() ? "PENDING" : "NOT_CONFIGURED";
   const nextMetadata = {
     ...metadata,
-    ...(previousStatus === "SETTLED" ? { approvedQuantity: payment.quantity } : {}),
-    rejectedAt: new Date().toISOString(),
-    rejectedBy: req.user.id
+    decisionStatus: "REJECTED",
+    decisionReason,
+    decisionRequestedQuantity: requestedQuantity,
+    decisionApprovedQuantity: 0,
+    approvedQuantity: previousStatus === "SETTLED" ? payment.quantity : 0,
+    decisionAt,
+    decisionBy: req.user.id,
+    rejectedAt: decisionAt,
+    rejectedBy: req.user.id,
+    decisionWhatsAppUrl,
+    autoWhatsAppStatus
   };
   const updated = await prisma.payment.updateMany({
     where: { id: payment.id, status: previousStatus, type: "VOTE", orderId: { startsWith: "qris_manual_" } },
@@ -5387,6 +5519,7 @@ app.post("/api/admin/voting/manual-payments/:id/reject", requireAuth, asyncRoute
   });
   if (updated.count !== 1) throw apiError(409, "Transaksi berubah saat diproses. Muat ulang daftar transaksi.");
   if (previousStatus === "SETTLED") {
+    publicEventCache.invalidate();
     io.to(`public-voting:${payment.eventId}`).emit("public-voting:vote-reversed", {
       eventId: payment.eventId,
       paymentId: payment.id,
@@ -5394,7 +5527,21 @@ app.post("/api/admin/voting/manual-payments/:id/reject", requireAuth, asyncRoute
       quantity: payment.quantity
     });
   }
-  res.json({ status: "CANCELLED", annulled: previousStatus === "SETTLED" });
+  sendManualVoteDecisionNonBlocking({
+    paymentId: payment.id,
+    phone: payment.buyerPhone,
+    message: decisionMessage
+  });
+  res.json({
+    status: "CANCELLED",
+    decision: "REJECTED",
+    requestedQuantity,
+    approvedQuantity: 0,
+    reason: decisionReason,
+    annulled: previousStatus === "SETTLED",
+    whatsappUrl: decisionWhatsAppUrl,
+    autoWhatsAppStatus
+  });
 }));
 
 app.post("/api/payments/ticket/manual", publicCheckoutLimiter, parseManualVoteProof, asyncRoute(async (req, res) => {
@@ -6246,6 +6393,7 @@ app.post("/api/payments/midtrans/notification", asyncRoute(async (req, res) => {
 
   const paymentId = notificationResult.paymentId;
   if (notificationResult.newlySettledVote) {
+    publicEventCache.invalidate();
     io.to(`public-voting:${notificationResult.newlySettledVote.eventId}`)
       .emit("public-voting:vote", notificationResult.newlySettledVote);
   }
@@ -8977,7 +9125,7 @@ app.get("/api/admin/events/:id/voting-config", requireAuth, requireStaffOrOwnedE
   };
   const voteSales = await prisma.payment.groupBy({
     by: ["registrationId"],
-    where: { eventId: event.id, type: "VOTE", status: "SETTLED", registrationId: { not: null } },
+    where: publicVoteWhere({ eventId: event.id, registrationId: { not: null } }),
     _sum: { quantity: true }
   });
   const votesByRegistration = Object.fromEntries(voteSales.map((row) => [row.registrationId, row._sum.quantity || 0]));

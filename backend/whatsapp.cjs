@@ -51,6 +51,30 @@ function buildVoteConfirmationMessage({ buyerName, eventName, participantName, q
   ].join("\n");
 }
 
+function buildManualVoteDecisionMessage({
+  decision,
+  buyerName,
+  eventName,
+  teamName,
+  requestedQuantity,
+  approvedQuantity,
+  reason
+}) {
+  const isPartial = decision === "PARTIAL";
+  return [
+    `Halo ${safeMessageText(buyerName, "Pendukung")},`,
+    "",
+    isPartial ? "Vote Disetujui Sebagian" : "Vote Ditolak",
+    `Event: ${safeMessageText(eventName, "Event")}`,
+    `Tim/Sekolah: ${safeMessageText(teamName, "Tim")}`,
+    `Jumlah vote diminta: ${Number(requestedQuantity) || 0}`,
+    ...(isPartial ? [`Jumlah vote disetujui: ${Number(approvedQuantity) || 0}`] : []),
+    `Alasan: ${safeMessageText(reason)}`,
+    "",
+    "Terima kasih atas dukungan Anda."
+  ].join("\n");
+}
+
 function buildManualPaymentNotificationMessage({
   type,
   eventName,
@@ -156,6 +180,13 @@ async function sendManualPaymentNotificationWhatsApp({ phone, ...details }) {
   });
 }
 
+async function sendManualVoteDecisionWhatsApp({ phone, ...details }) {
+  await sendFonnteMessage({
+    phone,
+    message: buildManualVoteDecisionMessage(details)
+  });
+}
+
 async function sendRegistrationStatusWhatsApp({ phone, ...details }) {
   await sendFonnteMessage({ phone, message: buildRegistrationStatusMessage(details) });
 }
@@ -207,6 +238,7 @@ module.exports = {
   buildAccountRejectionMessage,
   buildOrderStatusMessage,
   buildManualPaymentNotificationMessage,
+  buildManualVoteDecisionMessage,
   buildRegistrationStatusMessage,
   buildResetMessage,
   buildTicketConfirmationMessage,
@@ -215,6 +247,7 @@ module.exports = {
   sendAccountRejectionWhatsApp,
   sendOrderStatusWhatsApp,
   sendManualPaymentNotificationWhatsApp,
+  sendManualVoteDecisionWhatsApp,
   sendPasswordResetWhatsApp,
   sendRegistrationStatusWhatsApp,
   sendTicketConfirmationWhatsApp,

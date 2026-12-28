@@ -19,6 +19,10 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selectedPayment, setSelectedPayment] = useState(null);
+  const [decisionModal, setDecisionModal] = useState(null);
+  const [decisionReason, setDecisionReason] = useState("");
+  const [decisionQuantity, setDecisionQuantity] = useState("");
+  const [decisionResult, setDecisionResult] = useState(null);
   const [adjustingPaymentId, setAdjustingPaymentId] = useState("");
   const [adjustedQuantity, setAdjustedQuantity] = useState("");
   const [proofExpanded, setProofExpanded] = useState(false);
@@ -48,24 +52,62 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
     return () => { active = false; };
   }, [onRequest, organizerMode, status, type]);
 
-  const moderate = async (payment, action, quantity) => {
+  const moderate = async (payment, action, { quantity, decision, reason } = {}) => {
     setBusy(true);
     setError("");
     setNotice("");
     try {
       const endpoint = payment.paymentType === "VOTE" ? "voting" : "ticketing";
-      await onRequest(`/admin/${endpoint}/manual-payments/${encodeURIComponent(payment.id)}/${action}`, {
+      const result = await onRequest(`/admin/${endpoint}/manual-payments/${encodeURIComponent(payment.id)}/${action}`, {
         method: "POST",
-        body: JSON.stringify(action === "approve" && quantity !== undefined ? { quantity: Number(quantity) } : {}),
+        body: JSON.stringify(payment.paymentType === "VOTE"
+          ? {
+              ...(action === "approve" ? {
+                decision: decision || "FULL",
+                ...(quantity !== undefined ? { quantity: Number(quantity) } : {})
+              } : {}),
+              ...(reason !== undefined ? { reason } : {})
+            }
+          : action === "approve" && quantity !== undefined ? { quantity: Number(quantity) } : {}),
       });
+      if (payment.paymentType === "VOTE" && result.whatsappUrl) {
+        setDecisionResult({
+          whatsappUrl: result.whatsappUrl,
+          autoWhatsAppStatus: result.autoWhatsAppStatus,
+          decision: result.decision,
+          teamName: payment.teamName
+        });
+        setSelectedPayment((current) => current?.id === payment.id ? {
+          ...current,
+          decisionStatus: result.decision,
+          decisionReason: result.reason,
+          decisionAt: new Date().toISOString(),
+          decisionWhatsAppUrl: result.whatsappUrl,
+          autoWhatsAppStatus: result.autoWhatsAppStatus,
+          approvedQuantity: result.approvedQuantity ?? result.quantity
+        } : current);
+      }
       setNotice(action === "approve"
-        ? `Transaksi ${payment.eventName} disetujui.`
-        : `Transaksi ${payment.eventName} ditolak/dianulir.`);
-      setSelectedPayment(null);
+        ? payment.paymentType === "VOTE" && result.decision === "PARTIAL"
+          ? `${result.quantity} dari ${result.requestedQuantity} vote disetujui.`
+          : `Transaksi ${payment.eventName} disetujui.`
+        : payment.paymentType === "VOTE" ? `Vote ${payment.eventName} ditolak.` : `Transaksi ${payment.eventName} ditolak/dianulir.`);
+      if (payment.paymentType !== "VOTE") setSelectedPayment(null);
+      setDecisionModal(null);
+      setDecisionReason("");
+      setDecisionQuantity("");
       setAdjustingPaymentId("");
       const { payments: refreshed = [] } = await onRequest(
         `/admin/${endpoint}/manual-payments?status=${encodeURIComponent(status)}`
       );
+      if (payment.paymentType === "VOTE" && result.whatsappUrl) {
+        const refreshedDecision = refreshed.find((item) => item.id === payment.id);
+        if (refreshedDecision?.autoWhatsAppStatus) {
+          setDecisionResult((current) => current?.whatsappUrl === result.whatsappUrl
+            ? { ...current, autoWhatsAppStatus: refreshedDecision.autoWhatsAppStatus }
+            : current);
+        }
+      }
       setPayments((current) => {
         const others = current.filter((item) => item.paymentType !== payment.paymentType);
         return [...others, ...refreshed.map((item) => ({ ...item, paymentType: payment.paymentType }))]
@@ -81,6 +123,27 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
   const startAdjustment = (payment) => {
     setAdjustingPaymentId(payment.id);
     setAdjustedQuantity(String(payment.requestedQuantity));
+  };
+
+  const openDecisionModal = (payment, action) => {
+    setDecisionModal({ payment, action });
+    setDecisionReason("");
+    setDecisionQuantity(String(Math.max(1, (payment.requestedQuantity || 1) - 1)));
+  };
+
+  const submitDecision = () => {
+    if (!decisionModal) return;
+    const { payment, action } = decisionModal;
+    if (!decisionReason.trim()) return;
+    if (action === "approve" && (
+      !Number.isInteger(Number(decisionQuantity))
+      || Number(decisionQuantity) < 1
+      || Number(decisionQuantity) >= payment.requestedQuantity
+    )) return;
+    void moderate(payment, action, {
+      ...(action === "approve" ? { quantity: decisionQuantity, decision: "PARTIAL" } : {}),
+      reason: decisionReason.trim()
+    });
   };
 
   return <section className="dashboard-config-card manual-payment-verification">
@@ -107,6 +170,12 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
     </div>
     {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
     {notice && <div className="form-alert" role="status">{notice}</div>}
+    {decisionResult && <div className="manual-vote-decision-result" role="status">
+      <div><strong>{decisionResult.decision === "PARTIAL" ? "Keputusan ACC Sebagian" : "Keputusan Penolakan"}</strong>
+        <small>{decisionResult.autoWhatsAppStatus === "SENT" ? "WhatsApp otomatis terkirim" : decisionResult.autoWhatsAppStatus === "FAILED" ? "WhatsApp otomatis gagal; kirim melalui tautan" : decisionResult.autoWhatsAppStatus === "PENDING" ? "WhatsApp otomatis sedang dikirim" : "Gateway WhatsApp belum aktif"}</small>
+      </div>
+      <a href={decisionResult.whatsappUrl} target="_blank" rel="noreferrer">Kirim Alasan ke WhatsApp</a>
+    </div>}
     {loading ? <p className="empty-inline">Memuat transaksi QRIS Manual...</p>
       : payments.length ? <div className="manual-verification-list">{payments.map((payment) => {
         const quantityLabel = paymentQuantityLabel(payment);
@@ -119,7 +188,7 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
             <small>{payment.paymentType === "VOTE" ? "E-Voting" : "E-Ticketing"} · {payment.buyerName} · {payment.buyerPhone || payment.buyerEmail || "Kontak tidak tersedia"}</small>
             <small>{payment.requestedQuantity} {quantityLabel} · {formatPrice(payment.requestedAmount)}</small>
             <span className={`manual-voting-status is-${payment.status.toLowerCase()}`}>
-              {payment.status === "PENDING" ? "Menunggu Verifikasi" : payment.status === "SETTLED" ? "Disetujui" : "Ditolak / Dianulir"}
+              {payment.status === "PENDING" ? "Menunggu Verifikasi" : payment.status === "SETTLED" && payment.decisionStatus === "PARTIAL" ? `Disetujui Sebagian · ${payment.approvedQuantity}/${payment.requestedQuantity}` : payment.status === "SETTLED" ? "Disetujui" : payment.decisionStatus === "REJECTED" ? "Ditolak" : "Ditolak / Dianulir"}
             </span>
           </div>
           {adjustmentOpen && <div className="manual-verification-adjust">
@@ -132,14 +201,16 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
               value={adjustedQuantity}
               onChange={(event) => setAdjustedQuantity(event.target.value)}
             />
-            <IconButton
-              icon={Check}
-              variant="approve"
-              label={`Konfirmasi ACC ${adjustedQuantity || "jumlah"} ${quantityLabel} untuk ${payment.teamName}`}
-              title="Konfirmasi ACC sesuai mutasi"
-              disabled={busy || !Number.isInteger(Number(adjustedQuantity)) || Number(adjustedQuantity) < 1 || Number(adjustedQuantity) > payment.requestedQuantity}
-              onClick={() => void moderate(payment, "approve", adjustedQuantity)}
-            />
+            {payment.paymentType === "VOTE"
+              ? <button type="button" className="manual-decision-action is-partial" disabled={busy || !Number.isInteger(Number(adjustedQuantity)) || Number(adjustedQuantity) < 1 || Number(adjustedQuantity) >= payment.requestedQuantity} onClick={() => openDecisionModal(payment, "approve")}>ACC Sebagian</button>
+              : <IconButton
+                icon={Check}
+                variant="approve"
+                label={`Konfirmasi ACC ${adjustedQuantity || "jumlah"} ${quantityLabel} untuk ${payment.teamName}`}
+                title="Konfirmasi ACC sesuai mutasi"
+                disabled={busy || !Number.isInteger(Number(adjustedQuantity)) || Number(adjustedQuantity) < 1 || Number(adjustedQuantity) > payment.requestedQuantity}
+                onClick={() => void moderate(payment, "approve", { quantity: adjustedQuantity })}
+              />}
           </div>}
           <div className="manual-verification-actions">
             <IconButton icon={Eye} variant="view" label={`Lihat detail transaksi ${payment.teamName}`} title="Lihat detail" disabled={busy} onClick={() => {
@@ -147,10 +218,19 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
               setProofExpanded(false);
             }} />
             {payment.status === "PENDING" && <>
-              <IconButton icon={Check} variant="approve" label={`ACC penuh ${payment.requestedQuantity} ${quantityLabel} untuk ${payment.teamName}`} title="ACC penuh" disabled={busy} onClick={() => void moderate(payment, "approve")} />
-              <IconButton icon={Pencil} variant="edit" label={`ACC sesuai mutasi untuk ${payment.teamName}`} title="ACC sesuai mutasi" disabled={busy} onClick={() => startAdjustment(payment)} />
+              {payment.paymentType === "VOTE"
+                ? <>
+                  <button type="button" className="manual-decision-action is-full" disabled={busy} onClick={() => void moderate(payment, "approve", { decision: "FULL" })}><Check size={15} />ACC Penuh</button>
+                  <button type="button" className="manual-decision-action is-partial" disabled={busy || payment.requestedQuantity <= 1} onClick={() => openDecisionModal(payment, "approve")}><Pencil size={14} />ACC Sebagian</button>
+                </>
+                : <>
+                  <IconButton icon={Check} variant="approve" label={`ACC penuh ${payment.requestedQuantity} ${quantityLabel} untuk ${payment.teamName}`} title="ACC penuh" disabled={busy} onClick={() => void moderate(payment, "approve")} />
+                  <IconButton icon={Pencil} variant="edit" label={`ACC sesuai mutasi untuk ${payment.teamName}`} title="ACC sesuai mutasi" disabled={busy} onClick={() => startAdjustment(payment)} />
+                </>}
             </>}
-            {canModerate && <IconButton icon={X} variant="danger" label={`Tolak atau anulir transaksi ${payment.teamName}`} title="Tolak / Anulir" disabled={busy} onClick={() => void moderate(payment, "reject")} />}
+            {canModerate && (payment.paymentType === "VOTE"
+              ? <button type="button" className="manual-decision-action is-reject" disabled={busy} onClick={() => openDecisionModal(payment, "reject")}><X size={15} />Tolak</button>
+              : <IconButton icon={X} variant="danger" label={`Tolak atau anulir transaksi ${payment.teamName}`} title="Tolak / Anulir" disabled={busy} onClick={() => void moderate(payment, "reject")} />)}
           </div>
         </article>;
       })}</div> : <p className="empty-inline">Tidak ada transaksi QRIS Manual pada filter ini.</p>}
@@ -178,7 +258,30 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
           {selectedPayment.paymentType === "VOTE" && <div><dt>Total vote tim (sebelum → sesudah ACC)</dt><dd>{selectedPayment.votesBefore ?? 0} → {selectedPayment.votesAfterApproval ?? selectedPayment.requestedQuantity}</dd></div>}
           {selectedPayment.supportMessage && <div><dt>Pesan dukungan</dt><dd>{selectedPayment.supportMessage}</dd></div>}
           <div><dt>Status</dt><dd>{selectedPayment.status}</dd></div>
+          {selectedPayment.decisionReason && <div><dt>Alasan Admin</dt><dd>{selectedPayment.decisionReason}</dd></div>}
+          {selectedPayment.autoWhatsAppStatus && <div><dt>Status WhatsApp otomatis</dt><dd>{selectedPayment.autoWhatsAppStatus}</dd></div>}
         </dl>
+        {selectedPayment.decisionWhatsAppUrl && <a className="manual-decision-whatsapp-link" href={selectedPayment.decisionWhatsAppUrl} target="_blank" rel="noreferrer">Kirim Alasan ke WhatsApp</a>}
+      </section>
+    </div>}
+    {decisionModal && <div className="manual-vote-decision-overlay" role="presentation" onClick={() => !busy && setDecisionModal(null)}>
+      <section className="manual-vote-decision-modal" role="dialog" aria-modal="true" aria-labelledby="manual-vote-decision-title" onClick={(event) => event.stopPropagation()}>
+        <button type="button" className="manual-vote-decision-close" aria-label="Tutup modal" disabled={busy} onClick={() => setDecisionModal(null)}><X size={18} /></button>
+        <h3 id="manual-vote-decision-title">{decisionModal.action === "approve" ? "ACC Sebagian" : "Tolak Vote"}</h3>
+        <p>{decisionModal.payment.buyerName} · {decisionModal.payment.buyerPhone || "WA tidak tersedia"}</p>
+        <p>{decisionModal.payment.teamName} · {decisionModal.payment.requestedQuantity} vote diminta · {formatPrice(decisionModal.payment.requestedAmount)}</p>
+        {decisionModal.action === "approve" && <label>Jumlah Vote Disetujui
+          <input required type="number" min="1" max={decisionModal.payment.requestedQuantity - 1} value={decisionQuantity} onChange={(event) => setDecisionQuantity(event.target.value)} />
+        </label>}
+        <label>{decisionModal.action === "approve" ? "Alasan ACC Sebagian" : "Alasan Penolakan"}
+          <textarea required maxLength={500} value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} placeholder={decisionModal.action === "approve" ? "Nominal transfer hanya sesuai untuk X vote" : "Bukti transfer tidak terbaca / dana belum masuk"} />
+        </label>
+        <div className="manual-vote-decision-buttons">
+          <button type="button" disabled={busy} onClick={() => setDecisionModal(null)}>Batal</button>
+          <button type="button" className={decisionModal.action === "approve" ? "is-confirm" : "is-reject"} disabled={busy || !decisionReason.trim() || (decisionModal.action === "approve" && (!Number.isInteger(Number(decisionQuantity)) || Number(decisionQuantity) < 1 || Number(decisionQuantity) >= decisionModal.payment.requestedQuantity))} onClick={submitDecision}>
+            {busy ? "Memproses..." : decisionModal.action === "approve" ? "Simpan & Siapkan Pesan WA" : "Tolak & Siapkan Pesan WA"}
+          </button>
+        </div>
       </section>
     </div>}
   </section>;

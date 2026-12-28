@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Building2, CalendarDays, CheckCircle2, Clock3, MapPin, Medal, Minus, Plus, Search, Share2, ShieldCheck, Trophy, Users, Volume2, VolumeX, Vote, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, CalendarDays, Camera, CheckCircle2, Clock3, Image, MapPin, Medal, Minus, Plus, Search, Share2, ShieldCheck, Trash2, Trophy, Upload, Users, Volume2, VolumeX, Vote, X } from 'lucide-react';
 import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi } from '../utils/publicCheckout.js';
 import { formatEventCompetitionDates, formatWibDateTime, isEventCompleted } from '../utils/eventDates.js';
 import { orderVotingParticipants } from '../utils/publicVotingLive.js';
@@ -36,6 +36,36 @@ function padCountdown(value) {
   return String(value).padStart(2, '0');
 }
 
+const MAX_PROOF_SIZE = 5 * 1024 * 1024;
+const VALID_PROOF_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+async function compressCameraProof(file) {
+  if (typeof createImageBitmap !== 'function') throw new Error('Foto kamera melebihi 5 MB dan tidak dapat dikompres otomatis di browser ini.');
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    let scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Foto kamera tidak dapat diproses di browser ini.');
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', Math.max(.45, .88 - attempt * .06)));
+      if (blob && blob.size <= MAX_PROOF_SIZE) {
+        return new File([blob], `${file.name.replace(/\.[^.]+$/, '') || 'bukti-transfer'}.jpg`, {
+          type: 'image/jpeg',
+          lastModified: Date.now()
+        });
+      }
+      scale *= .82;
+    }
+    throw new Error('Foto kamera tetap lebih dari 5 MB setelah dikompres. Silakan ambil foto dengan resolusi lebih rendah.');
+  } finally {
+    bitmap.close();
+  }
+}
+
 export default function EVotingPage({ initialEventId = '', initialTab = 'home' }) {
   const router = useRouter();
   const [events, setEvents] = useState([]);
@@ -52,6 +82,8 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
   const [customer, setCustomer] = useState({ name: '', message: '' });
   const [buyerPhone, setBuyerPhone] = useState('');
   const [proofFile, setProofFile] = useState(null);
+  const [proofPreviewUrl, setProofPreviewUrl] = useState('');
+  const [proofUploadError, setProofUploadError] = useState('');
   const [manualPaymentSubmitted, setManualPaymentSubmitted] = useState(false);
   const [isQrisPreviewOpen, setIsQrisPreviewOpen] = useState(false);
   const [loadingEvents, setLoadingEvents] = useState(true);
@@ -86,6 +118,8 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
   const ownVoteIds = useRef(new Set());
   const participantCardRefs = useRef(new Map());
   const scrolledCandidateRef = useRef('');
+  const galleryFileInputRef = useRef(null);
+  const cameraFileInputRef = useRef(null);
 
   useEffect(() => () => {
     speechRunIdRef.current += 1;
@@ -99,6 +133,16 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
     sadborAudioRef.current = null;
     speechQueueRef.current = [];
   }, []);
+
+  useEffect(() => {
+    if (!proofFile) {
+      setProofPreviewUrl('');
+      return undefined;
+    }
+    const previewUrl = URL.createObjectURL(proofFile);
+    setProofPreviewUrl(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [proofFile]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -633,10 +677,47 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
     setCustomer((current) => ({ ...current, message: '' }));
     setBuyerPhone('');
     setProofFile(null);
+    setProofUploadError('');
     setManualPaymentSubmitted(false);
     setIsQrisPreviewOpen(false);
     setError('');
     setPaymentMessage('');
+  }
+
+  async function chooseProofFile(file, source) {
+    if (galleryFileInputRef.current) galleryFileInputRef.current.value = '';
+    if (cameraFileInputRef.current) cameraFileInputRef.current.value = '';
+    if (!file) return;
+    setProofUploadError('');
+    setError('');
+    if (!VALID_PROOF_TYPES.has(file.type)) {
+      setProofFile(null);
+      setProofUploadError('Bukti harus berupa JPG, PNG, atau WebP.');
+      return;
+    }
+    let selectedFile = file;
+    if (selectedFile.size > MAX_PROOF_SIZE && source === 'camera') {
+      try {
+        selectedFile = await compressCameraProof(selectedFile);
+      } catch (compressionError) {
+        setProofFile(null);
+        setProofUploadError(compressionError.message);
+        return;
+      }
+    }
+    if (selectedFile.size > MAX_PROOF_SIZE) {
+      setProofFile(null);
+      setProofUploadError('Bukti transaksi maksimal 5 MB.');
+      return;
+    }
+    setProofFile(selectedFile);
+  }
+
+  function openCameraPicker() {
+    const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
+    const isMobileOrTablet = isCoarsePointer || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const picker = isMobileOrTablet ? cameraFileInputRef.current : galleryFileInputRef.current;
+    picker?.click();
   }
 
   return (
@@ -909,18 +990,40 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
                     <input type="tel" autoComplete="tel" required minLength="8" maxLength="30" value={buyerPhone} onChange={(event) => setBuyerPhone(event.target.value)} placeholder="08xxxxxxxxxx" className="hud-input" />
                   </label>
                   <label>Bukti transaksi (JPG, PNG, WebP · maks. 5 MB)
-                    <input type="file" required accept="image/jpeg,image/png,image/webp" disabled={manualPaymentSubmitted || processing} onChange={(event) => {
-                      const file = event.target.files?.[0] || null;
-                      if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)) {
-                        setProofFile(null);
-                        setError('Bukti transaksi harus berupa JPG, PNG, atau WebP maksimal 5 MB.');
-                        event.target.value = '';
-                        return;
-                      }
-                      setError('');
-                      setProofFile(file);
-                    }} />
-                    {proofFile && <small>{proofFile.name}</small>}
+                    <input
+                      ref={galleryFileInputRef}
+                      className="evoting-proof-hidden-input"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={manualPaymentSubmitted || processing}
+                      onChange={(event) => void chooseProofFile(event.target.files?.[0] || null, 'gallery')}
+                    />
+                    <input
+                      ref={cameraFileInputRef}
+                      className="evoting-proof-hidden-input"
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      disabled={manualPaymentSubmitted || processing}
+                      onChange={(event) => void chooseProofFile(event.target.files?.[0] || null, 'camera')}
+                    />
+                    {!proofFile ? <div className="evoting-proof-actions">
+                      <button type="button" disabled={manualPaymentSubmitted || processing} onClick={() => galleryFileInputRef.current?.click()}><Image size={16} />Pilih dari Galeri</button>
+                      <button type="button" disabled={manualPaymentSubmitted || processing} onClick={openCameraPicker}><Camera size={16} />Foto dengan Kamera</button>
+                    </div> : <div className="evoting-proof-preview">
+                      {proofPreviewUrl && <img src={proofPreviewUrl} alt="Pratinjau bukti transaksi" />}
+                      <div><strong>{proofFile.name}</strong><small>{(proofFile.size / (1024 * 1024)).toFixed(2)} MB</small></div>
+                      <div className="evoting-proof-preview-actions">
+                        <button type="button" disabled={manualPaymentSubmitted || processing} onClick={() => galleryFileInputRef.current?.click()}><Upload size={14} />Ganti</button>
+                        <button type="button" disabled={manualPaymentSubmitted || processing} onClick={() => {
+                          setProofFile(null);
+                          setProofUploadError('');
+                          if (galleryFileInputRef.current) galleryFileInputRef.current.value = '';
+                          if (cameraFileInputRef.current) cameraFileInputRef.current.value = '';
+                        }}><Trash2 size={14} />Hapus</button>
+                      </div>
+                    </div>}
+                    {proofUploadError && <small className="evoting-proof-error" role="alert">{proofUploadError}</small>}
                   </label>
                 </>}
                 <label>Pesan Dukungan
