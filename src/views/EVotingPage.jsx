@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Building2, CalendarDays, CheckCircle2, Clock3, MapPin, Medal, Minus, Plus, Search, Share2, ShieldCheck, Trophy, Users, Vote, X } from 'lucide-react';
 import { formatPublicDate, formatPublicPrice, openMidtransSnap, requestPublicApi } from '../utils/publicCheckout.js';
 import { formatEventCompetitionDates, formatWibDateTime, isEventCompleted } from '../utils/eventDates.js';
@@ -35,15 +36,16 @@ function padCountdown(value) {
   return String(value).padStart(2, '0');
 }
 
-export default function EVotingPage() {
+export default function EVotingPage({ initialEventId = '', initialTab = 'home' }) {
+  const router = useRouter();
   const [events, setEvents] = useState([]);
   const [search, setSearch] = useState('');
   const [leaderboardSearch, setLeaderboardSearch] = useState('');
   const [eventStatusFilter, setEventStatusFilter] = useState('all');
   const [eventSort, setEventSort] = useState('default');
-  const [selectedEventId, setSelectedEventId] = useState('');
+  const [selectedEventId, setSelectedEventId] = useState(initialEventId);
   const [selectedTierId, setSelectedTierId] = useState('');
-  const [activeTab, setActiveTab] = useState('home');
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [eventDetail, setEventDetail] = useState(null);
   const [selectedParticipant, setSelectedParticipant] = useState(null);
   const [quantity, setQuantity] = useState(1);
@@ -71,10 +73,19 @@ export default function EVotingPage() {
       .then(({ events: publicEvents = [] }) => {
         setEvents(publicEvents.filter((event) => ['APPROVED', 'COMPLETED'].includes(event.status)));
         const params = new URLSearchParams(window.location.search);
-        const requestedEventId = params.get('eventId');
+        const requestedEventId = !initialEventId && params.get('eventId');
         if (requestedEventId && publicEvents.some((event) => event.id === requestedEventId)) {
+          const requestedTab = params.get('tab') === 'panggung' ? 'panggung' : 'home';
           setSelectedEventId(requestedEventId);
-          setActiveTab(params.get('tab') === 'panggung' ? 'panggung' : 'home');
+          setActiveTab(requestedTab);
+          const requestedTierId = params.get('tierId');
+          const routeParams = new URLSearchParams();
+          if (requestedTierId) routeParams.set('tierId', requestedTierId);
+          const requestedParticipantId = params.get('participantId');
+          if (requestedParticipantId) routeParams.set('participantId', requestedParticipantId);
+          const routeQuery = routeParams.toString();
+          const query = routeQuery ? `?${routeQuery}` : '';
+          router.replace(`/e-voting/${encodeURIComponent(requestedEventId)}${requestedTab === 'panggung' ? '/panggung' : ''}${query}`, { scroll: true });
         }
       })
       .catch((requestError) => {
@@ -84,7 +95,7 @@ export default function EVotingPage() {
         if (!controller.signal.aborted) setLoadingEvents(false);
       });
     return () => controller.abort();
-  }, []);
+  }, [initialEventId, router]);
 
   useEffect(() => {
     if (!selectedEventId) {
@@ -180,49 +191,23 @@ export default function EVotingPage() {
     }
   }, [activeTab, selectedTierId, votingTiers]);
 
-  function syncLocation(nextEventId, nextTab = 'home') {
-    const params = new URLSearchParams();
-    if (nextEventId) params.set('eventId', nextEventId);
-    if (nextEventId && nextTab === 'panggung') params.set('tab', 'panggung');
-    const query = params.toString();
-    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
-  }
-
   function selectEvent(eventId) {
-    setSelectedEventId(eventId);
-    setSelectedTierId('');
-    setSelectedParticipant(null);
-    setSearch('');
-    setLeaderboardSearch('');
-    setActiveTab('home');
-    setPageError('');
-    setError('');
-    setPaymentMessage('');
-    syncLocation(eventId, 'home');
+    router.push(`/e-voting/${encodeURIComponent(eventId)}`, { scroll: true });
   }
 
   function selectTab(tab) {
-    if (tab === 'panggung' && !selectedTierId && votingTiers.length) {
-      setSelectedTierId(votingTiers[0].id);
-    }
-    setSelectedParticipant(null);
-    setActiveTab(tab);
-    syncLocation(selectedEventId, tab);
+    if (!selectedEventId) return;
+    const tierQuery = tab === 'panggung' && selectedTierId ? `?tierId=${encodeURIComponent(selectedTierId)}` : '';
+    router.push(`/e-voting/${encodeURIComponent(selectedEventId)}${tab === 'panggung' ? '/panggung' : ''}${tierQuery}`, { scroll: true });
   }
 
   function backToEvents() {
-    setSelectedEventId('');
-    setSelectedTierId('');
-    setSelectedParticipant(null);
-    setActiveTab('home');
-    syncLocation('');
+    router.push('/e-voting', { scroll: true });
   }
 
   async function shareParticipant(participant) {
     const teamName = formatSchoolTeamName(participant);
-    const url = new URL(window.location.href);
-    url.searchParams.set('eventId', eventDetail.id);
-    url.searchParams.set('tab', 'panggung');
+    const url = new URL(`/e-voting/${encodeURIComponent(eventDetail.id)}/panggung`, window.location.origin);
     url.searchParams.set('tierId', participant.tierId);
     url.searchParams.set('participantId', participant.id);
     try {
@@ -531,15 +516,18 @@ export default function EVotingPage() {
                   <div className="evoting-stat-cards"><div><Users size={18} /><span>Kontestan<strong>{visibleParticipants.length}</strong></span></div><div><Vote size={18} /><span>Total Vote<strong>{totalVotes.toLocaleString('id-ID')}</strong></span></div></div>
                 </header>
                 {!!(eventDetail.recentVotes || []).length && <div className="evoting-ticker" aria-label="Vote terbaru">
-                  <span><i /> VOTE MASUK</span><div>{[...eventDetail.recentVotes, ...eventDetail.recentVotes].map((vote, index) => <span key={`${vote.id}-${index}`}>{vote.supporterName} mendukung {vote.teamName} · {vote.quantity} vote{vote.message ? ` — “${vote.message}”` : ''}</span>)}</div>
+                  <span className="evoting-ticker-label"><i /> VOTE MASUK</span>
+                  <div className="evoting-ticker-track">
+                    <div className="evoting-ticker-content">{[...eventDetail.recentVotes, ...eventDetail.recentVotes].map((vote, index) => <span key={`${vote.id}-${index}`}>{vote.supporterName} mendukung {vote.teamName} · {vote.quantity} vote{vote.message ? ` — “${vote.message}”` : ''}</span>)}</div>
+                  </div>
                 </div>}
                 {!visibleParticipants.length ? <p className="public-empty-state">Belum ada peserta yang dikonfigurasi untuk tingkatan ini.</p> : (
                   <>
                     <div className="evoting-stage-layout">
                       <div className="evoting-main-column">
                         {!!podiumParticipants.length && <div className="evoting-podium">
-                          {podiumParticipants.map((participant, index) => {
-                            const rank = index + 1;
+                          {[podiumParticipants[1], podiumParticipants[0], podiumParticipants[2]].filter(Boolean).map((participant) => {
+                            const rank = visibleParticipants.indexOf(participant) + 1;
                             const votes = Number(participant.votes) || 0;
                             const leaderVotes = Number(podiumParticipants[0]?.votes) || 0;
                             const secondPlaceVotes = Number(podiumParticipants[1]?.votes) || 0;
@@ -555,23 +543,25 @@ export default function EVotingPage() {
                               <div className="evoting-progress"><span style={{ width: `${progress}%` }} /></div>
                               <div className="evoting-podium-block">#{rank}</div>
                               <div className="evoting-podium-actions">
-                                <button type="button" onClick={() => shareParticipant(participant)} aria-label={`Bagikan ${teamName}`}><Share2 size={16} /> {copiedParticipantId === participant.id ? 'Link disalin' : 'Bagikan'}</button>
-                                <button type="button" disabled={votingUnavailable} onClick={() => chooseParticipant(participant)}>Beri Vote</button>
+                                <button className={`evoting-share-button${copiedParticipantId === participant.id ? ' has-copied' : ''}`} type="button" onClick={() => shareParticipant(participant)} aria-label={copiedParticipantId === participant.id ? 'Link disalin' : `Bagikan ${teamName}`} title={copiedParticipantId === participant.id ? 'Link disalin' : 'Bagikan'}>
+                                  <Share2 size={15} /><span>{copiedParticipantId === participant.id ? 'Disalin' : 'Bagikan'}</span>
+                                </button>
+                                <button className="evoting-vote-button" type="button" disabled={votingUnavailable} onClick={() => chooseParticipant(participant)}>Beri Vote</button>
                               </div>
                             </article>;
                           })}
                         </div>}
                         <section className="evoting-panel evoting-leaderboard">
                           <header><div><p className="evoting-kicker">PERINGKAT BERIKUTNYA</p><h2>Leaderboard #4+</h2></div>
-                            <label className="evoting-search"><Search size={17} /><input value={leaderboardSearch} onChange={(event) => setLeaderboardSearch(event.target.value)} placeholder="Cari peserta..." /></label>
                           </header>
+                          <label className="evoting-search"><Search size={17} /><input value={leaderboardSearch} onChange={(event) => setLeaderboardSearch(event.target.value)} placeholder="Cari peserta..." /></label>
                           <div className="evoting-leaderboard-list">
                             {leaderboardParticipants.filter((participant) => formatSchoolTeamName(participant).toLocaleLowerCase('id-ID').includes(leaderboardSearch.trim().toLocaleLowerCase('id-ID'))).map((participant) => {
                               const rank = visibleParticipants.indexOf(participant) + 1;
                               return <article className="evoting-leaderboard-row" key={participant.id}>
                                 <span className="evoting-row-rank">#{rank}</span>
                                 <ParticipantAvatar participant={participant} name={formatSchoolTeamName(participant)} className="evoting-row-avatar" />
-                                <strong>{formatSchoolTeamName(participant)}</strong><span>{Number(participant.votes || 0).toLocaleString('id-ID')} vote</span>
+                                <strong>{formatSchoolTeamName(participant)}</strong><span className="evoting-row-votes">{Number(participant.votes || 0).toLocaleString('id-ID')} vote</span>
                                 <button type="button" disabled={votingUnavailable} onClick={() => chooseParticipant(participant)}>Beri Vote</button>
                               </article>;
                             })}

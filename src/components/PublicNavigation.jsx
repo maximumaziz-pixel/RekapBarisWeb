@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect } from 'react';
 import { CalendarDays, House, LogIn, Ticket, Trophy, Vote } from 'lucide-react';
 import ThemeSwitcher from '../../components/ThemeSwitcher';
 
@@ -19,10 +20,19 @@ function isActivePath(pathname, href) {
 
 export default function PublicNavigation() {
   const pathname = usePathname() || '/';
+  const isEvoting = pathname === '/e-voting' || pathname.startsWith('/e-voting/');
+
+  useEffect(() => {
+    if (!isEvoting) return undefined;
+    document.documentElement.dataset.evotingActive = 'true';
+    return () => {
+      delete document.documentElement.dataset.evotingActive;
+    };
+  }, [isEvoting]);
 
   return (
     <>
-      <header className="public-route-topbar">
+      <header className={`public-route-topbar${isEvoting ? ' is-evoting' : ''}`}>
         <div className="public-route-topbar-inner">
           <Link className="public-route-brand" href="/" aria-label="Rekap Baris, ke beranda">
             <img src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" />
@@ -36,6 +46,7 @@ export default function PublicNavigation() {
                   className={`public-route-link${active ? ' is-active' : ''}`}
                   href={href}
                   aria-current={active ? 'page' : undefined}
+                  onClick={href === '/e-voting' ? () => window.scrollTo(0, 0) : undefined}
                   key={href}
                 >
                   <Icon size={17} aria-hidden="true" />
@@ -53,7 +64,7 @@ export default function PublicNavigation() {
           </div>
         </div>
       </header>
-      <nav className="public-route-bottom-nav" aria-label="Navigasi utama">
+      <nav className={`public-route-bottom-nav${isEvoting ? ' is-evoting' : ''}`} aria-label="Navigasi utama">
         {publicLinks.map(({ href, label, mobileLabel, icon: Icon }) => {
           const active = isActivePath(pathname, href);
           return (
@@ -61,6 +72,7 @@ export default function PublicNavigation() {
               className={`public-route-bottom-link${active ? ' is-active' : ''}`}
               href={href}
               aria-current={active ? 'page' : undefined}
+              onClick={href === '/e-voting' ? () => window.scrollTo(0, 0) : undefined}
               key={href}
             >
               <Icon size={19} aria-hidden="true" />
