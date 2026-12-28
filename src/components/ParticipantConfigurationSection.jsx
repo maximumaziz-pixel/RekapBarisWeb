@@ -6,6 +6,7 @@ import IconButton from "./IconButton.jsx";
 import { resolveScoringPhaseTier } from "../utils/scoring-phases.js";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 import { formatSchoolTeamName } from "../utils/ranking-awards.js";
+import { sortParticipantsByDisplayNumber } from "../utils/participant-config-sorting.js";
 
 async function request(path, options = {}) {
   const response = await fetch(`/api${path}`, {
@@ -43,14 +44,14 @@ export default function ParticipantConfigurationSection({ events = [] }) {
     ...participant,
     ...participantDrafts[participant.registrationId]
   }));
-  const tierParticipants = (data?.participantAssignments || [])
+  const tierParticipants = sortParticipantsByDisplayNumber((data?.participantAssignments || [])
     .filter((participant) => activeTier?.system === "GRAND_FINAL"
       ? participant.grandFinalTierId === activeTier.id
       : participant.tierId === activeTier?.id)
     .map((participant) => ({
       ...participant,
       ...participantDrafts[participant.registrationId]
-    }));
+    })));
   const regularParticipants = effectiveAssignments.filter((participant) => participant.tierId === selectedTier?.id);
   const usedNumbers = new Set(regularParticipants
     .filter((participant) => !participant.withdrawn && participant.scoringNumber !== null && participant.scoringNumber !== undefined)
