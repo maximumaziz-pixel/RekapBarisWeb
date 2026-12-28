@@ -256,6 +256,16 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
               ? { ...participant, votes: (Number(participant.votes) || 0) + vote.quantity }
               : participant
           )),
+          recentVotes: [
+            {
+              id: vote.paymentId,
+              supporterName: vote.supporterName || 'Pendukung',
+              teamName: vote.participantName || 'Pasukan pilihan',
+              quantity: vote.quantity || 0,
+              message: vote.supportMessage || '',
+            },
+            ...(current.recentVotes || []).filter((item) => item.id !== vote.paymentId),
+          ].slice(0, 10),
         }));
       }
 
@@ -281,6 +291,7 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
             ? { ...participant, votes: Math.max(0, (Number(participant.votes) || 0) - vote.quantity) }
             : participant
         )),
+        recentVotes: (current.recentVotes || []).filter((item) => item.id !== vote.paymentId),
       }));
     };
     const handleSupportMessage = (message) => {
@@ -515,12 +526,14 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
                   <div className="evoting-category-countdown">{[['Hari', countdown.days], ['Jam', countdown.hours], ['Menit', countdown.minutes], ['Detik', countdown.seconds]].map(([label, value]) => <div key={label}><strong>{padCountdown(value)}</strong><span>{label}</span></div>)}</div>
                   <div className="evoting-stat-cards"><div><Users size={18} /><span>Kontestan<strong>{visibleParticipants.length}</strong></span></div><div><Vote size={18} /><span>Total Vote<strong>{totalVotes.toLocaleString('id-ID')}</strong></span></div></div>
                 </header>
-                {!!(eventDetail.recentVotes || []).length && <div className="evoting-ticker" aria-label="Vote terbaru">
+                <div className={`evoting-ticker${(eventDetail.recentVotes || []).length ? '' : ' is-empty'}`} aria-label="Vote terbaru">
                   <span className="evoting-ticker-label"><i /> VOTE MASUK</span>
                   <div className="evoting-ticker-track">
-                    <div className="evoting-ticker-content">{[...eventDetail.recentVotes, ...eventDetail.recentVotes].map((vote, index) => <span key={`${vote.id}-${index}`}>{vote.supporterName} mendukung {vote.teamName} · {vote.quantity} vote{vote.message ? ` — “${vote.message}”` : ''}</span>)}</div>
+                    {(eventDetail.recentVotes || []).length
+                      ? <div className="evoting-ticker-content">{[...eventDetail.recentVotes, ...eventDetail.recentVotes].map((vote, index) => <span key={`${vote.id}-${index}`}>{vote.supporterName} mendukung {vote.teamName} · {vote.quantity} vote{vote.message ? ` — “${vote.message}”` : ''}</span>)}</div>
+                      : <p className="evoting-ticker-empty">Belum ada dukungan masuk — jadilah yang pertama mendukung!</p>}
                   </div>
-                </div>}
+                </div>
                 {!visibleParticipants.length ? <p className="public-empty-state">Belum ada peserta yang dikonfigurasi untuk tingkatan ini.</p> : (
                   <>
                     <div className="evoting-stage-layout">
@@ -577,7 +590,7 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
                         </section>
                         <section className="evoting-panel evoting-recent-votes">
                           <header><Vote size={19} /><h2>Vote Masuk</h2></header>
-                          {(eventDetail.recentVotes || []).length ? <ol>{eventDetail.recentVotes.map((vote) => <li key={vote.id}><span>{vote.supporterName} mendukung <strong>{vote.teamName}</strong></span><b>+{vote.quantity}</b></li>)}</ol> : <p className="evoting-empty">Vote yang disetujui akan tampil di sini.</p>}
+                          {(eventDetail.recentVotes || []).length ? <ol>{eventDetail.recentVotes.map((vote) => <li key={vote.id}><div className="evoting-recent-vote-copy"><span>{vote.supporterName} mendukung <strong>{vote.teamName}</strong></span>{vote.message && <p>{vote.message}</p>}</div><b>+{vote.quantity}</b></li>)}</ol> : <p className="evoting-empty">Belum ada dukungan masuk — jadilah yang pertama mendukung!</p>}
                         </section>
                       </aside>
                     </div>
@@ -597,39 +610,47 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
               <div><p className="text-xs font-bold uppercase tracking-wider text-brand-gold">Guest Checkout · Tanpa Login</p><h2 id="vote-checkout-title">Beri Vote</h2></div>
               <button type="button" aria-label="Tutup form" disabled={processing} onClick={() => setSelectedParticipant(null)} className="public-checkout-close"><X size={20} /></button>
             </header>
-            <div className="public-checkout-choice">
-              <span>Beri Vote:</span>
-              <strong>{selectedParticipant.teamName || selectedParticipant.name}</strong>
-              <small>No. Tampil: {selectedParticipant.number == null ? '—' : String(selectedParticipant.number).padStart(2, '0')} · {selectedParticipant.tierName}</small>
-            </div>
             <form onSubmit={payVote}>
-              <div className="public-quantity-section">
-                <span>Jumlah Vote</span>
-                <div className="public-quantity-control" role="group" aria-label="Jumlah vote">
-                  <button type="button" aria-label="Kurangi jumlah vote" disabled={quantity <= 1 || processing} onClick={() => setQuantity((current) => Math.max(1, current - 1))}><Minus size={16} /></button>
-                  <output aria-live="polite">{quantity}</output>
-                  <button type="button" aria-label="Tambah jumlah vote" disabled={quantity >= 10 || processing} onClick={() => setQuantity((current) => Math.min(10, current + 1))}><Plus size={16} /></button>
-                  <span>Vote</span>
+              <section className="evoting-checkout-card evoting-checkout-team">
+                <div className="public-checkout-choice">
+                  <span>Beri Vote:</span>
+                  <strong>{selectedParticipant.teamName || selectedParticipant.name}</strong>
+                  <small>No. Tampil: {selectedParticipant.number == null ? '—' : String(selectedParticipant.number).padStart(2, '0')} · {selectedParticipant.tierName}</small>
                 </div>
-                <small>Harga per Vote: {formatPublicPrice(eventDetail.votePrice)}</small>
-              </div>
+                <div className="public-quantity-section">
+                  <span>Jumlah Vote</span>
+                  <div className="public-quantity-control" role="group" aria-label="Jumlah vote">
+                    <button type="button" aria-label="Kurangi jumlah vote" disabled={quantity <= 1 || processing} onClick={() => setQuantity((current) => Math.max(1, current - 1))}><Minus size={16} /></button>
+                    <output aria-live="polite">{quantity}</output>
+                    <button type="button" aria-label="Tambah jumlah vote" disabled={quantity >= 10 || processing} onClick={() => setQuantity((current) => Math.min(10, current + 1))}><Plus size={16} /></button>
+                    <span>Vote</span>
+                  </div>
+                  <small>Harga per Vote: {formatPublicPrice(eventDetail.votePrice)}</small>
+                </div>
+              </section>
               {usesManualQris && <section className="public-manual-qris-payment">
                 <div className="public-manual-qris-heading">
                   <div><strong>Pembayaran QRIS Manual</strong><small>{eventDetail.qrisMerchantName || 'Pindai barcode untuk membayar'}</small></div>
                 </div>
-                <button type="button" className="public-manual-qris-image-button" onClick={() => setIsQrisPreviewOpen(true)} aria-label="Perbesar barcode QRIS">
-                  <img src={qrisImageUrl} alt="Barcode pembayaran QRIS" />
-                  <span>Ketuk barcode untuk memperbesar</span>
-                </button>
-                <a className="public-qris-download" href={qrisImageUrl} download>Unduh barcode QRIS</a>
-                {eventDetail.qrisInstructions && <p>{eventDetail.qrisInstructions}</p>}
-                <ol>
+                <div className="evoting-qris-frame">
+                  <button type="button" className="public-manual-qris-image-button" onClick={() => setIsQrisPreviewOpen(true)} aria-label="Perbesar barcode QRIS">
+                    <img src={qrisImageUrl} alt="Barcode pembayaran QRIS" />
+                  </button>
+                </div>
+                <div className="evoting-qris-actions">
+                  <button type="button" onClick={() => setIsQrisPreviewOpen(true)}>Ketuk Barcode Untuk Memperbesar</button>
+                  <a className="public-qris-download" href={qrisImageUrl} download>Unduh Barcode QRIS</a>
+                </div>
+                {eventDetail.qrisInstructions && <p className="evoting-qris-instructions">{eventDetail.qrisInstructions}</p>}
+                <ol className="evoting-qris-steps">
                   <li>Pindai QRIS dan transfer tepat sebesar total pembayaran.</li>
                   <li>Isi nama pengirim dan nomor WhatsApp, lalu unggah bukti transaksi.</li>
                   <li>Vote masuk setelah pembayaran diverifikasi admin.</li>
                 </ol>
               </section>}
-              <div className="public-checkout-fields">
+              <section className="evoting-checkout-card evoting-checkout-form">
+                <h3>Data Pendukung</h3>
+                <div className="public-checkout-fields">
                 <label>Nama Lengkap (Pembeli/Pendukung)
                   <input autoComplete="name" required minLength="2" maxLength="120" value={customer.name} onChange={(event) => setCustomer((current) => ({ ...current, name: event.target.value }))} placeholder="Masukkan nama Anda" className="hud-input" />
                 </label>
@@ -655,14 +676,17 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
                 <label>Pesan Dukungan
                   <textarea maxLength={280} value={customer.message} onChange={(event) => setCustomer((current) => ({ ...current, message: event.target.value }))} placeholder="Tulis pesan dukungan untuk pasukan" className="hud-input" rows={3} />
                 </label>
-              </div>
-              <div className="public-checkout-total"><span>Total Pembayaran:</span><strong>{formatPublicPrice(total)}</strong></div>
-              <p className="public-checkout-validation">{usesManualQris ? 'Pastikan jumlah transfer sesuai total di atas. Admin akan memverifikasi bukti sebelum vote dihitung.' : 'Total akhir dihitung dan divalidasi Express dari harga vote event.'}</p>
-              {error && <p role="alert" className="mt-4 rounded-md bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
-              {paymentMessage && <p role="status" className="mt-4 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-700">{paymentMessage}</p>}
-              <button type="submit" disabled={processing || manualPaymentSubmitted || !eventDetail.votePrice || !selectedTierId} className="public-checkout-submit">
-                <CheckCircle2 size={18} />{processing ? 'Mengirim Bukti...' : manualPaymentSubmitted ? 'Bukti Terkirim' : usesManualQris ? 'Kirim Bukti Pembayaran' : 'Lanjutkan Pembayaran'}
-              </button>
+                </div>
+              </section>
+              <section className="evoting-checkout-card evoting-checkout-summary">
+                <div className="public-checkout-total"><span>Total Pembayaran:</span><strong>{formatPublicPrice(total)}</strong></div>
+                <p className="public-checkout-validation">{usesManualQris ? 'Pastikan jumlah transfer sesuai total di atas. Admin akan memverifikasi bukti sebelum vote dihitung.' : 'Total akhir dihitung dan divalidasi Express dari harga vote event.'}</p>
+                {error && <p role="alert" className="mt-4 rounded-md bg-red-500/10 p-3 text-sm text-red-600">{error}</p>}
+                {paymentMessage && <p role="status" className="mt-4 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-700">{paymentMessage}</p>}
+                <button type="submit" disabled={processing || manualPaymentSubmitted || !eventDetail.votePrice || !selectedTierId} className="public-checkout-submit">
+                  <CheckCircle2 size={18} />{processing ? 'Mengirim Bukti...' : manualPaymentSubmitted ? 'Bukti Terkirim' : usesManualQris ? 'Kirim Bukti Pembayaran' : 'Lanjutkan Pembayaran'}
+                </button>
+              </section>
             </form>
           </section>
         </div>

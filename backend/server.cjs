@@ -2813,11 +2813,33 @@ function parseManualVoteMetadata(supportMessage) {
 }
 
 function sanitizePublicSupportMessage(message) {
-  return String(message || "")
+  return (typeof message === "string" ? message : "")
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "")
     .replace(/(?:\+?62|0)[\s().-]*\d(?:[\s().-]*\d){7,}/g, "")
     .trim()
     .slice(0, 280);
+}
+
+function getPublicVoteSupportMessage(supportMessage) {
+  if (typeof supportMessage !== "string") return "";
+  if (supportMessage.startsWith("QRIS_MANUAL:")) {
+    const metadata = parseManualVoteMetadata(supportMessage);
+    return metadata
+      ? sanitizePublicSupportMessage(metadata.supportMessage || metadata.message || metadata.note)
+      : "";
+  }
+  const trimmed = supportMessage.trim();
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === "object") {
+        return sanitizePublicSupportMessage(parsed.supportMessage || parsed.message || parsed.note);
+      }
+    } catch {
+      return sanitizePublicSupportMessage(trimmed);
+    }
+  }
+  return sanitizePublicSupportMessage(trimmed);
 }
 
 function isVotingClosed(event, now = new Date()) {
@@ -3297,12 +3319,7 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
     }),
     supportMessages: supportPayments
       .map((payment) => {
-        const metadata = parseManualVoteMetadata(payment.supportMessage);
-        const message = metadata?.paymentMode === "QRIS_MANUAL"
-          ? metadata.supportMessage
-          : metadata?.paymentMode === "QRIS_MANUAL_TICKET"
-            ? metadata.supportMessage
-            : payment.supportMessage;
+        const message = getPublicVoteSupportMessage(payment.supportMessage);
         return message?.trim() ? {
           id: payment.id,
           buyerName: payment.buyerName || "Pendukung",
@@ -3319,16 +3336,12 @@ app.get("/api/events/:id", publicLimiter, publicEventCache, asyncRoute(async (re
       votes: supporter._sum.quantity || 0
     })),
     recentVotes: recentVotes.map((payment) => {
-      const metadata = parseManualVoteMetadata(payment.supportMessage);
-      const supportMessage = payment.supportMessage?.startsWith("QRIS_MANUAL:")
-        ? (metadata?.supportMessage || "")
-        : (payment.supportMessage || "");
       return {
         id: payment.id,
         supporterName: payment.buyerName || "Pendukung",
         teamName: payment.registration?.teamName || payment.registration?.participantName || "Pasukan pilihan",
         quantity: payment.quantity || 0,
-        message: sanitizePublicSupportMessage(supportMessage),
+        message: getPublicVoteSupportMessage(payment.supportMessage),
         createdAt: payment.settledAt || payment.createdAt
       };
     }),
@@ -5338,6 +5351,8 @@ app.post("/api/admin/voting/manual-payments/:id/approve", requireAuth, asyncRout
     paymentId: payment.id,
     registrationId: payment.registrationId,
     participantName,
+    supporterName: payment.buyerName || "Pendukung",
+    supportMessage: getPublicVoteSupportMessage(payment.supportMessage),
     quantity
   });
   res.json({ status: "SETTLED", quantity });
@@ -6170,7 +6185,7 @@ app.post("/api/payments/midtrans/notification", asyncRoute(async (req, res) => {
             registrationId: payment.registrationId,
             participantName: registration.teamName || registration.participantName,
             supporterName: payment.buyerName || "Pendukung",
-            supportMessage: payment.supportMessage || "",
+            supportMessage: getPublicVoteSupportMessage(payment.supportMessage),
             type: payment.type,
             quantity: payment.quantity
           };

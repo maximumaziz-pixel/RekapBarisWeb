@@ -10932,6 +10932,162 @@ html[data-evoting-active="true"] .evoting-redesign .public-qris-preview-overlay 
 .evoting-redesign .evoting-leaderboard-row button { color: #06131b; font-weight: 900; text-shadow: none; }
 .evoting-redesign .evoting-row-votes { white-space: nowrap; }
 .evoting-redesign .evoting-vote-difference { white-space: nowrap; }
+.evoting-redesign .evoting-ticker-empty { flex: 0 0 auto; margin: 0; color: #b7c1cc; font-size: 11px; }
+.evoting-redesign .evoting-recent-vote-copy { display: grid; min-width: 0; gap: 5px; }
+.evoting-redesign .evoting-recent-votes li .evoting-recent-vote-copy > p {
+  margin: 0;
+  color: #aab4c1;
+  font-size: 10px;
+  font-style: italic;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.evoting-redesign .public-checkout-panel {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  color: #f8fafc;
+  background: #101217;
+  border-color: rgb(255 255 255 / .12);
+}
+.evoting-redesign .public-checkout-heading { align-items: center; padding-bottom: 12px; }
+.evoting-redesign .public-checkout-heading h2 { margin: 0; color: #f8fafc; font-size: 20px; }
+.evoting-redesign .public-checkout-heading > div > p { margin: 0 0 4px; color: #aab4c1; }
+.evoting-redesign .public-checkout-close {
+  color: #d3dae4;
+  background: #1b1e26;
+  border: 1px solid rgb(255 255 255 / .14);
+  border-radius: 9px;
+}
+.evoting-redesign .public-checkout-panel form { display: grid; gap: 12px; }
+.evoting-redesign .evoting-checkout-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  color: #e6eaf0;
+  background: #171920;
+  border: 1px solid rgb(255 255 255 / .1);
+  border-radius: 13px;
+}
+.evoting-redesign .evoting-checkout-team { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.evoting-redesign .evoting-checkout-team .public-checkout-choice { padding: 0; color: #bac3cf; }
+.evoting-redesign .evoting-checkout-team .public-checkout-choice strong { color: #f8fafc; }
+.evoting-redesign .evoting-checkout-team .public-checkout-choice small { color: #aab4c1; }
+.evoting-redesign .evoting-checkout-team .public-quantity-section {
+  gap: 6px;
+  margin: 0;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+.evoting-redesign .evoting-checkout-team .public-quantity-section > span { color: #f8fafc; }
+.evoting-redesign .evoting-checkout-team .public-quantity-control { gap: 8px; }
+.evoting-redesign .evoting-checkout-team .public-quantity-control > span { color: #e2e8f0; }
+.evoting-redesign .evoting-checkout-team .public-quantity-section > small { color: #b7c1cc; }
+.evoting-redesign .evoting-checkout-form h3 { margin: 0; color: #f8fafc; font-size: 14px; }
+.evoting-redesign .evoting-checkout-form .public-checkout-fields { gap: 10px; margin: 0; }
+.evoting-redesign .evoting-checkout-form .public-checkout-fields label {
+  gap: 6px;
+  margin-top: 0;
+  color: #e4e9f0;
+}
+.evoting-redesign .evoting-checkout-form .public-checkout-fields .hud-input {
+  min-height: 44px;
+  color: #f8fafc;
+  background: #0c0e13;
+  border-color: rgb(255 255 255 / .14);
+}
+.evoting-redesign .evoting-checkout-form .public-checkout-fields textarea.hud-input { min-height: 78px; }
+.evoting-redesign .evoting-checkout-form .public-checkout-fields .hud-input::placeholder { color: #98a3b2; opacity: 1; }
+.evoting-redesign .evoting-checkout-form .public-checkout-fields input[type="file"] { padding: 9px; }
+.evoting-redesign .evoting-checkout-form .public-checkout-fields label > small { color: #bdc6d2; }
+.evoting-redesign .evoting-checkout-summary { gap: 9px; }
+.evoting-redesign .evoting-checkout-summary .public-checkout-total {
+  margin: 0;
+  padding: 0 0 11px;
+  color: #f8fafc;
+  border-color: rgb(255 255 255 / .12);
+}
+.evoting-redesign .evoting-checkout-summary .public-checkout-total span { color: #e5eaf1; }
+.evoting-redesign .evoting-checkout-summary .public-checkout-total strong { color: #fff; }
+.evoting-redesign .evoting-checkout-summary .public-checkout-validation {
+  color: #c3eadb;
+  background: #123026;
+  border-color: #28614b;
+}
+.evoting-redesign .evoting-checkout-summary .public-checkout-submit {
+  margin-top: 2px;
+  color: #06131b;
+  background: linear-gradient(110deg, #3dd5f3, #27b8dc);
+  border-color: #49d9f3;
+  box-shadow: none;
+  font-weight: 900;
+}
+.evoting-redesign .public-manual-qris-payment {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  color: #e4e9f0;
+  background: #171920;
+  border: 1px solid rgb(255 255 255 / .1);
+  border-radius: 13px;
+}
+.evoting-redesign .public-manual-qris-heading { width: 100%; }
+.evoting-redesign .public-manual-qris-heading > div { display: grid; gap: 4px; text-align: center; }
+.evoting-redesign .public-manual-qris-heading strong { color: #f8fafc; font-size: 14px; }
+.evoting-redesign .public-manual-qris-heading small { color: #aeb8c5; font-size: 11px; }
+.evoting-redesign .evoting-qris-frame {
+  width: min(100%, 260px);
+  margin-inline: auto;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid #e8ebef;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgb(0 0 0 / .26);
+}
+.evoting-redesign .evoting-qris-frame .public-manual-qris-image-button {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: none;
+  cursor: zoom-in;
+}
+.evoting-redesign .evoting-qris-frame .public-manual-qris-image-button img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  aspect-ratio: auto;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.evoting-redesign .evoting-qris-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 2px; }
+.evoting-redesign .evoting-qris-actions > :is(button, a) {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border: 1px solid #344354;
+  border-radius: 999px;
+  color: #dce5ef;
+  background: #202630;
+  font-size: 10px;
+  font-weight: 750;
+  text-decoration: none;
+  cursor: pointer;
+}
+.evoting-redesign .evoting-qris-actions > :is(button, a):hover { border-color: #3dd5f3; color: #73e5f8; }
+.evoting-redesign .evoting-qris-instructions { width: 100%; margin: 0; color: #c3ccd8; font-size: 11px; line-height: 1.55; text-align: center; }
+.evoting-redesign .evoting-qris-steps { display: grid; width: 100%; gap: 7px; margin: 0; padding-left: 20px; color: #c5ceda; font-size: 11px; line-height: 1.5; }
 
 @media (max-width: 680px) {
   .evoting-redesign { padding: 26px 13px calc(105px + env(safe-area-inset-bottom)); }
@@ -10969,6 +11125,13 @@ html[data-evoting-active="true"] .evoting-redesign .public-qris-preview-overlay 
   .evoting-redesign .evoting-ticker-label { gap: 5px; padding: 10px 8px; font-size: 8px; }
   .evoting-redesign .evoting-ticker-track { padding: 10px 0; }
   .evoting-redesign .evoting-ticker-content { gap: 24px; }
+  .evoting-redesign .public-checkout-panel { gap: 10px; padding: 15px; }
+  .evoting-redesign .evoting-checkout-card,
+  .evoting-redesign .public-manual-qris-payment { gap: 10px; padding: 13px; }
+  .evoting-redesign .evoting-checkout-team { grid-template-columns: 1fr; }
+  .evoting-redesign .evoting-checkout-team .public-quantity-section { justify-items: start; }
+  .evoting-redesign .evoting-qris-actions { flex-direction: column; width: 100%; }
+  .evoting-redesign .evoting-qris-actions > :is(button, a) { width: 100%; }
 }
 
 @media (min-width: 681px) and (max-width: 1023px) {
