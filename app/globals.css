@@ -2,21 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-@keyframes pwa-banner-slide-up {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.pwa-install-banner {
-  animation: pwa-banner-slide-up 360ms cubic-bezier(.2, .8, .2, 1) both;
-}
-
 :root {
   --font-body: var(--next-font-sans, "Plus Jakarta Sans"), system-ui, sans-serif;
   --font-heading: var(--next-font-display, "Rajdhani"), sans-serif;
@@ -68,12 +53,6 @@ body {
   color: rgb(var(--brand-text));
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
-}
-
-@media (min-width: 1025px) {
-  .pwa-install-banner {
-    display: none;
-  }
 }
 
 @media (pointer: coarse) {

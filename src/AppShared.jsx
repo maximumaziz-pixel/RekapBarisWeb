@@ -32,7 +32,6 @@ import EventRowCard from "./components/EventRowCard.jsx";
 import IconButton from "./components/IconButton.jsx";
 import DateInput from "./components/DateInput.jsx";
 import { formatTimeInput } from "./components/TimeInput.jsx";
-import PWAInstallBanner from "../components/PWAInstallBanner";
 import {
   getAdminDefaultSelection,
   getAdminMenus,
@@ -1102,7 +1101,6 @@ function App() {
         onSubmit={registerParticipant}
       />}
       <LoadingScreen visible={transitioning} />
-      <PWAInstallBanner />
     </div>
   );
 }

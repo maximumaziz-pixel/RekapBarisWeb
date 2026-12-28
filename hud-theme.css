@@ -2307,22 +2307,6 @@ body .font-mono-label,
   box-shadow: 0 0 0 2px var(--hud-glow), 0 8px 22px var(--hud-glow);
 }
 
-.pwa-install-banner.hud-card {
-  position: fixed;
-  color: #fff;
-  background: var(--hud-primary) !important;
-  border-color: rgb(255 255 255 / .3) !important;
-  box-shadow: 0 12px 32px var(--hud-glow);
-}
-
-.pwa-install-banner.hud-card :is(h2, p) {
-  color: #fff !important;
-}
-
-.pwa-install-dismiss:hover {
-  background: rgb(255 255 255 / .1);
-}
-
 :root.dark :is(
   .public-events-page,
   .public-voting-page,
@@ -3248,8 +3232,7 @@ body .font-mono-label,
   .organizer-sidebar,
   .juri-sidebar,
   .participant-sidebar,
-  .mobile-menu-overlay,
-  .pwa-install-banner {
+  .mobile-menu-overlay {
     display: none !important;
   }
 }
@@ -8563,6 +8546,137 @@ html body .participant-app .participant-registration-detail-heading h1 {
     white-space: nowrap;
   }
   .public-site-shell .home-hero-footnote { margin-top: 8px; text-align: center; }
+}
+
+.pwa-install-overlay {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+  background: rgb(15 23 42 / .58);
+  backdrop-filter: blur(5px);
+  animation: pwa-modal-fade-in .2s ease-out both;
+}
+
+.pwa-install-modal {
+  position: relative;
+  display: flex;
+  width: min(100%, 440px);
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 22px 22px;
+  color: var(--hud-text);
+  text-align: center;
+  background: var(--hud-surface-solid);
+  border: 1px solid var(--hud-border);
+  border-radius: 22px;
+  box-shadow: 0 24px 80px rgb(15 23 42 / .32);
+  animation: pwa-modal-rise-in .28s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.pwa-install-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  color: var(--hud-muted);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.pwa-install-close:hover { color: var(--hud-text); background: var(--hud-surface); }
+
+.pwa-install-logo {
+  width: 68px;
+  height: 68px;
+  margin-bottom: 14px;
+  object-fit: contain;
+}
+
+.pwa-install-modal h2 {
+  margin: 0;
+  color: var(--hud-text);
+  font: 800 24px/1.2 var(--font-display), sans-serif;
+}
+
+.pwa-install-modal > p {
+  max-width: 36ch;
+  margin: 10px 0 0;
+  color: var(--hud-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.pwa-install-modal > .pwa-install-guide {
+  margin-top: 14px;
+  padding: 10px 12px;
+  color: var(--hud-text);
+  text-align: left;
+  background: color-mix(in srgb, var(--hud-primary) 8%, var(--hud-surface-solid));
+  border: 1px solid var(--hud-border);
+  border-radius: 12px;
+  font-size: 12px;
+}
+
+.pwa-install-modal > .pwa-install-error {
+  color: #dc2626;
+  font-weight: 700;
+}
+
+.pwa-install-actions {
+  display: grid;
+  width: 100%;
+  gap: 9px;
+  margin-top: 20px;
+}
+
+.pwa-install-actions button {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pwa-install-primary {
+  color: #fff;
+  background: var(--hud-primary);
+  border: 1px solid var(--hud-primary);
+  box-shadow: 0 6px 18px var(--hud-glow);
+}
+
+.pwa-install-primary:hover { background: var(--hud-primary-hover); }
+.pwa-install-primary:disabled { cursor: wait; opacity: .7; }
+
+.pwa-install-secondary {
+  color: var(--hud-muted);
+  background: transparent;
+  border: 1px solid var(--hud-border);
+}
+
+.pwa-install-secondary:hover { color: var(--hud-text); background: var(--hud-surface); }
+
+@keyframes pwa-modal-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pwa-modal-rise-in { from { opacity: .7; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+@media (max-width: 380px) {
+  .pwa-install-modal { padding: 24px 16px 18px; }
+  .pwa-install-modal h2 { font-size: 21px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pwa-install-overlay,
+  .pwa-install-modal { animation: none; }
 }
 
 .public-site-shell .home-hero-carousel {

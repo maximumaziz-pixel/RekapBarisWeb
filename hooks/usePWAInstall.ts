@@ -49,6 +49,7 @@ export default function usePWAInstall() {
     const handleAppInstalled = () => {
       setDeferredPrompt(null);
       setIsInstallable(false);
+      setIsStandalone(true);
     };
 
     updateStandalone();
@@ -76,6 +77,7 @@ export default function usePWAInstall() {
     const choice = await promptEvent.userChoice;
     setDeferredPrompt(null);
     setIsInstallable(false);
+    if (choice.outcome === 'accepted') setIsStandalone(true);
 
     return choice;
   }, [deferredPrompt, isStandalone]);

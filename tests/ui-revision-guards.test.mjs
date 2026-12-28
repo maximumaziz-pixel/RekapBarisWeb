@@ -53,6 +53,7 @@ const revisedJsxFiles = [
   "app/peserta/dashboard/page.jsx",
   "app/peserta/events/page.jsx",
   "app/peserta/registrations/page.jsx",
+  "components/PWAInstallBanner.tsx",
   "src/AppShared.jsx",
   "src/components/ActionButton.jsx",
   "src/components/AssignJudgeModal.jsx",
@@ -80,6 +81,23 @@ const revisedJsxFiles = [
   "src/views/EventsPage.jsx",
   "src/views/TicketingPage.jsx",
 ];
+
+test("PWA install prompt is global, install-aware, and dismissed only for the current session", () => {
+  const component = read("components/PWAInstallBanner.tsx");
+  const hook = read("hooks/usePWAInstall.ts");
+  const layout = read("app/layout.tsx");
+  assert.match(component, /sessionStorage\.getItem/);
+  assert.match(component, /sessionStorage\.setItem/);
+  assert.doesNotMatch(component, /localStorage/);
+  assert.match(component, /Pasang Aplikasi RekapBaris/);
+  assert.match(component, /Install app \/ Tambahkan ke layar utama/);
+  assert.match(component, /Tambahkan ke Layar Utama \(Add to Home Screen\)/);
+  assert.match(hook, /matchMedia\('\(display-mode: standalone\)'\)/);
+  assert.match(hook, /standalone === true/);
+  assert.match(hook, /addEventListener\('appinstalled'/);
+  assert.equal((layout.match(/<PWAInstallBanner\s*\/>/g) || []).length, 1);
+  assert.doesNotMatch(read("src/AppShared.jsx"), /PWAInstallBanner/);
+});
 
 test("IconButton exposes its link, label, and boolean disclosure contracts", () => {
   const source = read("src/components/IconButton.jsx");

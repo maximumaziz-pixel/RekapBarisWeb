@@ -84,8 +84,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 img { display: block; max-width: 100%; }
 .app-shell { overflow: hidden; min-height: 100vh; }
 .section-wrap { width: min(1160px, calc(100% - 64px)); margin-inline: auto; }
-.pwa-install-banner { width: calc(100% - 24px); border-radius: 14px; }
-@media (min-width: 1025px) { .pwa-install-banner { display: none; } }
 @media (pointer: coarse) {
   button, a[role="button"], .button { min-height: 44px; }
   .icon-button { width: 44px; height: 44px; }
