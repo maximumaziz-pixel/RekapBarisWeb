@@ -10978,3 +10978,77 @@ html[data-evoting-active="true"] .evoting-redesign .public-qris-preview-overlay 
   .evoting-redesign .evoting-podium-card.rank-1 { min-height: 375px; }
   .evoting-redesign .evoting-podium-card.rank-3 { min-height: 320px; }
 }
+
+html[data-theme="light"] .evoting-redesign {
+  color: #f8fafc !important;
+  background: #07080b !important;
+}
+html[data-theme="light"] .evoting-redesign .evoting-event-toolbar {
+  padding: 15px !important;
+  color: #f8fafc !important;
+  background: #111216 !important;
+  border: 1px solid rgb(255 255 255 / .1) !important;
+}
+html[data-theme="light"] .evoting-redesign .evoting-event-toolbar .public-search-field,
+html[data-theme="light"] .evoting-redesign .evoting-event-toolbar .public-filter-field select {
+  color: #f8fafc !important;
+  background: #0b0d12 !important;
+  border: 1px solid rgb(255 255 255 / .12) !important;
+  color-scheme: dark;
+}
+html[data-theme="light"] .evoting-redesign .evoting-event-toolbar .public-search-field input {
+  color: #f8fafc !important;
+  background: transparent !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  color-scheme: dark;
+}
+html[data-theme="light"] .evoting-redesign .evoting-event-toolbar .public-search-field input::placeholder {
+  color: #aab3c0 !important;
+  opacity: 1;
+}
+html[data-theme="light"] .evoting-redesign .evoting-event-toolbar .public-search-field svg,
+html[data-theme="light"] .evoting-redesign .evoting-event-toolbar .public-filter-field {
+  color: #c6ced9 !important;
+}
+html[data-theme="light"] .evoting-redesign .evoting-event-toolbar .public-filter-field select option {
+  color: #f8fafc !important;
+  background: #0b0d12 !important;
+}
+html[data-theme="light"] .evoting-redesign .public-event-list-heading {
+  color: #f8fafc !important;
+  border-color: rgb(255 255 255 / .1) !important;
+}
+html[data-theme="light"] .evoting-redesign .public-event-list-heading h2 {
+  color: #f8fafc !important;
+}
+html[data-theme="light"] .evoting-redesign .public-event-list-heading > span {
+  color: #bcecf5 !important;
+  background: rgb(255 255 255 / .08) !important;
+  border: 1px solid rgb(255 255 255 / .12) !important;
+}
+html[data-theme="light"] .evoting-redesign :is(.public-event-list-section, .public-event-list-sections, .voting-event-choices, .public-event-card-grid) {
+  color: #f8fafc !important;
+  background-color: transparent !important;
+}
+html[data-theme="light"] .evoting-redesign .event-directory-poster-card {
+  color: #f8fafc !important;
+  background: #111216 !important;
+  border-color: rgb(255 255 255 / .1) !important;
+}
+html[data-theme="light"] .evoting-redesign .event-directory-poster-details :is(strong, span) {
+  color: #f8fafc !important;
+}
+html[data-theme="light"] .evoting-redesign .event-directory-poster-action {
+  color: #fff !important;
+  background: linear-gradient(135deg, #1583dc, #0d64bb) !important;
+  -webkit-text-fill-color: #fff !important;
+}
+html[data-theme="light"] .evoting-redesign :is(.public-empty-state, .public-verification-note) {
+  color: #c4cbd5 !important;
+  background-color: transparent !important;
+}
+html[data-theme="light"] .evoting-redesign .public-page-error {
+  color: #fecaca !important;
+  background: #351518 !important;
+  border-color: #7f3037 !important;
+}
