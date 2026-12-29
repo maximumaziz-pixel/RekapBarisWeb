@@ -323,7 +323,7 @@ export default function UserManagementDashboard({ users = [], metrics = {}, pagi
 
       {selectedUser && <div className="account-review-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busyId) setSelectedUser(null); }}>
         <section className="account-review-dialog hud-card" role="dialog" aria-modal="true" aria-labelledby="account-review-title">
-          <button type="button" className="modal-close" aria-label="Tutup detail akun" disabled={Boolean(busyId)} onClick={() => setSelectedUser(null)}><X size={18} /></button>
+          <button type="button" className="modal-close modal-close-button" aria-label="Tutup detail akun" disabled={Boolean(busyId)} onClick={() => setSelectedUser(null)}><X size={18} /></button>
           <span className="eyebrow">PRATINJAU REGISTRASI</span>
           <h3 id="account-review-title">{selectedUser.name || "Detail akun"}</h3>
           <span className={`state-badge state-${String(selectedUser.status || "PENDING").toLowerCase()}`}>{selectedUser.status || "PENDING"}</span>
@@ -355,7 +355,7 @@ export default function UserManagementDashboard({ users = [], metrics = {}, pagi
 
       {rejectingUser && <div className="account-review-backdrop account-reject-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busyId) setRejectingUser(null); }}>
         <form className="account-review-dialog account-reject-dialog hud-card" role="dialog" aria-modal="true" aria-labelledby="account-reject-title" onSubmit={runRejection}>
-          <button type="button" className="modal-close" aria-label="Tutup alasan penolakan" disabled={Boolean(busyId)} onClick={() => setRejectingUser(null)}><X size={18} /></button>
+          <button type="button" className="modal-close modal-close-button" aria-label="Tutup alasan penolakan" disabled={Boolean(busyId)} onClick={() => setRejectingUser(null)}><X size={18} /></button>
           <span className="eyebrow">TINDAKAN ADMIN</span>
           <h3 id="account-reject-title">Alasan penolakan</h3>
           <p>Alasan ini disimpan pada akun dan akan dikirim melalui WhatsApp ke {rejectingUser.phone || "nomor yang terdaftar jika tersedia"}.</p>
@@ -370,7 +370,7 @@ export default function UserManagementDashboard({ users = [], metrics = {}, pagi
 
       {deletingUser && <div className="account-review-backdrop account-reject-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busyId) setDeletingUser(null); }}>
         <section className="account-review-dialog account-reject-dialog hud-card" role="dialog" aria-modal="true" aria-labelledby="account-delete-title">
-          <button type="button" className="modal-close" aria-label="Tutup konfirmasi penghapusan" disabled={Boolean(busyId)} onClick={() => setDeletingUser(null)}><X size={18} /></button>
+          <button type="button" className="modal-close modal-close-button" aria-label="Tutup konfirmasi penghapusan" disabled={Boolean(busyId)} onClick={() => setDeletingUser(null)}><X size={18} /></button>
           <span className="eyebrow">TINDAKAN SUPER ADMIN</span>
           <h3 id="account-delete-title">Hapus akun?</h3>
           <p>Akun <strong>{deletingUser.name || deletingUser.username || deletingUser.email}</strong> akan dihapus permanen. Tindakan ini tidak dapat dibatalkan. Event yang dimiliki tetap dipertahankan dan dialihkan ke akun Super Admin yang menjalankan tindakan; riwayat transaksi, pendaftaran, dan penilaian tidak dihapus. Penghapusan ditolak jika masih ada penugasan juri, nilai juri, format penilaian, atau pesanan katalog yang terikat.</p>

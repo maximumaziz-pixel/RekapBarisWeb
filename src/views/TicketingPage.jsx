@@ -469,7 +469,7 @@ export default function TicketingPage() {
           <section className="public-checkout-panel" role="dialog" aria-modal="true" aria-labelledby="ticket-checkout-title">
             <header className="public-checkout-heading">
               <div><p className="text-xs font-bold uppercase tracking-wider text-brand-gold">Guest Checkout · Tanpa Login</p><h2 id="ticket-checkout-title">Beli Tiket Penonton</h2></div>
-              <button type="button" aria-label="Tutup form" disabled={processing} onClick={() => setSelectedParticipant(null)} className="public-checkout-close"><X size={20} /></button>
+              <button type="button" aria-label="Tutup form pembelian tiket" disabled={processing} onClick={() => setSelectedParticipant(null)} className="public-checkout-close modal-close-button"><X size={20} /></button>
             </header>
             <div className="public-checkout-choice">
               <span>Pilih Untuk Tonton:</span>
@@ -557,7 +557,7 @@ export default function TicketingPage() {
       )}
       {isQrisPreviewOpen && <div className="public-qris-preview-overlay" role="presentation" onClick={() => setIsQrisPreviewOpen(false)}>
         <section role="dialog" aria-modal="true" aria-label="Barcode QRIS tiket ukuran besar" onClick={(event) => event.stopPropagation()}>
-          <button type="button" aria-label="Tutup barcode QRIS" onClick={() => setIsQrisPreviewOpen(false)}><X size={20} /></button>
+          <button className="modal-close-button" type="button" aria-label="Tutup barcode QRIS" onClick={() => setIsQrisPreviewOpen(false)}><X size={20} /></button>
           <strong>{eventDetail?.ticketingQrisMerchantName || eventDetail?.name}</strong>
           <img src={qrisImageUrl} alt="Barcode QRIS untuk pembayaran tiket" />
           <a href={qrisImageUrl} download>Unduh barcode</a>

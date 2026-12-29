@@ -140,7 +140,7 @@ export default function JuriShell({ user, children }) {
     {children}
     {profileOpen && <div className="participant-modal-backdrop" onMouseDown={(event) => { if (!profileBusy && event.target === event.currentTarget) setProfileOpen(false); }}>
       <section className="participant-modal" role="dialog" aria-modal="true" aria-labelledby="judge-profile-title">
-        <button className="participant-modal-close min-h-11 min-w-11" type="button" aria-label="Tutup profil" disabled={profileBusy} onClick={() => setProfileOpen(false)}><X size={18} aria-hidden="true" /></button>
+        <button className="participant-modal-close modal-close-button" type="button" aria-label="Tutup profil" disabled={profileBusy} onClick={() => setProfileOpen(false)}><X size={18} aria-hidden="true" /></button>
         <h2 id="judge-profile-title">{name || 'Dewan Juri'}</h2>
         {profileError && <p role="alert">{profileError}</p>}
         {profileSuccess && <p role="status">{profileSuccess}</p>}

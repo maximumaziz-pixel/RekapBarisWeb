@@ -426,7 +426,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
       if (event.currentTarget === event.target) setReasonField(null);
     }}>
       <section className="juri-reason-dialog" role="dialog" aria-modal="true" aria-labelledby="juri-reason-title">
-        <button type="button" className="juri-reason-close" aria-label="Tutup" onClick={() => setReasonField(null)}><X size={18} /></button>
+        <button type="button" className="juri-reason-close modal-close-button" aria-label="Tutup alasan nilai" onClick={() => setReasonField(null)}><X size={18} /></button>
         <span className="eyebrow">ALASAN NILAI 0</span><h2 id="juri-reason-title">{reasonField.name}</h2>
         <p>Pilih alasan sebelum nilai disimpan.</p>
         {form.zeroScoreReasons.map((reason) => <button type="button" className="juri-reason-option" key={reason} onClick={() => {

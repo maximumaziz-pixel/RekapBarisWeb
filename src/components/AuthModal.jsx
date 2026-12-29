@@ -98,7 +98,7 @@ export default function AuthModal({ mode, setMode, close, error, resetToken, eve
     if (!submitting && event.target === event.currentTarget) close();
   }}>
     <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-heading">
-      <button className="modal-close min-h-11 min-w-11 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400" onClick={close} type="button" aria-label="Tutup" disabled={submitting}><X size={19} /></button>
+      <button className="modal-close modal-close-button" onClick={close} type="button" aria-label="Tutup login" disabled={submitting}><X size={19} /></button>
       <div className="auth-art">
         <div className="auth-brand"><img src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" /><span>Rekap Baris</span></div>
         <img className="auth-watermark" src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" />

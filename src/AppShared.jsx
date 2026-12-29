@@ -964,7 +964,7 @@ function App() {
         <div className={`toast ${error ? "toast-error" : "toast-success"}`} role="status">
           {error ? <X size={17} /> : <Check size={17} />}
           <span>{error || notice}</span>
-          <button type="button" onClick={() => { setError(""); setNotice(""); }} aria-label="Tutup"><X size={16} /></button>
+          <button className="modal-close-button" type="button" onClick={() => { setError(""); setNotice(""); }} aria-label="Tutup notifikasi"><X size={16} /></button>
         </div>
       )}
 
@@ -1211,7 +1211,7 @@ function MerchPage({ products, loading, user, busyId, onCreateOrder, onPayOrder,
         {orderError && <div className="form-alert form-alert-error" role="alert">{orderError}</div>}
         {orders.length ? orders.map((order) => <div className="merch-customer-order" key={order.id}><div><strong>{order.product?.name || "Produk"}{order.variant?.size ? ` · ${order.variant.size}` : ""}</strong><small>{order.quantity} item · {rupiah((order.product?.price || 0) * order.quantity)}</small></div><span className={`state-badge state-${order.status.toLowerCase()}`}>{order.status.replaceAll("_", " ")}</span>{order.status === "APPROVED" && <button className="button button-primary button-small" type="button" disabled={busyId === `po-${order.id}`} onClick={() => onPayOrder(order)}>{busyId === `po-${order.id}` ? "Membuka pembayaran..." : "Lanjut Bayar QRIS"}</button>}{order.payment && <small>Status pembayaran: {order.payment.status}</small>}</div>) : <p className="empty-inline">Belum ada permintaan PO. Ajukan produk melalui katalog; pembayaran dibuka setelah disetujui Admin.</p>}
       </section>}
-      {selectedProduct && <div className="vote-checkout-backdrop"><section className="vote-checkout" role="dialog" aria-modal="true" aria-labelledby="merch-checkout-title"><button className="modal-close" type="button" aria-label="Tutup" onClick={() => setSelectedProduct(null)}><X size={18} /></button>{selectedProduct.imageUrl && <img className="merch-checkout-image" src={selectedProduct.imageUrl} alt={selectedProduct.name} decoding="async" loading="lazy" />}<span className="eyebrow">PENGAJUAN PRE-ORDER</span><h3 id="merch-checkout-title">{selectedProduct.name}</h3><p>{selectedProduct.description}</p>{selectedProduct.variants?.length > 0 && <label>Ukuran<select value={variantId} onChange={(event) => { setVariantId(event.target.value); setQuantity(1); }}><option value="">Pilih ukuran</option>{selectedProduct.variants.map((variant) => <option key={variant.id} value={variant.id} disabled={!variant.stock}>{variant.size}{variant.stock ? ` · stok ${variant.stock}` : " · habis"}</option>)}</select></label>}<label>Jumlah<select value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}>{Array.from({ length: Math.min(10, selectedProduct.variants?.length ? selectedProduct.variants.find((variant) => variant.id === variantId)?.stock || 0 : selectedProduct.stock) }, (_, index) => index + 1).map((value) => <option key={value} value={value}>{value}</option>)}</select></label><div className="vote-total"><span>{rupiah(selectedProduct.price)} / item</span><strong>{rupiah(selectedProduct.price * quantity)}</strong></div><button className="button button-primary" type="button" disabled={orderBusy || Boolean(selectedProduct.variants?.length && !variantId)} onClick={submitOrder}>{orderBusy ? "Mengirim permintaan..." : user ? "Ajukan PO" : "Masuk untuk mengajukan PO"}</button><small>Admin akan meninjau permintaan. Pembayaran QRIS tersedia setelah PO disetujui.</small></section></div>}
+      {selectedProduct && <div className="vote-checkout-backdrop"><section className="vote-checkout" role="dialog" aria-modal="true" aria-labelledby="merch-checkout-title"><button className="modal-close modal-close-button" type="button" aria-label="Tutup pengajuan pre-order" onClick={() => setSelectedProduct(null)}><X size={18} /></button>{selectedProduct.imageUrl && <img className="merch-checkout-image" src={selectedProduct.imageUrl} alt={selectedProduct.name} decoding="async" loading="lazy" />}<span className="eyebrow">PENGAJUAN PRE-ORDER</span><h3 id="merch-checkout-title">{selectedProduct.name}</h3><p>{selectedProduct.description}</p>{selectedProduct.variants?.length > 0 && <label>Ukuran<select value={variantId} onChange={(event) => { setVariantId(event.target.value); setQuantity(1); }}><option value="">Pilih ukuran</option>{selectedProduct.variants.map((variant) => <option key={variant.id} value={variant.id} disabled={!variant.stock}>{variant.size}{variant.stock ? ` · stok ${variant.stock}` : " · habis"}</option>)}</select></label>}<label>Jumlah<select value={quantity} onChange={(event) => setQuantity(Number(event.target.value))}>{Array.from({ length: Math.min(10, selectedProduct.variants?.length ? selectedProduct.variants.find((variant) => variant.id === variantId)?.stock || 0 : selectedProduct.stock) }, (_, index) => index + 1).map((value) => <option key={value} value={value}>{value}</option>)}</select></label><div className="vote-total"><span>{rupiah(selectedProduct.price)} / item</span><strong>{rupiah(selectedProduct.price * quantity)}</strong></div><button className="button button-primary" type="button" disabled={orderBusy || Boolean(selectedProduct.variants?.length && !variantId)} onClick={submitOrder}>{orderBusy ? "Mengirim permintaan..." : user ? "Ajukan PO" : "Masuk untuk mengajukan PO"}</button><small>Admin akan meninjau permintaan. Pembayaran QRIS tersedia setelah PO disetujui.</small></section></div>}
     </section>
   );
 }
@@ -2583,7 +2583,7 @@ function DashboardMobileNavigation({ user, roleLabel, activeId, primaryMenus, se
             <span className="dashboard-mobile-account-avatar">{user?.avatarUrl || user?.image ? <img src={user.avatarUrl || user.image} alt="" /> : <UserRound size={20} />}</span>
             <span><strong>{user?.name || roleLabel}</strong><small>{roleLabel}{user?.email ? ` · ${user.email}` : ""}</small></span>
           </div>
-          <button type="button" className="dashboard-mobile-drawer-close" aria-label="Tutup menu" onClick={() => setDrawerOpen(false)}><X size={20} /></button>
+          <button type="button" className="dashboard-mobile-drawer-close modal-close-button" aria-label="Tutup menu" onClick={() => setDrawerOpen(false)}><X size={20} /></button>
         </div>
         <nav className="dashboard-mobile-drawer-links" aria-label="Menu sekunder">
           {secondaryMenus.map(({ id, label, icon: Icon, count }) => <button key={id} type="button" className={activeId === id ? "is-active" : ""} aria-current={activeId === id ? "page" : undefined} onClick={() => selectMenu(id)}>
@@ -2807,7 +2807,7 @@ function EventModal({ event, loading, close, onRegister, onCopy }) {
   }, [close]);
   return <div className="modal-backdrop" onMouseDown={(mouseEvent) => { if (mouseEvent.target === mouseEvent.currentTarget) close(); }}>
     <section className="event-modal" role="dialog" aria-modal="true" aria-labelledby="event-modal-title">
-      <button className="modal-close" onClick={close} type="button" aria-label="Tutup"><X size={19} /></button>
+      <button className="modal-close modal-close-button" onClick={close} type="button" aria-label="Tutup detail event"><X size={19} /></button>
       {loading ? <div className="modal-loading"><span className="loader-orbit" /><p>Memuat detail event...</p></div> : <>
         <div className="modal-cover">{event.posterUrl && <img src={event.posterUrl} alt={`Poster ${event.name}`} decoding="async" loading="lazy" />}<span className="eyebrow">EVENT TERVERIFIKASI</span><img className="modal-cover-mark" src="/branding/rekap-baris-symbol.png" alt="" aria-hidden="true" decoding="async" /></div>
         <div className="modal-body">
@@ -2906,7 +2906,7 @@ function EventRegistrationModal({ event, busy, onClose, onSubmit }) {
     if (mouseEvent.target === mouseEvent.currentTarget && !busy) onClose();
   }}>
     <section className="event-registration-modal hud-card" role="dialog" aria-modal="true" aria-labelledby="event-registration-title">
-      <button className="modal-close" type="button" aria-label="Tutup form pendaftaran" disabled={busy} onClick={onClose}><X size={19} /></button>
+      <button className="modal-close modal-close-button" type="button" aria-label="Tutup form pendaftaran" disabled={busy} onClick={onClose}><X size={19} /></button>
       <header className="event-registration-heading">
         <span className="eyebrow">PENDAFTARAN PESERTA</span>
         <h2 id="event-registration-title">Daftar sebagai peserta di <strong>{event.name}</strong></h2>
@@ -2979,7 +2979,7 @@ function PaymentResultModal({ payment, error, close, onRetry, onSignIn }) {
   const isSettled = status === "SETTLED";
   return <div className="modal-backdrop payment-result-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
     <section className="vote-checkout payment-result-modal" role="dialog" aria-modal="true" aria-labelledby="payment-result-title">
-      <button className="modal-close" type="button" aria-label="Tutup" onClick={close}><X size={18} /></button>
+      <button className="modal-close modal-close-button" type="button" aria-label="Tutup formulir" onClick={close}><X size={18} /></button>
       <span className="eyebrow">STATUS TRANSAKSI QRIS</span>
       <h3 id="payment-result-title">{error ? "Status belum dapat dimuat" : statusLabels[status] || "Status pembayaran"}</h3>
       {error

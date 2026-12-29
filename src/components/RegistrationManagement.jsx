@@ -496,7 +496,7 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
     <section className="registration-detail-modal" role="dialog" aria-modal="true" aria-labelledby="registration-modal-title">
       <header className="registration-modal-header">
         <div><h2 id="registration-modal-title">Detail Lengkap Pendaftaran Tim - {participant.institution || registration.teamName || registration.participantName} (No. Tampil {displayNumber === null ? "—" : String(displayNumber).padStart(2, "0")})</h2><p>Tingkatan: {tierName || registration.tierName || "—"} <span>•</span> {event.name}</p></div>
-        <button type="button" aria-label="Tutup detail" onClick={onClose}><X size={20} /></button>
+        <button className="modal-close-button" type="button" aria-label="Tutup detail" onClick={onClose}><X size={20} /></button>
       </header>
       <div className="registration-modal-scroll">
         <section className="registration-detail-block">
@@ -571,7 +571,7 @@ function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile
       {previewFile && <div className="registration-file-preview-backdrop" role="presentation" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setPreviewFile(null);
       }}><section className="registration-file-preview" role="dialog" aria-modal="true" aria-label={`Preview ${previewFile.label}`}>
-        <header><strong>{previewFile.label}</strong><button type="button" aria-label="Tutup preview" onClick={() => setPreviewFile(null)}><X size={18} /></button></header>
+        <header><strong>{previewFile.label}</strong><button className="modal-close-button" type="button" aria-label="Tutup preview" onClick={() => setPreviewFile(null)}><X size={18} /></button></header>
         {["jpg", "jpeg", "png", "webp"].includes(previewFileType)
           ? <img src={previewFile.url} alt={previewFile.label} decoding="async" loading="lazy" />
           : previewFileType === "pdf"

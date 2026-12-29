@@ -11501,3 +11501,104 @@ html[data-theme="light"] .evoting-redesign .public-page-error {
   .participant-attendance-modal > footer { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
   .participant-attendance-modal > footer button { flex: 1 1 100%; }
 }
+
+.modal-close-button.modal-close-button {
+  display: inline-flex !important;
+  width: 36px !important;
+  min-width: 36px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  flex: 0 0 36px !important;
+  align-items: center !important;
+  align-self: center;
+  justify-content: center !important;
+  justify-self: center;
+  padding: 0 !important;
+  color: #b91c1c !important;
+  background: rgb(220 38 38 / .08) !important;
+  border: 1px solid rgb(220 38 38 / .3) !important;
+  border-radius: 9px !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+}
+
+.modal-close-button.modal-close-button:hover:not(:disabled) {
+  color: #991b1b !important;
+  background: rgb(220 38 38 / .14) !important;
+  border-color: rgb(220 38 38 / .48) !important;
+}
+
+.modal-close-button.modal-close-button:focus-visible {
+  outline: 2px solid #ef4444 !important;
+  outline-offset: 2px !important;
+}
+
+.modal-close-button.modal-close-button > svg {
+  width: 18px !important;
+  height: 18px !important;
+  flex: 0 0 18px !important;
+}
+
+.dark .modal-close-button.modal-close-button,
+:root[data-theme="dark"] .modal-close-button.modal-close-button {
+  color: #fca5a5 !important;
+  background: rgb(127 29 29 / .22) !important;
+  border-color: rgb(248 113 113 / .38) !important;
+}
+
+.dark .modal-close-button.modal-close-button:hover:not(:disabled),
+:root[data-theme="dark"] .modal-close-button.modal-close-button:hover:not(:disabled) {
+  color: #fecaca !important;
+  background: rgb(153 27 27 / .34) !important;
+  border-color: rgb(248 113 113 / .58) !important;
+}
+
+.dashboard-config-modal-header > .dashboard-config-modal-close {
+  align-self: center;
+  justify-self: end;
+}
+
+.public-checkout-heading { align-items: center; }
+
+.registration-modal-header > .modal-close-button,
+.participant-attendance-modal > header > .modal-close-button,
+.whatsapp-popover-heading > .modal-close-button {
+  align-self: center;
+}
+
+.manual-verification-detail { position: relative; }
+.manual-verification-detail > .modal-close-button {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+.manual-verification-detail > h3 { padding-right: 44px; }
+
+.participant-config-delete-modal { position: relative; }
+.participant-config-delete-modal > .modal-close-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.manual-voting-proof-overlay > section > .modal-close-button,
+.public-qris-preview-overlay > section > .modal-close-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  justify-self: end;
+  margin: 0;
+  z-index: 1;
+}
+
+.whatsapp-popover-heading > .modal-close-button { width: 36px; }
+.whatsapp-float-button.modal-close-button.modal-close-button {
+  width: 48px !important;
+  min-width: 48px !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  flex-basis: 48px !important;
+}
+
+.dashboard-config-modal-close:hover,
+.juri-modal-close:hover:not(:disabled) { transform: none !important; }

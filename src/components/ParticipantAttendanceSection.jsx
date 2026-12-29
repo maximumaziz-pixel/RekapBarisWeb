@@ -232,7 +232,7 @@ export default function ParticipantAttendanceSection({ events = [] }) {
       <section className="participant-attendance-modal" role="dialog" aria-modal="true" aria-labelledby="attendance-detail-title">
         <header>
           <div><span className="eyebrow">DAFTAR PERSONIL</span><h2 id="attendance-detail-title">{detail.registration.teamName}</h2><p>No. Tampil {detail.registration.displayNumber ?? "—"} · {selectedTier?.name}</p></div>
-          <button type="button" aria-label="Tutup detail absensi" onClick={() => setDetail(null)} disabled={saving}><X size={20} /></button>
+          <button className="modal-close-button" type="button" aria-label="Tutup detail absensi" onClick={() => setDetail(null)} disabled={saving}><X size={20} /></button>
         </header>
         <div className="participant-attendance-modal-content">
           <section><h3>Personil Pasukan</h3>{renderPersonnel(teamPersonnel)}</section>

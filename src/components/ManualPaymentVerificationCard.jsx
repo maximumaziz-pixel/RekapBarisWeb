@@ -274,7 +274,7 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
     </nav>}
     {selectedPayment && <div className="manual-voting-proof-overlay" role="presentation" onClick={() => setSelectedPayment(null)}>
       <section className="manual-verification-detail" role="dialog" aria-modal="true" aria-label="Detail transaksi QRIS Manual" onClick={(event) => event.stopPropagation()}>
-        <button type="button" aria-label="Tutup detail transaksi" onClick={() => setSelectedPayment(null)}><X size={20} /></button>
+        <button className="modal-close-button" type="button" aria-label="Tutup detail transaksi" onClick={() => setSelectedPayment(null)}><X size={20} /></button>
         <h3>{selectedPayment.paymentType === "VOTE" ? "Detail E-Voting" : "Detail E-Ticketing"}</h3>
         {selectedPayment.hasProof ? <>
           <img
@@ -311,7 +311,7 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
     </div>}
     {decisionModal && <div className="manual-vote-decision-overlay" role="presentation" onClick={() => !busy && setDecisionModal(null)}>
       <section className="manual-vote-decision-modal" role="dialog" aria-modal="true" aria-labelledby="manual-vote-decision-title" onClick={(event) => event.stopPropagation()}>
-        <button type="button" className="manual-vote-decision-close" aria-label="Tutup modal" disabled={busy} onClick={() => setDecisionModal(null)}><X size={18} /></button>
+        <button type="button" className="manual-vote-decision-close modal-close-button" aria-label="Tutup modal keputusan vote" disabled={busy} onClick={() => setDecisionModal(null)}><X size={18} /></button>
         <h3 id="manual-vote-decision-title">{decisionModal.action === "approve" ? "ACC Custom" : "Tolak Vote"}</h3>
         <p>{decisionModal.payment.buyerName} · {decisionModal.payment.buyerPhone || "WA tidak tersedia"}</p>
         <p>{decisionModal.payment.teamName} · {decisionModal.payment.requestedQuantity} vote diminta · {formatPrice(decisionModal.payment.requestedAmount)}</p>

@@ -622,7 +622,7 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
       if (event.target === event.currentTarget && !saving) setReasonFieldId('');
     }}>
       <section className="juri-modal juri-reason-modal" role="dialog" aria-modal="true" aria-labelledby="juri-zero-reason-title">
-        <button className="juri-modal-close min-h-11 min-w-11" type="button" aria-label="Tutup pilihan alasan" disabled={saving} onClick={() => setReasonFieldId('')}><X size={19} /></button>
+        <button className="juri-modal-close modal-close-button" type="button" aria-label="Tutup pilihan alasan" disabled={saving} onClick={() => setReasonFieldId('')}><X size={19} /></button>
         <span className="participant-eyebrow">NILAI 0 · {activeReasonField.name}</span>
         <h2 id="juri-zero-reason-title">Pilih alasan nilai nol</h2>
         <div className="juri-zero-reason-options">{zeroScoreReasons.map((reason) => <ActionButton variant="secondary" size="md" className="!h-12 !min-h-12" key={reason} type="button" onClick={() => {
@@ -639,7 +639,7 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
       if (event.target === event.currentTarget && !saving) setConfirmOpen(false);
     }}>
       <section className="juri-modal juri-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="juri-confirm-title">
-        <button className="juri-modal-close min-h-11 min-w-11" type="button" aria-label="Tutup konfirmasi" disabled={saving} onClick={() => setConfirmOpen(false)}><X size={19} /></button>
+        <button className="juri-modal-close modal-close-button" type="button" aria-label="Tutup konfirmasi" disabled={saving} onClick={() => setConfirmOpen(false)}><X size={19} /></button>
         <div className="juri-modal-heading">
           <span className="juri-modal-icon"><ShieldCheck size={21} /></span>
           <div><span className="participant-eyebrow">KONFIRMASI NILAI</span><h2 id="juri-confirm-title">Kirim Penilaian?</h2><p>Pastikan setiap nilai dan alasan nilai 0 sudah benar.</p></div>

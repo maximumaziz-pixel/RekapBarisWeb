@@ -86,7 +86,7 @@ export default function DashboardConfigModal({
           </div>
           {headerControls}
           {minimized && <button className="button button-outline button-small" type="button" onClick={onRestore}><ArrowLeft size={14} /> Kembali ke konfigurasi</button>}
-          <button ref={closeButtonRef} className="icon-button dashboard-config-modal-close" type="button" aria-label="Tutup konfigurasi" onClick={onClose}>
+          <button ref={closeButtonRef} className="icon-button dashboard-config-modal-close modal-close-button" type="button" aria-label="Tutup konfigurasi" onClick={onClose}>
             <X size={19} />
           </button>
         </header>

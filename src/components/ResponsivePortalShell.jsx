@@ -319,7 +319,7 @@ export default function ResponsivePortalShell({
             <span className="portal-shell-avatar">{profileAvatar}</span>
             <span className="min-w-0"><strong>{user?.name || roleLabel}</strong><small>{user?.email || ''}</small><span className="inline-flex w-fit rounded-full border border-amber-500/50 bg-amber-400/15 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:border-amber-400/45 dark:bg-amber-400/15 dark:text-amber-300">{roleLabel}</span></span>
           </div>
-          <button type="button" className="portal-shell-drawer-close" aria-label="Tutup menu" onClick={closeDrawer}><X size={20} /></button>
+          <button type="button" className="portal-shell-drawer-close modal-close-button" aria-label="Tutup menu" onClick={closeDrawer}><X size={20} /></button>
         </div>
         {searchableMenus && <MenuSearch query={drawerQuery} onChange={setDrawerQuery} onClear={() => setDrawerQuery('')} label="Cari menu drawer" />}
         <nav className="portal-shell-drawer-nav" aria-label="Menu sekunder">

@@ -175,7 +175,7 @@ export default function ParticipantEventsPage() {
           if (event.target === event.currentTarget) setDetailsEvent(null);
         }}>
           <section className="participant-modal participant-event-detail-modal hud-card" role="dialog" aria-modal="true" aria-labelledby="participant-event-detail-title">
-            <button className="participant-modal-close" type="button" aria-label="Tutup detail event" title="Tutup detail event" onClick={() => setDetailsEvent(null)}><X size={18} /></button>
+            <button className="participant-modal-close modal-close-button" type="button" aria-label="Tutup detail event" title="Tutup detail event" onClick={() => setDetailsEvent(null)}><X size={18} /></button>
             <span className="participant-eyebrow">{detailsEvent.category || detailsEvent.institution || 'EVENT LOMBA'}</span>
             <h2 id="participant-event-detail-title">{detailsEvent.name}</h2>
             {detailsEvent.posterUrl && <img className="participant-event-detail-poster" src={detailsEvent.posterUrl} alt={`Poster ${detailsEvent.name}`} decoding="async" />}
@@ -246,7 +246,7 @@ export default function ParticipantEventsPage() {
         </div>}
         {selected && <div className="participant-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setSelected(null); }}>
       <form className="participant-modal participant-registration-modal hud-card" onSubmit={submitRegistration}>
-        <button className="participant-modal-close" type="button" aria-label="Tutup formulir" title="Tutup formulir" onClick={() => setSelected(null)}><X size={18} /></button>
+        <button className="participant-modal-close modal-close-button" type="button" aria-label="Tutup formulir" title="Tutup formulir" onClick={() => setSelected(null)}><X size={18} /></button>
         <span className="participant-eyebrow">PENDAFTARAN PESERTA</span><h2>{selected.name}</h2>
         <p>Data akun menjadi penanggung jawab pendaftaran pasukan.</p>
         {error && <div className="participant-alert" role="alert">{error}</div>}

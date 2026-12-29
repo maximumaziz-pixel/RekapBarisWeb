@@ -322,7 +322,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
       if (event.target === event.currentTarget && !deleting) setDeleteTarget(null);
     }}>
       <section className="participant-config-delete-modal hud-card" role="dialog" aria-modal="true" aria-labelledby="participant-delete-title">
-        <button className="participant-config-delete-close" type="button" aria-label="Tutup konfirmasi" disabled={deleting} onClick={() => setDeleteTarget(null)}><X size={18} /></button>
+        <button className="participant-config-delete-close modal-close-button" type="button" aria-label="Tutup konfirmasi" disabled={deleting} onClick={() => setDeleteTarget(null)}><X size={18} /></button>
         <span className="eyebrow">TINDAKAN PERMANEN</span>
         <h2 id="participant-delete-title">Hapus peserta?</h2>
         <p><strong>{deleteTarget.teamName || deleteTarget.participantName}</strong> akan dihapus dari event ini. Penghapusan hanya berhasil bila tidak ada transaksi atau nilai terkait; data bersejarah akan dipertahankan dan penghapusan ditolak.</p>

@@ -181,7 +181,7 @@ export default function WhatsAppFloat({ hidden = false, bottomClearance = null }
       <div className="whatsapp-popover-heading">
         <span className="whatsapp-icon"><WhatsAppIcon /></span>
         <div><strong>Butuh bantuan?</strong><small>Admin Rekap Baris siap membantu.</small></div>
-        <button className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400" type="button" onClick={() => setOpen(false)} aria-label="Tutup chat"><X size={16} /></button>
+        <button className="modal-close-button" type="button" onClick={() => setOpen(false)} aria-label="Tutup chat"><X size={16} /></button>
       </div>
       <p className="whatsapp-config-hint">Atur NEXT_PUBLIC_ADMIN_WHATSAPP untuk mengaktifkan chat Admin.</p>
     </section>}
@@ -196,7 +196,7 @@ export default function WhatsAppFloat({ hidden = false, bottomClearance = null }
       ><WhatsAppIcon /></a>
       : <button
         {...pointerHandlers}
-        className={`whatsapp-float-button focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400${open ? " is-open" : ""}`}
+        className={`whatsapp-float-button focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400${open ? " is-open modal-close-button" : ""}`}
         type="button"
         aria-expanded={open}
         aria-label={open ? "Tutup chat WhatsApp" : "Buka chat WhatsApp"}

@@ -1995,7 +1995,7 @@ export default function ScoringModule({
       </div>}
       {bundleBusy || bundleResult ? <div className="score-review-modal-backdrop">
         <section className="score-review-bundle-modal" role="dialog" aria-modal="true" aria-labelledby="score-review-bundle-title">
-          <button className="score-review-modal-close" type="button" aria-label="Tutup" disabled={bundleBusy} onClick={() => setBundleResult(null)}><X size={20} /></button>
+          <button className="score-review-modal-close modal-close-button" type="button" aria-label="Tutup hasil bundle nilai" disabled={bundleBusy} onClick={() => setBundleResult(null)}><X size={20} /></button>
           <h2 id="score-review-bundle-title">Unduh Bundle Nilai Peserta (ZIP)</h2>
           <p>Langkah 5 dari 5: Mengompres dan menyiapkan berkas</p>
           <div className={`score-review-bundle-state${bundleResult ? " is-complete" : ""}`} role="status">
