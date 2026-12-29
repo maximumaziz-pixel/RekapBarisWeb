@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, ClipboardList, LayoutDashboard, UserRound } from 'lucide-react';
+import { CalendarDays, ClipboardList, LayoutDashboard, UserRound, UsersRound } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import ResponsivePortalShell from './ResponsivePortalShell.jsx';
 
@@ -35,8 +35,15 @@ const profileItem = {
   group: 'Area Peserta',
   icon: UserRound,
 };
+const membersItem = {
+  href: '/peserta/anggota',
+  label: 'Data Anggota',
+  shortLabel: 'Data Anggota',
+  group: 'Area Peserta',
+  icon: UsersRound,
+};
 const primaryItems = [dashboardItem, eventsItem, registrationsItem, profileItem];
-const sidebarItems = [dashboardItem, eventsItem, registrationsItem];
+const sidebarItems = [dashboardItem, eventsItem, registrationsItem, membersItem];
 
 export default function ParticipantShell({ user, children }) {
   const pathname = usePathname() || '';
@@ -51,7 +58,7 @@ export default function ParticipantShell({ user, children }) {
     shellClassName={isAssessmentHistory ? '' : 'participant-portal-shell'}
     storageKey="rb-dashboard-sidebar-collapsed:PARTICIPANT"
     primaryItems={visiblePrimaryItems}
-    secondaryItems={[]}
+    secondaryItems={[membersItem]}
     sidebarItems={sidebarItems}
     profileHref="/peserta/profile"
   >

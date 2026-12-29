@@ -135,6 +135,7 @@ model User {
   judgeScoreSubmissions  JudgeScoreSubmission[]
   transactions           Transaction[]
   orders                 Order[]
+  teamMembers            TeamMember[]
 
   @@unique([email, role])
   @@index([status, role])
@@ -298,6 +299,21 @@ model RegistrationMember {
   updatedAt      DateTime          @updatedAt
 
   @@index([registrationId, createdAt])
+}
+
+model TeamMember {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName        String
+  nisn            String?
+  gender          String?
+  defaultPosition String?
+  photoKey        String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model RegistrationReRegistration {

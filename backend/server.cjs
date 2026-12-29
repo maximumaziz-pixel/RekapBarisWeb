@@ -62,6 +62,7 @@ const { z } = require("zod");
 const QRCode = require("qrcode");
 const { loginAttemptKey } = require("./auth-rate-limit.cjs");
 const { isSuperAdminUser } = require("./super-admin.cjs");
+const { compareTeamMembers, parseTeamMemberInput, teamMemberPositions } = require("./team-members.cjs");
 const { classifyNotification, verifyNotificationSignature } = require("./midtrans-notification.cjs");
 const { findUserForPassword, hashPassword, isStrongPassword, verifyPassword } = require("./auth-password.cjs");
 const { normalizePhone, normalizeIndonesianCheckoutPhone, phoneLookupCandidates, whatsappRecipient } = require("./phone.cjs");
@@ -4744,6 +4745,216 @@ app.get("/api/participant/roster/:memberId/photo", requireAuth, asyncRoute(async
     "X-Content-Type-Options": "nosniff"
   });
   res.send(image);
+}));
+
+const teamMemberPhotoDirectory = path.join(privateUploadPath, "team-member-photos");
+const teamMemberPhotoPath = (key) => {
+  if (typeof key !== "string" || !/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(key)) return null;
+  const resolved = path.resolve(teamMemberPhotoDirectory, key);
+  return resolved.startsWith(`${path.resolve(teamMemberPhotoDirectory)}${path.sep}`) ? resolved : null;
+};
+const teamMemberPhotoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 0, parts: 1 },
+  fileFilter: (req, file, callback) => {
+    const allowed = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype);
+    callback(allowed ? null : apiError(415, "Foto anggota harus JPEG, PNG, atau WebP."), allowed);
+  }
+});
+
+function requireTeamMemberParticipant(req, res, next) {
+  try {
+    if (req.user.role !== "PARTICIPANT") throw apiError(403, "Akses khusus akun peserta.");
+    requireParticipantProfile(req);
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+app.get("/api/participant/members", requireAuth, requireTeamMemberParticipant, asyncRoute(async (req, res) => {
+  const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+  const position = typeof req.query.position === "string" ? req.query.position : "";
+  if (position && position !== "ALL" && !teamMemberPositions.has(position)) {
+    throw apiError(400, "Filter posisi anggota tidak valid.");
+  }
+  const members = await prisma.teamMember.findMany({
+    where: {
+      userId: req.user.id,
+      ...(position && position !== "ALL" ? { defaultPosition: position } : {}),
+      ...(query ? {
+        OR: [
+          { fullName: { contains: query, mode: "insensitive" } },
+          { nisn: { contains: query } }
+        ]
+      } : {})
+    },
+    select: {
+      id: true, fullName: true, nisn: true, gender: true, defaultPosition: true, photoKey: true, createdAt: true, updatedAt: true
+    },
+    orderBy: [{ defaultPosition: "asc" }, { fullName: "asc" }]
+  });
+  members.sort(compareTeamMembers);
+  res.json({
+    members: members.map(({ photoKey, ...member }) => ({
+      ...member,
+      photoUrl: photoKey ? `/api/participant/members/${encodeURIComponent(member.id)}/photo?v=${encodeURIComponent(photoKey)}` : ""
+    })),
+    count: members.length
+  });
+}));
+
+app.post("/api/participant/members", requireAuth, requireTeamMemberParticipant, asyncRoute(async (req, res) => {
+  const input = parseTeamMemberInput(req.body);
+  if (!input) throw apiError(400, "Nama lengkap dan posisi anggota wajib diisi dengan data yang valid.");
+  const member = await prisma.teamMember.create({
+    data: { ...input, userId: req.user.id },
+    select: { id: true, fullName: true, nisn: true, gender: true, defaultPosition: true, photoKey: true, createdAt: true, updatedAt: true }
+  });
+  res.status(201).json({
+    member: {
+      ...member,
+      photoKey: undefined,
+      photoUrl: ""
+    }
+  });
+}));
+
+app.patch("/api/participant/members/:memberId", requireAuth, requireTeamMemberParticipant, asyncRoute(async (req, res) => {
+  const input = parseTeamMemberInput(req.body, { partial: true });
+  if (!input) throw apiError(400, "Data anggota tidak valid.");
+  const updated = await prisma.teamMember.updateMany({
+    where: { id: req.params.memberId, userId: req.user.id },
+    data: input
+  });
+  if (updated.count !== 1) throw apiError(404, "Anggota tidak ditemukan.");
+  const member = await prisma.teamMember.findFirst({
+    where: { id: req.params.memberId, userId: req.user.id },
+    select: { id: true, fullName: true, nisn: true, gender: true, defaultPosition: true, photoKey: true, createdAt: true, updatedAt: true }
+  });
+  res.json({
+    member: {
+      ...member,
+      photoKey: undefined,
+      photoUrl: member.photoKey ? `/api/participant/members/${encodeURIComponent(member.id)}/photo?v=${encodeURIComponent(member.photoKey)}` : ""
+    }
+  });
+}));
+
+app.delete("/api/participant/members/:memberId", requireAuth, requireTeamMemberParticipant, asyncRoute(async (req, res) => {
+  const member = await prisma.teamMember.findFirst({
+    where: { id: req.params.memberId, userId: req.user.id },
+    select: { id: true, photoKey: true }
+  });
+  if (!member) throw apiError(404, "Anggota tidak ditemukan.");
+  const deleted = await prisma.teamMember.deleteMany({
+    where: { id: member.id, userId: req.user.id }
+  });
+  if (deleted.count !== 1) throw apiError(404, "Anggota tidak ditemukan.");
+  const filePath = teamMemberPhotoPath(member.photoKey);
+  if (filePath) {
+    try {
+      await fs.unlink(filePath);
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        console.error("Could not remove deleted team member photo:", error.message);
+        throw error;
+      }
+    }
+  }
+  res.json({ message: "Anggota berhasil dihapus." });
+}));
+
+app.get("/api/participant/members/:memberId/photo", requireAuth, requireTeamMemberParticipant, asyncRoute(async (req, res) => {
+  const member = await prisma.teamMember.findFirst({
+    where: { id: req.params.memberId, userId: req.user.id },
+    select: { photoKey: true }
+  });
+  const filePath = member && teamMemberPhotoPath(member.photoKey);
+  if (!filePath) throw apiError(404, "Foto anggota tidak ditemukan.");
+  let photo;
+  try {
+    photo = await fs.readFile(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT") throw apiError(404, "Foto anggota tidak ditemukan.");
+    throw error;
+  }
+  const extension = path.extname(member.photoKey).slice(1);
+  res.set({
+    "Content-Type": rosterPhotoMimeTypes[extension],
+    "Cache-Control": "private, max-age=300",
+    "X-Content-Type-Options": "nosniff"
+  });
+  res.send(photo);
+}));
+
+app.post("/api/participant/members/:memberId/photo", requireAuth, requireTeamMemberParticipant, (req, res, next) => {
+  teamMemberPhotoUpload.single("photo")(req, res, (error) => {
+    if (!error) return next();
+    if (error.status) return next(error);
+    if (error.code === "LIMIT_FILE_SIZE") return next(apiError(413, "Foto anggota melebihi batas 2 MB."));
+    return next(apiError(400, "Unggahan foto anggota tidak valid."));
+  });
+}, asyncRoute(async (req, res) => {
+  const file = req.file;
+  if (!file || !validRegistrationFile(file.buffer, file.mimetype)) {
+    throw apiError(415, "Foto anggota harus JPEG, PNG, atau WebP yang valid.");
+  }
+  const member = await prisma.teamMember.findFirst({
+    where: { id: req.params.memberId, userId: req.user.id },
+    select: { id: true, photoKey: true }
+  });
+  if (!member) throw apiError(404, "Anggota tidak ditemukan.");
+  const extension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[file.mimetype];
+  const photoKey = `${crypto.randomUUID()}.${extension}`;
+  const filePath = teamMemberPhotoPath(photoKey);
+  await fs.mkdir(teamMemberPhotoDirectory, { recursive: true });
+  await fs.writeFile(filePath, file.buffer, { flag: "wx", mode: 0o600 });
+  try {
+    const updated = await prisma.teamMember.updateMany({
+      where: { id: member.id, userId: req.user.id },
+      data: { photoKey }
+    });
+    if (updated.count !== 1) throw apiError(404, "Anggota tidak ditemukan.");
+  } catch (error) {
+    await fs.unlink(filePath).catch((cleanupError) => {
+      if (cleanupError.code !== "ENOENT") console.error("Could not remove unreferenced team member photo:", cleanupError.message);
+    });
+    throw error;
+  }
+  const previousPath = teamMemberPhotoPath(member.photoKey);
+  if (previousPath) {
+    await fs.unlink(previousPath).catch((error) => {
+      if (error.code !== "ENOENT") console.error("Could not remove replaced team member photo:", error.message);
+    });
+  }
+  res.json({ photoUrl: `/api/participant/members/${encodeURIComponent(member.id)}/photo?v=${encodeURIComponent(photoKey)}` });
+}));
+
+app.delete("/api/participant/members/:memberId/photo", requireAuth, requireTeamMemberParticipant, asyncRoute(async (req, res) => {
+  const member = await prisma.teamMember.findFirst({
+    where: { id: req.params.memberId, userId: req.user.id },
+    select: { id: true, photoKey: true }
+  });
+  if (!member) throw apiError(404, "Anggota tidak ditemukan.");
+  if (member.photoKey) {
+    await prisma.teamMember.updateMany({
+      where: { id: member.id, userId: req.user.id },
+      data: { photoKey: null }
+    });
+    const filePath = teamMemberPhotoPath(member.photoKey);
+    if (filePath) {
+      try {
+        await fs.unlink(filePath);
+      } catch (error) {
+        if (error.code !== "ENOENT") {
+          console.error("Could not remove team member photo:", error.message);
+          throw error;
+        }
+      }
+    }
+  }
+  res.json({ message: "Foto anggota berhasil dihapus." });
 }));
 
 app.get("/api/registrations/:id/payment-proof", requireAuth, asyncRoute(async (req, res) => {

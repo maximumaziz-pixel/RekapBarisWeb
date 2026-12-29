@@ -306,7 +306,7 @@ export default function ResponsivePortalShell({
           <Icon size={19} aria-hidden="true" /><span>{item.shortLabel || item.mobileLabel || item.label}</span>
         </Link>;
       })}
-      {secondaryItems.length > 0 && <button type="button" className={drawerOpen ? 'is-active' : ''} aria-expanded={drawerOpen} aria-controls="portal-shell-mobile-drawer" onClick={() => setDrawerOpen(true)}>
+      {secondaryItems.length > 0 && <button type="button" className={drawerOpen || secondaryItems.some((item) => item.active ? item.active(pathname, hash) : pathname === (item.href || '').split('#')[0]) ? 'is-active' : ''} aria-expanded={drawerOpen} aria-controls="portal-shell-mobile-drawer" onClick={() => setDrawerOpen(true)}>
         <MoreHorizontal size={19} aria-hidden="true" /><span>Lainnya</span>
       </button>}
     </nav>}
