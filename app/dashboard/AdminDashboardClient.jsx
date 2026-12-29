@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
+import { io } from 'socket.io-client';
 import ProfileSettingsModal from '../../src/components/ProfileSettingsModal.jsx';
 import { compressImageFile } from '../../src/utils/compress-image.js';
 import { isValidDateDdMmYyyy } from '../../src/utils/eventDates.js';
@@ -117,6 +118,7 @@ export default function AdminDashboardClient() {
   const [user, setUser] = useState(null);
   const userRoleRef = useRef(null);
   const [summary, setSummary] = useState(null);
+  const [manualPendingCount, setManualPendingCount] = useState(0);
   const [data, setData] = useState(emptyStaffData);
   const [userPagination, setUserPagination] = useState({ page: 1, limit: 100, total: 0, totalPages: 0 });
   const userQueryRef = useRef({ page: 1, limit: 100 });
@@ -216,6 +218,32 @@ export default function AdminDashboardClient() {
     applyLocation();
     window.addEventListener('popstate', applyLocation);
     return () => window.removeEventListener('popstate', applyLocation);
+  }, [user?.role]);
+
+  useEffect(() => {
+    if (!['ADMIN', 'TEAM', 'TIM_REKAP'].includes(user?.role)) return undefined;
+    let active = true;
+    let refreshTimer;
+    const refreshCount = () => request('/admin/voting/manual-payments?type=ALL&status=PENDING&page=1&pageSize=1')
+      .then((result) => {
+        if (active) setManualPendingCount(result.overallStatusSummary?.pending ?? result.statusSummary?.pending ?? 0);
+      })
+      .catch((loadError) => console.warn('Jumlah transaksi QRIS Manual menunggu gagal dimuat:', loadError.message));
+    const socket = io();
+    socket.on('connect', () => socket.emit('manual-payments:subscribe'));
+    socket.on('manual-payment:created', () => {
+      if (refreshTimer) return;
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = null;
+        void refreshCount();
+      }, 400);
+    });
+    void refreshCount();
+    return () => {
+      active = false;
+      socket.disconnect();
+      if (refreshTimer) window.clearTimeout(refreshTimer);
+    };
   }, [user?.role]);
 
   const send = async (path, options) => request(path, options);
@@ -438,6 +466,7 @@ export default function AdminDashboardClient() {
         <AdminDashboardShell
           user={user}
           summary={summary}
+          manualPendingCount={manualPendingCount}
           activeSection={section}
           onSelect={selectAdminMenu}
           onLogout={logout}
@@ -449,6 +478,8 @@ export default function AdminDashboardClient() {
         user={user}
         summary={summary}
         data={data}
+        manualPendingCount={manualPendingCount}
+        onManualPendingCount={setManualPendingCount}
         userPagination={userPagination}
         onLoadUsers={loadUsers}
         section={section}

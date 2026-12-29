@@ -39,7 +39,7 @@ function Metric({ label, value, icon: Icon, tone = '', caption = '' }) {
   );
 }
 
-export default function AdminDashboardShell({ user, summary, activeSection = 'overview', children, onSelect, onLogout, onEditProfile }) {
+export default function AdminDashboardShell({ user, summary, manualPendingCount = 0, activeSection = 'overview', children, onSelect, onLogout, onEditProfile }) {
   const collapseKey = `rb-dashboard-sidebar-collapsed:${user?.role || 'ADMIN'}`;
   const roleLabel = user?.role === 'ADMIN' ? 'Admin' : 'Tim Rekap';
   const menus = getAdminMenus(user?.role);
@@ -107,6 +107,17 @@ export default function AdminDashboardShell({ user, summary, activeSection = 'ov
                   ? `${summary.pendingUsers} akun menunggu verifikasi. Buka Manajemen Akun untuk meninjau seluruh pengajuan.`
                   : 'Tidak ada akun yang menunggu verifikasi.'}
               </p>
+              <div className="dashboard-verification-shortcut">
+                <div>
+                  <h4>Verifikasi Vote &amp; Tiket</h4>
+                  {manualPendingCount > 0
+                    ? <p><span className="manual-pending-tab-badge">{manualPendingCount}</span>{manualPendingCount} transaksi menunggu verifikasi</p>
+                    : <p>Tidak ada transaksi yang menunggu verifikasi.</p>}
+                </div>
+                <button className="text-link" type="button" onClick={() => onSelect('voting-tiket', 'manual-payment-verification')}>
+                  Buka Verifikasi Vote &amp; Tiket <ArrowRight size={14} />
+                </button>
+              </div>
             </div>
             <div className="dashboard-panel revenue-panel">
               <span className="eyebrow">PEMBAYARAN TERVERIFIKASI</span>

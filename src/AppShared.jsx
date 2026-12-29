@@ -2599,10 +2599,9 @@ function DashboardMobileNavigation({ user, roleLabel, activeId, primaryMenus, se
   </>, document.body);
 }
 
-export function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile, syncAdminQuery = false, userPagination = {}, onLoadUsers }) {
+export function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile, syncAdminQuery = false, userPagination = {}, onLoadUsers, manualPendingCount = 0, onManualPendingCount }) {
   const canDeleteUsers = Boolean(user?.isSuperAdmin);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readDashboardSidebarCollapsed(user?.role || "ADMIN"));
-  const [manualPendingCount, setManualPendingCount] = useState(0);
   useEffect(() => {
     try {
       window.localStorage.setItem(dashboardSidebarStorageKey(user?.role || "ADMIN"), String(sidebarCollapsed));
@@ -2610,31 +2609,6 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
       console.warn("Preferensi sidebar dashboard tidak dapat disimpan.", error);
     }
   }, [sidebarCollapsed, user?.role]);
-  useEffect(() => {
-    if (!["ADMIN", "TEAM", "TIM_REKAP"].includes(user?.role)) return undefined;
-    let active = true;
-    let refreshTimer;
-    const refreshCount = () => onRequest("/admin/voting/manual-payments?type=ALL&status=PENDING&page=1&pageSize=1")
-      .then((result) => {
-        if (active) setManualPendingCount(result.overallStatusSummary?.pending ?? result.statusSummary?.pending ?? 0);
-      })
-      .catch((error) => console.warn("Jumlah transaksi QRIS Manual menunggu gagal dimuat:", error.message));
-    void refreshCount();
-    const socket = io();
-    socket.on("connect", () => socket.emit("manual-payments:subscribe"));
-    socket.on("manual-payment:created", () => {
-      if (refreshTimer) return;
-      refreshTimer = window.setTimeout(() => {
-        refreshTimer = null;
-        void refreshCount();
-      }, 400);
-    });
-    return () => {
-      active = false;
-      socket.disconnect();
-      if (refreshTimer) window.clearTimeout(refreshTimer);
-    };
-  }, [onRequest, user?.role]);
   const loadEventSummary = useCallback((id) => api(`/admin/events/${encodeURIComponent(id)}/summary`), []);
   const loadEventParticipants = useCallback(async (id) => {
     const result = await api(`/admin/events/${encodeURIComponent(id)}/participants`);
@@ -2739,7 +2713,7 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
         </> : section === "manual-payment-verification" ? <>
           <PanelTitle kicker="VOTING & TIKET" title="Verifikasi QRIS Manual" text="Tinjau bukti pembayaran, sesuaikan jumlah sesuai mutasi, lalu setujui atau anulir transaksi." />
           <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat verifikasi transaksi...</span></div>}>
-            <ManualPaymentVerificationCard onRequest={onRequest} onPendingCount={setManualPendingCount} />
+            <ManualPaymentVerificationCard onRequest={onRequest} onPendingCount={onManualPendingCount} />
           </Suspense>
         </> : section === "scanner" ? <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat pemindai QR...</span></div>}><QRScanner onRequest={onRequest} /></Suspense> : section === "score-edit" ? <ScoringModule key="scoring-edit" events={data.events} mode="recap" initialTab="master" isAdmin={user?.role === "ADMIN"} canUnlockSubmissions={user?.role === "ADMIN"} syncQuery={syncAdminQuery} /> : section === "users" ? <UserManagementDashboard
           users={data.users}
