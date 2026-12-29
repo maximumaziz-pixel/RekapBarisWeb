@@ -62,10 +62,30 @@ jobs:
             git fetch origin main
             git merge --ff-only origin/main
 
-            # 2. Perbarui dependensi dan Prisma Client. Migrasi database tetap manual.
-            ./node_modules/.bin/prisma migrate status
+            # 2. Perbarui dependensi dan Prisma Client.
             npm ci
             ./node_modules/.bin/prisma generate
+
+            # Produksi menggunakan schema push, jadi backup penuh sebelum perubahan schema.
+            DATABASE_URL=$(node -e 'require("dotenv").config(); process.stdout.write(process.env.DATABASE_URL || "")')
+            if [ -z "$DATABASE_URL" ]; then
+              echo "DATABASE_URL tidak tersedia; membatalkan perubahan schema."
+              exit 1
+            fi
+            DATABASE_URL=${DATABASE_URL%%\?*}
+            command -v pg_dump >/dev/null 2>&1 || {
+              echo "pg_dump tidak tersedia; membatalkan perubahan schema."
+              exit 1
+            }
+            BACKUP_DIR=/var/backups/rekapbaris
+            mkdir -p "$BACKUP_DIR"
+            chmod 700 "$BACKUP_DIR"
+            DB_BACKUP="$BACKUP_DIR/rekapbaris-$(date -u +%Y%m%dT%H%M%SZ).dump"
+            pg_dump --format=custom --no-owner --no-privileges --file="$DB_BACKUP" "$DATABASE_URL"
+
+            # db push hanya menerapkan schema; tanpa accept-data-loss akan berhenti
+            # bila Prisma mendeteksi perubahan yang berpotensi menghapus data.
+            ./node_modules/.bin/prisma db push
             npm run build
             mkdir -p uploads private-uploads
 
