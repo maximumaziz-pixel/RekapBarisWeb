@@ -38,6 +38,7 @@ function padCountdown(value) {
 
 const MAX_PROOF_SIZE = 5 * 1024 * 1024;
 const VALID_PROOF_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const VOTE_QUANTITY_PRESETS = [10, 25, 50, 75, 100, 200, 500];
 
 async function compressCameraProof(file) {
   if (typeof createImageBitmap !== 'function') throw new Error('Foto kamera melebihi 5 MB dan tidak dapat dikompres otomatis di browser ini.');
@@ -231,7 +232,7 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
   const upcomingEvents = filteredEvents.filter((event) => !isEventCompleted(event));
   const completedEvents = filteredEvents.filter((event) => isEventCompleted(event));
 
-  const total = (eventDetail?.votePrice || 0) * quantity;
+  const total = (eventDetail?.votePrice || 0) * (Number(quantity) || 0);
   const votingPaymentMode = eventDetail?.votingPaymentMode
     ?? eventDetail?.votingConfiguration?.paymentMode
     ?? eventDetail?.votingConfiguration?.votingPaymentMode;
@@ -603,6 +604,10 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
     if (usesManualQris && manualPaymentSubmitLock.current) return;
     setError('');
     setPaymentMessage('');
+    if (!Number.isInteger(Number(quantity)) || Number(quantity) < 1 || Number(quantity) > 1000) {
+      setError('Jumlah vote harus berupa bilangan bulat antara 1 dan 1000.');
+      return;
+    }
     if (votingClosed) {
       setError('Sesi E-Voting telah ditutup. Vote baru tidak dapat diproses.');
       return;
@@ -649,7 +654,7 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
           eventId: eventDetail.id,
           registrationId: selectedParticipant.id,
           tierId: selectedTierId,
-          quantity,
+          quantity: Number(quantity),
           buyerName: customer.name.trim(),
           supportMessage: customer.message.trim(),
         }),
@@ -658,7 +663,7 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
       await openMidtransSnap(checkout.token, checkout.clientKey, checkout.isProduction, {
         onSuccess: () => {
           setPaymentMessage('Pembayaran berhasil diterima. Terima kasih telah memberikan suara!');
-          announceOwnVote(checkout.paymentId, selectedParticipant.teamName || selectedParticipant.name, quantity);
+          announceOwnVote(checkout.paymentId, selectedParticipant.teamName || selectedParticipant.name, Number(quantity));
         },
         onPending: () => setPaymentMessage('Pembayaran menunggu konfirmasi. Selesaikan QRIS pada jendela pembayaran.'),
         onError: () => {
@@ -956,9 +961,33 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
                   <span>Jumlah Vote</span>
                   <div className="public-quantity-control" role="group" aria-label="Jumlah vote">
                     <button type="button" aria-label="Kurangi jumlah vote" disabled={quantity <= 1 || processing} onClick={() => setQuantity((current) => Math.max(1, current - 1))}><Minus size={16} /></button>
-                    <output aria-live="polite">{quantity}</output>
-                    <button type="button" aria-label="Tambah jumlah vote" disabled={quantity >= 10 || processing} onClick={() => setQuantity((current) => Math.min(10, current + 1))}><Plus size={16} /></button>
+                    <input
+                      type="number"
+                      min="1"
+                      max="1000"
+                      step="1"
+                      inputMode="numeric"
+                      aria-label="Jumlah vote"
+                      value={quantity}
+                      disabled={processing}
+                      onChange={(event) => setQuantity(event.target.value)}
+                      onBlur={() => setQuantity((current) => {
+                        const value = Number(current);
+                        return Number.isInteger(value) ? Math.min(1000, Math.max(1, value)) : 1;
+                      })}
+                    />
+                    <button type="button" aria-label="Tambah jumlah vote" disabled={Number(quantity) >= 1000 || processing} onClick={() => setQuantity((current) => Math.min(1000, (Number(current) || 0) + 1))}><Plus size={16} /></button>
                     <span>Vote</span>
+                  </div>
+                  <div className="public-vote-presets" role="group" aria-label="Pilihan cepat jumlah vote">
+                    {VOTE_QUANTITY_PRESETS.map((preset) => <button
+                      key={preset}
+                      type="button"
+                      className={Number(quantity) === preset ? 'is-active' : ''}
+                      aria-pressed={Number(quantity) === preset}
+                      disabled={processing}
+                      onClick={() => setQuantity(preset)}
+                    >{preset}</button>)}
                   </div>
                   <small>Harga per Vote: {formatPublicPrice(eventDetail.votePrice)}</small>
                 </div>

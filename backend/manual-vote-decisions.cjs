@@ -15,21 +15,30 @@ function totalPublicVoteQuantity(payments) {
   ), 0);
 }
 
+function validateManualVoteQuantity(quantity) {
+  const normalized = Number(quantity);
+  if (!Number.isSafeInteger(normalized) || normalized < 1 || normalized > 1000) {
+    throw new RangeError("Jumlah vote harus berupa bilangan bulat antara 1 dan 1000.");
+  }
+  return normalized;
+}
+
 function validateManualVoteApproval({ requestedQuantity, quantity, decision, reason }) {
   const requested = Number(requestedQuantity);
-  const approved = quantity === undefined ? requested : Number(quantity);
-  const normalizedDecision = decision || (approved === requested ? "FULL" : "PARTIAL");
-  if (!Number.isSafeInteger(requested) || requested < 1
-    || !Number.isSafeInteger(approved) || approved < 1 || approved > requested) {
-    throw new RangeError("Jumlah vote yang disetujui harus 1 hingga jumlah yang diajukan.");
+  const approved = validateManualVoteQuantity(quantity === undefined ? requested : quantity);
+  if (!Number.isSafeInteger(requested) || requested < 1 || requested > 1000) {
+    throw new RangeError("Jumlah vote yang diminta harus berupa bilangan bulat antara 1 dan 1000.");
   }
+  const normalizedDecision = decision === "PARTIAL"
+    ? "CUSTOM"
+    : decision || (approved === requested ? "FULL" : "CUSTOM");
   if (normalizedDecision === "FULL" && approved !== requested) {
     throw new RangeError("ACC Penuh harus menyetujui seluruh jumlah vote yang diajukan.");
   }
-  if (normalizedDecision === "PARTIAL" && (approved >= requested || !String(reason || "").trim())) {
-    throw new RangeError("ACC Sebagian memerlukan jumlah lebih kecil dari pengajuan dan alasan yang wajib diisi.");
+  if (normalizedDecision === "CUSTOM" && !String(reason || "").trim()) {
+    throw new RangeError("ACC Custom memerlukan alasan yang wajib diisi.");
   }
-  if (!["FULL", "PARTIAL"].includes(normalizedDecision)) {
+  if (!["FULL", "CUSTOM"].includes(normalizedDecision)) {
     throw new RangeError("Jenis keputusan vote tidak valid.");
   }
   return { decision: normalizedDecision, approvedQuantity: approved, reason: String(reason || "").trim() };
@@ -59,5 +68,6 @@ module.exports = {
   publicVoteWhere,
   totalPublicVoteQuantity,
   validateManualVoteApproval,
+  validateManualVoteQuantity,
   validateManualVoteRejectionReason
 };

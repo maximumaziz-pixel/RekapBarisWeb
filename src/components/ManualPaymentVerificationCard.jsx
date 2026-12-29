@@ -125,8 +125,8 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
         } : current);
       }
       setNotice(action === "approve"
-        ? payment.paymentType === "VOTE" && result.decision === "PARTIAL"
-          ? `${result.quantity} dari ${result.requestedQuantity} vote disetujui.`
+        ? payment.paymentType === "VOTE" && result.decision === "CUSTOM"
+          ? `Jumlah vote disesuaikan: ${result.requestedQuantity} diminta, ${result.quantity} disetujui.`
           : `Transaksi ${payment.eventName} disetujui.`
         : payment.paymentType === "VOTE" ? `Vote ${payment.eventName} ditolak.` : `Transaksi ${payment.eventName} ditolak/dianulir.`);
       if (payment.paymentType !== "VOTE") setSelectedPayment(null);
@@ -158,7 +158,7 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
   const openDecisionModal = (payment, action) => {
     setDecisionModal({ payment, action });
     setDecisionReason("");
-    setDecisionQuantity(String(Math.max(1, (payment.requestedQuantity || 1) - 1)));
+    setDecisionQuantity(String(payment.requestedQuantity || 1));
   };
 
   const submitDecision = () => {
@@ -168,10 +168,10 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
     if (action === "approve" && (
       !Number.isInteger(Number(decisionQuantity))
       || Number(decisionQuantity) < 1
-      || Number(decisionQuantity) >= payment.requestedQuantity
+      || Number(decisionQuantity) > 1000
     )) return;
     void moderate(payment, action, {
-      ...(action === "approve" ? { quantity: decisionQuantity, decision: "PARTIAL" } : {}),
+      ...(action === "approve" ? { quantity: decisionQuantity, decision: "CUSTOM" } : {}),
       reason: decisionReason.trim()
     });
   };
@@ -203,7 +203,7 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
     {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
     {notice && <div className="form-alert" role="status">{notice}</div>}
     {decisionResult && <div className="manual-vote-decision-result" role="status">
-      <div><strong>{decisionResult.decision === "PARTIAL" ? "Keputusan ACC Sebagian" : "Keputusan Penolakan"}</strong>
+      <div><strong>{decisionResult.decision === "CUSTOM" || decisionResult.decision === "PARTIAL" ? "Keputusan ACC Custom" : "Keputusan Penolakan"}</strong>
         <small>{decisionResult.autoWhatsAppStatus === "SENT" ? "WhatsApp otomatis terkirim" : decisionResult.autoWhatsAppStatus === "FAILED" ? "WhatsApp otomatis gagal; kirim melalui tautan" : decisionResult.autoWhatsAppStatus === "PENDING" ? "WhatsApp otomatis sedang dikirim" : "Gateway WhatsApp belum aktif"}</small>
       </div>
       <a href={decisionResult.whatsappUrl} target="_blank" rel="noreferrer">Kirim Alasan ke WhatsApp</a>
@@ -221,7 +221,7 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
             <small>{payment.requestedQuantity} {quantityLabel} · {formatPrice(payment.requestedAmount)}</small>
             <small>Masuk {new Date(payment.createdAt).toLocaleString("id-ID")}</small>
             <span className={`manual-voting-status is-${payment.status.toLowerCase()}`}>
-              {payment.status === "PENDING" ? "Menunggu Verifikasi" : payment.status === "SETTLED" && payment.decisionStatus === "PARTIAL" ? `Disetujui Sebagian · ${payment.approvedQuantity}/${payment.requestedQuantity}` : payment.status === "SETTLED" ? "Disetujui" : payment.decisionStatus === "REJECTED" ? "Ditolak" : "Ditolak / Dianulir"}
+              {payment.status === "PENDING" ? "Menunggu Verifikasi" : payment.status === "SETTLED" && ["CUSTOM", "PARTIAL"].includes(payment.decisionStatus) ? `ACC Custom · ${payment.approvedQuantity}/${payment.requestedQuantity}` : payment.status === "SETTLED" ? "Disetujui" : payment.decisionStatus === "REJECTED" ? "Ditolak" : "Ditolak / Dianulir"}
             </span>
           </div>
           {adjustmentOpen && <div className="manual-verification-adjust">
@@ -230,12 +230,12 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
               id={`manual-quantity-${payment.id}`}
               type="number"
               min="1"
-              max={payment.requestedQuantity}
+              max={1000}
               value={adjustedQuantity}
               onChange={(event) => setAdjustedQuantity(event.target.value)}
             />
             {payment.paymentType === "VOTE"
-              ? <button type="button" className="manual-decision-action is-partial" disabled={busy || !Number.isInteger(Number(adjustedQuantity)) || Number(adjustedQuantity) < 1 || Number(adjustedQuantity) >= payment.requestedQuantity} onClick={() => openDecisionModal(payment, "approve")}>ACC Sebagian</button>
+              ? <button type="button" className="manual-decision-action is-partial" disabled={busy || !Number.isInteger(Number(adjustedQuantity)) || Number(adjustedQuantity) < 1 || Number(adjustedQuantity) > 1000} onClick={() => openDecisionModal(payment, "approve")}>ACC Custom</button>
               : <IconButton
                 icon={Check}
                 variant="approve"
@@ -254,7 +254,7 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
               {payment.paymentType === "VOTE"
                 ? <>
                   <button type="button" className="manual-decision-action is-full" disabled={busy} onClick={() => void moderate(payment, "approve", { decision: "FULL" })}><Check size={15} />ACC Penuh</button>
-                  <button type="button" className="manual-decision-action is-partial" disabled={busy || payment.requestedQuantity <= 1} onClick={() => openDecisionModal(payment, "approve")}><Pencil size={14} />ACC Sebagian</button>
+                  <button type="button" className="manual-decision-action is-partial" disabled={busy} onClick={() => openDecisionModal(payment, "approve")}><Pencil size={14} />ACC Custom</button>
                 </>
                 : <>
                   <IconButton icon={Check} variant="approve" label={`ACC penuh ${payment.requestedQuantity} ${quantityLabel} untuk ${payment.teamName}`} title="ACC penuh" disabled={busy} onClick={() => void moderate(payment, "approve")} />
@@ -312,18 +312,18 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
     {decisionModal && <div className="manual-vote-decision-overlay" role="presentation" onClick={() => !busy && setDecisionModal(null)}>
       <section className="manual-vote-decision-modal" role="dialog" aria-modal="true" aria-labelledby="manual-vote-decision-title" onClick={(event) => event.stopPropagation()}>
         <button type="button" className="manual-vote-decision-close" aria-label="Tutup modal" disabled={busy} onClick={() => setDecisionModal(null)}><X size={18} /></button>
-        <h3 id="manual-vote-decision-title">{decisionModal.action === "approve" ? "ACC Sebagian" : "Tolak Vote"}</h3>
+        <h3 id="manual-vote-decision-title">{decisionModal.action === "approve" ? "ACC Custom" : "Tolak Vote"}</h3>
         <p>{decisionModal.payment.buyerName} · {decisionModal.payment.buyerPhone || "WA tidak tersedia"}</p>
         <p>{decisionModal.payment.teamName} · {decisionModal.payment.requestedQuantity} vote diminta · {formatPrice(decisionModal.payment.requestedAmount)}</p>
         {decisionModal.action === "approve" && <label>Jumlah Vote Disetujui
-          <input required type="number" min="1" max={decisionModal.payment.requestedQuantity - 1} value={decisionQuantity} onChange={(event) => setDecisionQuantity(event.target.value)} />
+          <input required type="number" min="1" max="1000" step="1" value={decisionQuantity} onChange={(event) => setDecisionQuantity(event.target.value)} />
         </label>}
-        <label>{decisionModal.action === "approve" ? "Alasan ACC Sebagian" : "Alasan Penolakan"}
-          <textarea required maxLength={500} value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} placeholder={decisionModal.action === "approve" ? "Nominal transfer hanya sesuai untuk X vote" : "Bukti transfer tidak terbaca / dana belum masuk"} />
+        <label>{decisionModal.action === "approve" ? "Alasan ACC Custom" : "Alasan Penolakan"}
+          <textarea required maxLength={500} value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} placeholder={decisionModal.action === "approve" ? "Jumlah vote disesuaikan dengan nominal mutasi yang diterima" : "Bukti transfer tidak terbaca / dana belum masuk"} />
         </label>
         <div className="manual-vote-decision-buttons">
           <button type="button" disabled={busy} onClick={() => setDecisionModal(null)}>Batal</button>
-          <button type="button" className={decisionModal.action === "approve" ? "is-confirm" : "is-reject"} disabled={busy || !decisionReason.trim() || (decisionModal.action === "approve" && (!Number.isInteger(Number(decisionQuantity)) || Number(decisionQuantity) < 1 || Number(decisionQuantity) >= decisionModal.payment.requestedQuantity))} onClick={submitDecision}>
+          <button type="button" className={decisionModal.action === "approve" ? "is-confirm" : "is-reject"} disabled={busy || !decisionReason.trim() || (decisionModal.action === "approve" && (!Number.isInteger(Number(decisionQuantity)) || Number(decisionQuantity) < 1 || Number(decisionQuantity) > 1000))} onClick={submitDecision}>
             {busy ? "Memproses..." : decisionModal.action === "approve" ? "Simpan & Siapkan Pesan WA" : "Tolak & Siapkan Pesan WA"}
           </button>
         </div>

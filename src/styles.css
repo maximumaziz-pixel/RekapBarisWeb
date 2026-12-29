@@ -11071,6 +11071,37 @@ html[data-evoting-active="true"] .evoting-redesign .public-qris-preview-overlay 
 .evoting-redesign .evoting-checkout-team .public-quantity-section > span { color: #f8fafc; }
 .evoting-redesign .evoting-checkout-team .public-quantity-control { gap: 8px; }
 .evoting-redesign .evoting-checkout-team .public-quantity-control > span { color: #e2e8f0; }
+.evoting-redesign .evoting-checkout-team .public-quantity-control > input {
+  width: 76px;
+  min-width: 0;
+  height: 38px;
+  padding: 4px;
+  color: #ecf7fa;
+  background: #11151a;
+  border: 1px solid #3a4650;
+  border-radius: 8px;
+  font: 800 16px/1 var(--font-body);
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.evoting-redesign .evoting-checkout-team .public-quantity-control > input::-webkit-inner-spin-button,
+.evoting-redesign .evoting-checkout-team .public-quantity-control > input::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
+.evoting-redesign .public-vote-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.evoting-redesign .public-vote-presets > button {
+  flex: 1 0 calc(25% - 6px);
+  min-width: 42px;
+  min-height: 34px;
+  padding: 4px 8px;
+  color: #c7d3dc;
+  background: #171b20;
+  border: 1px solid #35414b;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.evoting-redesign .public-vote-presets > button.is-active { color: #07151b; background: #42d6f4; border-color: #62e1f8; }
+.evoting-redesign .public-vote-presets > button:disabled { opacity: .55; }
 .evoting-redesign .evoting-checkout-team .public-quantity-section > small { color: #b7c1cc; }
 .evoting-redesign .evoting-checkout-form h3 { margin: 0; color: #f8fafc; font-size: 14px; }
 .evoting-redesign .evoting-checkout-form .public-checkout-fields { gap: 10px; margin: 0; }
@@ -11126,37 +11157,6 @@ html[data-evoting-active="true"] .evoting-redesign .public-qris-preview-overlay 
 .evoting-redesign .public-manual-qris-heading > div { display: grid; gap: 4px; text-align: center; }
 .evoting-redesign .public-manual-qris-heading strong { color: #f8fafc; font-size: 14px; }
 .evoting-redesign .public-manual-qris-heading small { color: #aeb8c5; font-size: 11px; }
-.evoting-redesign .evoting-qris-frame {
-  width: min(100%, 260px);
-  margin-inline: auto;
-  padding: 12px;
-  overflow: hidden;
-  border: 1px solid #e8ebef;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 8px 22px rgb(0 0 0 / .26);
-}
-.evoting-redesign .evoting-qris-frame .public-manual-qris-image-button {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: none;
-  cursor: zoom-in;
-}
-.evoting-redesign .evoting-qris-frame .public-manual-qris-image-button img {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: none;
-  aspect-ratio: auto;
-  object-fit: contain;
-  border-radius: 12px;
-}
 .evoting-redesign .evoting-qris-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 2px; }
 .evoting-redesign .evoting-qris-actions > :is(button, a) {
   display: inline-flex;
@@ -11209,8 +11209,8 @@ html[data-evoting-active="true"] .evoting-redesign .public-qris-preview-overlay 
 .evoting-redesign .evoting-proof-preview-actions > button { min-height: 32px; flex-basis: 80px; padding: 5px 8px; }
 .evoting-redesign .evoting-proof-error { display: block; margin-top: 6px; color: #fca5a5; }
 
-.manual-vote-decision-overlay { position: fixed; z-index: 145; inset: 0; display: grid; place-items: center; padding: 16px; background: rgb(2 6 23 / .72); }
-.manual-vote-decision-modal { position: relative; display: grid; width: min(100%, 520px); gap: 12px; padding: 22px; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--surface); box-shadow: 0 24px 80px rgb(0 0 0 / .32); }
+.manual-vote-decision-overlay { position: fixed; z-index: 20000; inset: 0; display: grid; place-items: center; padding: 12px; background: rgb(2 6 23 / .72); }
+.manual-vote-decision-modal { position: relative; display: grid; width: min(100%, 520px); max-height: 85dvh; gap: 12px; padding: 22px 22px calc(22px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--surface); box-shadow: 0 24px 80px rgb(0 0 0 / .32); }
 .manual-vote-decision-modal > h3 { margin: 0; padding-right: 35px; font-size: 19px; }
 .manual-vote-decision-modal > p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .manual-vote-decision-modal > label { display: grid; gap: 6px; color: var(--ink); font-size: 12px; font-weight: 750; }
@@ -11236,8 +11236,42 @@ html[data-evoting-active="true"] .evoting-redesign .public-qris-preview-overlay 
 .manual-decision-whatsapp-link { color: #fff; border-color: #16a34a; background: #15803d; }
 
 @media (max-width: 600px) {
-  .manual-vote-decision-modal { padding: 18px; }
+  .manual-vote-decision-overlay { padding: 10px; }
+  .manual-vote-decision-modal { max-height: 85dvh; padding: 18px 16px calc(20px + env(safe-area-inset-bottom)); }
   .manual-vote-decision-buttons > button { flex: 1 1 100%; }
+}
+
+.evoting-redesign .evoting-qris-frame {
+  width: min(100%, 320px);
+  margin-inline: auto;
+  padding: 12px;
+  overflow: visible;
+  border: 1px solid #e8ebef;
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 8px 22px rgb(0 0 0 / .26);
+}
+.evoting-redesign .evoting-qris-frame .public-manual-qris-image-button {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: none;
+  cursor: zoom-in;
+}
+.evoting-redesign .evoting-qris-frame .public-manual-qris-image-button img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  aspect-ratio: auto;
+  object-fit: contain;
+  border-radius: 12px;
 }
 
 @media (max-width: 680px) {

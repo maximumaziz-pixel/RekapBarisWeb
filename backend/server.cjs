@@ -50,6 +50,7 @@ const {
   buildManualVoteWhatsAppUrl,
   publicVoteWhere,
   validateManualVoteApproval,
+  validateManualVoteQuantity,
   validateManualVoteRejectionReason
 } = require("./manual-vote-decisions.cjs");
 const {
@@ -4849,7 +4850,7 @@ async function createTicketRecords(tx, payment, quantity = payment.quantity) {
 
 async function createPayment(req, res, type) {
   const input = parse(z.object({
-    quantity: z.number().int().min(1).max(10).default(1),
+    quantity: z.number().int().min(1).max(type === "VOTE" ? 1000 : 10).default(1),
     eventId: z.string().optional(),
     scheduleId: z.string().optional(),
     registrationId: z.string().optional(),
@@ -4976,6 +4977,7 @@ async function createPayment(req, res, type) {
   if (unitPrice < 1) throw apiError(400, "Harga belum tersedia untuk transaksi ini.");
   await requireMidtrans();
   const amount = unitPrice * input.quantity;
+  if (!Number.isSafeInteger(amount)) throw apiError(400, "Total pembayaran transaksi melebihi batas yang dapat diproses.");
   const orderId = `rb_${Date.now()}_${crypto.randomBytes(6).toString("hex")}`;
   let payment;
   try {
@@ -5232,7 +5234,7 @@ app.post("/api/payments/vote/manual", manualPaymentSubmissionLimiter, parseManua
     eventId: z.string().trim().min(1),
     registrationId: z.string().trim().min(1),
     tierId: z.string().trim().min(1),
-    quantity: z.coerce.number().int().min(1).max(10),
+    quantity: z.coerce.number().int().min(1).max(1000),
     buyerName: z.string().trim().min(2).max(120),
     buyerPhone: z.string().trim().min(8).max(30),
     supportMessage: z.string().trim().max(280).optional().default("")
@@ -5291,6 +5293,7 @@ app.post("/api/payments/vote/manual", manualPaymentSubmissionLimiter, parseManua
   }
   const unitPrice = Number(event.votePrice);
   if (!Number.isSafeInteger(unitPrice) || unitPrice < 1) throw apiError(400, "Harga per vote belum tersedia.");
+  if (!Number.isSafeInteger(unitPrice * input.quantity)) throw apiError(400, "Total pembayaran vote melebihi batas yang dapat diproses.");
 
   const extension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[proof.mimetype];
   const proofKey = `${crypto.randomUUID()}.${extension}`;
@@ -5551,8 +5554,8 @@ function sendManualVoteDecisionNonBlocking({ paymentId, phone, message }) {
 
 app.post("/api/admin/voting/manual-payments/:id/approve", requireAuth, asyncRoute(async (req, res) => {
   const input = parse(z.object({
-    decision: z.enum(["FULL", "PARTIAL"]).optional(),
-    quantity: z.number().int().min(1).optional(),
+    decision: z.enum(["FULL", "CUSTOM", "PARTIAL"]).optional(),
+    quantity: z.number().int().min(1).max(1000).optional(),
     reason: z.string().trim().max(500).optional()
   }).strict(), req.body || {});
   const payment = await prisma.payment.findFirst({
@@ -5582,9 +5585,9 @@ app.post("/api/admin/voting/manual-payments/:id/approve", requireAuth, asyncRout
   const decisionAt = new Date().toISOString();
   const requestedQuantity = Number(metadata.requestedQuantity) || payment.quantity;
   const teamName = payment.registration.user?.institution || payment.registration.teamName || payment.registration.participantName || "Tim";
-  const decisionMessage = decision.decision === "PARTIAL"
+  const decisionMessage = decision.decision === "CUSTOM"
     ? buildManualVoteDecisionMessage({
-        decision: "PARTIAL",
+        decision: "CUSTOM",
         buyerName: payment.buyerName,
         eventName: payment.event.name,
         teamName,

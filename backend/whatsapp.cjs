@@ -60,15 +60,24 @@ function buildManualVoteDecisionMessage({
   approvedQuantity,
   reason
 }) {
-  const isPartial = decision === "PARTIAL";
+  const isCustom = decision === "CUSTOM" || decision === "PARTIAL";
+  const approved = Number(approvedQuantity) || 0;
+  const requested = Number(requestedQuantity) || 0;
+  const decisionLabel = approved > requested
+    ? "Vote Disesuaikan (ACC Custom)"
+    : approved < requested
+      ? "Vote Disesuaikan Sebagian (ACC Custom, sesuai mutasi)"
+      : "Vote Disetujui (ACC Custom)";
   return [
     `Halo ${safeMessageText(buyerName, "Pendukung")},`,
     "",
-    isPartial ? "Vote Disetujui Sebagian" : "Vote Ditolak",
+    isCustom ? decisionLabel : "Vote Ditolak",
     `Event: ${safeMessageText(eventName, "Event")}`,
     `Tim/Sekolah: ${safeMessageText(teamName, "Tim")}`,
-    `Jumlah vote diminta: ${Number(requestedQuantity) || 0}`,
-    ...(isPartial ? [`Jumlah vote disetujui: ${Number(approvedQuantity) || 0}`] : []),
+    ...(isCustom ? [
+      `Jumlah vote diminta: ${requested}`,
+      `Jumlah vote disetujui: ${approved}`
+    ] : [`Jumlah vote diminta: ${requested}`]),
     `Alasan: ${safeMessageText(reason)}`,
     "",
     "Terima kasih atas dukungan Anda."
