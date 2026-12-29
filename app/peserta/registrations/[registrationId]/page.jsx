@@ -95,6 +95,8 @@ export default function ParticipantRegistrationDetailPage() {
                 registrationFee={registration.registrationFee || 0}
                 allowPaymentProofUpload={registrationRejected}
                 members={registration.rosterMembers || []}
+                rosterDraftUpdatedAt={registration.rosterDraftUpdatedAt || null}
+                hasServerRosterDraft={registration.hasServerRosterDraft === true}
                 onSaved={() => loadRegistration({ showLoading: false })}
               />
               : <div className="participant-registration-roster-note">Upload daftar ulang dan data personil tersedia setelah pendaftaran disetujui penyelenggara.</div>}

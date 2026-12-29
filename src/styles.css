@@ -5711,6 +5711,15 @@ optgroup {
 .participant-roster-heading h3 { margin: 3px 0 0; color: var(--ink); font-size: 16px; }
 .participant-roster-heading p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
 .participant-roster-heading > span { flex: 0 0 auto; padding: 6px 9px; color: #2563eb; background: #eff5ff; border-radius: 20px; font-size: 11px; font-weight: 700; }
+.participant-roster-recovery { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; color: #713f12; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 9px; }
+.participant-roster-recovery p { margin: 3px 0 0; font-size: 11px; }
+.participant-roster-recovery > div:last-child { display: flex; flex-wrap: wrap; gap: 8px; }
+.participant-roster-recovery button { min-height: 34px; padding: 6px 10px; color: #713f12; background: #fff; border: 1px solid #fcd34d; border-radius: 7px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.participant-roster-server-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+.participant-roster-server-status.is-saving { color: #854d0e; }
+.participant-roster-server-status.is-saved { color: #166534; font-weight: 700; }
+.participant-roster-server-status.is-failed { color: #9f1239; font-weight: 700; }
+.participant-roster-server-status button { min-height: 28px; padding: 3px 9px; color: #9f1239; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 7px; font-size: 10px; font-weight: 700; cursor: pointer; }
 .participant-roster-list { display: grid; gap: 9px; }
 .participant-roster-row { display: grid; grid-template-columns: 54px minmax(0, 1fr) 32px; align-items: start; gap: 10px; padding: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
 .participant-roster-avatar { display: grid; width: 54px; height: 54px; overflow: hidden; place-items: center; color: #2563eb; background: #edf4ff; border-radius: 8px; }
@@ -5730,8 +5739,21 @@ optgroup {
 .participant-roster-upload small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .participant-upload-status { display: inline-flex; width: fit-content; min-height: 22px; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 750; line-height: 1.25; }
 .participant-upload-status.is-uploading { color: #854d0e; background: #fef9c3; }
+.participant-upload-status.is-pending-save { color: #854d0e; background: #fef9c3; }
 .participant-upload-status.is-saved { color: #166534; background: #dcfce7; }
 .participant-upload-status.is-failed { color: #9f1239; background: #ffe4e6; }
+:root[data-theme="dark"] .participant-roster-recovery { color: #fde68a; background: rgb(120 53 15 / .2); border-color: rgb(251 191 36 / .3); }
+:root[data-theme="dark"] .participant-roster-recovery button { color: #fde68a; background: var(--surface); border-color: rgb(251 191 36 / .35); }
+:root[data-theme="dark"] .participant-roster-server-status.is-saving,
+:root[data-theme="dark"] .participant-upload-status.is-pending-save { color: #fde68a; }
+:root[data-theme="dark"] .participant-roster-server-status.is-saved,
+:root[data-theme="dark"] .participant-upload-status.is-saved { color: #bbf7d0; }
+:root[data-theme="dark"] .participant-upload-status.is-pending-save,
+:root[data-theme="dark"] .participant-upload-status.is-uploading { background: rgb(120 53 15 / .28); }
+:root[data-theme="dark"] .participant-upload-status.is-saved { background: rgb(22 101 52 / .28); }
+:root[data-theme="dark"] .participant-upload-status.is-failed,
+:root[data-theme="dark"] .participant-roster-server-status button { color: #fecdd3; background: rgb(159 18 57 / .22); border-color: rgb(251 113 133 / .3); }
+:root[data-theme="dark"] .participant-roster-server-status.is-failed { color: #fecdd3; }
 .participant-upload-feedback { display: flex; align-items: center; gap: 8px; }
 .participant-upload-retry { width: fit-content; min-height: 32px; padding: 5px 10px; color: #9f1239; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 7px; font-size: 11px; font-weight: 700; }
 .participant-roster-remove { display: grid; width: 30px; height: 30px; place-items: center; color: #b42318; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }

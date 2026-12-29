@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Plus, Save, Trash2, Upload, UserRound } from "lucide-react";
 import IconButton from "./IconButton.jsx";
 import { compressImageFile } from "../utils/compress-image.js";
+import { shouldOfferLocalRosterRestore } from "../utils/registration-roster-draft.js";
 
 const maxMembers = 30;
 const positions = [
@@ -18,13 +19,13 @@ const draftId = () => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math
 function memberFromServer(member) {
   return {
     id: member.id,
-    draftId: `member-${member.id}`,
+    draftId: member.draftId || `member-${member.id}`,
     name: member.name,
     nisn: member.nisn || "",
     gender: member.gender || "",
     position: member.position || "PASUKAN",
-    draftPhotoKey: "",
-    photoStatus: "saved",
+    draftPhotoKey: member.draftPhotoKey || "",
+    photoStatus: member.draftPhotoKey || member.id ? "saved" : "none",
     photoFile: null,
     updatedAt: member.updatedAt
   };
@@ -32,13 +33,19 @@ function memberFromServer(member) {
 
 function UploadStatus({ status }) {
   if (!status || status === "none") return null;
-  const labels = { uploading: "Mengunggah...", saved: "Tersimpan", failed: "Gagal" };
+  const labels = {
+    uploading: "Mengunggah...",
+    "pending-save": "Foto terunggah · menyimpan data ke server...",
+    saved: "Tersimpan di server",
+    failed: "Gagal"
+  };
   return <span className={`participant-upload-status is-${status}`} role="status">{labels[status]}</span>;
 }
 
 function persistDraft(registrationId, roster, assetNames, assetStatuses) {
   try {
     window.localStorage.setItem(draftStorageKey(registrationId), JSON.stringify({
+      savedAt: new Date().toISOString(),
       roster: roster.map((member) => ({
         ...(member.id ? { id: member.id } : {}),
         draftId: member.draftId,
@@ -67,12 +74,21 @@ export default function ParticipantRosterEditor({
   registrationFee = 0,
   allowPaymentProofUpload = false,
   members = [],
+  rosterDraftUpdatedAt = null,
+  hasServerRosterDraft = false,
   onSaved
 }) {
   const [roster, setRoster] = useState(() => members.map(memberFromServer));
   const rosterRef = useRef(roster);
   const initialMembers = useRef(members);
   const uploadQueue = useRef(Promise.resolve());
+  const rosterSaveQueue = useRef(Promise.resolve());
+  const rosterSaveRevision = useRef(0);
+  const rosterSaveRequested = useRef(false);
+  const rosterSaveTimer = useRef(null);
+  const rosterSaveDelay = useRef(1200);
+  const serverSavedAtRef = useRef(rosterDraftUpdatedAt || members.reduce((latest, member) =>
+    member.updatedAt && (!latest || member.updatedAt > latest) ? member.updatedAt : latest, null));
   const assetUploadSequence = useRef({ logo: 0, document: 0 });
   const photoUploadSequence = useRef(new Map());
   const assetNamesRef = useRef({ logo: "", document: "" });
@@ -86,6 +102,11 @@ export default function ParticipantRosterEditor({
   const draftCleared = useRef(false);
   const logoKeyRef = useRef(teamLogoKey);
   const [draftReady, setDraftReady] = useState(false);
+  const [localDraftCandidate, setLocalDraftCandidate] = useState(null);
+  const [serverSaveStatus, setServerSaveStatus] = useState(
+    hasServerRosterDraft || members.length ? "saved" : "idle"
+  );
+  const [serverSavedAt, setServerSavedAt] = useState(serverSavedAtRef.current);
   const [assetNames, setAssetNames] = useState({ logo: "", document: "" });
   const [assetStatuses, setAssetStatuses] = useState({
     logo: teamLogoKey ? "saved" : "none",
@@ -100,7 +121,6 @@ export default function ParticipantRosterEditor({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    let active = true;
     const restoreDraft = async () => {
     let savedDraft = null;
     try {
@@ -109,90 +129,17 @@ export default function ParticipantRosterEditor({
     } catch (storageError) {
       console.warn("Could not restore registration draft:", storageError);
     }
-    if (savedDraft && Array.isArray(savedDraft.roster)) {
-      const serverMembers = new Map(initialMembers.current.map((member) => [member.id, member]));
-      const restored = savedDraft.roster.flatMap((draftMember) => {
-        if (draftMember.id && !serverMembers.has(draftMember.id)) return [];
-        const serverMember = draftMember.id ? serverMembers.get(draftMember.id) : null;
-        if (serverMember) serverMembers.delete(draftMember.id);
-        return [{
-          ...(serverMember ? memberFromServer(serverMember) : {
-            id: undefined,
-            draftId: typeof draftMember.draftId === "string" ? draftMember.draftId : draftId(),
-            photoStatus: "none",
-            photoFile: null,
-            updatedAt: undefined
-          }),
-          id: serverMember?.id,
-          draftId: typeof draftMember.draftId === "string" ? draftMember.draftId : draftId(),
-          name: typeof draftMember.name === "string" ? draftMember.name : serverMember?.name || "",
-          nisn: typeof draftMember.nisn === "string" ? draftMember.nisn : serverMember?.nisn || "",
-          gender: typeof draftMember.gender === "string" ? draftMember.gender : serverMember?.gender || "",
-          position: typeof draftMember.position === "string" ? draftMember.position : serverMember?.position || "PASUKAN",
-          draftPhotoKey: typeof draftMember.draftPhotoKey === "string" ? draftMember.draftPhotoKey : "",
-          photoStatus: draftMember.draftPhotoKey || serverMember ? "saved"
-            : draftMember.photoStatus === "failed" ? "failed" : "none",
-          photoFile: null
-        }];
-      });
-      for (const member of serverMembers.values()) restored.push(memberFromServer(member));
-      rosterRef.current = restored;
-      setRoster(restored);
-      const restoredAssetNames = {
-        logo: typeof savedDraft.logoName === "string" ? savedDraft.logoName : "",
-        document: typeof savedDraft.documentName === "string" ? savedDraft.documentName : ""
-      };
-      assetNamesRef.current = restoredAssetNames;
-      setAssetNames(restoredAssetNames);
-      const restoredStatuses = {
-        logo: teamLogoKey ? "saved" : ["uploading", "failed"].includes(savedDraft.logoStatus) ? "failed" : "none",
-        document: supportingDocumentKey ? "saved" : ["uploading", "failed"].includes(savedDraft.documentStatus) ? "failed" : "none"
-      };
-      assetStatusesRef.current = restoredStatuses;
-      setAssetStatuses(restoredStatuses);
+    if (savedDraft && shouldOfferLocalRosterRestore(savedDraft, initialMembers.current, rosterDraftUpdatedAt)) {
+      setLocalDraftCandidate(savedDraft);
     }
-    const recoverableRows = rosterRef.current.filter((member) => member.draftId);
-    const recoveredPhotos = await Promise.all(recoverableRows.map(async (member) => {
-      try {
-        const response = await fetch(`/api/participant/registrations/${encodeURIComponent(registrationId)}/draft-photo/${encodeURIComponent(member.draftId)}`, {
-          credentials: "include",
-          cache: "no-store"
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Foto draf tidak dapat dipulihkan.");
-        return [member.draftId, result.assetKey || null];
-      } catch (recoveryError) {
-        console.warn("Could not recover uploaded roster photo:", recoveryError);
-        return [member.draftId, null];
-      }
-    }));
-    if (!active) return;
-    const recoveredByRow = new Map(recoveredPhotos);
-    const nextRoster = rosterRef.current.map((member) => {
-      const assetKey = recoveredByRow.get(member.draftId);
-      if (member.photoStatus === "uploading") return member;
-      if (assetKey) return { ...member, draftPhotoKey: assetKey, photoStatus: "saved", photoFile: null };
-      if (member.draftPhotoKey) {
-        return {
-          ...member,
-          draftPhotoKey: "",
-          photoStatus: member.id ? "saved" : "failed",
-          photoFile: null
-        };
-      }
-      return member;
-    });
-    rosterRef.current = nextRoster;
-    setRoster(nextRoster);
     setDraftReady(true);
     };
     void restoreDraft();
-    return () => { active = false; };
-  }, [registrationId]);
+  }, [registrationId, rosterDraftUpdatedAt]);
 
   useEffect(() => {
     if (!draftReady) return undefined;
-    if (draftCleared.current) return undefined;
+    if (draftCleared.current || localDraftCandidate) return undefined;
     if (skipNextDraftSave.current) {
       skipNextDraftSave.current = false;
       return undefined;
@@ -201,27 +148,103 @@ export default function ParticipantRosterEditor({
       persistDraft(registrationId, roster, assetNames, assetStatuses);
     }, 300);
     return () => window.clearTimeout(timeout);
-  }, [draftReady, registrationId, roster, assetNames, assetStatuses]);
+  }, [draftReady, registrationId, roster, assetNames, assetStatuses, localDraftCandidate]);
 
   useEffect(() => {
+    if (!draftReady || !rosterSaveRequested.current) return undefined;
+    window.clearTimeout(rosterSaveTimer.current);
+    rosterSaveTimer.current = window.setTimeout(() => {
+      rosterSaveRequested.current = false;
+      void enqueueRosterSave(rosterRef.current);
+    }, rosterSaveDelay.current);
+    return () => window.clearTimeout(rosterSaveTimer.current);
+  }, [draftReady, roster]);
+
+  useEffect(() => {
+    const flushPendingSave = () => {
+      if (!draftReady || !rosterSaveRequested.current || draftCleared.current) return;
+      window.clearTimeout(rosterSaveTimer.current);
+      rosterSaveRequested.current = false;
+      void enqueueRosterSave(rosterRef.current);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flushPendingSave();
+    };
     const persistBeforePageHide = () => {
       if (!draftCleared.current) {
         persistDraft(registrationId, rosterRef.current, assetNamesRef.current, assetStatusesRef.current);
       }
+      flushPendingSave();
     };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("pagehide", persistBeforePageHide);
-    return () => window.removeEventListener("pagehide", persistBeforePageHide);
-  }, [registrationId]);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", persistBeforePageHide);
+    };
+  }, [draftReady, registrationId]);
 
   const updateRoster = (updater) => {
     draftCleared.current = false;
     const nextRoster = updater(rosterRef.current);
     rosterRef.current = nextRoster;
     setRoster(nextRoster);
+    requestRosterSave();
   };
 
   const updateMember = (rowId, updates) => {
     updateRoster((current) => current.map((member) => member.draftId === rowId ? { ...member, ...updates } : member));
+  };
+
+  const requestRosterSave = (delay = 1200) => {
+    rosterSaveRevision.current += 1;
+    rosterSaveRequested.current = true;
+    rosterSaveDelay.current = delay;
+    setServerSaveStatus("saving");
+  };
+
+  const enqueueRosterSave = (currentRoster) => {
+    const revision = rosterSaveRevision.current;
+    const membersPayload = currentRoster.map(({ id, draftId: rowId, name, nisn, gender, position, draftPhotoKey }) => ({
+      ...(id ? { id } : {}),
+      draftId: rowId,
+      name,
+      nisn,
+      gender,
+      position,
+      ...(draftPhotoKey ? { photoKey: draftPhotoKey } : {})
+    }));
+    const save = async () => {
+      try {
+        const response = await fetch(`/api/participant/registrations/${encodeURIComponent(registrationId)}/roster`, {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ members: membersPayload }),
+          cache: "no-store",
+          keepalive: true
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Draf data personil tidak dapat disimpan ke server.");
+        if (revision === rosterSaveRevision.current) {
+          const savedTime = result.savedAt || new Date().toISOString();
+          serverSavedAtRef.current = savedTime;
+          setServerSavedAt(savedTime);
+          setServerSaveStatus("saved");
+          const savedRoster = rosterRef.current.map((member) => member.draftPhotoKey
+            ? { ...member, photoStatus: "saved" }
+            : member);
+          rosterRef.current = savedRoster;
+          setRoster(savedRoster);
+          persistDraft(registrationId, savedRoster, assetNamesRef.current, assetStatusesRef.current);
+        }
+      } catch (saveError) {
+        if (revision === rosterSaveRevision.current) setServerSaveStatus("failed");
+        console.error("Could not autosave participant roster to server:", saveError);
+      }
+    };
+    rosterSaveQueue.current = rosterSaveQueue.current.catch(() => undefined).then(save);
+    return rosterSaveQueue.current;
   };
 
   const updateAssetStatus = (kind, status) => {
@@ -304,10 +327,11 @@ export default function ParticipantRosterEditor({
       if (!response.ok) throw new Error(result.error || "Foto personil tidak dapat diunggah.");
       if (photoUploadSequence.current.get(rowId) === sequence) {
         const nextRoster = rosterRef.current.map((member) => member.draftId === rowId
-          ? { ...member, draftPhotoKey: result.assetKey, photoStatus: "saved", photoFile: null }
+          ? { ...member, draftPhotoKey: result.assetKey, photoStatus: "pending-save", photoFile: null }
           : member);
         rosterRef.current = nextRoster;
         setRoster(nextRoster);
+        requestRosterSave(0);
         persistDraft(registrationId, nextRoster, assetNamesRef.current, assetStatusesRef.current);
       }
     } catch (uploadError) {
@@ -373,6 +397,79 @@ export default function ParticipantRosterEditor({
     }]);
   };
 
+  const restoreLocalDraft = async () => {
+    if (!localDraftCandidate || !Array.isArray(localDraftCandidate.roster)) return;
+    const serverMembers = new Map(initialMembers.current.filter((member) => member.id).map((member) => [member.id, member]));
+    const restored = localDraftCandidate.roster.flatMap((draftMember) => {
+      if (draftMember.id && !serverMembers.has(draftMember.id)) return [];
+      const serverMember = draftMember.id ? serverMembers.get(draftMember.id) : null;
+      if (serverMember) serverMembers.delete(draftMember.id);
+      return [{
+        ...(serverMember ? memberFromServer(serverMember) : {}),
+        id: serverMember?.id,
+        draftId: typeof draftMember.draftId === "string" ? draftMember.draftId : draftId(),
+        name: typeof draftMember.name === "string" ? draftMember.name : serverMember?.name || "",
+        nisn: typeof draftMember.nisn === "string" ? draftMember.nisn : serverMember?.nisn || "",
+        gender: typeof draftMember.gender === "string" ? draftMember.gender : serverMember?.gender || "",
+        position: typeof draftMember.position === "string" ? draftMember.position : serverMember?.position || "PASUKAN",
+        draftPhotoKey: typeof draftMember.draftPhotoKey === "string" ? draftMember.draftPhotoKey : serverMember?.draftPhotoKey || "",
+        photoStatus: draftMember.draftPhotoKey ? "pending-save"
+          : serverMember ? serverMember.photoStatus
+            : draftMember.photoStatus === "failed" ? "failed" : "none",
+        photoFile: null,
+        updatedAt: serverMember?.updatedAt
+      }];
+    });
+    for (const member of serverMembers.values()) restored.push(memberFromServer(member));
+
+    const recoverable = await Promise.all(restored.filter((member) => !member.draftPhotoKey && member.draftId)
+      .map(async (member) => {
+        try {
+          const response = await fetch(`/api/participant/registrations/${encodeURIComponent(registrationId)}/draft-photo/${encodeURIComponent(member.draftId)}`, {
+            credentials: "include",
+            cache: "no-store"
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || "Foto draf tidak dapat dipulihkan.");
+          return [member.draftId, result.assetKey || null];
+        } catch (recoveryError) {
+          console.warn("Could not recover uploaded roster photo:", recoveryError);
+          return [member.draftId, null];
+        }
+      }));
+    const recoveredByRow = new Map(recoverable);
+    const nextRoster = restored.map((member) => {
+      const assetKey = recoveredByRow.get(member.draftId);
+      return assetKey
+        ? { ...member, draftPhotoKey: assetKey, photoStatus: "pending-save" }
+        : member;
+    });
+    const restoredAssetNames = {
+      logo: typeof localDraftCandidate.logoName === "string" ? localDraftCandidate.logoName : "",
+      document: typeof localDraftCandidate.documentName === "string" ? localDraftCandidate.documentName : ""
+    };
+    assetNamesRef.current = restoredAssetNames;
+    setAssetNames(restoredAssetNames);
+    setLocalDraftCandidate(null);
+    updateRoster(() => nextRoster);
+  };
+
+  const ignoreLocalDraft = () => {
+    setLocalDraftCandidate(null);
+    try {
+      window.localStorage.removeItem(draftStorageKey(registrationId));
+    } catch (storageError) {
+      console.warn("Could not clear ignored registration draft:", storageError);
+    }
+  };
+
+  const retryRosterSave = () => {
+    window.clearTimeout(rosterSaveTimer.current);
+    requestRosterSave(0);
+    rosterSaveRequested.current = false;
+    void enqueueRosterSave(rosterRef.current);
+  };
+
   const saveRoster = async (event) => {
     event.preventDefault();
     setError("");
@@ -380,6 +477,13 @@ export default function ParticipantRosterEditor({
     setBusy(true);
     try {
       await uploadQueue.current;
+      window.clearTimeout(rosterSaveTimer.current);
+      if (rosterSaveRequested.current) {
+        rosterSaveRequested.current = false;
+        await enqueueRosterSave(rosterRef.current);
+      } else {
+        await rosterSaveQueue.current;
+      }
       const submittedRoster = rosterRef.current;
       if (submittedRoster.length < 1 || submittedRoster.length > maxMembers) {
         throw new Error(`Daftar personil harus berisi 1 sampai ${maxMembers} orang.`);
@@ -402,8 +506,9 @@ export default function ParticipantRosterEditor({
         throw new Error("Unggah bukti pembayaran untuk mengajukan ulang pendaftaran.");
       }
       const formData = new FormData();
-      formData.set("members", JSON.stringify(submittedRoster.map(({ id, name, nisn, gender, position, draftPhotoKey }) => ({
+      formData.set("members", JSON.stringify(submittedRoster.map(({ id, draftId: rowId, name, nisn, gender, position, draftPhotoKey }) => ({
         ...(id ? { id } : {}),
+        draftId: rowId,
         ...(draftPhotoKey ? { photoKey: draftPhotoKey } : {}),
         name: name.trim(),
         nisn: nisn.trim(),
@@ -423,6 +528,10 @@ export default function ParticipantRosterEditor({
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Data personil tidak dapat disimpan.");
       setNotice(result.message || "Daftar personil berhasil disimpan.");
+      const savedTime = new Date().toISOString();
+      serverSavedAtRef.current = savedTime;
+      setServerSavedAt(savedTime);
+      setServerSaveStatus("saved");
       if (result.teamLogoKey) {
         logoKeyRef.current = result.teamLogoKey;
         setSavedTeamLogoKey(result.teamLogoKey);
@@ -435,6 +544,7 @@ export default function ParticipantRosterEditor({
       }
       setPaymentProof(null);
       draftCleared.current = true;
+      rosterSaveRequested.current = false;
       skipNextDraftSave.current = true;
       try {
         window.localStorage.removeItem(draftStorageKey(registrationId));
@@ -450,9 +560,27 @@ export default function ParticipantRosterEditor({
     }
   };
 
+  const serverStatusLabel = serverSaveStatus === "saving"
+    ? "Menyimpan ke server..."
+    : serverSaveStatus === "failed"
+      ? "Gagal menyimpan ke server — Coba Lagi"
+      : serverSaveStatus === "saved"
+        ? `Tersimpan di server${serverSavedAt ? ` (${new Date(serverSavedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })})` : ""}`
+        : "Belum ada data personil tersimpan di server.";
+
   return <form className="participant-roster-editor" onSubmit={saveRoster}>
     {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
     {notice && <div className="form-alert form-alert-success" role="status">{notice}</div>}
+    {localDraftCandidate && <div className="participant-roster-recovery" role="status">
+      <div>
+        <strong>Draf lokal belum tersimpan di server</strong>
+        <p>Draf ini lebih baru atau lebih lengkap daripada data server pada perangkat ini.</p>
+      </div>
+      <div>
+        <button type="button" onClick={() => { void restoreLocalDraft(); }}>Pulihkan &amp; Simpan ke Server</button>
+        <button type="button" onClick={ignoreLocalDraft}>Abaikan</button>
+      </div>
+    </div>}
     {allowPaymentProofUpload && <section className="participant-roster-document-section">
       <div className="participant-roster-section-heading"><span>!</span><div><h3>Perbaiki Bukti Pembayaran</h3><p>Pilih file baru bila bukti sebelumnya perlu diperbaiki.</p></div></div>
       <label className="participant-roster-identity-field participant-roster-document">
@@ -507,6 +635,10 @@ export default function ParticipantRosterEditor({
     </section>
     <section className="participant-roster-members">
       <div className="participant-roster-heading"><div><span className="eyebrow">3 · DATA PERSONIL</span><h3>Upload Data Personil</h3><p>Isi nama, jenis kelamin, posisi, dan foto setiap anggota.</p></div><span>{roster.length}/{maxMembers} personil</span></div>
+    <div className={`participant-roster-server-status is-${serverSaveStatus}`} role="status" aria-live="polite">
+      <span>{serverStatusLabel}</span>
+      {serverSaveStatus === "failed" && <button type="button" onClick={retryRosterSave}>Coba Lagi</button>}
+    </div>
     <div className="participant-roster-list">
       {roster.map((member, index) => <article className="participant-roster-row participant-roster-member-card" key={member.draftId}>
         <span className="participant-roster-avatar">
@@ -530,7 +662,7 @@ export default function ParticipantRosterEditor({
             {positions.map(([value, label]) => <button key={value} type="button" disabled={busy} className={member.position === value ? "is-selected" : ""} aria-pressed={member.position === value} onClick={() => updateMember(member.draftId, { position: value })}>{label}</button>)}
             {legacyPositionLabels[member.position] && <span className="participant-roster-legacy-position">Tersimpan: {legacyPositionLabels[member.position]}</span>}
           </div></div>
-          <label className="participant-roster-upload"><span><Upload size={15} />{member.id ? "Ganti Foto" : "Unggah Foto"}</span><input ref={(input) => {
+          <label className="participant-roster-upload"><span><Upload size={15} />{member.id || member.draftPhotoKey ? "Ganti Foto" : "Unggah Foto"}</span><input ref={(input) => {
           if (input) memberPhotoInputRefs.current.set(member.draftId, input);
           else memberPhotoInputRefs.current.delete(member.draftId);
         }} type="file" accept="image/jpeg,image/png,image/webp,application/octet-stream" onChange={(event) => {
@@ -545,7 +677,7 @@ export default function ParticipantRosterEditor({
             setError(uploadError instanceof Error ? uploadError.message : "Foto personil tidak dapat diunggah.");
           });
           setError("");
-        }} disabled={busy} /><small>{member.id ? "Foto tersimpan di server · pilih file untuk mengganti" : "JPEG, PNG, atau WebP · maks. 2 MB"}</small>
+        }} disabled={busy} /><small>{member.photoStatus === "saved" ? "Foto tersimpan di server · pilih file untuk mengganti" : "JPEG, PNG, atau WebP · maks. 2 MB"}</small>
           <span className="participant-upload-feedback">
           <UploadStatus status={member.photoStatus} />
           {member.photoStatus === "failed" && <button type="button" disabled={busy} className="participant-upload-retry" onClick={(event) => {
