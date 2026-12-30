@@ -4318,6 +4318,8 @@ app.patch("/api/participant/registrations/:registrationId/roster", requireAuth, 
     members: z.array(z.object({
       id: z.string().trim().min(1).optional(),
       draftId: z.string().trim().min(1).max(200),
+      masterMemberId: z.string().trim().min(1).optional(),
+      syncFromMaster: z.boolean().optional(),
       name: z.string().max(120),
       nisn: z.string().max(20).regex(/^\d*$/),
       gender: z.enum(["", "LAKI_LAKI", "PEREMPUAN"]),
@@ -4343,8 +4345,12 @@ app.patch("/api/participant/registrations/:registrationId/roster", requireAuth, 
   const members = parsed.data.members;
   const draftIds = members.map(({ draftId: id }) => id);
   const memberIds = members.flatMap(({ id }) => id ? [id] : []);
+  const masterMemberIds = members.flatMap(({ masterMemberId }) => masterMemberId ? [masterMemberId] : []);
   if (new Set(draftIds).size !== draftIds.length || new Set(memberIds).size !== memberIds.length) {
     throw apiError(400, "Identitas personil pada draf harus unik.");
+  }
+  if (new Set(masterMemberIds).size !== masterMemberIds.length) {
+    throw apiError(400, "Anggota master hanya dapat dipilih satu kali.");
   }
   if (members.some(({ photoKey }) => photoKey && !isRegistrationDraftPhotoKey(registration.id, photoKey))) {
     throw apiError(400, "Referensi foto draf tidak sesuai dengan pendaftaran ini.");
@@ -4359,14 +4365,63 @@ app.patch("/api/participant/registrations/:registrationId/roster", requireAuth, 
     }
   }
 
-  const draftRoster = members.map(({ id, draftId: rowId, name, nisn, gender, position, photoKey }) => ({
-    ...(id ? { id } : {}),
-    draftId: rowId,
-    name,
-    nisn: nisn || null,
-    gender,
-    position,
-    photoKey: photoKey || ""
+  const masterMembers = masterMemberIds.length
+    ? await prisma.teamMember.findMany({
+        where: { id: { in: masterMemberIds }, userId: req.user.id },
+        select: { id: true, fullName: true, nisn: true, gender: true, defaultPosition: true, photoKey: true }
+      })
+    : [];
+  if (masterMembers.length !== masterMemberIds.length) {
+    throw apiError(400, "Anggota master yang dipilih tidak sesuai dengan akun ini.");
+  }
+  const masterMemberById = new Map(masterMembers.map((member) => [member.id, member]));
+  const draftRoster = await Promise.all(members.map(async (member) => {
+    const {
+      id,
+      draftId: rowId,
+      masterMemberId,
+      syncFromMaster,
+      name,
+      nisn,
+      gender,
+      position,
+      photoKey: submittedPhotoKey
+    } = member;
+    const masterMember = masterMemberId ? masterMemberById.get(masterMemberId) : null;
+    let photoKey = submittedPhotoKey || "";
+    let snapshotName = name;
+    let snapshotNisn = nisn || null;
+    let snapshotGender = gender || null;
+    if (masterMember && syncFromMaster) {
+      snapshotName = masterMember.fullName;
+      snapshotNisn = masterMember.nisn;
+      snapshotGender = masterMember.gender;
+      if (masterMember.photoKey) {
+        const sourcePath = teamMemberPhotoPath(masterMember.photoKey);
+        if (!sourcePath) throw apiError(400, "Referensi foto Data Anggota tidak valid.");
+        const extension = path.extname(masterMember.photoKey).slice(1);
+        photoKey = registrationDraftPhotoKey(registration.id, rowId, extension);
+        const targetPath = registrationRosterFilePath(photoKey);
+        try {
+          await fs.access(sourcePath);
+          await fs.mkdir(rosterPhotoDirectory, { recursive: true });
+          await fs.copyFile(sourcePath, targetPath);
+        } catch (error) {
+          if (error.code === "ENOENT") throw apiError(400, `Foto ${masterMember.fullName} tidak ditemukan di Data Anggota.`);
+          throw error;
+        }
+      }
+    }
+    return {
+      ...(id ? { id } : {}),
+      ...(masterMemberId ? { masterMemberId } : {}),
+      draftId: rowId,
+      name: snapshotName,
+      nisn: snapshotNisn,
+      gender: snapshotGender,
+      position,
+      photoKey
+    };
   }));
   let savedRequest;
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -4393,7 +4448,7 @@ app.patch("/api/participant/registrations/:registrationId/roster", requireAuth, 
             supportingDocumentKey: registration.supportingDocumentKey
           },
           update: { roster },
-          select: { updatedAt: true }
+          select: { updatedAt: true, roster: true }
         });
       });
       break;
@@ -4401,7 +4456,20 @@ app.patch("/api/participant/registrations/:registrationId/roster", requireAuth, 
       if (saveError.code !== "P2002" || attempt === 1) throw saveError;
     }
   }
-  res.json({ savedAt: savedRequest.updatedAt });
+  res.json({
+    savedAt: savedRequest.updatedAt,
+    members: registrationSnapshotMembers(savedRequest.roster).map((member) => {
+      const { photoKey, ...snapshot } = member;
+      const draftPhotoKey = isRegistrationDraftPhotoKey(registration.id, photoKey) ? photoKey : "";
+      return {
+        ...snapshot,
+        draftPhotoKey,
+        photoUrl: draftPhotoKey
+          ? `/api/participant/registrations/${encodeURIComponent(registration.id)}/draft-files/${encodeURIComponent(draftPhotoKey)}`
+          : ""
+      };
+    })
+  });
 }));
 
 app.post("/api/participant/registrations/:registrationId/roster", requireAuth, parseRegistrationRosterUpload, asyncRoute(async (req, res) => {

@@ -97,6 +97,7 @@ export default function ParticipantRegistrationDetailPage() {
                 members={registration.rosterMembers || []}
                 rosterDraftUpdatedAt={registration.rosterDraftUpdatedAt || null}
                 hasServerRosterDraft={registration.hasServerRosterDraft === true}
+                readOnly={reRegistrationStatus === 'PENDING'}
                 onSaved={() => loadRegistration({ showLoading: false })}
               />
               : <div className="participant-registration-roster-note">Upload daftar ulang dan data personil tersedia setelah pendaftaran disetujui penyelenggara.</div>}
