@@ -31,6 +31,7 @@ const {
   setRegistrationWithdrawn
 } = require("./registration-withdrawal.cjs");
 const { participantRegistrationReadiness } = require("./participant-qr-readiness.cjs");
+const { registrationReceiptDeletionError } = require("./registration-deletion.cjs");
 const {
   registrationReRegistrationCheckpoint,
   registrationCheckpointMembers,
@@ -9343,6 +9344,8 @@ app.get("/api/admin/events/:id/participants", requireAuth, asyncRoute(async (req
       scoringPhaseRecaps: true,
       registrationFee: true,
       paymentProofKey: true,
+      receiptNumber: true,
+      receiptIssuedAt: true,
       teamLogoKey: true,
       status: true,
       reregisteredAt: true,
@@ -10336,6 +10339,7 @@ app.delete("/api/admin/registrations/:id", requireAuth, asyncRoute(async (req, r
         select: {
           id: true,
           eventId: true,
+          scoringPhaseRecaps: true,
           teamLogoKey: true,
           supportingDocumentKey: true,
           paymentProofKey: true,
@@ -10350,12 +10354,11 @@ app.delete("/api/admin/registrations/:id", requireAuth, asyncRoute(async (req, r
         }
       });
       if (!registration) throw apiError(404, "Pendaftaran peserta tidak ditemukan.");
-      if (!isStaffRole(req.user.role)
-        && !(isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)
-        && !(req.user.role === "EVENT_STAFF"
-          && await hasEventStaffPermission(req.user.id, registration.eventId, ["registrations"]))) {
+      if (req.user.role !== "ADMIN"
+        && !(isOrganizerRole(req.user.role) && registration.event.organizerId === req.user.id)) {
         throw apiError(403, "Anda tidak memiliki akses untuk menghapus pendaftaran peserta ini.");
       }
+      const withdrawn = isRegistrationWithdrawn(registration);
 
       const votingConfiguration = registration.event.votingConfiguration || {};
       const configuredForVoting = (Array.isArray(votingConfiguration.registrationIds)
@@ -10366,9 +10369,8 @@ app.delete("/api/admin/registrations/:id", requireAuth, asyncRoute(async (req, r
       if (configuredForVoting) {
         throw apiError(409, "Peserta masih tercantum dalam konfigurasi nominasi E-Voting. Lepaskan nominasi terlebih dahulu.");
       }
-      if (registration.receiptNumber || registration.receiptIssuedAt) {
-        throw apiError(409, "Peserta sudah memiliki kuitansi terbit. Pertahankan pendaftaran ini agar riwayat kuitansi tetap valid.");
-      }
+      const receiptDeletionError = registrationReceiptDeletionError({ ...registration, withdrawn });
+      if (receiptDeletionError) throw apiError(receiptDeletionError.status, receiptDeletionError.message);
       if (registration.reRegistrationScannedAt) {
         throw apiError(409, "QR daftar ulang peserta sudah dipindai. Pendaftaran tidak dapat dihapus agar riwayat kehadiran tetap utuh.");
       }

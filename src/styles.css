@@ -10196,6 +10196,8 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   border-radius: 8px;
   font-size: 12px;
 }
+.registration-notice.is-success { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }
+.registration-notice.is-warning { color: #78520a; background: #fff7df; border-color: #f0d78f; }
 
 .registration-pagination {
   display: flex;

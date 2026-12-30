@@ -78,6 +78,7 @@ export default function RegistrationManagement({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [noticeTone, setNoticeTone] = useState("");
   const [noticeWhatsAppUrl, setNoticeWhatsAppUrl] = useState("");
   const [preview, setPreview] = useState(null);
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -271,6 +272,7 @@ export default function RegistrationManagement({
     setBusy(true);
     setError("");
     setNotice("");
+    setNoticeTone("");
     setNoticeWhatsAppUrl("");
     try {
       const result = await onRegistrationReRegistrationStatus(registrationId, status, reason);
@@ -315,13 +317,25 @@ export default function RegistrationManagement({
   const deleteRegistration = async (registration) => {
     const school = registration.user?.institution || "Nama sekolah belum tersedia";
     const team = registration.teamName || registration.participantName || "Nama tim belum tersedia";
-    if (!window.confirm(`Hapus pendaftaran peserta ini?\n\nSekolah: ${school}\nTim: ${team}\n\nTindakan ini tidak dapat dibatalkan.`)) return;
+    const confirmed = registration.withdrawn
+      ? window.confirm(`Hapus permanen data ${team}? Peserta ini berstatus Mengundurkan diri. Data pendaftaran dan kwitansi tim ini akan dihapus.`)
+      : window.confirm(`Hapus pendaftaran peserta ini?\n\nSekolah: ${school}\nTim: ${team}\n\nTindakan ini tidak dapat dibatalkan.`);
+    if (!confirmed) return;
     setBusy(true);
     setError("");
     setNotice("");
+    setNoticeTone("");
     try {
       const result = await onRegistrationDelete(registration.id);
-      if (result?.cleanupWarning) setNotice(result.message || "Pendaftaran dihapus, tetapi ada file yang belum berhasil dibersihkan.");
+      if (result?.cleanupWarning) {
+        setNotice(result.message || "Pendaftaran dihapus, tetapi ada file yang belum berhasil dibersihkan.");
+        setNoticeTone("warning");
+      } else {
+        setNotice(registration.withdrawn
+          ? `Data ${team} dan kwitansinya berhasil dihapus permanen.`
+          : "Pendaftaran peserta berhasil dihapus.");
+        setNoticeTone("success");
+      }
       const nextVisibleCount = visibleRegistrations.length - 1;
       const nextPageCount = Math.max(1, Math.ceil(nextVisibleCount / PAGE_SIZE));
       setPage((current) => Math.min(current, nextPageCount));
@@ -365,7 +379,7 @@ export default function RegistrationManagement({
   return <section className="registration-management">
     {progress}
     {error && <div className="registration-alert" role="alert">{error}</div>}
-    {notice && <div className="registration-notice" role="status">{notice}{noticeWhatsAppUrl && <> <a className="font-bold underline" href={noticeWhatsAppUrl} target="_blank" rel="noreferrer">Kirim Alasan via WhatsApp</a></>}</div>}
+    {notice && <div className={`registration-notice${noticeTone ? ` is-${noticeTone}` : ""}`} role="status">{notice}{noticeWhatsAppUrl && <> <a className="font-bold underline" href={noticeWhatsAppUrl} target="_blank" rel="noreferrer">Kirim Alasan via WhatsApp</a></>}</div>}
     {step === 1 && <>
       <header className="registration-heading"><h2>Langkah 1: Pilih Event</h2><p>Pilih event untuk mengelola pendaftar.</p></header>
       {busy && <div className="registration-loading"><span className="loader-orbit" />Memuat data event...</div>}
@@ -467,7 +481,7 @@ export default function RegistrationManagement({
               {registration.status === "APPROVED" && <IconButton className="registration-card-icon-action" icon={reregApproved ? CheckCircle2 : Check} label={reregApproved ? `Daftar ulang disetujui ${registration.teamName || registration.participantName}` : `Setujui daftar ulang ${registration.teamName || registration.participantName}`} variant="approve" active={reregApproved} disabled={busy || reregApproved} onClick={() => approveReregistration(registration.id)} />}
               {registration.status === "APPROVED" && reregApproved && <IconButton className="registration-card-icon-action" icon={X} label={`Batalkan persetujuan berkas ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => rejectReregistration(registration.id)} />}
               <IconButton className="registration-card-icon-action" icon={Eye} label={`Lihat detail ${registration.teamName || registration.participantName}`} variant="view" disabled={busy || previewBusy} onClick={() => void openPreview(registration)} />
-              {onRegistrationDelete && <IconButton className="registration-card-icon-action" icon={Trash2} label={`Hapus pendaftaran ${school} — ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => deleteRegistration(registration)} />}
+              {onRegistrationDelete && <IconButton className="registration-card-icon-action" icon={Trash2} label={`Hapus pendaftaran ${school} — ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy || (!registration.withdrawn && Boolean(registration.receiptNumber || registration.receiptIssuedAt))} onClick={() => deleteRegistration(registration)} />}
               {registration.reRegistrationStatus === "PENDING" && <IconButton className="registration-card-icon-action" icon={X} label={`Tolak daftar ulang ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => rejectReregistration(registration.id)} />}
             </div>
           </article>;
