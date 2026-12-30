@@ -109,6 +109,44 @@ test("a rejected re-registration reloads its server checkpoint, including autosa
   });
 });
 
+test("a rejected request takes precedence over stale approval timestamps and remains editable", async () => {
+  const { getParticipantRegistrationState } = await import("../src/utils/participant-registration-state.js");
+  const members = [{ id: "member-1", name: "Personil", position: "PASUKAN", photoKey: "photo.jpg" }];
+  const request = {
+    status: "REJECTED",
+    roster: registrationRosterWithRejection(members, [], {
+      type: "REREGISTRATION",
+      reason: "Dokumen pendukung belum lengkap."
+    })
+  };
+  const checkpoint = registrationReRegistrationCheckpoint("APPROVED", new Date(), request);
+  const state = getParticipantRegistrationState({
+    status: "APPROVED",
+    reRegistrationStatus: checkpoint.status,
+    reregisteredAt: new Date(),
+    reRegistrationRejectionReason: registrationRejection(request.roster).reason
+  });
+
+  assert.deepEqual(checkpoint, { status: "REJECTED", usesRequestRoster: true });
+  assert.equal(state.readOnly, false);
+  assert.equal(state.needsRevision, true);
+  assert.equal(state.reRegistrationRejected, true);
+  assert.match(state.statusLabel, /Perlu Revisi/);
+  assert.notEqual(state.statusLabel, "Menunggu persetujuan");
+  assert.equal(state.rejectionReason, "Dokumen pendukung belum lengkap.");
+  assert.deepEqual(registrationCheckpointMembers(request.roster, members), members);
+});
+
+test("a pending request stays pending even when an old approval timestamp remains", () => {
+  assert.deepEqual(
+    registrationReRegistrationCheckpoint("APPROVED", new Date(), {
+      status: "PENDING",
+      roster: { members: [{ name: "Personil" }] }
+    }),
+    { status: "PENDING", usesRequestRoster: true }
+  );
+});
+
 test("resubmitting a rejected checkpoint after replacing one document preserves logo and roster", () => {
   const members = [
     { id: "member-1", draftId: "member-row", name: "Personil", gender: "LAKI_LAKI", position: "PASUKAN", photoKey: "photo.jpg" }

@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { ArrowLeft, CalendarDays, Check, CheckCheck, LoaderCircle, MapPin, RotateCcw, Users, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, CalendarDays, Check, CheckCheck, LoaderCircle, MapPin, Users } from "lucide-react";
 import { formatSchoolTeamName } from "../utils/ranking-awards.js";
 
 async function requestAttendance(path, options = {}) {
@@ -14,37 +15,19 @@ async function requestAttendance(path, options = {}) {
   return data;
 }
 
-function PersonnelPhoto({ person }) {
-  const [failed, setFailed] = useState(false);
-  if (!person.photoUrl || failed) {
-    return <span className="participant-attendance-person-photo is-fallback" aria-hidden="true">
-      {(person.name || "P").trim().slice(0, 1).toLocaleUpperCase("id-ID")}
-    </span>;
-  }
-  return <img
-    className="participant-attendance-person-photo"
-    src={person.photoUrl}
-    alt=""
-    loading="lazy"
-    decoding="async"
-    onError={() => setFailed(true)}
-  />;
-}
-
 export default function ParticipantAttendanceSection({ events = [] }) {
+  const router = useRouter();
   const [eventId, setEventId] = useState("");
   const [tiers, setTiers] = useState([]);
   const [tierId, setTierId] = useState("");
   const [list, setList] = useState(null);
   const [page, setPage] = useState(1);
-  const [detail, setDetail] = useState(null);
   const [loadingTiers, setLoadingTiers] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
-  const [loadingDetail, setLoadingDetail] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const listRequest = useRef(0);
+  const restoredLocation = useRef(false);
   const selectedEvent = events.find((event) => event.id === eventId);
   const selectedTier = tiers.find((tier) => tier.id === tierId);
 
@@ -70,7 +53,6 @@ export default function ParticipantAttendanceSection({ events = [] }) {
     setTierId("");
     setTiers([]);
     setList(null);
-    setDetail(null);
     setNotice("");
     setError("");
     setLoadingTiers(true);
@@ -91,57 +73,49 @@ export default function ParticipantAttendanceSection({ events = [] }) {
     loadList(1, nextTierId);
   };
 
-  const openDetail = async (registrationId) => {
-    setLoadingDetail(true);
-    setError("");
-    try {
-      const result = await requestAttendance(
-        `/admin/events/${encodeURIComponent(eventId)}/attendance/${encodeURIComponent(registrationId)}`
-      );
-      setDetail(result);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setLoadingDetail(false);
-    }
-  };
+  useEffect(() => {
+    if (restoredLocation.current || !events.length) return;
+    const params = new URLSearchParams(window.location.search);
+    const requestedEventId = params.get("eventId");
+    const requestedTierId = params.get("tierId");
+    const requestedPage = Number(params.get("page"));
+    if (!events.some((event) => event.id === requestedEventId)) return;
+    restoredLocation.current = true;
+    setEventId(requestedEventId);
+    if (!requestedTierId) return;
 
-  const updateAttendance = async (attended) => {
-    if (!detail || saving) return;
-    if (!attended && !window.confirm(`Batalkan absensi ${detail.registration.teamName}?`)) return;
-    setSaving(true);
-    setError("");
-    setNotice("");
-    try {
-      await requestAttendance(
-        `/admin/events/${encodeURIComponent(eventId)}/attendance/${encodeURIComponent(detail.registration.id)}`,
-        { method: "PATCH", body: JSON.stringify({ attended }) }
-      );
-      const [updatedDetail] = await Promise.all([
-        requestAttendance(`/admin/events/${encodeURIComponent(eventId)}/attendance/${encodeURIComponent(detail.registration.id)}`),
-        loadList(page)
-      ]);
-      setDetail(updatedDetail);
-      setNotice(attended ? `${updatedDetail.registration.teamName} telah diabsen.` : "Status absensi dibatalkan.");
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setSaving(false);
-    }
-  };
+    const restoreAttendanceList = async () => {
+      setLoadingTiers(true);
+      setError("");
+      try {
+        const result = await requestAttendance(`/admin/events/${encodeURIComponent(requestedEventId)}/attendance`);
+        const availableTiers = Array.isArray(result.tiers) ? result.tiers : [];
+        setTiers(availableTiers);
+        if (!availableTiers.some((tier) => tier.id === requestedTierId)) return;
+        const restoredPage = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 10000
+          ? requestedPage
+          : 1;
+        setTierId(requestedTierId);
+        await loadList(restoredPage, requestedTierId, requestedEventId);
+      } catch (requestError) {
+        setError(requestError.message);
+      } finally {
+        setLoadingTiers(false);
+      }
+    };
+    void restoreAttendanceList();
+  }, [events]);
 
-  const personnel = detail?.personnel || [];
-  const teamPersonnel = personnel.filter((person) => !["PELATIH", "MANAJER"].includes(person.position));
-  const coachesAndManagers = personnel.filter((person) => ["PELATIH", "MANAJER"].includes(person.position));
-  const renderPersonnel = (members) => members.length
-    ? <div className="participant-attendance-roster-grid grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-      {members.map((person) => <article className="participant-attendance-person" key={person.id}>
-        <PersonnelPhoto person={person} />
-        <strong>{person.name}</strong>
-        <small>{person.position === "KOMANDAN" ? "Danton" : person.position}</small>
-      </article>)}
-    </div>
-    : <p className="participant-attendance-empty">Belum ada data personil.</p>;
+  const openDetail = (registrationId) => {
+    const query = new URLSearchParams({
+      eventId,
+      tierId,
+      page: String(page),
+      menu: "peserta",
+      tab: "attendance"
+    });
+    router.push(`/dashboard/absensi/${encodeURIComponent(registrationId)}?${query.toString()}`);
+  };
 
   return <section className="participant-attendance">
     <header className="participant-attendance-heading">
@@ -172,6 +146,10 @@ export default function ParticipantAttendanceSection({ events = [] }) {
         setTierId("");
         setList(null);
         setError("");
+        const params = new URLSearchParams(window.location.search);
+        ["eventId", "tierId", "page"].forEach((key) => params.delete(key));
+        const query = params.toString();
+        window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
       }}><ArrowLeft size={15} /> Pilih event lain</button>
       <div className="participant-attendance-selected-event">
         <span>EVENT TERPILIH</span><strong>{selectedEvent?.name || "Event"}</strong>
@@ -211,7 +189,7 @@ export default function ParticipantAttendanceSection({ events = [] }) {
                 {participant.attended && <span className="participant-attendance-tag"><Check size={13} />Sudah Diabsen</span>}
               </div>
               <strong className="participant-attendance-team">{formatSchoolTeamName({ teamName: participant.teamName })}</strong>
-              <button type="button" onClick={() => openDetail(participant.registrationId)} disabled={loadingDetail}>
+              <button type="button" onClick={() => openDetail(participant.registrationId)}>
                 {participant.attended ? "Lihat Absensi" : "Absen"}
               </button>
             </article>)}
@@ -225,29 +203,5 @@ export default function ParticipantAttendanceSection({ events = [] }) {
         </> : !loadingList ? <p className="participant-attendance-empty">Belum ada peserta pada tingkatan ini.</p> : null}
     </section>}
 
-    {loadingDetail && <div className="participant-attendance-loading" role="status"><LoaderCircle size={17} /> Membuka data personil...</div>}
-    {detail && <div className="participant-attendance-modal-backdrop" onMouseDown={(event) => {
-      if (event.target === event.currentTarget && !saving) setDetail(null);
-    }}>
-      <section className="participant-attendance-modal" role="dialog" aria-modal="true" aria-labelledby="attendance-detail-title">
-        <header>
-          <div><span className="eyebrow">DAFTAR PERSONIL</span><h2 id="attendance-detail-title">{detail.registration.teamName}</h2><p>No. Tampil {detail.registration.displayNumber ?? "—"} · {selectedTier?.name}</p></div>
-          <button className="modal-close-button" type="button" aria-label="Tutup detail absensi" onClick={() => setDetail(null)} disabled={saving}><X size={20} /></button>
-        </header>
-        <div className="participant-attendance-modal-content">
-          <section><h3>Personil Pasukan</h3>{renderPersonnel(teamPersonnel)}</section>
-          <section><h3>Pelatih &amp; Manajer</h3>{renderPersonnel(coachesAndManagers)}</section>
-        </div>
-        <footer>
-          {detail.registration.attended
-            ? <><span className="participant-attendance-modal-status"><CheckCheck size={17} />Sudah Diabsen</span>
-              <button className="is-cancel" type="button" disabled={saving} onClick={() => updateAttendance(false)}><RotateCcw size={16} />Batalkan Absensi</button></>
-            : <button className="is-primary" type="button" disabled={saving} onClick={() => updateAttendance(true)}>
-              {saving ? <LoaderCircle size={17} className="animate-spin" /> : <CheckCheck size={17} />}
-              {saving ? "Menyimpan..." : "Tandai Telah Diabsen"}
-            </button>}
-        </footer>
-      </section>
-    </div>}
   </section>;
 }

@@ -31,11 +31,17 @@ function registrationReRegistrationCheckpoint(registrationStatus, reregisteredAt
   const draftOnly = request?.roster?.draftOnly === true;
   const usesRequestRoster = Boolean(request)
     && (draftOnly || ["PENDING", "REJECTED"].includes(request.status));
-  const status = reregisteredAt
-    ? "APPROVED"
-    : registrationStatus === "APPROVED" && request
-      ? draftOnly && request.status !== "REJECTED" ? null : request.status || null
-      : null;
+  const status = registrationStatus !== "APPROVED"
+    ? null
+    : request?.status === "REJECTED"
+      ? "REJECTED"
+      : draftOnly
+        ? null
+        : request?.status === "PENDING"
+          ? "PENDING"
+          : request?.status === "APPROVED" || reregisteredAt
+            ? "APPROVED"
+            : null;
   return { status, usesRequestRoster };
 }
 

@@ -5,12 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, FileText } from 'lucide-react';
 import ParticipantRosterEditor from '../../../../src/components/ParticipantRosterEditor.jsx';
-
-const reRegistrationStatusLabels = {
-  PENDING: 'Menunggu persetujuan',
-  APPROVED: 'Disetujui',
-  REJECTED: 'Ditolak',
-};
+import { getParticipantRegistrationState } from '../../../../src/utils/participant-registration-state.js';
 
 export default function ParticipantRegistrationDetailPage() {
   const { registrationId } = useParams();
@@ -50,12 +45,7 @@ export default function ParticipantRegistrationDetailPage() {
     };
   }, [loadRegistration]);
 
-  const reRegistrationStatus = registration?.reRegistrationStatus;
-  const registrationRejected = registration?.status === 'REJECTED';
-  const reRegistrationRejected = registration?.status === 'APPROVED' && reRegistrationStatus === 'REJECTED';
-  const rejectionReason = registrationRejected
-    ? registration?.registrationRejectionReason
-    : registration?.reRegistrationRejectionReason;
+  const registrationState = getParticipantRegistrationState(registration);
 
   return <section className="participant-page participant-registration-detail-page">
     <Link className="participant-registration-back-link" href="/peserta/registrations">
@@ -76,16 +66,16 @@ export default function ParticipantRegistrationDetailPage() {
                 <h1>Daftar Ulang &amp; Data Personil</h1>
                 <p>{registration.event?.name || 'Event'} · {registration.teamName || registration.participantName}</p>
               </div>
-              {reRegistrationStatus && <span className={`participant-reregistration-status status-${String(reRegistrationStatus).toLowerCase()}`} role="status">
-                Status daftar ulang: {reRegistrationStatusLabels[reRegistrationStatus] || reRegistrationStatus}
+              {registrationState.statusLabel && <span className={`participant-reregistration-status status-${registrationState.needsRevision ? 'rejected' : String(registration?.reRegistrationStatus).toLowerCase()}`} role="status">
+                Status daftar ulang: {registrationState.statusLabel}
               </span>}
             </header>
-            {(registrationRejected || reRegistrationRejected) && <div className="my-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-900 shadow-sm dark:border-rose-400/20 dark:bg-rose-400/10 dark:text-rose-100 sm:p-5" role="alert">
+            {registrationState.needsRevision && <div className="my-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-900 shadow-sm dark:border-rose-400/20 dark:bg-rose-400/10 dark:text-rose-100 sm:p-5" role="alert">
               <strong className="block text-sm sm:text-base">Berkas ditolak — perlu diperbaiki</strong>
-              <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">{rejectionReason || 'Admin meminta berkas diperbaiki. Silakan periksa dan unggah ulang berkas yang sesuai.'}</p>
+              <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">{registrationState.rejectionReason || 'Admin meminta berkas diperbaiki. Silakan periksa dan unggah ulang berkas yang sesuai.'}</p>
               <p className="mt-2 text-xs leading-relaxed text-rose-800/80 dark:text-rose-100/80">Data Anda sebelumnya sudah dimuat — silakan perbaiki bagian yang diminta lalu kirim ulang.</p>
             </div>}
-            {registration.status === 'APPROVED' || registrationRejected
+            {registration.status === 'APPROVED' || registration.status === 'REJECTED'
               ? <ParticipantRosterEditor
                 key={registration.id}
                 registrationId={registration.id}
@@ -93,12 +83,12 @@ export default function ParticipantRegistrationDetailPage() {
                 supportingDocumentKey={registration.supportingDocumentKey || ''}
                 paymentProofAvailable={registration.hasPaymentProof}
                 registrationFee={registration.registrationFee || 0}
-                allowPaymentProofUpload={registrationRejected}
+                allowPaymentProofUpload={registration.status === 'REJECTED'}
                 members={registration.rosterMembers || []}
                 rosterDraftUpdatedAt={registration.rosterDraftUpdatedAt || null}
                 hasServerRosterDraft={registration.hasServerRosterDraft === true}
-                isReRegistrationRevision={reRegistrationRejected}
-                readOnly={reRegistrationStatus === 'PENDING' || (reRegistrationStatus === 'APPROVED' && Boolean(registration.reregisteredAt))}
+                isReRegistrationRevision={registrationState.reRegistrationRejected}
+                readOnly={registrationState.readOnly}
                 onSaved={() => loadRegistration({ showLoading: false })}
               />
               : <div className="participant-registration-roster-note">Upload daftar ulang dan data personil tersedia setelah pendaftaran disetujui penyelenggara.</div>}
