@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, ClipboardList, GraduationCap, LoaderCircle, MapPin, RefreshCw, Send, UsersRound, Wifi, WifiOff } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, ClipboardList, GraduationCap, LoaderCircle, MapPin, RefreshCw, Send, ShieldCheck, UsersRound, Wifi, WifiOff } from 'lucide-react';
 import IconButton from '../../src/components/IconButton.jsx';
 import { formatEventCompetitionDates } from '../../src/utils/eventDates.js';
 import { formatSchoolTeamName } from '../../src/utils/ranking-awards.js';
 import { getJuriAssignmentTierId, hasSavedJuriScore } from './assignment-utils.js';
+import { findJuriOrderJump } from './order-guard.js';
 import useJuriAssignments from './useJuriAssignments.js';
 
 function AssignmentStatus({ isOnline, loadingDrafts, draftCount }) {
@@ -92,7 +94,13 @@ export function JuriAssessmentSelectionPage({ events, error, selectedEventId = '
 }
 
 export function JuriParticipantsPage({ events, error, selectedEventId = '', selectedTierId = '' }) {
+  const router = useRouter();
   const [filter, setFilter] = useState('all');
+  const [orderGuard, setOrderGuard] = useState(null);
+  const [holdProgress, setHoldProgress] = useState(0);
+  const [isHolding, setIsHolding] = useState(false);
+  const holdStartedAt = useRef(0);
+  const holdTimer = useRef(null);
   const {
     drafts, isOnline, loadingDrafts, notice, progress, sendDraft, sendingDraft,
   } = useJuriAssignments(events);
@@ -117,6 +125,43 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
     || (filter === 'draft' && assignment.hasDraft)
     || (filter === 'submitted' && hasSavedScores(assignment))
   ));
+  const navigateToParticipant = (assignment) => {
+    const tierId = getJuriAssignmentTierId(assignment.participant);
+    router.push(`/juri/scoring/${encodeURIComponent(assignment.event.id)}/${encodeURIComponent(assignment.participant.id)}?tierId=${encodeURIComponent(tierId)}`);
+  };
+  const stopHold = () => {
+    if (holdTimer.current) {
+      window.clearInterval(holdTimer.current);
+      holdTimer.current = null;
+    }
+    holdStartedAt.current = 0;
+    setIsHolding(false);
+    setHoldProgress(0);
+  };
+  const startHold = (event) => {
+    event.preventDefault();
+    if (event.button !== undefined && event.button !== 0) return;
+    stopHold();
+    holdStartedAt.current = Date.now();
+    setIsHolding(true);
+    holdTimer.current = window.setInterval(() => {
+      const progress = Math.min(100, ((Date.now() - holdStartedAt.current) / 1500) * 100);
+      setHoldProgress(progress);
+      if (progress >= 100) {
+        window.clearInterval(holdTimer.current);
+        holdTimer.current = null;
+        holdStartedAt.current = 0;
+        setIsHolding(false);
+        const target = orderGuard?.clicked;
+        setOrderGuard(null);
+        setHoldProgress(0);
+        if (target) navigateToParticipant(target);
+      }
+    }, 16);
+  };
+  useEffect(() => () => {
+    if (holdTimer.current) window.clearInterval(holdTimer.current);
+  }, []);
 
   return <section className="participant-page juri-dashboard juri-assessment-page">
     <header className="juri-assessment-heading">
@@ -180,7 +225,18 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
                 disabled={busy || !isOnline}
                 onClick={() => sendDraft(event, participant, draft)}
               />
-              : <Link className={`juri-assessment-link is-primary${hasSavedScores ? ' is-scored' : ''}${participant.scoringReady ? '' : ' is-disabled'}`} aria-disabled={!participant.scoringReady} href={href} onClick={(clickEvent) => { if (!participant.scoringReady) clickEvent.preventDefault(); }}>
+              : <Link className={`juri-assessment-link is-primary${hasSavedScores ? ' is-scored' : ''}${participant.scoringReady ? '' : ' is-disabled'}`} aria-disabled={!participant.scoringReady} href={href} onClick={(clickEvent) => {
+                if (!participant.scoringReady) {
+                  clickEvent.preventDefault();
+                  return;
+                }
+                const jump = findJuriOrderJump(assignments, key);
+                if (jump) {
+                  clickEvent.preventDefault();
+                  setHoldProgress(0);
+                  setOrderGuard({ ...jump, phase: 'warning' });
+                }
+              }}>
                 <GraduationCap size={15} />{hasSavedScores ? 'Edit Nilai' : 'Input Nilai'}
               </Link>}
           </div>
@@ -190,5 +246,61 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
       {!error && assignments.length > 0 && !visibleAssignments.length && <div className="participant-empty"><p>Tidak ada peserta pada filter status ini.</p></div>}
     </div>
     {notice && <div className={notice.includes('gagal') || notice.includes('tidak dapat') ? 'participant-alert' : 'participant-success'} role="status">{notice}</div>}
+    {orderGuard && <div className="juri-order-guard-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) {
+        stopHold();
+        setOrderGuard(null);
+      }
+    }}>
+      <section className="juri-order-guard-modal" role="dialog" aria-modal="true" aria-labelledby="juri-order-guard-title">
+        {orderGuard.phase === 'warning'
+          ? <>
+            <span className="juri-order-guard-icon is-warning"><Clock3 size={24} aria-hidden="true" /></span>
+            <h2 id="juri-order-guard-title">Nomor Urut Terlewat</h2>
+            <p>Nomor {orderGuard.firstUnscored.participant.number} ({formatSchoolTeamName({
+              teamName: orderGuard.firstUnscored.participant.teamName,
+              schoolName: orderGuard.firstUnscored.participant.schoolOrigin,
+            })}) belum dinilai. Anda mengklik Nomor {orderGuard.clicked.participant.number} ({formatSchoolTeamName({
+              teamName: orderGuard.clicked.participant.teamName,
+              schoolName: orderGuard.clicked.participant.schoolOrigin,
+            })}). Apakah yakin ingin lanjut ke Nomor {orderGuard.clicked.participant.number}?</p>
+            <div className="juri-order-guard-actions">
+              <button type="button" className="is-secondary" onClick={() => setOrderGuard(null)}>Batal</button>
+              <button type="button" className="is-correct" onClick={() => navigateToParticipant(orderGuard.firstUnscored)}>
+                Nilai Nomor {orderGuard.firstUnscored.participant.number}
+              </button>
+              <button type="button" className="is-primary" onClick={() => {
+                setHoldProgress(0);
+                setOrderGuard((current) => current ? { ...current, phase: 'confirm' } : current);
+              }}>Lanjut</button>
+            </div>
+          </>
+          : <>
+            <span className="juri-order-guard-icon is-warning"><ShieldCheck size={24} aria-hidden="true" /></span>
+            <h2 id="juri-order-guard-title">Konfirmasi Masuk ke Nomor {orderGuard.clicked.participant.number}</h2>
+            <p>Tekan dan tahan tombol di bawah hingga bar penuh untuk membuka penilaian {formatSchoolTeamName({
+              teamName: orderGuard.clicked.participant.teamName,
+              schoolName: orderGuard.clicked.participant.schoolOrigin,
+            })}.</p>
+            <button
+              type="button"
+              className="juri-order-hold-button"
+              onPointerDown={startHold}
+              onPointerUp={stopHold}
+              onPointerLeave={stopHold}
+              onPointerCancel={stopHold}
+              onContextMenu={(event) => event.preventDefault()}
+              aria-label={`Tekan dan tahan untuk membuka penilaian nomor ${orderGuard.clicked.participant.number}`}
+            >
+              <span className={`juri-order-hold-progress${isHolding ? '' : ' is-resetting'}`} style={{ width: `${holdProgress}%` }} />
+              <span className="juri-order-hold-label">{holdProgress > 0 ? 'Tahan...' : 'Tekan dan tahan'}</span>
+            </button>
+            <button type="button" className="juri-order-cancel" onClick={() => {
+              stopHold();
+              setOrderGuard(null);
+            }}>Batal</button>
+          </>}
+      </section>
+    </div>}
   </section>;
 }

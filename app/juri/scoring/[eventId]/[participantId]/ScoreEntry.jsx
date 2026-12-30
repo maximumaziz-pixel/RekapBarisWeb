@@ -30,6 +30,8 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
   const [isOnline, setIsOnline] = useState(true);
   const [hasLocalChanges, setHasLocalChanges] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [successOpen, setSuccessOpen] = useState(false);
+  const [successCountdown, setSuccessCountdown] = useState(2);
   const [reasonFieldId, setReasonFieldId] = useState('');
   const [voiceNote, setVoiceNote] = useState(null);
   const [voiceNoteUrl, setVoiceNoteUrl] = useState('');
@@ -341,6 +343,22 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [confirmOpen, reasonFieldId, saving]);
 
+  useEffect(() => {
+    if (!successOpen) return undefined;
+    const startedAt = Date.now();
+    const tier = formTierId.current || requestedTierId || 'default';
+    const destination = `/juri/penilaian/peserta?eventId=${encodeURIComponent(eventId)}&tierId=${encodeURIComponent(tier)}`;
+    setSuccessCountdown(2);
+    const countdownTimer = window.setInterval(() => {
+      setSuccessCountdown(Math.max(0, 2 - Math.floor((Date.now() - startedAt) / 1000)));
+    }, 100);
+    const redirectTimer = window.setTimeout(() => router.push(destination), 2000);
+    return () => {
+      window.clearInterval(countdownTimer);
+      window.clearTimeout(redirectTimer);
+    };
+  }, [eventId, requestedTierId, router, successOpen]);
+
   const total = useMemo(() => (data?.fields || []).reduce((sum, field) => (
     sum + (Number(values[field.id]) || 0) * field.weight
   ), 0), [data, values]);
@@ -533,7 +551,7 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
       setHasLocalChanges(false);
       setNotice(result.message || 'Nilai berhasil disimpan.');
       setConfirmOpen(false);
-      router.push(`/juri/penilaian/peserta?eventId=${encodeURIComponent(eventId)}&tierId=${encodeURIComponent(scoringTierId)}`);
+      setSuccessOpen(true);
     } catch (requestError) {
       if (requestError instanceof TypeError || requestError?.name === 'TimeoutError' || requestError?.name === 'AbortError') {
         if (voiceNote) {
@@ -655,6 +673,23 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
             {saving ? 'Mengirim Nilai...' : 'Konfirmasi & Kirim'}
           </ActionButton>
         </div>
+      </section>
+    </div>}
+    {successOpen && <div className="juri-score-saved-backdrop">
+      <section className="juri-score-saved-modal" role="dialog" aria-modal="true" aria-labelledby="juri-score-saved-title">
+        <span className="juri-score-saved-icon"><CheckCircle2 size={32} aria-hidden="true" /></span>
+        <h2 id="juri-score-saved-title">Penilaian Tersimpan</h2>
+        <p>Nomor tampil <strong>{data.participant.number}</strong> · {data.participant.teamName || data.participant.name}</p>
+        <small>Kembali ke daftar peserta dalam {successCountdown} detik...</small>
+        <ActionButton
+          variant="primary"
+          size="lg"
+          type="button"
+          className="participant-button juri-score-saved-return !h-12 !min-h-12"
+          onClick={() => router.push(`/juri/penilaian/peserta?eventId=${encodeURIComponent(eventId)}&tierId=${encodeURIComponent(formTierId.current || requestedTierId || 'default')}`)}
+        >
+          Kembali Sekarang
+        </ActionButton>
       </section>
     </div>}
   </section>;

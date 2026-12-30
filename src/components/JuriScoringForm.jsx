@@ -14,6 +14,8 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [successOpen, setSuccessOpen] = useState(false);
+  const [successCountdown, setSuccessCountdown] = useState(2);
   const [voiceNote, setVoiceNote] = useState(null);
   const [voiceNoteUrl, setVoiceNoteUrl] = useState("");
   const [voiceNoteError, setVoiceNoteError] = useState("");
@@ -30,6 +32,8 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
   const recordingTimer = useRef(null);
   const recordingStartedAt = useRef(0);
   const recordingCompletion = useRef(null);
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
 
   const stopRecording = useCallback(() => {
     if (recordingTimer.current) {
@@ -129,6 +133,20 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
     if (mediaRecorder.current?.state === "recording") mediaRecorder.current.stop();
     mediaStream.current?.getTracks().forEach((track) => track.stop());
   }, []);
+
+  useEffect(() => {
+    if (!successOpen) return undefined;
+    const startedAt = Date.now();
+    setSuccessCountdown(2);
+    const countdownTimer = window.setInterval(() => {
+      setSuccessCountdown(Math.max(0, 2 - Math.floor((Date.now() - startedAt) / 1000)));
+    }, 100);
+    const redirectTimer = window.setTimeout(() => onBackRef.current?.(), 2000);
+    return () => {
+      window.clearInterval(countdownTimer);
+      window.clearTimeout(redirectTimer);
+    };
+  }, [successOpen]);
 
   const loadForm = useCallback(async ({ preserveCurrent = false } = {}) => {
     try {
@@ -344,9 +362,13 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
         setForm((current) => current ? { ...current, voiceNote: result.voiceNote } : current);
       }
       setVoiceNote(null);
-      await onSaved?.();
-      if (returnToList) onBack?.();
+      if (returnToList) setSuccessOpen(true);
       else setNotice(result.message || "Penilaian tersimpan di server.");
+      try {
+        await onSaved?.();
+      } catch (refreshError) {
+        console.error("Penilaian tersimpan, tetapi daftar penilaian tidak dapat diperbarui.", refreshError);
+      }
     } catch (requestError) {
       if (requestError instanceof TypeError) {
         if (submissionVoiceNote) {
@@ -435,6 +457,15 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
           setReasonField(null);
           setError("");
         }}>{reason}</button>)}
+      </section>
+    </div>}
+    {successOpen && <div className="juri-score-saved-backdrop">
+      <section className="juri-score-saved-modal" role="dialog" aria-modal="true" aria-labelledby="juri-score-saved-title">
+        <span className="juri-score-saved-icon"><CheckCircle2 size={32} aria-hidden="true" /></span>
+        <h2 id="juri-score-saved-title">Penilaian Tersimpan</h2>
+        <p>Nomor tampil <strong>{form.participant.number}</strong> · {form.participant.institution || form.participant.teamName || form.participant.name}</p>
+        <small>Kembali ke daftar peserta dalam {successCountdown} detik...</small>
+        <button type="button" className="button button-primary juri-score-saved-return" onClick={() => onBack?.()}>Kembali Sekarang</button>
       </section>
     </div>}
   </section>;
