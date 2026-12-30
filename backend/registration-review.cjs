@@ -27,6 +27,66 @@ function registrationRosterWithRejection(members, previousRoster, rejection) {
   };
 }
 
+function registrationReRegistrationCheckpoint(registrationStatus, reregisteredAt, request) {
+  const draftOnly = request?.roster?.draftOnly === true;
+  const usesRequestRoster = Boolean(request)
+    && (draftOnly || ["PENDING", "REJECTED"].includes(request.status));
+  const status = reregisteredAt
+    ? "APPROVED"
+    : registrationStatus === "APPROVED" && request
+      ? draftOnly && request.status !== "REJECTED" ? null : request.status || null
+      : null;
+  return { status, usesRequestRoster };
+}
+
+function registrationCheckpointMembers(snapshot, persistedMembers) {
+  const available = [...persistedMembers];
+  return registrationSnapshotMembers(snapshot).map((member) => {
+    let matchIndex = member.id
+      ? available.findIndex((persisted) => persisted.id === member.id)
+      : -1;
+    if (matchIndex < 0 && member.id) {
+      const sameIdentity = (persisted) => persisted.name === member.name
+        && (persisted.nisn || "") === (member.nisn || "")
+        && persisted.gender === member.gender
+        && persisted.position === member.position;
+      const candidates = available.map((persisted, index) => ({ persisted, index })).filter(({ persisted }) => sameIdentity(persisted));
+      const photoMatch = candidates.find(({ persisted }) => persisted.photoKey === member.photoKey);
+      if (photoMatch) matchIndex = photoMatch.index;
+      else if (candidates.length === 1) matchIndex = candidates[0].index;
+    }
+    if (matchIndex < 0) return member;
+    const [persisted] = available.splice(matchIndex, 1);
+    return { ...member, id: persisted.id, photoKey: persisted.photoKey };
+  });
+}
+
+function registrationReRegistrationRevisionError(registrationStatus, request, reregisteredAt = null) {
+  if (registrationStatus !== "APPROVED") return null;
+  if (reregisteredAt) {
+    return { status: 409, message: "Daftar ulang yang sudah disetujui tidak dapat diajukan ulang tanpa permintaan revisi." };
+  }
+  if (!request) return null;
+  if (request.status === "REJECTED") {
+    const rejection = registrationRejection(request.roster);
+    if (rejection?.type !== "REREGISTRATION" || rejection.reason.trim().length < 10) {
+      return { status: 409, message: "Alasan revisi daftar ulang tidak valid. Hubungi Admin atau Penyelenggara." };
+    }
+    return null;
+  }
+  if (request.status === "APPROVED" && request.roster?.draftOnly === true) return null;
+  return { status: 409, message: "Pengajuan daftar ulang ini tidak sedang menunggu revisi." };
+}
+
+function registrationReRegistrationSubmission(registrationStatus, request, members, teamLogoKey, supportingDocumentKey) {
+  return {
+    status: registrationStatus === "REJECTED" ? "REJECTED" : "PENDING",
+    roster: registrationRosterWithRejection(members, request?.roster),
+    teamLogoKey,
+    supportingDocumentKey
+  };
+}
+
 function reRegistrationTransitionError(currentStatus, requestedStatus, reason = "") {
   if (requestedStatus === "REJECTED" && String(reason).trim().length < 10) {
     return { status: 400, message: "Alasan penolakan minimal 10 karakter." };
@@ -51,6 +111,10 @@ function registrationRevisionWhatsAppUrl(phone, { teamName, eventName, reason })
 }
 
 module.exports = {
+  registrationReRegistrationCheckpoint,
+  registrationCheckpointMembers,
+  registrationReRegistrationRevisionError,
+  registrationReRegistrationSubmission,
   reRegistrationTransitionError,
   registrationRejection,
   registrationRosterWithRejection,

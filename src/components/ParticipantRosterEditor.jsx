@@ -84,6 +84,7 @@ export default function ParticipantRosterEditor({
   members = [],
   rosterDraftUpdatedAt = null,
   hasServerRosterDraft = false,
+  isReRegistrationRevision = false,
   readOnly = false,
   onSaved
 }) {
@@ -595,7 +596,14 @@ export default function ParticipantRosterEditor({
       }
       if (result.supportingDocumentKey) setSavedSupportingDocumentKey(result.supportingDocumentKey);
       if (Array.isArray(result.rosterMembers)) {
-        const savedRoster = result.rosterMembers.map(memberFromServer);
+        const savedRoster = result.registrationStatus === "APPROVED"
+          ? submittedRoster.map((member) => ({
+              ...member,
+              photoFile: null,
+              syncMasterSnapshot: false,
+              photoStatus: "saved"
+            }))
+          : result.rosterMembers.map(memberFromServer);
         rosterRef.current = savedRoster;
         setRoster(savedRoster);
       }
@@ -782,7 +790,7 @@ export default function ParticipantRosterEditor({
       </section>
       {!readOnly && <div className="participant-roster-actions">
         <span>Pemilihan dan perubahan posisi tersimpan otomatis di server.</span>
-        <button className="button button-primary" type="submit" disabled={busy || roster.length < 1}>{busy ? "Menyimpan..." : "Simpan Data Personil"}<Save size={15} /></button>
+        <button className="button button-primary" type="submit" disabled={busy || roster.length < 1}>{busy ? "Menyimpan..." : isReRegistrationRevision ? "Kirim Ulang untuk Verifikasi" : "Simpan Data Personil"}<Save size={15} /></button>
       </div>}
     </section>
   </form>;

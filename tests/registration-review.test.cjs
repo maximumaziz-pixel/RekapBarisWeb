@@ -4,6 +4,10 @@ const {
   registrationRejection,
   registrationRosterWithRejection,
   registrationSnapshotMembers,
+  registrationReRegistrationCheckpoint,
+  registrationCheckpointMembers,
+  registrationReRegistrationRevisionError,
+  registrationReRegistrationSubmission,
   reRegistrationTransitionError,
   registrationRevisionWhatsAppUrl
 } = require("../backend/registration-review.cjs");
@@ -79,4 +83,86 @@ test("revision WhatsApp link includes team, event, and reason", () => {
   assert.match(decodeURIComponent(url), /Garuda/);
   assert.match(decodeURIComponent(url), /Kejuaraan/);
   assert.match(decodeURIComponent(url), /Berkas belum lengkap/);
+});
+
+test("a rejected re-registration reloads its server checkpoint, including autosaved revisions", () => {
+  const members = [
+    { id: "old-id", name: "Personil", nisn: "123", gender: "LAKI_LAKI", position: "DANTON", photoKey: "person.jpg" }
+  ];
+  const request = {
+    status: "REJECTED",
+    roster: registrationRosterWithRejection(members, [], {
+      type: "REREGISTRATION",
+      reason: "Dokumen pendukung belum lengkap."
+    })
+  };
+  const checkpoint = registrationReRegistrationCheckpoint("APPROVED", null, request);
+  const mappedMembers = registrationCheckpointMembers(request.roster, [
+    { ...members[0], id: "current-id" }
+  ]);
+
+  assert.deepEqual(checkpoint, { status: "REJECTED", usesRequestRoster: true });
+  assert.deepEqual(mappedMembers, [{ ...members[0], id: "current-id" }]);
+  assert.deepEqual(registrationRejection(request.roster), {
+    type: "REREGISTRATION",
+    reason: "Dokumen pendukung belum lengkap."
+  });
+});
+
+test("resubmitting a rejected checkpoint after replacing one document preserves logo and roster", () => {
+  const members = [
+    { id: "member-1", draftId: "member-row", name: "Personil", gender: "LAKI_LAKI", position: "PASUKAN", photoKey: "photo.jpg" }
+  ];
+  const priorRequest = {
+    status: "REJECTED",
+    roster: registrationRosterWithRejection(members, [], {
+      type: "REREGISTRATION",
+      reason: "Dokumen pendukung belum lengkap."
+    }),
+    teamLogoKey: "logo-existing.jpg",
+    supportingDocumentKey: "document-old.pdf"
+  };
+  const checkpoint = registrationReRegistrationCheckpoint("APPROVED", null, priorRequest);
+  const revisionError = registrationReRegistrationRevisionError("APPROVED", priorRequest);
+  const submission = registrationReRegistrationSubmission(
+    "APPROVED",
+    priorRequest,
+    registrationSnapshotMembers(priorRequest.roster),
+    priorRequest.teamLogoKey,
+    "document-replaced.pdf"
+  );
+
+  assert.equal(checkpoint.usesRequestRoster, true);
+  assert.equal(revisionError, null);
+  assert.equal(submission.status, "PENDING");
+  assert.equal(submission.teamLogoKey, "logo-existing.jpg");
+  assert.equal(submission.supportingDocumentKey, "document-replaced.pdf");
+  assert.deepEqual(registrationSnapshotMembers(submission.roster), members);
+  assert.deepEqual(registrationRejection(submission.roster), registrationRejection(priorRequest.roster));
+});
+
+test("an approved re-registration without valid revision state cannot be resubmitted", () => {
+  assert.equal(
+    registrationReRegistrationRevisionError("APPROVED", {
+      status: "REJECTED",
+      roster: [{ name: "Member" }]
+    })?.status,
+    409
+  );
+  assert.equal(
+    registrationReRegistrationRevisionError("APPROVED", {
+      status: "APPROVED",
+      roster: [{ name: "Member" }]
+    })?.status,
+    409
+  );
+  assert.equal(registrationReRegistrationRevisionError("APPROVED", null, new Date())?.status, 409);
+  assert.equal(registrationReRegistrationRevisionError("APPROVED", {
+    status: "PENDING",
+    roster: { members: [], draftOnly: true }
+  })?.status, 409);
+  assert.equal(registrationReRegistrationRevisionError("APPROVED", {
+    status: "APPROVED",
+    roster: { members: [], draftOnly: true }
+  }), null);
 });

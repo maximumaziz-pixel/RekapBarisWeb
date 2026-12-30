@@ -83,7 +83,7 @@ export default function ParticipantRegistrationDetailPage() {
             {(registrationRejected || reRegistrationRejected) && <div className="my-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-900 shadow-sm dark:border-rose-400/20 dark:bg-rose-400/10 dark:text-rose-100 sm:p-5" role="alert">
               <strong className="block text-sm sm:text-base">Berkas ditolak — perlu diperbaiki</strong>
               <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">{rejectionReason || 'Admin meminta berkas diperbaiki. Silakan periksa dan unggah ulang berkas yang sesuai.'}</p>
-              <p className="mt-2 text-xs leading-relaxed text-rose-800/80 dark:text-rose-100/80">Perbaiki file atau data personil yang diminta, lalu simpan untuk mengajukan kembali.</p>
+              <p className="mt-2 text-xs leading-relaxed text-rose-800/80 dark:text-rose-100/80">Data Anda sebelumnya sudah dimuat — silakan perbaiki bagian yang diminta lalu kirim ulang.</p>
             </div>}
             {registration.status === 'APPROVED' || registrationRejected
               ? <ParticipantRosterEditor
@@ -97,7 +97,8 @@ export default function ParticipantRegistrationDetailPage() {
                 members={registration.rosterMembers || []}
                 rosterDraftUpdatedAt={registration.rosterDraftUpdatedAt || null}
                 hasServerRosterDraft={registration.hasServerRosterDraft === true}
-                readOnly={reRegistrationStatus === 'PENDING'}
+                isReRegistrationRevision={reRegistrationRejected}
+                readOnly={reRegistrationStatus === 'PENDING' || (reRegistrationStatus === 'APPROVED' && Boolean(registration.reregisteredAt))}
                 onSaved={() => loadRegistration({ showLoading: false })}
               />
               : <div className="participant-registration-roster-note">Upload daftar ulang dan data personil tersedia setelah pendaftaran disetujui penyelenggara.</div>}

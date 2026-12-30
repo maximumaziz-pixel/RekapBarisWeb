@@ -32,6 +32,10 @@ const {
 } = require("./registration-withdrawal.cjs");
 const { participantRegistrationReadiness } = require("./participant-qr-readiness.cjs");
 const {
+  registrationReRegistrationCheckpoint,
+  registrationCheckpointMembers,
+  registrationReRegistrationRevisionError,
+  registrationReRegistrationSubmission,
   reRegistrationTransitionError,
   registrationRejection,
   registrationRosterWithRejection,
@@ -1669,7 +1673,9 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
         },
         orderBy: { createdAt: "asc" }
       },
-      reRegistrationRequest: { select: { status: true, updatedAt: true, roster: true } }
+      reRegistrationRequest: {
+        select: { status: true, updatedAt: true, roster: true }
+      }
     }
   });
   const result = registrations.map(({ event, paymentProofKey, reRegistrationRequest, ...registration }) => {
@@ -1685,10 +1691,12 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
       ...item,
       competitionDate: formatDateDdMmYyyy(item.competitionDate)
     }));
-    const rosterDraftOnly = reRegistrationRequest?.roster?.draftOnly === true;
-    const reRegistrationStatus = registration.reregisteredAt
-      ? "APPROVED"
-      : registration.status === "APPROVED" && !rosterDraftOnly ? reRegistrationRequest?.status || null : null;
+    const checkpoint = registrationReRegistrationCheckpoint(
+      registration.status,
+      registration.reregisteredAt,
+      reRegistrationRequest
+    );
+    const reRegistrationStatus = checkpoint.status;
     const rejection = registrationRejection(reRegistrationRequest?.roster);
     const readiness = participantRegistrationReadiness({
       registrationStatus: registration.status,
@@ -1696,9 +1704,12 @@ app.get("/api/participant/registrations", requireAuth, asyncRoute(async (req, re
       teamLogoKey: registration.teamLogoKey,
       rosterMembers: registration.rosterMembers
     });
-    const usesRequestRoster = rosterDraftOnly || reRegistrationRequest?.status === "PENDING";
+    const usesRequestRoster = checkpoint.usesRequestRoster;
     const savedDraftMembers = usesRequestRoster
-      ? registrationSnapshotMembers(reRegistrationRequest.roster)
+      ? registrationCheckpointMembers(
+        reRegistrationRequest.roster,
+        registration.rosterMembers
+      )
       : null;
     const rosterMembers = (savedDraftMembers || registration.rosterMembers).map((member, index) => {
       const { photoKey, ...details } = member;
@@ -4249,11 +4260,14 @@ app.post("/api/participant/registrations/:registrationId/draft-file", requireAut
   if (req.user.role !== "PARTICIPANT") throw apiError(403, "Akses khusus akun peserta.");
   const registration = await prisma.eventRegistration.findFirst({
     where: { id: req.params.registrationId, userId: req.user.id },
-    select: { id: true, status: true }
+    select: { id: true, status: true, reregisteredAt: true }
   });
   if (!registration) throw apiError(404, "Pendaftaran tidak ditemukan.");
   if (!["APPROVED", "REJECTED"].includes(registration.status)) {
     throw apiError(409, "Berkas hanya dapat diunggah setelah pendaftaran disetujui atau ditolak.");
+  }
+  if (registration.reregisteredAt) {
+    throw apiError(409, "Berkas daftar ulang yang sudah disetujui tidak dapat diubah tanpa permintaan revisi.");
   }
   const { kind } = req.body;
   const file = req.file;
@@ -4336,6 +4350,7 @@ app.patch("/api/participant/registrations/:registrationId/roster", requireAuth, 
     select: {
       id: true,
       status: true,
+      reregisteredAt: true,
       teamLogoKey: true,
       supportingDocumentKey: true
     }
@@ -4343,6 +4358,9 @@ app.patch("/api/participant/registrations/:registrationId/roster", requireAuth, 
   if (!registration) throw apiError(404, "Pendaftaran tidak ditemukan.");
   if (!["APPROVED", "REJECTED"].includes(registration.status)) {
     throw apiError(409, "Data personil dapat disimpan setelah pendaftaran disetujui atau ditolak.");
+  }
+  if (registration.reregisteredAt) {
+    throw apiError(409, "Data daftar ulang yang sudah disetujui tidak dapat diubah tanpa permintaan revisi.");
   }
   const members = parsed.data.members;
   const draftIds = members.map(({ draftId: id }) => id);
@@ -4481,6 +4499,7 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
     select: {
       id: true,
       status: true,
+      reregisteredAt: true,
       registrationFee: true,
       paymentProofKey: true,
       teamLogoKey: true,
@@ -4585,6 +4604,12 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
   const previousRequest = await prisma.registrationReRegistration.findUnique({
     where: { registrationId: registration.id }
   });
+  const revisionError = registrationReRegistrationRevisionError(
+    registration.status,
+    previousRequest,
+    registration.reregisteredAt
+  );
+  if (revisionError) throw apiError(revisionError.status, revisionError.message);
   const existingById = new Map(existing.map((member) => [member.id, member]));
   const submittedIds = members.flatMap((member) => member.id ? [member.id] : []);
   if (new Set(submittedIds).size !== submittedIds.length || submittedIds.some((id) => !existingById.has(id))) {
@@ -4652,22 +4677,28 @@ app.post("/api/participant/registrations/:registrationId/roster", requireAuth, p
       ...(members[index].draftId ? { draftId: members[index].draftId } : {}),
       name, gender, position, nisn, photoKey
     }));
-    const snapshotRoster = registrationRosterWithRejection(roster, previousRequest?.roster);
+    const submission = registrationReRegistrationSubmission(
+      registration.status,
+      previousRequest,
+      roster,
+      teamLogoKey,
+      supportingDocumentKey
+    );
     await prisma.$transaction([
       prisma.registrationReRegistration.upsert({
         where: { registrationId: registration.id },
         create: {
           registrationId: registration.id,
-          status: registrationResubmission ? "REJECTED" : "PENDING",
-          roster: snapshotRoster,
-          teamLogoKey,
-          supportingDocumentKey
+          status: submission.status,
+          roster: submission.roster,
+          teamLogoKey: submission.teamLogoKey,
+          supportingDocumentKey: submission.supportingDocumentKey
         },
         update: {
-          ...(registrationResubmission ? {} : { status: "PENDING", reviewedAt: null }),
-          roster: snapshotRoster,
-          teamLogoKey,
-          supportingDocumentKey
+          ...(registrationResubmission ? {} : { status: submission.status, reviewedAt: null }),
+          roster: submission.roster,
+          teamLogoKey: submission.teamLogoKey,
+          supportingDocumentKey: submission.supportingDocumentKey
         }
       }),
       ...(registrationResubmission ? [
@@ -10661,7 +10692,7 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
     include: {
       event: { select: { organizerId: true, name: true } },
       user: { select: { name: true, phone: true } },
-      rosterMembers: { select: { name: true, gender: true, position: true, photoKey: true } },
+      rosterMembers: { select: { id: true, name: true, nisn: true, gender: true, position: true, photoKey: true } },
       reRegistrationRequest: true
     }
   });
@@ -10688,7 +10719,7 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
             status: "REJECTED",
             reviewedAt: new Date(),
             roster: registrationRosterWithRejection(
-              registrationSnapshotMembers(request.roster),
+              existing.rosterMembers,
               request.roster,
               { type: "REREGISTRATION", reason: input.reason }
             )

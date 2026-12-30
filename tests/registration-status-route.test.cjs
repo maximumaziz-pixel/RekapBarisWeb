@@ -338,10 +338,18 @@ test("approved re-registration can be revoked without changing saved team data",
     participantName: "Penanggung Jawab",
     contactWhatsApp: "081234567890",
     event: { name: "Kejuaraan", organizerId: "organizer-1" },
+    rosterMembers: [{
+      id: "current-member-id",
+      name: "Personil",
+      nisn: "123",
+      gender: "LAKI_LAKI",
+      position: "PASUKAN",
+      photoKey: "person.jpg"
+    }],
     reRegistrationRequest: {
       id: "request-1",
       status: "APPROVED",
-      roster: [{ name: "Personil", photoKey: "person.jpg" }],
+      roster: [{ id: "old-member-id", name: "Personil", nisn: "123", gender: "LAKI_LAKI", position: "PASUKAN", photoKey: "person.jpg" }],
       teamLogoKey: "team.jpg",
       supportingDocumentKey: "document.pdf"
     }
@@ -377,7 +385,7 @@ test("approved re-registration can be revoked without changing saved team data",
   assert.deepEqual(registrationUpdates, [{ reregisteredAt: null }]);
   assert.equal(savedRequest.status, "REJECTED");
   assert.equal(savedRequest.roster.rejectionReason, "Dokumen pendukung belum lengkap.");
-  assert.deepEqual(registrationSnapshotMembers(savedRequest.roster), existing.reRegistrationRequest.roster);
+  assert.deepEqual(registrationSnapshotMembers(savedRequest.roster), existing.rosterMembers);
   const body = await response.json();
   assert.match(body.whatsappUrl, /^https:\/\/wa\.me\/6281234567890\?text=/);
   assert.deepEqual(notifications[0][2], {
