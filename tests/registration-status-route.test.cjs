@@ -7,9 +7,11 @@ const path = require("node:path");
 const { z } = require("zod");
 const { isReceiptNumberUniqueViolation, nextReceiptNumber } = require("../backend/receipt-number.cjs");
 const {
+  reRegistrationTransitionError,
   registrationRejection,
   registrationRosterWithRejection,
-  registrationSnapshotMembers
+  registrationSnapshotMembers,
+  registrationRevisionWhatsAppUrl
 } = require("../backend/registration-review.cjs");
 
 const serverSource = fs.readFileSync(path.join(__dirname, "../backend/server.cjs"), "utf8").replace(/\r\n/g, "\n");
@@ -65,7 +67,8 @@ function registerReregistrationRoute(app, dependencies) {
   new Function(
     "app", "requireAuth", "asyncRoute", "parse", "z", "apiError", "isStaffRole",
     "isOrganizerRole", "hasEventStaffPermission", "participantRegistrationReadiness", "crypto",
-    "prisma", "registrationSnapshotMembers", "registrationRosterWithRejection",
+    "prisma", "reRegistrationTransitionError", "registrationSnapshotMembers", "registrationRosterWithRejection",
+    "registrationRevisionWhatsAppUrl",
     "registrationSnapshotFileKeys", "removeRegistrationFiles", "notifyRegistrationStatusNonBlocking",
     "console", declaration
   )(
@@ -85,8 +88,10 @@ function registerReregistrationRoute(app, dependencies) {
     () => ({ checkInQrReady: true, missingRequirements: [] }),
     crypto,
     dependencies.prisma,
+    reRegistrationTransitionError,
     registrationSnapshotMembers,
     registrationRosterWithRejection,
+    registrationRevisionWhatsAppUrl,
     () => [],
     async () => {},
     (...args) => dependencies.notifications?.push(args),
@@ -319,6 +324,65 @@ test("re-registration rejection saves its reason and keeps roster data", async (
   assert.deepEqual(notifications[0][2], {
     reRegistration: true,
     reason: "Foto personil belum sesuai ketentuan."
+  });
+});
+
+test("approved re-registration can be revoked without changing saved team data", async (t) => {
+  const existing = {
+    id: "registration-1",
+    eventId: "event-1",
+    status: "APPROVED",
+    reregisteredAt: new Date("2025-01-01T00:00:00.000Z"),
+    reRegistrationQrToken: "existing-token",
+    teamName: "Garuda",
+    participantName: "Penanggung Jawab",
+    contactWhatsApp: "081234567890",
+    event: { name: "Kejuaraan", organizerId: "organizer-1" },
+    reRegistrationRequest: {
+      id: "request-1",
+      status: "APPROVED",
+      roster: [{ name: "Personil", photoKey: "person.jpg" }],
+      teamLogoKey: "team.jpg",
+      supportingDocumentKey: "document.pdf"
+    }
+  };
+  const registrationUpdates = [];
+  let savedRequest;
+  const prisma = {
+    eventRegistration: { findUnique: async () => existing },
+    $transaction: async (callback) => callback({
+      eventRegistration: {
+        update: async ({ data }) => { registrationUpdates.push(data); }
+      },
+      registrationReRegistration: {
+        update: async ({ data }) => { savedRequest = data; }
+      }
+    })
+  };
+  const notifications = [];
+  const app = express();
+  app.use(express.json());
+  registerReregistrationRoute(app, { prisma, notifications });
+  app.use((error, _req, res, _next) => res.status(error.status || 500).json({ error: error.message }));
+  const server = app.listen(0);
+  t.after(() => server.close());
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/admin/registrations/registration-1/re-registration`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ status: "REJECTED", reason: "Dokumen pendukung belum lengkap." })
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(registrationUpdates, [{ reregisteredAt: null }]);
+  assert.equal(savedRequest.status, "REJECTED");
+  assert.equal(savedRequest.roster.rejectionReason, "Dokumen pendukung belum lengkap.");
+  assert.deepEqual(registrationSnapshotMembers(savedRequest.roster), existing.reRegistrationRequest.roster);
+  const body = await response.json();
+  assert.match(body.whatsappUrl, /^https:\/\/wa\.me\/6281234567890\?text=/);
+  assert.deepEqual(notifications[0][2], {
+    reRegistration: true,
+    reason: "Dokumen pendukung belum lengkap."
   });
 });
 

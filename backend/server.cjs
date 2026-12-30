@@ -32,9 +32,11 @@ const {
 } = require("./registration-withdrawal.cjs");
 const { participantRegistrationReadiness } = require("./participant-qr-readiness.cjs");
 const {
+  reRegistrationTransitionError,
   registrationRejection,
   registrationRosterWithRejection,
-  registrationSnapshotMembers
+  registrationSnapshotMembers,
+  registrationRevisionWhatsAppUrl
 } = require("./registration-review.cjs");
 const {
   isRegistrationDraftPhotoKey,
@@ -10657,7 +10659,8 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
   const existing = await prisma.eventRegistration.findUnique({
     where: { id: req.params.id },
     include: {
-      event: { select: { organizerId: true } },
+      event: { select: { organizerId: true, name: true } },
+      user: { select: { name: true, phone: true } },
       rosterMembers: { select: { name: true, gender: true, position: true, photoKey: true } },
       reRegistrationRequest: true
     }
@@ -10669,6 +10672,50 @@ app.patch("/api/admin/registrations/:id/re-registration", requireAuth, asyncRout
     throw apiError(403, "Anda tidak memiliki akses untuk meninjau daftar ulang ini.");
   }
   const request = existing.reRegistrationRequest;
+  const transitionError = reRegistrationTransitionError(request?.status || null, input.status, input.reason);
+  if (transitionError) throw apiError(transitionError.status, transitionError.message);
+
+  if (request?.status === "APPROVED" && input.status === "REJECTED") {
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.eventRegistration.update({
+          where: { id: existing.id },
+          data: { reregisteredAt: null }
+        });
+        await tx.registrationReRegistration.update({
+          where: { id: request.id },
+          data: {
+            status: "REJECTED",
+            reviewedAt: new Date(),
+            roster: registrationRosterWithRejection(
+              registrationSnapshotMembers(request.roster),
+              request.roster,
+              { type: "REREGISTRATION", reason: input.reason }
+            )
+          }
+        });
+      }, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (error.code === "P2034") throw apiError(409, "Daftar ulang sedang diperbarui. Muat ulang data lalu coba kembali.");
+      throw error;
+    }
+
+    const teamName = existing.teamName || existing.participantName;
+    const whatsappUrl = registrationRevisionWhatsAppUrl(
+      existing.contactWhatsApp || existing.user?.phone,
+      { teamName, eventName: existing.event?.name, reason: input.reason }
+    );
+    notifyRegistrationStatusNonBlocking(existing.id, "REJECTED", {
+      reRegistration: true,
+      reason: input.reason
+    });
+    return res.json({
+      reRegistrationStatus: "REJECTED",
+      reregisteredAt: null,
+      whatsappUrl
+    });
+  }
+
   if (!request || request.status !== "PENDING") {
     if (input.status !== "APPROVED") {
       throw apiError(409, "Tidak ada pengajuan daftar ulang yang dapat ditolak.");

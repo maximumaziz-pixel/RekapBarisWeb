@@ -108,6 +108,7 @@ export default function RegistrationDetailPage({ registrationId }) {
   const [notice, setNotice] = useState("");
   const [rejectionOpen, setRejectionOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
+  const [whatsappUrl, setWhatsappUrl] = useState("");
 
   const loadDetails = useCallback(async () => {
     setLoading(true);
@@ -138,12 +139,14 @@ export default function RegistrationDetailPage({ registrationId }) {
     setBusy(true);
     setError("");
     setNotice("");
+    setWhatsappUrl("");
     try {
-      await request(`/admin/registrations/${encodeURIComponent(registrationId)}/re-registration`, {
+      const result = await request(`/admin/registrations/${encodeURIComponent(registrationId)}/re-registration`, {
         method: "PATCH",
         body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
       });
-      setNotice(status === "APPROVED" ? "Berkas daftar ulang berhasil diverifikasi." : "Berkas daftar ulang ditolak.");
+      setNotice(status === "APPROVED" ? "Berkas daftar ulang berhasil diverifikasi." : "Persetujuan dibatalkan. Berkas daftar ulang perlu direvisi.");
+      if (status === "REJECTED") setWhatsappUrl(result?.whatsappUrl || "");
       setRejectionOpen(false);
       setRejectionReason("");
       await loadDetails();
@@ -170,7 +173,7 @@ export default function RegistrationDetailPage({ registrationId }) {
     return { current: group(members), submitted: group(requestData?.rosterMembers || []) };
   }, [members, requestData?.rosterMembers]);
   const canApprove = !registration.reregisteredAt && requestData?.status !== "APPROVED";
-  const canReject = requestData?.status === "PENDING";
+  const canReject = ["PENDING", "APPROVED"].includes(requestData?.status);
   const returnLabel = "Kembali ke Daftar Peserta";
 
   return <main className="min-h-screen bg-slate-50 px-3 pb-8 pt-4 text-slate-900 dark:bg-slate-950 dark:text-white sm:px-6 sm:pt-6">
@@ -196,7 +199,7 @@ export default function RegistrationDetailPage({ registrationId }) {
           </span>
         </header>
 
-        {notice && <p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-200" role="status">{notice}</p>}
+        {notice && <p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-200" role="status">{notice}{whatsappUrl && <> <a className="font-bold underline" href={whatsappUrl} target="_blank" rel="noreferrer">Kirim Alasan via WhatsApp</a></>}</p>}
         <div className="space-y-4">
           <DetailCard title="Data Pendaftaran Tim">
             <DetailRows rows={[
@@ -248,7 +251,7 @@ export default function RegistrationDetailPage({ registrationId }) {
           {requestData?.rejectionReason && <DetailCard title="Alasan Penolakan"><p className="whitespace-pre-wrap text-sm leading-relaxed text-rose-700 dark:text-rose-300">{requestData.rejectionReason}</p></DetailCard>}
 
           {(canApprove || canReject) && <section className="sticky bottom-3 z-20 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-xl backdrop-blur dark:border-white/10 dark:bg-zinc-900/95 sm:p-4">
-            {rejectionOpen && <label className="mb-3 block text-sm font-semibold">Alasan penolakan
+            {rejectionOpen && <label className="mb-3 block text-sm font-semibold">Alasan Pembatalan / Kekurangan Persyaratan
               <textarea className="mt-2 min-h-24 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm dark:border-white/15 dark:bg-slate-950" value={rejectionReason} minLength={10} maxLength={1000} onChange={(event) => setRejectionReason(event.target.value)} placeholder="Jelaskan bagian dokumen yang perlu diperbaiki." />
               <small className="mt-1 block text-right text-xs font-normal text-slate-500">Minimal 10 karakter</small>
             </label>}
@@ -256,10 +259,14 @@ export default function RegistrationDetailPage({ registrationId }) {
               {canReject && <button type="button" disabled={busy || (rejectionOpen && rejectionReason.trim().length < 10)} onClick={() => rejectionOpen
                 ? void updateReregistration("REJECTED", rejectionReason.trim())
                 : setRejectionOpen(true)} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-rose-300 px-4 text-sm font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50 dark:border-rose-400/30 dark:text-rose-200 dark:hover:bg-rose-400/10">
-                <X size={17} /> {busy ? "Menyimpan..." : rejectionOpen ? "Tolak dengan Alasan" : "Tolak dengan Alasan"}
+                <X size={17} /> {busy ? "Menyimpan..." : requestData?.status === "APPROVED" ? (rejectionOpen ? "Batalkan Persetujuan & Kirim Alasan" : "Batalkan Persetujuan / Minta Revisi") : "Tolak dengan Alasan"}
               </button>}
               {rejectionOpen && <button type="button" onClick={() => { setRejectionOpen(false); setRejectionReason(""); }} className="min-h-12 rounded-xl border border-slate-300 px-4 text-sm font-semibold dark:border-white/15">Batal</button>}
-              {canApprove && <button type="button" disabled={busy} onClick={() => void updateReregistration("APPROVED")} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">
+              {canApprove && <button type="button" disabled={busy} onClick={() => {
+                if (window.confirm(`Pastikan semua berkas & personil sudah lengkap. Setujui berkas ${registration.teamName || registration.participantName || "tim ini"}?`)) {
+                  void updateReregistration("APPROVED");
+                }
+              }} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">
                 <Check size={17} /> {busy ? "Menyimpan..." : "Verifikasi Berkas Daftar Ulang"}
               </button>}
             </div>

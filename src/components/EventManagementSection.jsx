@@ -201,6 +201,11 @@ export default function EventManagementSection({
   };
 
   const reviewReRegistration = async (registrationId, status) => {
+    if (status === "APPROVED") {
+      const registration = registrations.find((item) => item.id === registrationId);
+      const teamName = registration?.teamName || registration?.participantName || "tim ini";
+      if (!window.confirm(`Pastikan semua berkas & personil sudah lengkap. Setujui berkas ${teamName}?`)) return;
+    }
     setRosterBusy(true);
     setRosterError("");
     try {

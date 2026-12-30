@@ -1247,11 +1247,12 @@ function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh, i
     await onRefresh?.();
   };
   const updateReregistrationStatus = async (id, status, reason) => {
-    await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, {
+    const result = await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, {
       method: "PATCH",
       body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
     });
     await onRefresh?.();
+    return result;
   };
   return <section className="section-wrap dashboard-page organizer-dashboard event-staff-dashboard">
     <div className="organizer-dashboard-workspace">
@@ -1374,11 +1375,12 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
       await onRefresh();
     };
     const updateRegistrationReRegistrationStatus = async (registrationId, status, reason) => {
-      await api(`/admin/registrations/${encodeURIComponent(registrationId)}/re-registration`, {
+      const result = await api(`/admin/registrations/${encodeURIComponent(registrationId)}/re-registration`, {
         method: "PATCH",
         body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
       });
       await onRefresh();
+      return result;
     };
     return <section className={`dashboard-page dashboard-app-page organizer-dashboard organizer-dashboard-app-page${organizerSidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
     <DashboardAppSidebar
@@ -2685,11 +2687,12 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
             await onRefresh?.();
           }}
           onRegistrationReRegistrationStatus={async (id, status, reason) => {
-            await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, {
+            const result = await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, {
               method: "PATCH",
               body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
             });
             await onRefresh?.();
+            return result;
           }}
           onRegistrationWithdrawal={async (id, withdrawn) => {
             await api(`/admin/registrations/${encodeURIComponent(id)}/withdrawal`, {
@@ -2745,10 +2748,11 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
             });
           }}
           onRegistrationReRegistrationStatus={async (id, status, reason) => {
-            await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, {
+            const result = await api(`/admin/registrations/${encodeURIComponent(id)}/re-registration`, {
               method: "PATCH",
               body: JSON.stringify({ status, ...(reason ? { reason } : {}) })
             });
+            return result;
           }}
           onRegistrationTierChange={async (eventId, registrationId, tierId) => {
             await api(`/admin/scoring/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(registrationId)}/tier`, { method: "PATCH", body: JSON.stringify({ tierId }) });
