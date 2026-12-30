@@ -6724,14 +6724,8 @@ table th {
 .registration-loading, .registration-empty { display: flex; min-height: 120px; align-items: center; justify-content: center; gap: 10px; color: #68758a; font-size: 12px; }
 .registration-empty { flex-direction: column; border: 1px dashed #d2dae6; border-radius: 10px; }
 .registration-empty p { margin: 0; }
-.registration-modal-backdrop, .registration-file-preview-backdrop { position: fixed; z-index: 3000; inset: 0; display: grid; place-items: center; padding: 18px; background: rgb(16 28 48 / 52%); backdrop-filter: blur(3px); }
+.registration-modal-backdrop { position: fixed; z-index: 3000; inset: 0; display: grid; place-items: center; padding: 18px; background: rgb(16 28 48 / 52%); backdrop-filter: blur(3px); }
 .registration-detail-modal { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(100%, 896px); max-height: 90vh; min-height: 0; overflow: hidden; background: #fff; border: 1px solid #dfe5ee; border-radius: 13px; box-shadow: 0 24px 70px rgb(11 22 40 / 28%); }
-.registration-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 17px 20px; border-bottom: 1px solid #e4e8ef; }
-.registration-modal-header h2 { margin: 0; color: #17243b; font-size: 16px; line-height: 1.35; }
-.registration-modal-header p { margin: 5px 0 0; color: #68758a; font-size: 11px; }
-.registration-modal-header p span { padding: 0 5px; }
-.registration-modal-header > button, .registration-file-preview header button { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; color: #546174; background: #fff; border: 0; border-radius: 7px; cursor: pointer; }
-.registration-modal-scroll { display: grid; align-content: start; gap: 12px; overflow: auto; padding: 16px 20px; }
 .registration-detail-block { display: grid; gap: 10px; padding: 12px 14px; background: #fafbfd; border: 1px solid #e1e6ee; border-radius: 9px; }
 .registration-detail-block h3 { margin: 0; color: #24334b; font-size: 12px; }
 .registration-team-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 20px; margin: 0; }
@@ -6763,16 +6757,6 @@ table th {
 .registration-rereg-roster article > div { display: grid; flex: 1; gap: 3px; }
 .registration-rereg-roster article strong { color: #334159; font-size: 10px; }
 .registration-rereg-roster article small { color: #788598; font-size: 9px; }
-.registration-modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 18px; background: #fff; border-top: 1px solid #e2e7ef; }
-.registration-modal-footer > span { margin-right: auto; color: #68758a; font-size: 11px; }
-.registration-modal-footer > span strong { color: #27354c; }
-.registration-file-preview-backdrop { z-index: 3010; background: rgb(13 23 40 / 66%); }
-.registration-file-preview { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(100%, 920px); height: min(88vh, 900px); overflow: hidden; background: #fff; border-radius: 11px; box-shadow: 0 20px 60px rgb(0 0 0 / 28%); }
-.registration-file-preview header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid #e3e8ef; }
-.registration-file-preview header strong { color: #26354d; font-size: 12px; }
-.registration-file-preview > img { width: 100%; height: 100%; min-height: 0; padding: 10px; object-fit: contain; background: #f4f6f9; }
-.registration-file-preview iframe { width: 100%; height: 100%; min-height: 0; border: 0; }
-.registration-file-preview > a { display: flex; min-height: 38px; align-items: center; justify-content: center; gap: 7px; color: #2858bd; border-top: 1px solid #e3e8ef; font-size: 11px; text-decoration: none; }
 
 @media (max-width: 1100px) {
   .registration-tier-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -6809,11 +6793,6 @@ table th {
   .registration-modal-backdrop { padding: 7px; }
   .registration-detail-modal { width: 100%; max-height: 90vh; border-radius: 10px; }
   .registration-card-actions { grid-template-columns: minmax(0, 1fr); }
-  .registration-modal-header, .registration-modal-scroll { padding-right: 12px; padding-left: 12px; }
-  .registration-modal-header h2 { font-size: 13px; }
-  .registration-modal-footer { flex-wrap: wrap; padding: 9px; }
-  .registration-modal-footer > span { width: 100%; margin: 0; }
-  .registration-modal-footer > button { flex: 1; padding-inline: 8px; font-size: 9px; }
   .registration-roster-table { font-size: 10px; }
   .registration-roster-table th, .registration-roster-table td { padding: 6px; }
 }
@@ -7905,7 +7884,6 @@ a.contact-channel:hover { border-color: rgb(var(--brand-sky, 14 165 233)); }
   .public-site-shell .topbar { height: 68px; }
   .public-site-shell .topbar-inner { padding-inline: 24px; }
   .public-site-shell .topbar .brand img { width: 128px; }
-  .public-site-shell .desktop-nav { display: flex; gap: 1px; }
   .public-site-shell .nav-link { gap: 5px; padding-inline: 7px; font-size: 12px; }
   .public-site-shell .nav-link svg { width: 17px; height: 17px; }
   .public-site-shell .user-menu,
@@ -11700,7 +11678,6 @@ html[data-theme="light"] .evoting-redesign .public-page-error {
 
 .public-checkout-heading { align-items: center; }
 
-.registration-modal-header > .modal-close-button,
 .whatsapp-popover-heading > .modal-close-button {
   align-self: center;
 }

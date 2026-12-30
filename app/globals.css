@@ -2886,9 +2886,6 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 @media (min-width: 768px) and (max-width: 1023px) {
   .public-site-shell .topbar-inner { gap: 6px; padding-inline: 12px; }
   .public-site-shell .topbar .brand img { width: 40px; height: 40px; max-height: 40px; }
-  .public-site-shell .desktop-nav { gap: 0; }
-  .public-site-shell .nav-link { gap: 3px; padding-inline: 5px; font-size: 11px; }
-  .public-site-shell .nav-link svg { width: 15px; height: 15px; }
   .public-site-shell .top-actions { gap: 4px; }
   .public-site-shell .mobile-account-button { display: inline-flex; min-width: 36px; justify-content: center; padding-inline: 8px; }
   .participant-events-filter-layout.participant-event-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -4000,8 +3997,6 @@ html body :is(
   .participant-history-tier-tabs button,
   .event-card-consistent .button,
   .participant-roster-choice button,
-  .registration-modal-header > button,
-  .registration-file-preview header button,
   .registration-file-actions button,
   .registration-file-actions a,
   .registration-rereg-roster a,
@@ -4050,8 +4045,6 @@ html body .scoring-config-icon-delete {
     .participant-history-tier-tabs button,
     .event-card-consistent .button,
     .participant-roster-choice button,
-    .registration-modal-header > button,
-    .registration-file-preview header button,
     .registration-file-actions button,
     .registration-file-actions a,
     .registration-rereg-roster a,

@@ -3911,19 +3911,13 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   border-color: var(--hud-border);
 }
 
-:root:is(.dark, [data-theme="dark"]) .registration-management :is(
-  .registration-detail-modal,
-  .registration-file-preview
-) {
+:root:is(.dark, [data-theme="dark"]) .registration-management .registration-detail-modal {
   color: var(--hud-text);
   background: var(--hud-surface-solid);
   border-color: var(--hud-border);
 }
 
 :root:is(.dark, [data-theme="dark"]) .registration-management :is(
-  .registration-modal-header,
-  .registration-modal-footer,
-  .registration-file-preview header,
   .registration-detail-block,
   .registration-file-card,
   .registration-rereg-roster article
@@ -3934,12 +3928,9 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 }
 
 :root:is(.dark, [data-theme="dark"]) .registration-management :is(
-  .registration-modal-header h2,
   .registration-detail-block h3,
-  .registration-file-preview header strong,
   .registration-file-card strong,
   .registration-rereg-roster article strong,
-  .registration-modal-footer > span strong,
   .registration-team-details dd
 ) {
   color: var(--hud-text);
@@ -3962,11 +3953,9 @@ a[class*="back-link"] { border-radius: 9999px !important; }
 }
 
 :root:is(.dark, [data-theme="dark"]) .registration-management :is(
-  .registration-modal-header p,
   .registration-team-details > div,
   .registration-file-card small,
   .registration-rereg-roster article small,
-  .registration-modal-footer > span,
   .registration-no-data,
   .registration-photo-count,
   .registration-update-date
@@ -3978,20 +3967,10 @@ a[class*="back-link"] { border-radius: 9999px !important; }
   .registration-photo-thumb,
   .registration-file-icon,
   .registration-file-actions button,
-  .registration-file-actions a,
-  .registration-file-preview header button
+  .registration-file-actions a
 ) {
   color: var(--hud-text);
   background: var(--hud-surface-solid);
-  border-color: var(--hud-border);
-}
-
-:root:is(.dark, [data-theme="dark"]) .registration-management .registration-file-preview > img {
-  background: var(--hud-bg);
-}
-
-:root:is(.dark, [data-theme="dark"]) .registration-management .registration-file-preview > a {
-  color: #93c5fd;
   border-color: var(--hud-border);
 }
 
