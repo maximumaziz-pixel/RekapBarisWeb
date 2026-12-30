@@ -9522,6 +9522,17 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
   const paymentProofExtension = paymentProofMedia
     ? ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" }[paymentProofMedia.contentType] || "")
     : path.extname(paymentProofKey || "").slice(1).toLowerCase();
+  const mediaMimeType = (key) => {
+    const inlineMedia = parseInlineMediaDataUri(key);
+    if (inlineMedia) return inlineMedia.contentType;
+    return {
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".png": "image/png",
+      ".webp": "image/webp",
+      ".pdf": "application/pdf"
+    }[path.extname(key || "").toLowerCase()] || "";
+  };
   const request = reRegistrationRequest && reRegistrationRequest.roster?.draftOnly !== true && {
     status: reRegistrationRequest.status,
     updatedAt: reRegistrationRequest.updatedAt,
@@ -9530,7 +9541,9 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
       : null,
     rejectionType: registrationRejection(reRegistrationRequest.roster)?.type || null,
     teamLogoUrl: fileUrl(reRegistrationRequest.teamLogoKey, "reregistration-logo"),
+    teamLogoMimeType: mediaMimeType(reRegistrationRequest.teamLogoKey),
     supportingDocumentUrl: fileUrl(reRegistrationRequest.supportingDocumentKey, "reregistration-document"),
+    supportingDocumentMimeType: mediaMimeType(reRegistrationRequest.supportingDocumentKey),
     rosterMembers: registrationSnapshotMembers(reRegistrationRequest.roster).map((member, index) => ({
       id: `${reRegistrationRequest.id}-${index}`,
       name: member.name,
@@ -9553,7 +9566,9 @@ app.get("/api/admin/registrations/:id/preview", requireAuth, asyncRoute(async (r
         (scoringConfiguration?.eventDetails?.registrationTiers || []).find((tier) => tier.id === registration.scoringTierId)?.competitionDate
       ) || "",
       teamLogoUrl: fileUrl(teamLogoKey, "logo"),
+      teamLogoMimeType: mediaMimeType(teamLogoKey),
       supportingDocumentUrl: fileUrl(supportingDocumentKey, "document"),
+      supportingDocumentMimeType: mediaMimeType(supportingDocumentKey),
       paymentProofUrl: paymentProofKey
         ? `/api/registrations/${encodeURIComponent(registration.id)}/payment-proof`
         : "",

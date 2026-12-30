@@ -1253,8 +1253,6 @@ function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh, i
     });
     await onRefresh?.();
   };
-  const loadPreview = (id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`);
-
   return <section className="section-wrap dashboard-page organizer-dashboard event-staff-dashboard">
     <div className="organizer-dashboard-workspace">
       <aside className="organizer-sidebar" aria-label="Menu staf panitia">
@@ -1291,7 +1289,7 @@ function EventStaffDashboard({ user, data, onEditProfile, onLogout, onRefresh, i
             onLoadParticipants={loadParticipants}
             onRegistrationStatus={updateRegistrationStatus}
             onRegistrationReRegistrationStatus={updateReregistrationStatus}
-            onLoadRegistrationPreview={loadPreview}
+            onLoadRegistrationPreview={(id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`)}
           />
         </Suspense>}
         {section === "score-edit" && permissions.has("score-edit") && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat penilaian...</span></div>}>
@@ -1382,7 +1380,6 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
       });
       await onRefresh();
     };
-    const loadRegistrationPreview = (registrationId) => api(`/admin/registrations/${encodeURIComponent(registrationId)}/preview`);
     return <section className={`dashboard-page dashboard-app-page organizer-dashboard organizer-dashboard-app-page${organizerSidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
     <DashboardAppSidebar
       user={user}
@@ -1420,6 +1417,7 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
             onLoadParticipants={loadParticipants}
             onRegistrationStatus={updateRegistrationStatus}
             onRegistrationReRegistrationStatus={updateRegistrationReRegistrationStatus}
+            detailRouteEnabled={["ORGANIZER", "PENYELENGGARA"].includes(user?.role)}
             onRegistrationWithdrawal={async (id, withdrawn) => {
               await api(`/admin/registrations/${encodeURIComponent(id)}/withdrawal`, {
                 method: "PATCH",
@@ -1432,7 +1430,7 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
               await onRefresh();
               return result;
             }}
-            onLoadRegistrationPreview={loadRegistrationPreview}
+            onLoadRegistrationPreview={(id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`)}
           />
         </Suspense>}
         {organizerSection === "participant-config" && <Suspense fallback={<div className="dashboard-wait"><span className="loader-orbit" /><span>Memuat konfigurasi peserta...</span></div>}>
@@ -1455,10 +1453,10 @@ export function MemberDashboard({ user, data, events = [], eventForm, setEventFo
             onEventUpdate={onEventUpdate}
             busyId={busyId}
             onEventStatus={onEventStatus}
+            detailRouteEnabled={["ORGANIZER", "PENYELENGGARA"].includes(user?.role)}
             onLoadParticipants={loadParticipants}
             onRegistrationStatus={updateRegistrationStatus}
             onRegistrationReRegistrationStatus={updateRegistrationReRegistrationStatus}
-            onLoadRegistrationPreview={loadRegistrationPreview}
             onRegistrationTierChange={updateRegistrationTier}
           />
         </Suspense>}
@@ -2677,6 +2675,8 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
           key="admin-registrations"
           events={data.events}
           onLoadParticipants={loadEventParticipants}
+          detailRouteEnabled={user?.role === "ADMIN"}
+          onLoadRegistrationPreview={(id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`)}
           onRegistrationStatus={async (id, status, reason) => {
             await api(`/admin/registrations/${encodeURIComponent(id)}/status`, {
               method: "PATCH",
@@ -2703,7 +2703,6 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
             await onRefresh?.();
             return result;
           }}
-          onLoadRegistrationPreview={(id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`)}
         /> : section === "scoring-config" ? <ScoringConfigSection events={data.events} onReturnDashboard={() => setSection("overview")} /> : section === "participant-config" ? <ParticipantConfigurationSection events={data.events} /> : section === "attendance" ? <ParticipantAttendanceSection events={data.events} /> : section === "leaderboard" ? <ScoringModule key="scoring-leaderboard" events={data.events} mode="recap" initialTab="overall" syncQuery={syncAdminQuery} /> : section === "event-summary" ? <EventSummaryDashboard events={data.events} onLoadSummary={loadEventSummary} /> : section === "ranking-config" ? <ScoringConfigSection key="ranking-config" events={data.events} variant="ranking" onReturnDashboard={() => setSection("overview")} /> : section === "announcement" ? <ScoringModule key="announcement-config" events={data.events} mode="recap" initialTab="announcement" syncQuery={syncAdminQuery} /> : section === "voting-config" ? <>
           <PanelTitle kicker="PENGATURAN PLATFORM" title="Konfigurasi E-Voting" text="Pilih event dan tingkatan, lalu kelola nominasi peserta. Pengaturan harga hanya tersedia untuk Admin." />
           <VotingConfigCard events={data.events} onRequest={onRequest} canSetPrice={user?.role === "ADMIN"} />
@@ -2736,8 +2735,9 @@ export function DashboardPage({ user, summary, data, section, setSection, busyId
           onEventUpdate={onEventUpdate}
           busyId={busyId}
           onEventStatus={onEventStatus}
-          onLoadParticipants={loadEventParticipants}
+          detailRouteEnabled={user?.role === "ADMIN"}
           onLoadRegistrationPreview={(id) => api(`/admin/registrations/${encodeURIComponent(id)}/preview`)}
+          onLoadParticipants={loadEventParticipants}
           onRegistrationStatus={async (id, status, reason) => {
             await api(`/admin/registrations/${encodeURIComponent(id)}/status`, {
               method: "PATCH",

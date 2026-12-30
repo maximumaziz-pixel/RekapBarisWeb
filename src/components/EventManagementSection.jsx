@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronRight, CalendarDays, Download, Eye, FileText, ImagePlus, MapPin, Pencil, Plus, ShieldCheck, Trash2, Users, X, XCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronRight, CalendarDays, Eye, ImagePlus, MapPin, Pencil, Plus, ShieldCheck, Trash2, Users, X, XCircle } from "lucide-react";
 import { formatDateDdMmYyyy, formatEventCompetitionDates, isValidDateDdMmYyyy, mergeEventTierDetails } from "../utils/eventDates.js";
 import DateInput from "./DateInput.jsx";
 import EventRowCard from "./EventRowCard.jsx";
 import IconButton from "./IconButton.jsx";
 import ToggleSwitch from "./ToggleSwitch.jsx";
+import RegistrationDetailFallbackModal from "./RegistrationDetailFallbackModal.jsx";
+import { registrationDetailUrl } from "../utils/registration-detail-navigation.js";
 
 const MAX_EVENT_TIERS = 10;
 
@@ -41,16 +44,6 @@ function eventStatusLabel(event) {
       : "Belum terverifikasi";
 }
 
-function downloadFile(url, filename) {
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.rel = "noreferrer";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-}
-
 export default function EventManagementSection({
   events = [],
   eventForm,
@@ -62,12 +55,14 @@ export default function EventManagementSection({
   onLoadParticipants,
   onRegistrationStatus,
   onRegistrationReRegistrationStatus,
-  onLoadRegistrationPreview,
   onRegistrationTierChange,
+  onLoadRegistrationPreview,
+  detailRouteEnabled = false,
   registrationOnly = false,
   organizerMode = false,
   hideRegistrationReview = false
 }) {
+  const router = useRouter();
   const [view, setView] = useState(registrationOnly ? "registration-list" : "list");
   const [editEventId, setEditEventId] = useState("");
   const [verifyEventId, setVerifyEventId] = useState("");
@@ -76,9 +71,9 @@ export default function EventManagementSection({
   const [selectedTierId, setSelectedTierId] = useState("");
   const [rosterBusy, setRosterBusy] = useState(false);
   const [rosterError, setRosterError] = useState("");
-  const [preview, setPreview] = useState(null);
-  const [previewBusy, setPreviewBusy] = useState(false);
-  const [previewError, setPreviewError] = useState("");
+  const [fallbackPreview, setFallbackPreview] = useState(null);
+  const [fallbackPreviewBusy, setFallbackPreviewBusy] = useState(false);
+  const restoreRegistrationList = useRef(false);
   const [completionBusyId, setCompletionBusyId] = useState("");
   const [eventStatusBusyId, setEventStatusBusyId] = useState("");
   const [eventActionError, setEventActionError] = useState("");
@@ -95,6 +90,26 @@ export default function EventManagementSection({
       setRegistrations([]);
     }
   }, [events, verifyEventId]);
+
+  useEffect(() => {
+    if (!detailRouteEnabled || restoreRegistrationList.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const eventId = params.get("eventId");
+    const tierId = params.get("tierId");
+    if (!eventId || params.get("registrationView") !== "verify") return;
+    restoreRegistrationList.current = true;
+    setVerifyEventId(eventId);
+    setSelectedTierId(tierId === "all" ? "" : tierId || "");
+    setView("verify");
+    setRosterBusy(true);
+    setRosterError("");
+    onLoadParticipants(eventId).then((result) => {
+      setRegistrations(Array.isArray(result) ? result : result?.registrations || []);
+      setRegistrationTiers(Array.isArray(result?.tiers) ? result.tiers : []);
+    }).catch((error) => {
+      setRosterError(error instanceof Error ? error.message : "Data pendaftar tidak dapat dimuat.");
+    }).finally(() => setRosterBusy(false));
+  }, [detailRouteEnabled, events, onLoadParticipants]);
 
   const openCreate = () => {
     setRosterError("");
@@ -199,15 +214,23 @@ export default function EventManagementSection({
   };
 
   const openPreview = async (registrationId) => {
-    setPreview(null);
-    setPreviewError("");
-    setPreviewBusy(true);
+    if (detailRouteEnabled) {
+      router.push(registrationDetailUrl(registrationId, {
+        eventId: verifyEventId,
+        tierId: selectedTierId || "all",
+        registrationView: "verify"
+      }));
+      return;
+    }
+    setFallbackPreviewBusy(true);
+    setRosterError("");
     try {
-      setPreview(await onLoadRegistrationPreview(registrationId));
+      if (typeof onLoadRegistrationPreview !== "function") throw new Error("Detail pendaftaran tidak dapat dimuat.");
+      setFallbackPreview(await onLoadRegistrationPreview(registrationId));
     } catch (error) {
-      setPreviewError(error.message || "Data peserta tidak dapat dimuat.");
+      setRosterError(error instanceof Error ? error.message : "Data peserta tidak dapat dimuat.");
     } finally {
-      setPreviewBusy(false);
+      setFallbackPreviewBusy(false);
     }
   };
 
@@ -388,62 +411,6 @@ export default function EventManagementSection({
     );
   }
 
-  function RegistrationPreviewContent({ preview }) {
-    const { registration = {}, event = {}, participant = {}, rosterMembers = [], reRegistrationRequest } = preview;
-    const detailRows = [
-      ["Nama penanggung jawab", registration.participantName],
-      ["Nama pasukan", registration.teamName],
-      ["Tingkatan", registration.tierName],
-      ["Nomor tampil", registration.scoringNumber || "Belum ditentukan"],
-      ["Status verifikasi", registration.status],
-      ["Biaya pendaftaran", new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(registration.registrationFee || 0)],
-      ["Nama akun", participant.name],
-      ["Username", participant.username],
-      ["Email", participant.email],
-      ["Telepon", participant.phone],
-      ["Organisasi / sekolah", participant.institution],
-      ["Event akun", participant.eventName],
-      ["Tanggal mendaftar", registration.createdAt ? new Date(registration.createdAt).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" }) : "—"],
-      ["Event", event.name],
-      ["Kategori", event.category],
-      ["Penyelenggara", event.institution],
-      ["Jadwal", formatEventCompetitionDates(event)],
-      ["Lokasi", event.location]
-    ];
-    const openDocument = (url) => window.open(url, "_blank", "noopener,noreferrer");
-    const renderFiles = (snapshot, label) => <div className="event-registration-preview-files">
-      {snapshot.teamLogoUrl && <div><img src={snapshot.teamLogoUrl} alt={`Logo pasukan ${label}`} decoding="async" loading="lazy" /><span>Logo pasukan · {label}</span><div className="ui-card-actions"><IconButton icon={Eye} label={`Lihat logo pasukan ${label}`} variant="view" onClick={() => openDocument(snapshot.teamLogoUrl)} /><IconButton icon={Download} label={`Unduh logo pasukan ${label}`} variant="approve" onClick={() => downloadFile(snapshot.teamLogoUrl, `logo-pasukan-${label}.jpg`)} /></div></div>}
-      {snapshot.supportingDocumentUrl && <div><span className="event-registration-preview-document"><FileText size={17} />Dokumen pendukung · {label}</span><div className="ui-card-actions"><IconButton icon={Eye} label={`Lihat dokumen pendukung ${label}`} variant="view" onClick={() => openDocument(snapshot.supportingDocumentUrl)} /><IconButton icon={Download} label={`Unduh dokumen pendukung ${label}`} variant="approve" onClick={() => downloadFile(snapshot.supportingDocumentUrl, `dokumen-pendukung-${label}`)} /></div></div>}
-    </div>;
-    const renderMembers = (members, label) => <section className="event-registration-preview-roster">
-      <h3>{label} <small>{members.length} personil</small></h3>
-      {members.length ? <div className="event-registration-preview-member-list">{members.map((member, index) => <article key={member.id || `${label}-${index}`}>
-        <span>{index + 1}</span>
-        {member.photoUrl ? <img src={member.photoUrl} alt={`Foto ${member.name}`} decoding="async" loading="lazy" /> : <Users size={20} />}
-        <span><strong>{member.name}</strong><small>NISN {member.nisn || "—"} · {member.position || "PASUKAN"} · {member.gender || "Jenis kelamin belum diisi"}</small></span>
-        {member.photoUrl && <div className="ui-card-actions"><IconButton icon={Eye} label={`Lihat foto ${member.name}`} variant="view" onClick={() => openDocument(member.photoUrl)} /><IconButton icon={Download} label={`Unduh foto ${member.name}`} variant="approve" onClick={() => downloadFile(member.photoUrl, `foto-${member.name || index + 1}.jpg`)} /></div>}
-      </article>)}</div> : <p>Belum ada data personil.</p>}
-    </section>;
-
-    return <div className="event-registration-preview-content">
-      <p className="event-registration-preview-event">{event.name} · {event.category || "Kategori belum ditentukan"} · {event.institution || "Penyelenggara belum ditentukan"}</p>
-      <dl>{detailRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "—"}</dd></div>)}</dl>
-      <div className="event-registration-preview-documents">
-        <h3>Berkas verifikasi</h3>
-        {registration.paymentProofUrl && <div><span className="event-registration-preview-document"><FileText size={17} />Bukti pembayaran pendaftaran</span><div className="ui-card-actions"><IconButton icon={Eye} label="Lihat bukti pembayaran" variant="view" onClick={() => openDocument(registration.paymentProofUrl)} /><IconButton icon={Download} label="Unduh bukti pembayaran" variant="approve" onClick={() => downloadFile(registration.paymentProofUrl, "bukti-pembayaran-pendaftaran")} /></div></div>}
-        {renderFiles({ teamLogoUrl: registration.teamLogoUrl, supportingDocumentUrl: registration.supportingDocumentUrl }, "terverifikasi")}
-        {!registration.paymentProofUrl && !registration.teamLogoUrl && !registration.supportingDocumentUrl && <p>Tidak ada dokumen pendaftaran yang tersimpan.</p>}
-      </div>
-      {renderMembers(rosterMembers, "Data personil saat ini")}
-      {reRegistrationRequest && <section className="event-registration-preview-reregistration">
-        <div><h3>Pengajuan daftar ulang</h3><span className={`state-badge state-${String(reRegistrationRequest.status).toLowerCase()}`}>{reRegistrationRequest.status}</span></div>
-        {reRegistrationRequest.updatedAt && <p>Terakhir diperbarui {new Date(reRegistrationRequest.updatedAt).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })}</p>}
-        {renderFiles({ teamLogoUrl: reRegistrationRequest.teamLogoUrl, supportingDocumentUrl: reRegistrationRequest.supportingDocumentUrl }, "pengajuan")}
-        {renderMembers(reRegistrationRequest.rosterMembers || [], "Data personil yang diajukan")}
-      </section>}
-    </div>;
-  }
-
   if (view === "registration-tier-list") {
     const tiers = registrationTiers.length
       ? registrationTiers.filter((tier) => tier.system !== "GRAND_FINAL")
@@ -517,14 +484,14 @@ export default function EventManagementSection({
                 <small>Biaya pendaftaran: {new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(registration.registrationFee || 0)}</small>
                 {registration.user?.email && <small>{registration.user.email}</small>}
                 {registration.user?.phone && <small>{registration.user.phone}</small>}
-                {registration.hasPaymentProof && <div className="ui-card-actions"><IconButton icon={Eye} label={`Lihat bukti pembayaran ${registration.teamName || registration.participantName}`} variant="view" onClick={() => window.open(`/api/registrations/${encodeURIComponent(registration.id)}/payment-proof`, "_blank", "noopener,noreferrer")} /></div>}
+                {registration.hasPaymentProof && <div className="ui-card-actions"><IconButton icon={Eye} label={`Lihat detail dan bukti pendaftaran ${registration.teamName || registration.participantName}`} variant="view" disabled={fallbackPreviewBusy} onClick={() => void openPreview(registration.id)} /></div>}
               </div>
               <div className="event-registration-status-stack">
                 <span className={`state-badge state-${registration.status.toLowerCase()}`}>{registration.status === "APPROVED" ? "TERVERIFIKASI" : registration.status === "REJECTED" ? "DITOLAK" : "MENUNGGU VERIFIKASI"}</span>
                 <span className={`state-badge state-${String(registration.reRegistrationStatus || "NOT_SUBMITTED").toLowerCase()}`}>DAFTAR ULANG · {registration.reRegistrationStatus === "PENDING" ? "MENUNGGU" : registration.reRegistrationStatus === "APPROVED" ? "SUDAH DAFTAR ULANG" : registration.reRegistrationStatus === "REJECTED" ? "DITOLAK" : "BELUM DAFTAR ULANG"}</span>
               </div>
               {(registrationOnly || registration.status === "PENDING" || registration.reRegistrationStatus === "PENDING") && <div className="ui-card-actions">
-                {registrationOnly && <IconButton icon={Eye} label={`Lihat detail ${registration.teamName || registration.participantName}`} variant="view" disabled={previewBusy} onClick={() => openPreview(registration.id)} />}
+                {registrationOnly && <IconButton icon={Eye} label={`Lihat detail ${registration.teamName || registration.participantName}`} variant="view" disabled={fallbackPreviewBusy} onClick={() => void openPreview(registration.id)} />}
                 {registration.status === "PENDING" && <>
                   <IconButton icon={Check} label={`Verifikasi ${registration.teamName || registration.participantName}`} variant="approve" onClick={() => reviewRegistration(registration.id, "APPROVED")} />
                   <IconButton icon={X} label={`Tolak pendaftaran ${registration.teamName || registration.participantName}`} variant="danger" onClick={() => reviewRegistration(registration.id, "REJECTED")} />
@@ -538,19 +505,8 @@ export default function EventManagementSection({
             </article>)}
           </div>}
           {!rosterBusy && !visibleRegistrations.length && !rosterError && <p className="empty-inline">Belum ada pendaftar pada tingkatan ini.</p>}
-        </div>}
-        {(previewBusy || previewError || preview) && <div className="event-registration-preview-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !previewBusy) {
-            setPreview(null);
-            setPreviewError("");
-          }
-        }}>
-          <section className="event-registration-preview-modal hud-card" role="dialog" aria-modal="true" aria-labelledby="registration-preview-title">
-            <header><div><span className="eyebrow">DATA PENDAFTAR</span><h2 id="registration-preview-title">{preview?.registration?.teamName || preview?.registration?.participantName || "Pratinjau peserta"}</h2></div><IconButton icon={X} label="Tutup pratinjau" variant="neutral" onClick={() => { setPreview(null); setPreviewError(""); }} /></header>
-            {previewBusy ? <div className="event-roster-loading"><span className="loader-orbit" />Memuat data peserta...</div>
-              : previewError ? <p className="form-alert form-alert-error" role="alert">{previewError}</p>
-                : preview && <RegistrationPreviewContent preview={preview} />}
-          </section>
+          {!detailRouteEnabled && fallbackPreviewBusy && <div className="fixed inset-0 z-[3000] grid place-items-center bg-slate-950/70 p-4" role="status"><div className="rounded-xl bg-white p-6 dark:bg-zinc-900">Memuat detail pendaftaran...</div></div>}
+          {!detailRouteEnabled && fallbackPreview && <RegistrationDetailFallbackModal preview={fallbackPreview} onClose={() => setFallbackPreview(null)} />}
         </div>}
       </section>
     );

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft, ArrowRight, Building2, CalendarDays, Check, CheckCircle2, ChevronRight,
-  Clock3, Download, Eye, FileText, Image, MapPin, RefreshCw, Search, ShieldCheck,
+  Clock3, Download, Eye, MapPin, RefreshCw, Search, ShieldCheck,
   Trash2, Users, X
 } from "lucide-react";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
@@ -9,6 +10,8 @@ import ActionButton from "./ActionButton.jsx";
 import EventRowCard from "./EventRowCard.jsx";
 import IconButton from "./IconButton.jsx";
 import ParticipantAvatar from "./ParticipantAvatar.jsx";
+import RegistrationDetailFallbackModal from "./RegistrationDetailFallbackModal.jsx";
+import { registrationDetailUrl } from "../utils/registration-detail-navigation.js";
 
 const dateLabel = (value) => value
   ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value))
@@ -52,28 +55,16 @@ function eventTiers(event, registrations) {
   return derived.length ? derived : [{ id: "default", name: "Tingkat 1", system: "REGULAR" }];
 }
 
-function FileCard({ label, url, onPreview, downloadName, mimeType, fileName }) {
-  if (!url) return null;
-  const filename = fileName || decodeURIComponent(url.split("/").pop() || downloadName || label);
-  const fileType = mimeType?.split("/")[1] || filename.split(".").pop()?.toLowerCase();
-  return <article className="registration-file-card">
-    <span className="registration-file-icon">{/\.(png|jpe?g|webp)$/i.test(filename) ? <Image size={18} /> : <FileText size={18} />}</span>
-    <div><strong>{label}</strong><small>{filename}</small></div>
-    <div className="registration-file-actions ui-card-actions">
-      <IconButton icon={Eye} label={`Pratinjau ${label}`} variant="view" onClick={() => onPreview({ label, url, filename, fileType })} />
-      <IconButton icon={Download} label={`Unduh ${label}`} variant="approve" onClick={() => downloadFile(url, downloadName || filename)} />
-    </div>
-  </article>;
-}
-
 export default function RegistrationManagement({
   events = [],
   onLoadParticipants,
   onRegistrationStatus,
   onRegistrationReRegistrationStatus,
   onRegistrationDelete,
-  onLoadRegistrationPreview
+  onLoadRegistrationPreview,
+  detailRouteEnabled = false
 }) {
+  const router = useRouter();
   const [step, setStep] = useState(1);
   const [selectedEventId, setSelectedEventId] = useState("");
   const [selectedTierId, setSelectedTierId] = useState("");
@@ -88,15 +79,52 @@ export default function RegistrationManagement({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [preview, setPreview] = useState(null);
-  const [previewDisplayNumber, setPreviewDisplayNumber] = useState(null);
-  const [previewFile, setPreviewFile] = useState(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [rejectionTarget, setRejectionTarget] = useState(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [rejectionError, setRejectionError] = useState("");
+  const restoreStarted = useRef(false);
+  const restoredFilterSignature = useRef(null);
 
   const selectedEvent = events.find((event) => event.id === selectedEventId);
   const selectedTier = tiers.find((tier) => tier.id === selectedTierId);
+
+  useEffect(() => {
+    if (restoreStarted.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const eventId = params.get("eventId");
+    if (!eventId || params.get("registrationView") !== "table") return;
+    restoreStarted.current = true;
+    setStep(3);
+    setSelectedEventId(eventId);
+    setQuery(params.get("query") || "");
+    setVerificationFilter(params.get("verificationFilter") || "ALL");
+    setUploadFilter(params.get("uploadFilter") || "ALL");
+    setReregistrationFilter(params.get("reregistrationFilter") || "ALL");
+    setBusy(true);
+    setError("");
+    onLoadParticipants(eventId).then((result) => {
+      const nextRegistrations = Array.isArray(result) ? result : result?.registrations || [];
+      const event = events.find((item) => item.id === eventId);
+      const nextTiers = Array.isArray(result?.tiers) && result.tiers.length
+        ? result.tiers.filter((tier) => tier.system !== "GRAND_FINAL")
+        : eventTiers(event, nextRegistrations);
+      setRegistrations(nextRegistrations);
+      setTiers(nextTiers);
+      const restoredTierId = params.get("tierId") || nextTiers[0]?.id || "";
+      setSelectedTierId(restoredTierId);
+      setPage(Math.max(1, Number.parseInt(params.get("page") || "1", 10) || 1));
+      restoredFilterSignature.current = JSON.stringify([
+        params.get("query") || "",
+        params.get("verificationFilter") || "ALL",
+        params.get("uploadFilter") || "ALL",
+        params.get("reregistrationFilter") || "ALL",
+        restoredTierId
+      ]);
+    }).catch((requestError) => {
+      setError(requestError instanceof Error ? requestError.message : "Data pendaftar tidak dapat dimuat.");
+    }).finally(() => setBusy(false));
+  }, [events, onLoadParticipants]);
 
   const loadEvent = async (eventId) => {
     const result = await onLoadParticipants(eventId);
@@ -173,6 +201,14 @@ export default function RegistrationManagement({
   const lastVisible = Math.min(page * PAGE_SIZE, visibleRegistrations.length);
 
   useEffect(() => {
+    const currentSignature = JSON.stringify([query, verificationFilter, uploadFilter, reregistrationFilter, selectedTierId]);
+    if (restoredFilterSignature.current) {
+      if (restoredFilterSignature.current === currentSignature) {
+        restoredFilterSignature.current = null;
+        return;
+      }
+      restoredFilterSignature.current = null;
+    }
     setPage(1);
   }, [query, verificationFilter, uploadFilter, reregistrationFilter, selectedTierId]);
 
@@ -181,12 +217,23 @@ export default function RegistrationManagement({
   }, [page, totalPages]);
 
   const openPreview = async (registration) => {
-    setPreview(null);
-    setPreviewDisplayNumber(configuredScoringNumber(registration.scoringNumber));
-    setPreviewFile(null);
+    if (detailRouteEnabled) {
+      router.push(registrationDetailUrl(registration.id, {
+        eventId: selectedEventId,
+        tierId: selectedTierId,
+        registrationView: "table",
+        page,
+        query,
+        verificationFilter,
+        uploadFilter,
+        reregistrationFilter
+      }));
+      return;
+    }
     setPreviewBusy(true);
     setError("");
     try {
+      if (typeof onLoadRegistrationPreview !== "function") throw new Error("Detail pendaftaran tidak dapat dimuat.");
       setPreview(await onLoadRegistrationPreview(registration.id));
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Detail pendaftaran tidak dapat dimuat.");
@@ -208,9 +255,7 @@ export default function RegistrationManagement({
     try {
       await onRegistrationStatus(registrationId, status, reason);
       await refreshRegistrations();
-      if (preview?.registration?.id === registrationId) {
-        setPreview(await onLoadRegistrationPreview(registrationId));
-      }
+      if (preview?.registration?.id === registrationId && onLoadRegistrationPreview) setPreview(await onLoadRegistrationPreview(registrationId));
       return true;
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Status verifikasi tidak dapat diperbarui.");
@@ -227,9 +272,7 @@ export default function RegistrationManagement({
     try {
       await onRegistrationReRegistrationStatus(registrationId, status, reason);
       await refreshRegistrations();
-      if (preview?.registration?.id === registrationId) {
-        setPreview(await onLoadRegistrationPreview(registrationId));
-      }
+      if (preview?.registration?.id === registrationId && onLoadRegistrationPreview) setPreview(await onLoadRegistrationPreview(registrationId));
       return true;
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Status daftar ulang tidak dapat diperbarui.");
@@ -296,12 +339,6 @@ export default function RegistrationManagement({
     URL.revokeObjectURL(url);
   };
 
-  const closeDetail = () => {
-    setPreview(null);
-    setPreviewDisplayNumber(null);
-    setPreviewFile(null);
-  };
-
   const progress = <nav className="registration-stepper" aria-label="Langkah pendaftaran">
     {["Pilih Event", "Pilih Tingkatan", "Daftar Peserta"].map((label, index) => {
       const current = index + 1;
@@ -337,6 +374,15 @@ export default function RegistrationManagement({
         })}</div>
         : !busy && <div className="registration-empty"><CalendarDays size={24} /><p>Belum ada event yang dapat dikelola.</p></div>}
     </>}
+
+    {!detailRouteEnabled && previewBusy && <div className="registration-modal-backdrop" role="status"><section className="registration-detail-modal">Memuat detail pendaftaran...</section></div>}
+    {!detailRouteEnabled && preview && <RegistrationDetailFallbackModal
+      preview={preview}
+      busy={busy}
+      onClose={() => setPreview(null)}
+      onApprove={() => void approveReregistration(preview.registration.id)}
+      onReject={() => rejectReregistration(preview.registration.id)}
+    />}
 
     {step === 2 && <>
       <header className="registration-heading"><h2>Langkah 2: Pilih Tingkatan Lomba</h2><p>Pilih kategori peserta.</p></header>
@@ -405,7 +451,7 @@ export default function RegistrationManagement({
               {registration.status !== "APPROVED" && <IconButton className="registration-card-icon-action" icon={Check} label={`Verifikasi ${registration.teamName || registration.participantName}`} variant="approve" disabled={busy} onClick={() => updateRegistration(registration.id, "APPROVED")} />}
               {registration.status === "PENDING" && <IconButton className="registration-card-icon-action" icon={X} label={`Tolak pendaftaran ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => requestRejection("REGISTRATION", registration.id)} />}
               {registration.status === "APPROVED" && <IconButton className="registration-card-icon-action" icon={reregApproved ? CheckCircle2 : Check} label={reregApproved ? `Daftar ulang disetujui ${registration.teamName || registration.participantName}` : `Setujui daftar ulang ${registration.teamName || registration.participantName}`} variant="approve" active={reregApproved} disabled={busy || reregApproved} onClick={() => approveReregistration(registration.id)} />}
-              <IconButton className="registration-card-icon-action" icon={Eye} label={`Lihat detail ${registration.teamName || registration.participantName}`} variant="view" disabled={previewBusy} onClick={() => openPreview(registration)} />
+              <IconButton className="registration-card-icon-action" icon={Eye} label={`Lihat detail ${registration.teamName || registration.participantName}`} variant="view" disabled={busy || previewBusy} onClick={() => void openPreview(registration)} />
               {onRegistrationDelete && <IconButton className="registration-card-icon-action" icon={Trash2} label={`Hapus pendaftaran ${school} — ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => deleteRegistration(registration)} />}
               {registration.reRegistrationStatus === "PENDING" && <IconButton className="registration-card-icon-action" icon={X} label={`Tolak daftar ulang ${registration.teamName || registration.participantName}`} variant="danger" disabled={busy} onClick={() => rejectReregistration(registration.id)} />}
             </div>
@@ -423,18 +469,6 @@ export default function RegistrationManagement({
         : !busy && <div className="registration-empty"><Users size={24} /><p>{tierRegistrations.length ? "Tidak ada pendaftar yang sesuai dengan filter." : "Belum ada peserta pada tingkatan ini."}</p></div>}
     </>}
 
-    {previewBusy && <div className="registration-modal-backdrop"><section className="registration-detail-modal" role="status"><span className="loader-orbit" />Memuat detail pendaftaran...</section></div>}
-    {preview && <RegistrationDetailModal
-      preview={preview}
-      tierName={selectedTier?.name}
-      displayNumber={previewDisplayNumber}
-      previewFile={previewFile}
-      setPreviewFile={setPreviewFile}
-      onClose={closeDetail}
-      onApproveReregistration={approveReregistration}
-      onRejectReregistration={rejectReregistration}
-      busy={busy}
-    />}
     {rejectionTarget && <div className="registration-modal-backdrop z-[90]">
       <form
         className="registration-detail-modal !h-auto !max-h-[min(90dvh,560px)] !w-[calc(100%-24px)] !max-w-[520px] !overflow-y-auto !p-4 sm:!p-6"
@@ -478,107 +512,4 @@ export default function RegistrationManagement({
       </form>
     </div>}
   </section>;
-}
-
-function RegistrationDetailModal({ preview, tierName, displayNumber, previewFile, setPreviewFile, onClose, onApproveReregistration, onRejectReregistration, busy }) {
-  const { registration = {}, event = {}, participant = {}, rosterMembers = [], reRegistrationRequest } = preview;
-  const contactMembers = rosterMembers.filter((member) => ["PELATIH", "MANAJER", "OFFICIAL"].includes(member.position));
-  const supportingPeople = contactMembers.length
-    ? contactMembers.map((member) => member.name).join(", ")
-    : participant.name || registration.participantName || "—";
-  const allPhotos = rosterMembers.filter((member) => member.photoUrl);
-  const previewFileType = previewFile?.fileType || previewFile?.filename?.split(".").pop()?.toLowerCase();
-  const reregApproved = Boolean(registration.reregisteredAt) || reRegistrationRequest?.status === "APPROVED";
-  const displayedReregistrationStatus = reregApproved ? "APPROVED" : reRegistrationRequest?.status || null;
-  return <div className="registration-modal-backdrop" role="presentation" onMouseDown={(event) => {
-    if (event.target === event.currentTarget) onClose();
-  }}>
-    <section className="registration-detail-modal" role="dialog" aria-modal="true" aria-labelledby="registration-modal-title">
-      <header className="registration-modal-header">
-        <div><h2 id="registration-modal-title">Detail Lengkap Pendaftaran Tim - {participant.institution || registration.teamName || registration.participantName} (No. Tampil {displayNumber === null ? "—" : String(displayNumber).padStart(2, "0")})</h2><p>Tingkatan: {tierName || registration.tierName || "—"} <span>•</span> {event.name}</p></div>
-        <button className="modal-close-button" type="button" aria-label="Tutup detail" onClick={onClose}><X size={20} /></button>
-      </header>
-      <div className="registration-modal-scroll">
-        <section className="registration-detail-block">
-          <h3>Data Pendaftaran Tim</h3>
-          <dl className="registration-team-details">
-            <div><dt>Nama Tim</dt><dd>{registration.teamName || registration.participantName || "—"}</dd></div>
-            <div><dt>Sekolah</dt><dd>{participant.institution || "—"}</dd></div>
-            <div><dt>Kategori</dt><dd>{tierName || registration.tierName || "—"}</dd></div>
-            <div><dt>Tanggal Perlombaan</dt><dd>{registration.competitionDate || "—"}</dd></div>
-            <div><dt>Pelatih/Official</dt><dd>{registration.coachName || supportingPeople}{registration.contactWhatsApp ? ` (${registration.contactWhatsApp})` : participant.phone ? ` (${participant.phone})` : ""}</dd></div>
-            <div><dt>Status</dt><dd className={registration.status === "APPROVED" ? "is-approved" : registration.status === "REJECTED" ? "is-rejected" : "is-pending"}>{registrationStatusText(registration.status)}</dd></div>
-            <div><dt>Status Upload Berkas</dt><dd>{uploadStatusText(displayedReregistrationStatus)}</dd></div>
-            {registration.status === "REJECTED" && registration.registrationRejectionReason && <div className="col-span-full rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800 dark:border-rose-400/20 dark:bg-rose-400/10 dark:text-rose-200"><dt className="font-semibold">Alasan Penolakan Pendaftaran</dt><dd className="mt-1 whitespace-pre-wrap">{registration.registrationRejectionReason}</dd></div>}
-            <div><dt>Nama penanggung jawab</dt><dd>{registration.participantName || "—"}</dd></div>
-            <div><dt>Email / WhatsApp</dt><dd>{participant.email || "—"}{participant.phone ? ` / ${participant.phone}` : ""}</dd></div>
-            <div><dt>Nomor Tampil</dt><dd>{registration.scoringNumber || "Belum ditentukan"}</dd></div>
-            <div><dt>Tanggal mendaftar</dt><dd>{registration.createdAt ? new Date(registration.createdAt).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" }) : "—"}</dd></div>
-          </dl>
-        </section>
-
-        <section className="registration-detail-block">
-          <h3>Data Peserta &amp; Anggota ({rosterMembers.length} Anggota)</h3>
-          {rosterMembers.length
-            ? <div className="registration-roster-table-wrap rounded-none border border-slate-200/80 dark:border-white/10"><table className="registration-roster-table min-w-[580px]"><thead><tr><th className="score-sticky-number">No</th><th className="score-sticky-name">Nama Lengkap</th><th>NISN</th><th>Peran</th><th>Foto</th><th>Berkas</th></tr></thead>
-              <tbody>{rosterMembers.map((member, index) => <tr key={member.id || index}><td className="score-sticky-number">{index + 1}</td><td className="score-sticky-name">{member.name}</td><td>{member.nisn || "—"}</td><td>{member.position || "PASUKAN"}</td>
-                <td>{member.photoUrl ? <IconButton icon={Eye} label={`Pratinjau foto ${member.name}`} variant="view" onClick={() => setPreviewFile({ label: `Foto ${member.name}`, url: member.photoUrl, filename: `foto-${member.name}.jpg` })} /> : "—"}</td>
-                <td>{member.photoUrl && <IconButton icon={Download} label={`Unduh foto ${member.name}`} variant="approve" onClick={() => downloadFile(member.photoUrl, `foto-${member.name}.jpg`)} />}</td></tr>)}</tbody>
-              </table></div>
-            : <p className="registration-no-data">Belum ada data anggota yang diunggah.</p>}
-        </section>
-
-        <section className="registration-detail-block">
-          <h3>Berkas Daftar Ulang &amp; Dokumen Pendukung</h3>
-          <div className="registration-file-grid">
-            {registration.paymentProofUrl && <FileCard label="Bukti Transfer / Pembayaran" url={registration.paymentProofUrl} onPreview={setPreviewFile} downloadName={registration.paymentProofFileName || "bukti-pembayaran-pendaftaran"} mimeType={registration.paymentProofMimeType} fileName={registration.paymentProofFileName} />}
-            {registration.supportingDocumentUrl && <FileCard label="Dokumen Persyaratan Pendaftaran" url={registration.supportingDocumentUrl} onPreview={setPreviewFile} />}
-            {reRegistrationRequest?.supportingDocumentUrl && <FileCard label="Dokumen Pendukung Daftar Ulang" url={reRegistrationRequest.supportingDocumentUrl} onPreview={setPreviewFile} />}
-            {!registration.paymentProofUrl && !registration.supportingDocumentUrl && !reRegistrationRequest?.supportingDocumentUrl && <p className="registration-no-data">Tidak ada dokumen pendukung yang diunggah.</p>}
-          </div>
-        </section>
-
-        <section className="registration-detail-block">
-          <h3>Foto Tim &amp; Dokumentasi</h3>
-          <div className="registration-file-grid">
-            {registration.teamLogoUrl && <FileCard label="Logo / Foto Tim" url={registration.teamLogoUrl} onPreview={setPreviewFile} />}
-            {reRegistrationRequest?.teamLogoUrl && <FileCard label="Logo Tim Daftar Ulang" url={reRegistrationRequest.teamLogoUrl} onPreview={setPreviewFile} />}
-            {allPhotos.length > 0 && <p className="registration-photo-count">{allPhotos.length} foto anggota tersedia pada tabel data peserta di atas.</p>}
-            {!registration.teamLogoUrl && !reRegistrationRequest?.teamLogoUrl && !allPhotos.length && <p className="registration-no-data">Belum ada foto tim atau dokumentasi yang diunggah.</p>}
-          </div>
-        </section>
-
-        {reRegistrationRequest && <section className="registration-detail-block">
-          <div className="registration-rereg-title"><h3>{reRegistrationRequest.rejectionType === "REGISTRATION" ? "Dokumen Pendaftaran yang Ditinjau" : "Data Daftar Ulang yang Diajukan"}</h3><span className={`registration-status-badge ${reRegistrationRequest.status === "APPROVED" ? "is-approved" : reRegistrationRequest.status === "REJECTED" ? "is-rejected" : "is-pending"}`}>{uploadStatusText(reRegistrationRequest.status)}</span></div>
-          {reRegistrationRequest.status === "REJECTED" && reRegistrationRequest.rejectionReason && <div className="my-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm leading-relaxed text-rose-800 dark:border-rose-400/20 dark:bg-rose-400/10 dark:text-rose-200"><strong>Alasan Penolakan</strong><p className="mt-1 whitespace-pre-wrap">{reRegistrationRequest.rejectionReason}</p></div>}
-          {reRegistrationRequest.updatedAt && <p className="registration-update-date">Terakhir diperbarui {new Date(reRegistrationRequest.updatedAt).toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" })}</p>}
-          {reRegistrationRequest.rosterMembers?.length
-            ? <div className="registration-rereg-roster">{reRegistrationRequest.rosterMembers.map((member, index) => <article key={member.id || index}>
-              <div><strong>{member.name}</strong><small>{member.nisn || "—"} · {member.position || "PASUKAN"} · {member.gender || "—"}</small></div>
-              {member.photoUrl && <div className="ui-card-actions">
-                <IconButton icon={Eye} label={`Pratinjau foto ${member.name}`} variant="view" onClick={() => setPreviewFile({ label: `Foto ${member.name}`, url: member.photoUrl, filename: `foto-${member.name}.jpg` })} />
-                <IconButton icon={Download} label={`Unduh foto ${member.name}`} variant="approve" onClick={() => downloadFile(member.photoUrl, `foto-${member.name}.jpg`)} />
-              </div>}
-            </article>)}</div>
-            : <p className="registration-no-data">Data personil daftar ulang tidak tersedia.</p>}
-        </section>}
-      </div>
-      <footer className="registration-modal-footer"><span>Status Upload Berkas: <strong>{uploadStatusText(displayedReregistrationStatus)}</strong></span>
-        <button type="button" className="registration-secondary-button" onClick={onClose}>Tutup</button>
-        {!reregApproved && <button type="button" className="registration-approve-button" disabled={busy} onClick={() => onApproveReregistration(registration.id)}><CheckCircle2 size={16} />Approve Daftar Ulang Sekarang</button>}
-        {reRegistrationRequest?.status === "PENDING" && <button type="button" className="registration-secondary-button !text-rose-700 dark:!text-rose-300" disabled={busy} onClick={() => onRejectReregistration(registration.id)}><X size={16} />Tolak Daftar Ulang</button>}
-      </footer>
-      {previewFile && <div className="registration-file-preview-backdrop" role="presentation" onMouseDown={(event) => {
-        if (event.target === event.currentTarget) setPreviewFile(null);
-      }}><section className="registration-file-preview" role="dialog" aria-modal="true" aria-label={`Preview ${previewFile.label}`}>
-        <header><strong>{previewFile.label}</strong><button className="modal-close-button" type="button" aria-label="Tutup preview" onClick={() => setPreviewFile(null)}><X size={18} /></button></header>
-        {["jpg", "jpeg", "png", "webp"].includes(previewFileType)
-          ? <img src={previewFile.url} alt={previewFile.label} decoding="async" loading="lazy" />
-          : previewFileType === "pdf"
-            ? <iframe title={previewFile.label} src={previewFile.url} />
-            : <div className="registration-no-data">Preview tidak tersedia untuk tipe berkas ini.</div>}
-        <a href={previewFile.url} download={previewFile.filename}><Download size={15} />Unduh berkas</a>
-      </section></div>}
-    </section>
-  </div>;
 }
