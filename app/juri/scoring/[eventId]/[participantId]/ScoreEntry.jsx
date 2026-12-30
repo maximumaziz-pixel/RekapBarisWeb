@@ -9,6 +9,7 @@ import {
   ShieldCheck, Square, X,
 } from 'lucide-react';
 import ActionButton from '../../../../../src/components/ActionButton.jsx';
+import ClientPortal from '../../../../../src/components/ClientPortal.jsx';
 import LoadingScreen from '../../../../../src/components/LoadingScreen.jsx';
 import JuriScoreTable from '../../../../../src/components/JuriScoreTable.jsx';
 import {
@@ -636,7 +637,7 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
       </div>
     </form>
 
-    {reasonFieldId && activeReasonField && <div className="juri-modal-backdrop juri-reason-backdrop" onMouseDown={(event) => {
+    {reasonFieldId && activeReasonField && <ClientPortal><div className="juri-modal-backdrop juri-reason-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !saving) setReasonFieldId('');
     }}>
       <section className="juri-modal juri-reason-modal" role="dialog" aria-modal="true" aria-labelledby="juri-zero-reason-title">
@@ -651,9 +652,9 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
           setError('');
         }}>{reason}</ActionButton>)}</div>
       </section>
-    </div>}
+    </div></ClientPortal>}
 
-    {confirmOpen && <div className="juri-modal-backdrop juri-confirm-backdrop" onMouseDown={(event) => {
+    {confirmOpen && <ClientPortal><div className="juri-modal-backdrop juri-confirm-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !saving) setConfirmOpen(false);
     }}>
       <section className="juri-modal juri-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="juri-confirm-title">
@@ -674,8 +675,8 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
           </ActionButton>
         </div>
       </section>
-    </div>}
-    {successOpen && <div className="juri-score-saved-backdrop">
+    </div></ClientPortal>}
+    {successOpen && <ClientPortal><div className="juri-score-saved-backdrop">
       <section className="juri-score-saved-modal" role="dialog" aria-modal="true" aria-labelledby="juri-score-saved-title">
         <span className="juri-score-saved-icon"><CheckCircle2 size={32} aria-hidden="true" /></span>
         <h2 id="juri-score-saved-title">Penilaian Tersimpan</h2>
@@ -691,6 +692,6 @@ export default function ScoreEntry({ eventId, participantId, tierId }) {
           Kembali Sekarang
         </ActionButton>
       </section>
-    </div>}
+    </div></ClientPortal>}
   </section>;
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { io } from "socket.io-client";
-import { Check, Eye, Pencil, X } from "lucide-react";
+import { Check, Eye, LoaderCircle, Pencil, X } from "lucide-react";
 import IconButton from "./IconButton.jsx";
 
 const formatPrice = (amount) => new Intl.NumberFormat("id-ID", {
@@ -280,16 +280,16 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
         <button className="modal-close-button" type="button" aria-label="Tutup detail transaksi" onClick={() => setSelectedPayment(null)}><X size={24} /></button>
         <h3>{selectedPayment.paymentType === "VOTE" ? "Detail E-Voting" : "Detail E-Ticketing"}</h3>
         {selectedPayment.hasProof ? <>
-          <img
-            className="manual-verification-proof-image"
+          {proofLoadState !== "error" && <img
+            className={`manual-verification-proof-image${proofLoadState === "loading" ? " is-loading" : ""}`}
             src={`${selectedPayment.proofUrl}${selectedPayment.proofUrl.includes("?") ? "&" : "?"}previewRetry=${proofRetry}`}
             alt={`Bukti transfer ${selectedPayment.buyerName}`}
             loading="eager"
             decoding="async"
             onLoad={() => setProofLoadState("loaded")}
             onError={() => setProofLoadState("error")}
-          />
-          {proofLoadState === "loading" && <p className="manual-proof-loading" role="status">Memuat bukti transfer...</p>}
+          />}
+          {proofLoadState === "loading" && <p className="manual-proof-loading" role="status"><LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> Memuat bukti transfer...</p>}
           {proofLoadState === "error" && <div className="manual-proof-unavailable" role="alert">
             <p>Bukti transfer gagal dimuat. Periksa koneksi atau coba lagi.</p>
             <button type="button" onClick={() => {

@@ -452,7 +452,7 @@ body .font-mono-label,
   position: fixed;
   top: 14px;
   right: 16px;
-  z-index: 1000;
+  z-index: 60;
   display: inline-flex;
   min-width: 42px;
   min-height: 42px;
@@ -507,7 +507,7 @@ body .font-mono-label,
   position: fixed;
   top: 14px;
   right: 16px;
-  z-index: 1000;
+  z-index: 60;
   width: 38px;
   min-width: 38px;
   height: 38px;
@@ -6955,40 +6955,58 @@ html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scor
   .participant-portal-shell .portal-shell-sidebar,
   .participant-portal-shell.is-collapsed .portal-shell-sidebar {
     display: flex;
-    width: 76px;
-    padding-inline: 8px;
+    width: 220px;
+    padding-inline: 10px;
   }
+  .participant-portal-shell.is-collapsed .portal-shell-sidebar { width: 80px; }
   .participant-portal-shell .portal-shell-sidebar-heading {
-    justify-content: center;
-    gap: 0;
+    justify-content: space-between;
+    gap: 4px;
     padding-inline: 0;
   }
-  .participant-portal-shell .portal-shell-brand {
-    justify-content: center;
-  }
   .participant-portal-shell .portal-shell-brand-mark {
-    width: 32px;
-    height: 32px;
-    flex-basis: 32px;
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
   }
   .participant-portal-shell .portal-shell-brand-copy,
   .participant-portal-shell .portal-shell-collapse,
   .participant-portal-shell .portal-shell-account > span:last-child,
   .participant-portal-shell .portal-shell-link > span {
-    display: none;
+    display: revert;
+  }
+  .participant-portal-shell .portal-shell-brand-copy,
+  .participant-portal-shell .portal-shell-account > span:last-child {
+    display: grid;
   }
   .participant-portal-shell .portal-shell-account,
   .participant-portal-shell .portal-shell-link {
-    justify-content: center;
+    justify-content: flex-start;
   }
   .participant-portal-shell .portal-shell-link {
+    padding-inline: 11px;
+  }
+  .participant-portal-shell .portal-shell-collapse {
+    display: grid;
+  }
+  .participant-portal-shell.is-collapsed .portal-shell-brand-copy,
+  .participant-portal-shell.is-collapsed .portal-shell-account > span:last-child,
+  .participant-portal-shell.is-collapsed .portal-shell-link > span {
+    display: none;
+  }
+  .participant-portal-shell.is-collapsed .portal-shell-account,
+  .participant-portal-shell.is-collapsed .portal-shell-link {
+    justify-content: center;
+  }
+  .participant-portal-shell.is-collapsed .portal-shell-link {
     padding-inline: 0;
   }
   .participant-portal-shell .portal-shell-main,
   .participant-portal-shell.is-collapsed .portal-shell-main {
     min-height: 100dvh;
-    margin-left: 76px;
+    margin-left: 220px;
   }
+  .participant-portal-shell.is-collapsed .portal-shell-main { margin-left: 80px; }
   .participant-portal-shell .portal-shell-mobile-header,
   .participant-portal-shell .portal-shell-bottom-nav {
     display: none;
@@ -7075,21 +7093,19 @@ html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scor
   @media (min-width: 640px) and (max-width: 1023px) {
     .juri-portal-shell:not(.is-scoring-route) .portal-shell-sidebar {
       display: flex;
-      width: 76px;
-      padding-inline: 8px;
+      width: 220px;
+      padding-inline: 10px;
     }
+    .juri-portal-shell.is-collapsed:not(.is-scoring-route) .portal-shell-sidebar { width: 80px; }
     .juri-portal-shell:not(.is-scoring-route) .portal-shell-sidebar-heading {
-      justify-content: center;
-      gap: 0;
+      justify-content: space-between;
+      gap: 4px;
       padding-inline: 0;
     }
-    .juri-portal-shell:not(.is-scoring-route) .portal-shell-brand {
-      justify-content: center;
-    }
     .juri-portal-shell:not(.is-scoring-route) .portal-shell-brand-mark {
-      width: 32px;
-      height: 32px;
-      flex-basis: 32px;
+      width: 28px;
+      height: 28px;
+      flex-basis: 28px;
     }
     .juri-portal-shell:not(.is-scoring-route) :is(
       .portal-shell-brand-copy,
@@ -7097,18 +7113,39 @@ html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scor
       .portal-shell-account > span:last-child,
       .portal-shell-link > span
     ) {
-      display: none;
+      display: revert;
+    }
+    .juri-portal-shell:not(.is-scoring-route) .portal-shell-brand-copy,
+    .juri-portal-shell:not(.is-scoring-route) .portal-shell-account > span:last-child {
+      display: grid;
+    }
+    .juri-portal-shell:not(.is-scoring-route) .portal-shell-collapse {
+      display: grid;
     }
     .juri-portal-shell:not(.is-scoring-route) :is(.portal-shell-account, .portal-shell-link) {
-      justify-content: center;
+      justify-content: flex-start;
     }
     .juri-portal-shell:not(.is-scoring-route) .portal-shell-link {
+      padding-inline: 11px;
+    }
+    .juri-portal-shell.is-collapsed:not(.is-scoring-route) :is(
+      .portal-shell-brand-copy,
+      .portal-shell-account > span:last-child,
+      .portal-shell-link > span
+    ) {
+      display: none;
+    }
+    .juri-portal-shell.is-collapsed:not(.is-scoring-route) :is(.portal-shell-account, .portal-shell-link) {
+      justify-content: center;
+    }
+    .juri-portal-shell.is-collapsed:not(.is-scoring-route) .portal-shell-link {
       padding-inline: 0;
     }
     .juri-portal-shell:not(.is-scoring-route) .portal-shell-main {
       min-height: 100dvh;
-      margin-left: 76px;
+      margin-left: 220px;
     }
+    .juri-portal-shell.is-collapsed:not(.is-scoring-route) .portal-shell-main { margin-left: 80px; }
     .juri-portal-shell:not(.is-scoring-route) :is(.portal-shell-mobile-header, .portal-shell-bottom-nav) {
       display: none;
     }
@@ -7492,21 +7529,19 @@ html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scor
 @media (min-width: 640px) and (max-width: 1023px) {
   .admin-dashboard-shell .portal-shell-sidebar {
     display: flex;
-    width: 76px;
-    padding-inline: 8px;
+    width: 220px;
+    padding-inline: 10px;
   }
+  .admin-dashboard-shell.is-collapsed .portal-shell-sidebar { width: 80px; }
   .admin-dashboard-shell .portal-shell-sidebar-heading {
-    justify-content: center;
-    gap: 0;
+    justify-content: space-between;
+    gap: 4px;
     padding-inline: 0;
   }
-  .admin-dashboard-shell .portal-shell-brand {
-    justify-content: center;
-  }
   .admin-dashboard-shell .portal-shell-brand-mark {
-    width: 32px;
-    height: 32px;
-    flex-basis: 32px;
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
   }
   .admin-dashboard-shell :is(
     .portal-shell-brand-copy,
@@ -7514,20 +7549,40 @@ html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scor
     .portal-shell-account > span:last-child,
     .portal-shell-link > span
   ) {
-    display: none;
+    display: revert;
+  }
+  .admin-dashboard-shell .portal-shell-brand-copy,
+  .admin-dashboard-shell .portal-shell-account > span:last-child {
+    display: grid;
+  }
+  .admin-dashboard-shell .portal-shell-collapse {
+    display: grid;
   }
   .admin-dashboard-shell :is(.portal-shell-account, .portal-shell-link) {
-    justify-content: center;
+    justify-content: flex-start;
   }
   .admin-dashboard-shell .portal-shell-link {
+    padding-inline: 11px;
+  }
+  .admin-dashboard-shell.is-collapsed :is(
+    .portal-shell-brand-copy,
+    .portal-shell-account > span:last-child,
+    .portal-shell-link > span
+  ) {
+    display: none;
+  }
+  .admin-dashboard-shell.is-collapsed :is(.portal-shell-account, .portal-shell-link) {
+    justify-content: center;
+  }
+  .admin-dashboard-shell.is-collapsed .portal-shell-link {
     padding-inline: 0;
   }
   .admin-dashboard-shell .portal-shell-main {
     min-height: 100dvh;
-    margin-left: 76px;
+    margin-left: 220px;
   }
   .admin-dashboard-shell.responsive-portal-shell.is-collapsed .portal-shell-main {
-    margin-left: 76px;
+    margin-left: 80px;
   }
   .admin-dashboard-shell :is(.portal-shell-mobile-header, .portal-shell-bottom-nav) {
     display: none;
@@ -8195,6 +8250,66 @@ html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scor
   }
 }
 
+@media (min-width: 640px) and (max-width: 767px) {
+  .participant-portal-shell .portal-shell-sidebar,
+  .participant-portal-shell.is-collapsed .portal-shell-sidebar,
+  .juri-portal-shell:not(.is-scoring-route) .portal-shell-sidebar,
+  .juri-portal-shell.is-collapsed:not(.is-scoring-route) .portal-shell-sidebar,
+  .admin-dashboard-shell .portal-shell-sidebar,
+  .admin-dashboard-shell.is-collapsed .portal-shell-sidebar {
+    display: flex;
+    width: 76px;
+    padding-inline: 8px;
+  }
+  .participant-portal-shell .portal-shell-sidebar-heading,
+  .juri-portal-shell:not(.is-scoring-route) .portal-shell-sidebar-heading,
+  .admin-dashboard-shell .portal-shell-sidebar-heading {
+    justify-content: center;
+    gap: 0;
+    padding-inline: 0;
+  }
+  .participant-portal-shell .portal-shell-brand,
+  .juri-portal-shell:not(.is-scoring-route) .portal-shell-brand,
+  .admin-dashboard-shell .portal-shell-brand {
+    justify-content: center;
+  }
+  .participant-portal-shell .portal-shell-brand-mark,
+  .juri-portal-shell:not(.is-scoring-route) .portal-shell-brand-mark,
+  .admin-dashboard-shell .portal-shell-brand-mark {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+  .participant-portal-shell :is(.portal-shell-brand-copy, .portal-shell-collapse, .portal-shell-account > span:last-child, .portal-shell-link > span),
+  .juri-portal-shell:not(.is-scoring-route) :is(.portal-shell-brand-copy, .portal-shell-collapse, .portal-shell-account > span:last-child, .portal-shell-link > span),
+  .admin-dashboard-shell :is(.portal-shell-brand-copy, .portal-shell-collapse, .portal-shell-account > span:last-child, .portal-shell-link > span) {
+    display: none;
+  }
+  .participant-portal-shell :is(.portal-shell-account, .portal-shell-link),
+  .juri-portal-shell:not(.is-scoring-route) :is(.portal-shell-account, .portal-shell-link),
+  .admin-dashboard-shell :is(.portal-shell-account, .portal-shell-link) {
+    justify-content: center;
+  }
+  .participant-portal-shell .portal-shell-link,
+  .juri-portal-shell:not(.is-scoring-route) .portal-shell-link,
+  .admin-dashboard-shell .portal-shell-link {
+    padding-inline: 0;
+  }
+  .participant-portal-shell .portal-shell-main,
+  .participant-portal-shell.is-collapsed .portal-shell-main,
+  .juri-portal-shell:not(.is-scoring-route) .portal-shell-main,
+  .juri-portal-shell.is-collapsed:not(.is-scoring-route) .portal-shell-main,
+  .admin-dashboard-shell .portal-shell-main,
+  .admin-dashboard-shell.is-collapsed .portal-shell-main {
+    margin-left: 76px;
+  }
+  .participant-portal-shell :is(.portal-shell-mobile-header, .portal-shell-bottom-nav),
+  .juri-portal-shell:not(.is-scoring-route) :is(.portal-shell-mobile-header, .portal-shell-bottom-nav),
+  .admin-dashboard-shell :is(.portal-shell-mobile-header, .portal-shell-bottom-nav) {
+    display: none;
+  }
+}
+
 @media (min-width: 1024px) {
   .public-site-shell .home-hero-content {
     display: grid;
@@ -8609,7 +8724,7 @@ html body .juri-portal-shell .juri-assessment-page .juri-participant-row.is-scor
 
 .pwa-install-overlay {
   position: fixed;
-  z-index: 10000;
+  z-index: var(--z-modal);
   inset: 0;
   display: grid;
   place-items: center;

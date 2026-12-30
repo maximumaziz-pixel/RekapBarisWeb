@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Building2, Check, Clock3, Eye, FileText, MessageCircle, ShieldCheck, Trash2, UserCheck, UserPlus, UserRound, Users, X } from "lucide-react";
 import IconButton from "./IconButton.jsx";
+import ClientPortal from "./ClientPortal.jsx";
 
 const categories = [
   { id: "ADMIN", title: "Akun Admin", roles: ["ADMIN"], icon: ShieldCheck },
@@ -321,7 +322,7 @@ export default function UserManagementDashboard({ users = [], metrics = {}, pagi
       </nav>
       </>}
 
-      {selectedUser && <div className="account-review-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busyId) setSelectedUser(null); }}>
+      {selectedUser && <ClientPortal><div className="account-review-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busyId) setSelectedUser(null); }}>
         <section className="account-review-dialog hud-card" role="dialog" aria-modal="true" aria-labelledby="account-review-title">
           <button type="button" className="modal-close modal-close-button" aria-label="Tutup detail akun" disabled={Boolean(busyId)} onClick={() => setSelectedUser(null)}><X size={18} /></button>
           <span className="eyebrow">PRATINJAU REGISTRASI</span>
@@ -351,9 +352,9 @@ export default function UserManagementDashboard({ users = [], metrics = {}, pagi
             <button type="button" className="approve-button" disabled={Boolean(busyId)} onClick={runApproval}>{busyId ? <Clock3 size={15} /> : <Check size={15} />} Setujui</button>
           </div>}
         </section>
-      </div>}
+      </div></ClientPortal>}
 
-      {rejectingUser && <div className="account-review-backdrop account-reject-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busyId) setRejectingUser(null); }}>
+      {rejectingUser && <ClientPortal><div className="account-review-backdrop account-reject-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busyId) setRejectingUser(null); }}>
         <form className="account-review-dialog account-reject-dialog hud-card" role="dialog" aria-modal="true" aria-labelledby="account-reject-title" onSubmit={runRejection}>
           <button type="button" className="modal-close modal-close-button" aria-label="Tutup alasan penolakan" disabled={Boolean(busyId)} onClick={() => setRejectingUser(null)}><X size={18} /></button>
           <span className="eyebrow">TINDAKAN ADMIN</span>
@@ -366,9 +367,9 @@ export default function UserManagementDashboard({ users = [], metrics = {}, pagi
             <button type="submit" className="reject-button" disabled={Boolean(busyId) || rejectionReason.trim().length < 5}><MessageCircle size={15} />{busyId ? "Mengirim..." : "Tolak & Kirim WA"}</button>
           </div>
         </form>
-      </div>}
+      </div></ClientPortal>}
 
-      {deletingUser && <div className="account-review-backdrop account-reject-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busyId) setDeletingUser(null); }}>
+      {deletingUser && <ClientPortal><div className="account-review-backdrop account-reject-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busyId) setDeletingUser(null); }}>
         <section className="account-review-dialog account-reject-dialog hud-card" role="dialog" aria-modal="true" aria-labelledby="account-delete-title">
           <button type="button" className="modal-close modal-close-button" aria-label="Tutup konfirmasi penghapusan" disabled={Boolean(busyId)} onClick={() => setDeletingUser(null)}><X size={18} /></button>
           <span className="eyebrow">TINDAKAN SUPER ADMIN</span>
@@ -380,7 +381,7 @@ export default function UserManagementDashboard({ users = [], metrics = {}, pagi
             <button type="button" className="delete-account-button" disabled={Boolean(busyId)} onClick={runDelete}><Trash2 size={15} />{busyId ? "Menghapus..." : "Hapus akun"}</button>
           </div>
         </section>
-      </div>}
+      </div></ClientPortal>}
     </section>
   );
 }

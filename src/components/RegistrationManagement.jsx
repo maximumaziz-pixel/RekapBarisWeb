@@ -11,6 +11,7 @@ import EventRowCard from "./EventRowCard.jsx";
 import IconButton from "./IconButton.jsx";
 import ParticipantAvatar from "./ParticipantAvatar.jsx";
 import RegistrationDetailFallbackModal from "./RegistrationDetailFallbackModal.jsx";
+import ClientPortal from "./ClientPortal.jsx";
 import { registrationDetailUrl } from "../utils/registration-detail-navigation.js";
 
 const dateLabel = (value) => value
@@ -498,7 +499,7 @@ export default function RegistrationManagement({
         : !busy && <div className="registration-empty"><Users size={24} /><p>{tierRegistrations.length ? "Tidak ada pendaftar yang sesuai dengan filter." : "Belum ada peserta pada tingkatan ini."}</p></div>}
     </>}
 
-    {rejectionTarget && <div className="registration-modal-backdrop z-[90]">
+    {rejectionTarget && <ClientPortal><div className="registration-modal-backdrop">
       <form
         className="registration-detail-modal !h-auto !max-h-[min(90dvh,560px)] !w-[calc(100%-24px)] !max-w-[520px] !overflow-y-auto !p-4 sm:!p-6"
         role="dialog"
@@ -539,6 +540,6 @@ export default function RegistrationManagement({
           >{busy ? "Menyimpan..." : rejectionTarget.type === "REREGISTRATION" && registrations.find((item) => item.id === rejectionTarget.registrationId)?.reRegistrationStatus === "APPROVED" ? "Batalkan Persetujuan & Kirim Alasan" : "Tolak dengan Alasan"}</button>
         </div>
       </form>
-    </div>}
+    </div></ClientPortal>}
   </section>;
 }

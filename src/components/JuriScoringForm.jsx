@@ -3,6 +3,7 @@ import { ArrowLeft, CheckCircle2, Mic, RotateCcw, Send, Square, X } from "lucide
 import { io } from "socket.io-client";
 import JuriScoreTable from "./JuriScoreTable.jsx";
 import ParticipantAvatar from "./ParticipantAvatar.jsx";
+import ClientPortal from "./ClientPortal.jsx";
 
 const draftKey = (eventId, participantId, tierId) => `juri-score-draft:${eventId}:${participantId}:${tierId || "default"}`;
 
@@ -444,7 +445,7 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
       </div>
     </form>
 
-    {reasonField && <div className="juri-reason-overlay" role="presentation" onMouseDown={(event) => {
+    {reasonField && <ClientPortal><div className="juri-reason-overlay" role="presentation" onMouseDown={(event) => {
       if (event.currentTarget === event.target) setReasonField(null);
     }}>
       <section className="juri-reason-dialog" role="dialog" aria-modal="true" aria-labelledby="juri-reason-title">
@@ -458,8 +459,8 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
           setError("");
         }}>{reason}</button>)}
       </section>
-    </div>}
-    {successOpen && <div className="juri-score-saved-backdrop">
+    </div></ClientPortal>}
+    {successOpen && <ClientPortal><div className="juri-score-saved-backdrop">
       <section className="juri-score-saved-modal" role="dialog" aria-modal="true" aria-labelledby="juri-score-saved-title">
         <span className="juri-score-saved-icon"><CheckCircle2 size={32} aria-hidden="true" /></span>
         <h2 id="juri-score-saved-title">Penilaian Tersimpan</h2>
@@ -467,6 +468,6 @@ export default function JuriScoringForm({ eventId, participantId, tierId, onBack
         <small>Kembali ke daftar peserta dalam {successCountdown} detik...</small>
         <button type="button" className="button button-primary juri-score-saved-return" onClick={() => onBack?.()}>Kembali Sekarang</button>
       </section>
-    </div>}
+    </div></ClientPortal>}
   </section>;
 }

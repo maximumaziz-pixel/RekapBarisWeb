@@ -16,6 +16,7 @@ import {
   sortParticipantsByConfiguredRank
 } from "../utils/ranking-awards.js";
 import AnnouncementResultsTables from "./AnnouncementResultsTables.jsx";
+import ClientPortal from "./ClientPortal.jsx";
 import LeaderboardCards from "./LeaderboardCards.jsx";
 import {
   ArrowLeft, ArrowRight, CalendarDays, Check, ChevronRight, ClipboardList, Clock3, Download,
@@ -1993,7 +1994,7 @@ export default function ScoringModule({
           </article></>;
         })()}
       </div>}
-      {bundleBusy || bundleResult ? <div className="score-review-modal-backdrop">
+      {bundleBusy || bundleResult ? <ClientPortal><div className="score-review-modal-backdrop">
         <section className="score-review-bundle-modal" role="dialog" aria-modal="true" aria-labelledby="score-review-bundle-title">
           <button className="score-review-modal-close modal-close-button" type="button" aria-label="Tutup hasil bundle nilai" disabled={bundleBusy} onClick={() => setBundleResult(null)}><X size={20} /></button>
           <h2 id="score-review-bundle-title">Unduh Bundle Nilai Peserta (ZIP)</h2>
@@ -2011,7 +2012,7 @@ export default function ScoringModule({
             <button className="button button-outline" type="button" disabled={bundleBusy} onClick={() => setBundleResult(null)}>Tutup</button>
           </div>
         </section>
-      </div> : null}
+      </div></ClientPortal> : null}
     </section>}
 
     {isAdminScoreEditor && eventDetailOpen && scoreEditorStage === "roster" && <section className="dashboard-panel scoring-panel hud-card">

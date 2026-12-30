@@ -45,6 +45,19 @@ function DetailRows({ rows }) {
   </dl>;
 }
 
+function SafeImage({ src, alt, className, fallback }) {
+  const [failedSrc, setFailedSrc] = useState("");
+  if (!src || failedSrc === src) return fallback;
+  return <img
+    src={src}
+    alt={alt}
+    className={className}
+    loading="lazy"
+    decoding="async"
+    onError={() => setFailedSrc(src)}
+  />;
+}
+
 function MediaCard({ label, url, filename, mimeType = "", forceImage = false }) {
   if (!url) return null;
   const image = forceImage || mimeType.startsWith("image/") || isImageUrl(url);
@@ -52,7 +65,7 @@ function MediaCard({ label, url, filename, mimeType = "", forceImage = false }) 
   return <article className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-white/5">
     {image
       ? <a href={url} target="_blank" rel="noreferrer" className="block bg-slate-100 p-3 dark:bg-black/20">
-        <img src={url} alt={label} className="mx-auto max-h-72 w-full object-contain" loading="lazy" decoding="async" />
+        <SafeImage src={url} alt={label} className="mx-auto max-h-72 w-full object-contain" fallback={<span className="flex min-h-32 items-center justify-center text-slate-400"><FileText size={38} aria-hidden="true" /></span>} />
       </a>
       : <div className="flex min-h-32 items-center justify-center text-slate-400"><FileText size={38} aria-hidden="true" /></div>}
     <div className="flex min-w-0 items-center justify-between gap-2 p-3">
@@ -69,13 +82,10 @@ function MediaCard({ label, url, filename, mimeType = "", forceImage = false }) 
 }
 
 function MemberCard({ member }) {
-  const photo = member.photoUrl;
   const name = member.name || "Nama belum tersedia";
   return <article className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-white/10 dark:bg-zinc-900">
     <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-slate-100 dark:bg-white/5">
-      {photo
-        ? <img src={photo} alt={`Foto ${name}`} className="h-full w-full object-cover" loading="lazy" decoding="async" />
-        : <span className="text-3xl font-bold text-slate-400">{name.trim().charAt(0).toUpperCase() || "?"}</span>}
+      <SafeImage src={member.photoUrl} alt={`Foto ${name}`} className="h-full w-full object-cover" fallback={<span className="text-3xl font-bold text-slate-400">{name.trim().charAt(0).toUpperCase() || "?"}</span>} />
     </div>
     <div className="min-w-0 space-y-1.5 p-3">
       <strong className="block break-words text-sm text-slate-900 dark:text-white">{name}</strong>
@@ -187,7 +197,7 @@ export default function RegistrationDetailPage({ registrationId }) {
       {!loading && preview && <>
         <header className="mb-5 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-zinc-900 sm:flex-row sm:items-center sm:p-6">
           <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 dark:bg-white/5">
-            {teamLogo ? <img src={teamLogo} alt={`Logo ${school}`} className="h-full w-full object-contain" /> : <span className="text-2xl font-bold text-slate-400">{school.trim().charAt(0).toUpperCase() || "?"}</span>}
+            <SafeImage src={teamLogo} alt={`Logo ${school}`} className="h-full w-full object-contain" fallback={<span className="text-2xl font-bold text-slate-400">{school.trim().charAt(0).toUpperCase() || "?"}</span>} />
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">Detail Pendaftaran Tim</p>

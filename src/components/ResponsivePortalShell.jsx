@@ -107,6 +107,7 @@ export default function ResponsivePortalShell({
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [sidebarQuery, setSidebarQuery] = useState('');
   const [drawerQuery, setDrawerQuery] = useState('');
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState('');
   const hideBottomNavigation = primaryItems.length <= 1 && secondaryItems.length === 0;
   const searchableMenus = sidebarItems.length >= 6;
   const filterMenus = (items, query) => {
@@ -223,7 +224,11 @@ export default function ResponsivePortalShell({
     : <button type="button" className="portal-shell-link" title="Profil" aria-label="Profil" onClick={openProfile}><UserRound size={19} aria-hidden="true" /><span>Profil</span></button>;
   const userName = user?.name?.trim() || '';
   const profileAvatar = avatarUrl
-    ? <img src={avatarUrl} alt="" decoding="async" loading="lazy" />
+    ? failedAvatarUrl === avatarUrl
+      ? userName
+        ? userName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toLocaleUpperCase('id-ID')
+        : <UserRound size={18} aria-hidden="true" />
+      : <img src={avatarUrl} alt="" decoding="async" loading="lazy" onError={() => setFailedAvatarUrl(avatarUrl)} />
     : userName
       ? userName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toLocaleUpperCase('id-ID')
       : <UserRound size={18} aria-hidden="true" />;

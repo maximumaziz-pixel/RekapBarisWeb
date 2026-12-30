@@ -57,6 +57,8 @@ export default function DashboardConfigModal({
     };
   }, []);
 
+  if (typeof document === "undefined") return null;
+
   return createPortal(
     <div
       className="dashboard-config-modal-backdrop"

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Camera, Pencil, Plus, Search, Trash2, UsersRound, X } from 'lucide-react';
+import ClientPortal from '../../../src/components/ClientPortal.jsx';
 
 const positions = [
   ['DANTON', 'Danton'],
@@ -34,6 +35,13 @@ function initials(name) {
     .map((part) => part[0] || '')
     .join('')
     .toLocaleUpperCase('id-ID') || '?';
+}
+
+function MemberPhoto({ src, name, alt }) {
+  const [failedSrc, setFailedSrc] = useState('');
+  return src && failedSrc !== src
+    ? <img src={src} alt={alt} loading="lazy" decoding="async" onError={() => setFailedSrc(src)} />
+    : <span aria-hidden="true">{initials(name)}</span>;
 }
 
 async function readResponse(response, fallback) {
@@ -240,9 +248,7 @@ export default function ParticipantMembersPage() {
           {visibleMembers.map((member) => <article className="team-member-card" key={member.id}>
             <div className="team-member-card-top">
               <span className="team-member-photo">
-                {member.photoUrl
-                  ? <img src={member.photoUrl} alt={`Foto ${member.fullName}`} loading="lazy" decoding="async" />
-                  : <span aria-hidden="true">{initials(member.fullName)}</span>}
+                <MemberPhoto src={member.photoUrl} name={member.fullName} alt={`Foto ${member.fullName}`} />
               </span>
               <span className="team-member-position">{positions.find(([value]) => value === member.defaultPosition)?.[1] || 'Pasukan'}</span>
             </div>
@@ -262,7 +268,7 @@ export default function ParticipantMembersPage() {
           <span>{members.length ? 'Ubah kata pencarian atau filter posisi.' : 'Tambahkan anggota untuk mulai membangun bank data pasukan.'}</span>
         </div>}
 
-    {form && <div className="team-member-modal-layer" role="presentation" onMouseDown={(event) => {
+    {form && <ClientPortal><div className="team-member-modal-layer" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) closeForm();
     }}>
       <section className="team-member-modal" role="dialog" aria-modal="true" aria-labelledby="team-member-form-title">
@@ -277,11 +283,11 @@ export default function ParticipantMembersPage() {
         <form onSubmit={saveMember}>
           <div className="team-member-photo-control">
             <span className="team-member-photo team-member-photo-large">
-              {previewUrl
-                ? <img src={previewUrl} alt="Pratinjau foto anggota" />
-                : form.photoUrl && !form.removePhoto
-                  ? <img src={form.photoUrl} alt="Foto anggota tersimpan" />
-                  : <span aria-hidden="true">{initials(form.fullName)}</span>}
+              <MemberPhoto
+                src={previewUrl || (form.photoUrl && !form.removePhoto ? form.photoUrl : '')}
+                name={form.fullName}
+                alt={previewUrl ? 'Pratinjau foto anggota' : 'Foto anggota tersimpan'}
+              />
             </span>
             <div>
               <label className="team-member-photo-button"><Camera size={15} />{form.photoUrl ? 'Ganti Foto' : 'Unggah Foto'}
@@ -317,6 +323,6 @@ export default function ParticipantMembersPage() {
           </footer>
         </form>
       </section>
-    </div>}
+    </div></ClientPortal>}
   </section>;
 }

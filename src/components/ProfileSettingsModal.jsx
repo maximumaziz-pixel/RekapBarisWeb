@@ -3,6 +3,7 @@ import { Save, UserRound, X } from "lucide-react";
 import { compressImageFile } from "../utils/compress-image.js";
 import { normalizeIndonesianPhone } from "../../utils/phone.js";
 import ActionButton from "./ActionButton.jsx";
+import ClientPortal from "./ClientPortal.jsx";
 
 function formatPhoneInput(value) {
   const digits = String(value || "").replace(/\D/g, "").slice(0, 15);
@@ -95,7 +96,7 @@ export default function ProfileSettingsModal({ user, onRequest, onClose, onSaved
     }
   };
 
-  return <div className="profile-settings-backdrop" onMouseDown={(event) => {
+  return <ClientPortal><div className="profile-settings-backdrop" onMouseDown={(event) => {
     if (event.target === event.currentTarget && !busy) onClose();
   }}>
     <section className="profile-settings-modal" role="dialog" aria-modal="true" aria-labelledby="profile-settings-title">
@@ -139,5 +140,5 @@ export default function ProfileSettingsModal({ user, onRequest, onClose, onSaved
         </div>
       </form>
     </section>
-  </div>;
+  </div></ClientPortal>;
 }

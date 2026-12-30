@@ -1069,12 +1069,12 @@ function App() {
         }}
       />}
 
-      {user && profileOpen && createPortal(<ProfileSettingsModal
+      {user && profileOpen && <ProfileSettingsModal
         user={user}
         onRequest={api}
         onClose={() => setProfileOpen(false)}
         onSaved={(updatedUser) => setUser((current) => ({ ...current, ...updatedUser }))}
-      />, document.body)}
+      />}
 
       <Suspense fallback={null}>
         {authMode && <GoogleAuthModal
@@ -1650,14 +1650,14 @@ function JuriDashboard({ user, data, onRefresh, onLogout, onEditProfile }) {
   };
 
   if (selectedParticipant && selectedEvent) {
-    return createPortal(<JuriScoringForm
+    return typeof document !== "undefined" ? createPortal(<JuriScoringForm
       key={`${selectedEvent.id}:${selectedParticipant.id}:${selectedParticipant.phaseTierId || selectedParticipant.tierId}`}
       eventId={selectedEvent.id}
       participantId={selectedParticipant.id}
       tierId={selectedParticipant.phaseTierId || selectedParticipant.tierId}
       onBack={() => setSelectedParticipant(null)}
       onSaved={onRefresh}
-    />, document.body);
+    />, document.body) : null;
   }
 
   return <section className="section-wrap dashboard-page juri-dashboard">
@@ -2566,7 +2566,7 @@ function DashboardMobileNavigation({ user, roleLabel, activeId, primaryMenus, se
     onSelect(id);
     setDrawerOpen(false);
   };
-  return createPortal(<>
+  return typeof document !== "undefined" ? createPortal(<>
     <nav className="dashboard-mobile-bottom-nav" aria-label={`Navigasi ${roleLabel}`}>
       {primaryMenus.map(({ id, shortLabel, label, icon: Icon }) => <button key={id} type="button" className={activeId === id ? "is-active" : ""} aria-current={activeId === id ? "page" : undefined} onClick={() => selectMenu(id)}>
         <Icon size={19} aria-hidden="true" /><span>{shortLabel || label}</span>
@@ -2596,7 +2596,7 @@ function DashboardMobileNavigation({ user, roleLabel, activeId, primaryMenus, se
         </div>
       </aside>
     </div>}
-  </>, document.body);
+  </>, document.body) : null;
 }
 
 export function DashboardPage({ user, summary, data, section, setSection, busyId, productForm, setProductForm, setProductImageFile, eventForm, setEventForm, products = [], onEventCreate, onEventUpdate, onProductCreate, onProductUpdate, onVariantUpdate, onUserStatus, onUserDelete, onEventStatus, onRequest, onOrderStatus, onRefreshMerchOrders, onRefresh, onRefreshCatalog, onLogout, onEditProfile, syncAdminQuery = false, userPagination = {}, onLoadUsers, manualPendingCount = 0, onManualPendingCount }) {

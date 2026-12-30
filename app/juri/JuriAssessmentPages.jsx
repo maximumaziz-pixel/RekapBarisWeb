@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, ClipboardList, GraduationCap, LoaderCircle, MapPin, RefreshCw, Send, ShieldCheck, UsersRound, Wifi, WifiOff } from 'lucide-react';
 import IconButton from '../../src/components/IconButton.jsx';
+import ClientPortal from '../../src/components/ClientPortal.jsx';
 import { formatEventCompetitionDates } from '../../src/utils/eventDates.js';
 import { formatSchoolTeamName } from '../../src/utils/ranking-awards.js';
 import { getJuriAssignmentTierId, hasSavedJuriScore } from './assignment-utils.js';
@@ -246,7 +247,7 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
       {!error && assignments.length > 0 && !visibleAssignments.length && <div className="participant-empty"><p>Tidak ada peserta pada filter status ini.</p></div>}
     </div>
     {notice && <div className={notice.includes('gagal') || notice.includes('tidak dapat') ? 'participant-alert' : 'participant-success'} role="status">{notice}</div>}
-    {orderGuard && <div className="juri-order-guard-backdrop" onMouseDown={(event) => {
+    {orderGuard && <ClientPortal><div className="juri-order-guard-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget) {
         stopHold();
         setOrderGuard(null);
@@ -301,6 +302,6 @@ export function JuriParticipantsPage({ events, error, selectedEventId = '', sele
             }}>Batal</button>
           </>}
       </section>
-    </div>}
+    </div></ClientPortal>}
   </section>;
 }

@@ -10,6 +10,7 @@ import { orderVotingParticipants } from '../utils/publicVotingLive.js';
 import EventDirectoryCard from '../components/EventDirectoryCard.jsx';
 import ParticipantAvatar from '../components/ParticipantAvatar.jsx';
 import PublicNavigation from '../components/PublicNavigation.jsx';
+import ClientPortal from '../components/ClientPortal.jsx';
 import { formatSchoolTeamName } from '../utils/ranking-awards.js';
 
 function getEventStatus(event) {
@@ -944,7 +945,7 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
       </div>
 
       {selectedParticipant && eventDetail && !votingUnavailable && (
-        <div className="public-checkout-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !processing) setSelectedParticipant(null); }}>
+        <ClientPortal><div className="public-checkout-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !processing) setSelectedParticipant(null); }}>
           <section className="public-checkout-panel" role="dialog" aria-modal="true" aria-labelledby="vote-checkout-title">
             <header className="public-checkout-heading">
               <div><p className="text-xs font-bold uppercase tracking-wider text-brand-gold">Guest Checkout · Tanpa Login</p><h2 id="vote-checkout-title">Beri Vote</h2></div>
@@ -1075,16 +1076,16 @@ export default function EVotingPage({ initialEventId = '', initialTab = 'home' }
               </section>
             </form>
           </section>
-        </div>
+        </div></ClientPortal>
       )}
-      {isQrisPreviewOpen && <div className="public-qris-preview-overlay" role="presentation" onClick={() => setIsQrisPreviewOpen(false)}>
+      {isQrisPreviewOpen && <ClientPortal><div className="public-qris-preview-overlay" role="presentation" onClick={() => setIsQrisPreviewOpen(false)}>
         <section role="dialog" aria-modal="true" aria-label="Barcode QRIS ukuran besar" onClick={(event) => event.stopPropagation()}>
           <button className="modal-close-button" type="button" aria-label="Tutup barcode QRIS" onClick={() => setIsQrisPreviewOpen(false)}><X size={20} /></button>
           <strong>{eventDetail?.qrisMerchantName || eventDetail?.name}</strong>
           <img src={qrisImageUrl} alt="Barcode QRIS untuk pembayaran vote" />
           <a href={qrisImageUrl} download>Unduh barcode</a>
         </section>
-      </div>}
+      </div></ClientPortal>}
       {audioNotice && <aside className={`evoting-audio-toast${audioNoticeClosing ? ' is-closing' : ''}`} role="status" aria-live="polite">
         <button type="button" className="evoting-audio-toast-close modal-close-button" aria-label="Hentikan suara" onClick={stopSpeechNotification}><X size={15} /></button>
         <div className="evoting-audio-toast-status"><span className="evoting-audio-wave"><i /><i /><i /><i /></span>{audioNotice.status === 'music' ? 'Memutar musik...' : 'Membacakan pesan...'}</div>

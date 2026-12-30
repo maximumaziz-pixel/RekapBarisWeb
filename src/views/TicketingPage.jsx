@@ -10,6 +10,7 @@ import CompetitionParticipantCard from '../components/CompetitionParticipantCard
 import EventDirectoryCard from '../components/EventDirectoryCard.jsx';
 import PublicLiveSupportMarquee from '../components/PublicLiveSupportMarquee.jsx';
 import PublicNavigation from '../components/PublicNavigation.jsx';
+import ClientPortal from '../components/ClientPortal.jsx';
 
 function getEventStatus(event) {
   if (isEventCompleted(event)) return { value: 'completed', label: 'Event Telah Terlaksana' };
@@ -465,7 +466,7 @@ export default function TicketingPage() {
         )}
       </div>
       {selectedParticipant && eventDetail && eventDetail.status !== 'COMPLETED' && eventDetail.ticketingEnabled === true && (
-        <div className="public-checkout-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !processing) setSelectedParticipant(null); }}>
+        <ClientPortal><div className="public-checkout-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !processing) setSelectedParticipant(null); }}>
           <section className="public-checkout-panel" role="dialog" aria-modal="true" aria-labelledby="ticket-checkout-title">
             <header className="public-checkout-heading">
               <div><p className="text-xs font-bold uppercase tracking-wider text-brand-gold">Guest Checkout · Tanpa Login</p><h2 id="ticket-checkout-title">Beli Tiket Penonton</h2></div>
@@ -553,16 +554,16 @@ export default function TicketingPage() {
               </button>
             </form>
           </section>
-        </div>
+        </div></ClientPortal>
       )}
-      {isQrisPreviewOpen && <div className="public-qris-preview-overlay" role="presentation" onClick={() => setIsQrisPreviewOpen(false)}>
+      {isQrisPreviewOpen && <ClientPortal><div className="public-qris-preview-overlay" role="presentation" onClick={() => setIsQrisPreviewOpen(false)}>
         <section role="dialog" aria-modal="true" aria-label="Barcode QRIS tiket ukuran besar" onClick={(event) => event.stopPropagation()}>
           <button className="modal-close-button" type="button" aria-label="Tutup barcode QRIS" onClick={() => setIsQrisPreviewOpen(false)}><X size={20} /></button>
           <strong>{eventDetail?.ticketingQrisMerchantName || eventDetail?.name}</strong>
           <img src={qrisImageUrl} alt="Barcode QRIS untuk pembayaran tiket" />
           <a href={qrisImageUrl} download>Unduh barcode</a>
         </section>
-      </div>}
+      </div></ClientPortal>}
     </main>
     </>
   );

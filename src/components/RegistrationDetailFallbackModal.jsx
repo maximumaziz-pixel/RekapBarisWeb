@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import ClientPortal from "./ClientPortal.jsx";
 
 export default function RegistrationDetailFallbackModal({
   preview,
@@ -21,7 +22,7 @@ export default function RegistrationDetailFallbackModal({
   ].filter(([, url]) => url);
   const members = preview.rosterMembers || [];
 
-  return <div className="fixed inset-0 z-[3000] grid place-items-center bg-slate-950/70 p-3" role="presentation" onMouseDown={(event) => {
+  return <ClientPortal><div className="registration-detail-fallback-backdrop fixed inset-0 grid place-items-center bg-slate-950/70 p-3" role="presentation" onMouseDown={(event) => {
     if (event.target === event.currentTarget) onClose();
   }}>
     <section className="grid max-h-[92dvh] w-full max-w-4xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-zinc-900" role="dialog" aria-modal="true" aria-labelledby="registration-fallback-title">
@@ -58,5 +59,5 @@ export default function RegistrationDetailFallbackModal({
         {onApprove && request?.status !== "APPROVED" && <button type="button" className="min-h-10 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white" disabled={busy} onClick={onApprove}>Verifikasi Berkas</button>}
       </footer>}
     </section>
-  </div>;
+  </div></ClientPortal>;
 }

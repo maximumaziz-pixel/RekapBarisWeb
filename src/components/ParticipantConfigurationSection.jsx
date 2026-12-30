@@ -7,6 +7,7 @@ import { resolveScoringPhaseTier } from "../utils/scoring-phases.js";
 import { formatEventCompetitionDates } from "../utils/eventDates.js";
 import { formatSchoolTeamName } from "../utils/ranking-awards.js";
 import { sortParticipantsByDisplayNumber } from "../utils/participant-config-sorting.js";
+import ClientPortal from "./ClientPortal.jsx";
 
 async function request(path, options = {}) {
   const response = await fetch(`/api${path}`, {
@@ -318,7 +319,7 @@ export default function ParticipantConfigurationSection({ events = [] }) {
             </>}
         </>}
     </>}
-    {deleteTarget && <div className="participant-config-delete-backdrop" onMouseDown={(event) => {
+    {deleteTarget && <ClientPortal><div className="participant-config-delete-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !deleting) setDeleteTarget(null);
     }}>
       <section className="participant-config-delete-modal hud-card" role="dialog" aria-modal="true" aria-labelledby="participant-delete-title">
@@ -328,6 +329,6 @@ export default function ParticipantConfigurationSection({ events = [] }) {
         <p><strong>{deleteTarget.teamName || deleteTarget.participantName}</strong> akan dihapus dari event ini. Penghapusan hanya berhasil bila tidak ada transaksi atau nilai terkait; data bersejarah akan dipertahankan dan penghapusan ditolak.</p>
         <div><button className="button button-outline" type="button" disabled={deleting} onClick={() => setDeleteTarget(null)}>Batal</button><button className="participant-config-delete-confirm" type="button" disabled={deleting} onClick={deleteParticipant}>{deleting ? <LoaderCircle size={15} className="animate-spin" /> : <Trash2 size={15} />}{deleting ? "Menghapus..." : "Hapus peserta"}</button></div>
       </section>
-    </div>}
+    </div></ClientPortal>}
   </section>;
 }

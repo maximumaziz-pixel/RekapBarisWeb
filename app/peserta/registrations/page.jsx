@@ -9,6 +9,7 @@ import ParticipantAvatar from '../../../src/components/ParticipantAvatar.jsx';
 import ParticipantHistoryContent from '../../../src/components/ParticipantHistoryContent.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import { startVisiblePolling } from '../../../src/utils/visible-polling.js';
+import ClientPortal from '../../../src/components/ClientPortal.jsx';
 
 const statusLabel = { PENDING: 'Menunggu Persetujuan', APPROVED: 'Disetujui', REJECTED: 'Ditolak' };
 const paymentLabel = { PENDING: 'Menunggu Pembayaran', PAID: 'Dibayar', SETTLED: 'Lunas', EXPIRED: 'Kedaluwarsa', FAILED: 'Gagal', CANCELLED: 'Dibatalkan' };
@@ -128,7 +129,7 @@ export default function ParticipantRegistrationsPage() {
           />;
         })}
       </section> : <div className="participant-panel participant-empty hud-card rounded-2xl border border-slate-200/80 p-4 dark:border-white/10 md:p-5 lg:p-6"><FileText size={22} /><p>Belum ada pendaftaran event.</p></div>}
-    {receipt && <div className="participant-modal-backdrop receipt-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setReceipt(null); }}>
+    {receipt && <ClientPortal><div className="participant-modal-backdrop receipt-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setReceipt(null); }}>
       <section className="participant-modal participant-receipt" aria-labelledby="registration-receipt-title">
         <button className="participant-modal-close modal-close-button receipt-screen-only" type="button" aria-label="Tutup bukti pendaftaran" title="Tutup bukti pendaftaran" onClick={() => setReceipt(null)}><X size={18} /></button>
         <span className="participant-eyebrow">BUKTI PENDAFTARAN REKAP BARIS</span>
@@ -146,7 +147,7 @@ export default function ParticipantRegistrationsPage() {
         </dl>
         <button className="participant-button receipt-screen-only" type="button" onClick={() => window.print()}><Download size={16} /> Cetak / Simpan PDF</button>
       </section>
-    </div>}
+    </div></ClientPortal>}
     </>}
   </section>;
 }

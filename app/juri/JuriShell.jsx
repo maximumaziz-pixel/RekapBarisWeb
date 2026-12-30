@@ -6,6 +6,7 @@ import { ClipboardList, LayoutDashboard, LogOut, X } from 'lucide-react';
 import { compressImageFile } from '../../src/utils/compress-image.js';
 import ResponsivePortalShell from '../../src/components/ResponsivePortalShell.jsx';
 import ActionButton from '../../src/components/ActionButton.jsx';
+import ClientPortal from '../../src/components/ClientPortal.jsx';
 import { logoutWithExpress } from '../../utils/express-auth-client.js';
 
 export default function JuriShell({ user, children }) {
@@ -138,7 +139,7 @@ export default function JuriShell({ user, children }) {
     isScoringRoute={isScoring}
   >
     {children}
-    {profileOpen && <div className="participant-modal-backdrop" onMouseDown={(event) => { if (!profileBusy && event.target === event.currentTarget) setProfileOpen(false); }}>
+    {profileOpen && <ClientPortal><div className="participant-modal-backdrop" onMouseDown={(event) => { if (!profileBusy && event.target === event.currentTarget) setProfileOpen(false); }}>
       <section className="participant-modal" role="dialog" aria-modal="true" aria-labelledby="judge-profile-title">
         <button className="participant-modal-close modal-close-button" type="button" aria-label="Tutup profil" disabled={profileBusy} onClick={() => setProfileOpen(false)}><X size={18} aria-hidden="true" /></button>
         <h2 id="judge-profile-title">{name || 'Dewan Juri'}</h2>
@@ -163,6 +164,6 @@ export default function JuriShell({ user, children }) {
           <LogOut size={16} aria-hidden="true" />{profileLogoutBusy ? 'Keluar...' : 'Logout'}
         </ActionButton>
       </section>
-    </div>}
+    </div></ClientPortal>}
   </ResponsivePortalShell>;
 }

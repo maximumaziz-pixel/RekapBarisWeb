@@ -37,6 +37,12 @@ function memberFromServer(member) {
   };
 }
 
+function SafeRosterImage({ src, alt = "", fallback }) {
+  const [failedSrc, setFailedSrc] = useState("");
+  if (!src || failedSrc === src) return fallback;
+  return <img src={src} alt={alt} decoding="async" loading="lazy" onError={() => setFailedSrc(src)} />;
+}
+
 function UploadStatus({ status }) {
   if (!status || status === "none") return null;
   const labels = {
@@ -671,9 +677,11 @@ export default function ParticipantRosterEditor({
       <div className="participant-roster-section-heading"><span>1</span><div><h3>Upload Logo / Foto Pasukan</h3><p>Gunakan gambar yang jelas untuk identitas tim.</p></div></div>
       <div className="participant-roster-identity-grid">
         <div className="participant-roster-logo-preview">
-          {savedTeamLogoKey
-            ? <img src={`/api/participant/registrations/${encodeURIComponent(registrationId)}/file/logo?v=${encodeURIComponent(savedTeamLogoKey)}`} alt="Logo pasukan" decoding="async" loading="lazy" />
-            : <TrophyFallback />}
+          <SafeRosterImage
+            src={savedTeamLogoKey ? `/api/participant/registrations/${encodeURIComponent(registrationId)}/file/logo?v=${encodeURIComponent(savedTeamLogoKey)}` : ""}
+            alt="Logo pasukan"
+            fallback={<TrophyFallback />}
+          />
         </div>
         <label className="participant-roster-identity-field">Logo / foto pasukan <strong>*</strong>
           <input ref={(input) => { assetInputRefs.current.logo = input; }} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || readOnly} onChange={(event) => {
@@ -738,9 +746,7 @@ export default function ParticipantRosterEditor({
                 return <label className={`participant-roster-picker-card${selectedMember ? " is-selected" : ""}`} key={member.id}>
                   <input type="checkbox" checked={Boolean(selectedMember)} disabled={busy || readOnly} onChange={(event) => toggleMasterMember(member, event.target.checked)} />
                   <span className="participant-roster-picker-avatar">
-                    {member.photoUrl
-                      ? <img src={member.photoUrl} alt="" decoding="async" loading="lazy" />
-                      : <UserRound size={20} aria-hidden="true" />}
+                    <SafeRosterImage src={member.photoUrl} fallback={<UserRound size={20} aria-hidden="true" />} />
                   </span>
                   <span className="participant-roster-picker-details">
                     <strong>{member.fullName}</strong>
@@ -769,7 +775,7 @@ export default function ParticipantRosterEditor({
                   : "");
               return <article className="participant-roster-selected-row" key={member.draftId}>
                 <span className="participant-roster-avatar">
-                  {photoUrl ? <img src={photoUrl} alt="" decoding="async" loading="lazy" /> : <UserRound size={20} aria-hidden="true" />}
+                  <SafeRosterImage src={photoUrl} fallback={<UserRound size={20} aria-hidden="true" />} />
                 </span>
                 <div className="participant-roster-selected-details">
                   <strong>{member.name || `Personil ${index + 1}`}</strong>

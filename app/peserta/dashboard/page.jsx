@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { io } from 'socket.io-client';
 import { ArrowRight, CalendarDays, Eye, MapPin, Plus, Trophy } from 'lucide-react';
 import ParticipantAvatar from '../../../src/components/ParticipantAvatar.jsx';
+import ClientPortal from '../../../src/components/ClientPortal.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import { startVisiblePolling } from '../../../src/utils/visible-polling.js';
 
@@ -180,7 +181,7 @@ export default function ParticipantDashboardPage() {
         <Link className="participant-button" href="/peserta/events">Jelajahi Daftar Event<ArrowRight size={14} /></Link>
       </div>}
     </div>
-    {selectedQrRegistration && <div
+    {selectedQrRegistration && <ClientPortal><div
       className="participant-qr-lightbox"
       role="presentation"
       onMouseDown={(event) => {
@@ -197,6 +198,6 @@ export default function ParticipantDashboardPage() {
         />
         <button className="participant-qr-lightbox-close" type="button" onClick={() => setSelectedQrRegistration(null)}>Tutup</button>
       </section>
-    </div>}
+    </div></ClientPortal>}
   </section>;
 }

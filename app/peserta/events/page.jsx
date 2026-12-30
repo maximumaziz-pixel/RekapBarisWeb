@@ -7,6 +7,7 @@ import ActionButton from '../../../src/components/ActionButton.jsx';
 import IconButton from '../../../src/components/IconButton.jsx';
 import { formatEventCompetitionDates } from '../../../src/utils/eventDates.js';
 import { compressImageFile } from '../../../src/utils/compress-image.js';
+import ClientPortal from '../../../src/components/ClientPortal.jsx';
 
 const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
@@ -171,7 +172,7 @@ export default function ParticipantEventsPage() {
             </article>;
           })}</div>
         </section>)}</div>}
-        {detailsEvent && <div className="participant-modal-backdrop" onMouseDown={(event) => {
+        {detailsEvent && <ClientPortal><div className="participant-modal-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setDetailsEvent(null);
         }}>
           <section className="participant-modal participant-event-detail-modal hud-card" role="dialog" aria-modal="true" aria-labelledby="participant-event-detail-title">
@@ -243,8 +244,8 @@ export default function ParticipantEventsPage() {
                 ? 'Kuota pendaftaran terpenuhi'
                 : detailsEvent.registration ? 'Daftarkan Tim' : 'Daftar Event'}<ArrowRight size={16} /></button>
           </section>
-        </div>}
-        {selected && <div className="participant-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setSelected(null); }}>
+        </div></ClientPortal>}
+        {selected && <ClientPortal><div className="participant-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setSelected(null); }}>
       <form className="participant-modal participant-registration-modal hud-card" onSubmit={submitRegistration}>
         <button className="participant-modal-close modal-close-button" type="button" aria-label="Tutup formulir" title="Tutup formulir" onClick={() => setSelected(null)}><X size={18} /></button>
         <span className="participant-eyebrow">PENDAFTARAN PESERTA</span><h2>{selected.name}</h2>
@@ -289,6 +290,6 @@ export default function ParticipantEventsPage() {
         }} /><small>{paymentProof?.name || 'JPEG, PNG, WebP, atau PDF · maksimal 5 MB'}</small></label>
         <button className="participant-button" type="submit" disabled={busy || selected.registrationDetails?.availableQuota === 0}>{busy ? 'Mengirim...' : 'Kirim Pendaftaran'}<ArrowRight size={16} /></button>
       </form>
-    </div>}
+    </div></ClientPortal>}
   </section>;
 }
