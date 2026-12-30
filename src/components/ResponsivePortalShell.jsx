@@ -89,6 +89,7 @@ export default function ResponsivePortalShell({
   secondaryItems,
   sidebarItems,
   profileHref,
+  hideSidebarProfile = false,
   onProfile,
   onLogout: onLogoutAction,
   pageContentClassName = '',
@@ -271,7 +272,7 @@ export default function ResponsivePortalShell({
       </nav>
       <div className="portal-shell-sidebar-footer">
         {logoutError && <p className="participant-alert" role="alert">{logoutError}</p>}
-        {profileControl}
+        {!hideSidebarProfile && profileControl}
         <button type="button" className="portal-shell-link portal-shell-logout" title="Logout" aria-label="Logout" onClick={logout} disabled={loggingOut}><LogOut size={19} aria-hidden="true" /><span>{loggingOut ? 'Keluar...' : 'Logout'}</span></button>
       </div>
     </aside>
@@ -327,7 +328,7 @@ export default function ResponsivePortalShell({
         </nav>
         <div className="portal-shell-drawer-footer">
           {logoutError && <p className="participant-alert" role="alert">{logoutError}</p>}
-          {profileControl}
+          {!hideSidebarProfile && profileControl}
           <ActionButton variant="danger" size="lg" type="button" onClick={logout} loading={loggingOut} disabled={loggingOut} className="w-full !justify-start">
             <LogOut size={19} aria-hidden="true" />{loggingOut ? 'Keluar...' : 'Logout'}
           </ActionButton>

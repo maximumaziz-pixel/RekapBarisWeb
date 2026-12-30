@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, ClipboardList, LayoutDashboard, UserRound, UsersRound } from 'lucide-react';
+import { CalendarDays, ClipboardList, LayoutDashboard, UsersRound } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import ResponsivePortalShell from './ResponsivePortalShell.jsx';
 
@@ -28,13 +28,6 @@ const registrationsItem = {
     || pathname.startsWith('/peserta/history')
     || pathname.startsWith('/peserta/assessment-history'),
 };
-const profileItem = {
-  href: '/peserta/profile',
-  label: 'Profil',
-  shortLabel: 'Profil',
-  group: 'Area Peserta',
-  icon: UserRound,
-};
 const membersItem = {
   href: '/peserta/anggota',
   label: 'Data Anggota',
@@ -42,14 +35,14 @@ const membersItem = {
   group: 'Area Peserta',
   icon: UsersRound,
 };
-const primaryItems = [dashboardItem, eventsItem, registrationsItem, profileItem];
+const primaryItems = [dashboardItem, eventsItem, registrationsItem, membersItem];
 const sidebarItems = [dashboardItem, eventsItem, registrationsItem, membersItem];
 
 export default function ParticipantShell({ user, children }) {
   const pathname = usePathname() || '';
   const isAssessmentHistory = pathname.startsWith('/peserta/assessment-history');
   const visiblePrimaryItems = isAssessmentHistory
-    ? [dashboardItem, eventsItem, registrationsItem]
+    ? [dashboardItem, eventsItem, registrationsItem, membersItem]
     : primaryItems;
 
   return <ResponsivePortalShell
@@ -58,9 +51,10 @@ export default function ParticipantShell({ user, children }) {
     shellClassName={isAssessmentHistory ? '' : 'participant-portal-shell'}
     storageKey="rb-dashboard-sidebar-collapsed:PARTICIPANT"
     primaryItems={visiblePrimaryItems}
-    secondaryItems={[membersItem]}
+    secondaryItems={[]}
     sidebarItems={sidebarItems}
     profileHref="/peserta/profile"
+    hideSidebarProfile
   >
     {children}
   </ResponsivePortalShell>;
