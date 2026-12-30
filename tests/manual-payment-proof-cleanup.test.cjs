@@ -56,17 +56,40 @@ test("pending manual payments are never included in cleanup targets", async () =
   assert.equal(pending.status, "PENDING");
 });
 
-test("final manual payments younger than 30 days keep their proof", async () => {
+test("old final-status rows without a decision timestamp keep their proof", async () => {
   const payment = {
-    id: "recent",
-    orderId: "qris_manual_recent",
+    id: "missing-decision-time",
+    orderId: "qris_manual_missing_decision_time",
     type: "VOTE",
-    status: "SETTLED",
-    settledAt: new Date("2026-12-01T00:00:00.000Z"),
-    createdAt: new Date("2026-12-01T00:00:00.000Z"),
-    supportMessage: metadata({ approvedAt: "2026-12-01T00:00:00.000Z" })
+    status: "CANCELLED",
+    settledAt: null,
+    createdAt: new Date("2026-10-01T00:00:00.000Z"),
+    supportMessage: metadata()
   };
   const prisma = createPrisma([payment]);
+  await cleanupExpiredManualPaymentProofs({
+    prisma,
+    directories: { vote: "C:\\private\\vote", ticket: "C:\\private\\ticket" },
+    now
+  });
+  assert.equal(prisma.updates.length, 0);
+  assert.match(payment.supportMessage, /abcd-1234\.jpg/);
+});
+
+test("approved proofs decided 19 minutes and 29 days ago remain available", async () => {
+  const payments = [
+    { id: "nineteen-minutes", decidedAt: new Date(now.getTime() - 19 * 60 * 1000) },
+    { id: "twenty-nine-days", decidedAt: new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000) }
+  ].map(({ id, decidedAt }) => ({
+    id,
+    orderId: `qris_manual_${id}`,
+    type: "VOTE",
+    status: "SETTLED",
+    settledAt: decidedAt,
+    createdAt: decidedAt,
+    supportMessage: metadata({ approvedAt: decidedAt.toISOString() })
+  }));
+  const prisma = createPrisma(payments);
   const result = await cleanupExpiredManualPaymentProofs({
     prisma,
     directories: { vote: "C:\\private\\vote", ticket: "C:\\private\\ticket" },
@@ -74,7 +97,7 @@ test("final manual payments younger than 30 days keep their proof", async () => 
   });
   assert.equal(prisma.updates.length, 0);
   assert.equal(result.files, 0);
-  assert.match(payment.supportMessage, /abcd-1234\.jpg/);
+  for (const payment of payments) assert.match(payment.supportMessage, /abcd-1234\.jpg/);
 });
 
 test("expired inline proof data is cleared without deleting or changing its payment", async () => {
@@ -102,15 +125,15 @@ test("expired inline proof data is cleared without deleting or changing its paym
   assert.equal(result.inlineProofs, 1);
 });
 
-test("final manual payments at least 30 days old lose only their proof metadata", async () => {
+test("final manual payments exactly 30 days old lose only their proof metadata", async () => {
   const payment = {
     id: "expired",
     orderId: "qris_manual_ticket_expired",
     type: "TICKET",
     status: "CANCELLED",
     settledAt: null,
-    createdAt: new Date("2026-11-20T00:00:00.000Z"),
-    supportMessage: metadata({ paymentMode: "QRIS_MANUAL_TICKET", rejectedAt: "2026-11-20T00:00:00.000Z" })
+    createdAt: new Date("2026-11-28T00:00:00.000Z"),
+    supportMessage: metadata({ paymentMode: "QRIS_MANUAL_TICKET", rejectedAt: "2026-11-28T00:00:00.000Z" })
   };
   const prisma = createPrisma([payment]);
   const unlinked = [];

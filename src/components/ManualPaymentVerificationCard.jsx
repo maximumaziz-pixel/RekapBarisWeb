@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { io } from "socket.io-client";
 import { Check, Eye, Pencil, X } from "lucide-react";
 import IconButton from "./IconButton.jsx";
@@ -20,13 +21,14 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selectedPayment, setSelectedPayment] = useState(null);
+  const [proofLoadState, setProofLoadState] = useState("idle");
+  const [proofRetry, setProofRetry] = useState(0);
   const [decisionModal, setDecisionModal] = useState(null);
   const [decisionReason, setDecisionReason] = useState("");
   const [decisionQuantity, setDecisionQuantity] = useState("");
   const [decisionResult, setDecisionResult] = useState(null);
   const [adjustingPaymentId, setAdjustingPaymentId] = useState("");
   const [adjustedQuantity, setAdjustedQuantity] = useState("");
-  const [proofExpanded, setProofExpanded] = useState(false);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 0 });
   const [statusSummary, setStatusSummary] = useState({ pending: 0, approved: 0, rejected: 0 });
@@ -248,7 +250,8 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
           <div className="manual-verification-actions">
             <IconButton icon={Eye} variant="view" label={`Lihat detail transaksi ${payment.teamName}`} title="Lihat detail" disabled={busy} onClick={() => {
               setSelectedPayment(payment);
-              setProofExpanded(false);
+              setProofLoadState(payment.hasProof ? "loading" : "unavailable");
+              setProofRetry(0);
             }} />
             {payment.status === "PENDING" && <>
               {payment.paymentType === "VOTE"
@@ -272,19 +275,28 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
       <span>Halaman {pagination.page} / {pagination.totalPages} · {pagination.total} transaksi</span>
       <button type="button" disabled={page >= pagination.totalPages} onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))}>Berikutnya</button>
     </nav>}
-    {selectedPayment && <div className="manual-voting-proof-overlay" role="presentation" onClick={() => setSelectedPayment(null)}>
+    {selectedPayment && typeof document !== "undefined" && createPortal(<div className="manual-voting-proof-overlay" role="presentation" onClick={() => setSelectedPayment(null)}>
       <section className="manual-verification-detail" role="dialog" aria-modal="true" aria-label="Detail transaksi QRIS Manual" onClick={(event) => event.stopPropagation()}>
-        <button className="modal-close-button" type="button" aria-label="Tutup detail transaksi" onClick={() => setSelectedPayment(null)}><X size={20} /></button>
+        <button className="modal-close-button" type="button" aria-label="Tutup detail transaksi" onClick={() => setSelectedPayment(null)}><X size={24} /></button>
         <h3>{selectedPayment.paymentType === "VOTE" ? "Detail E-Voting" : "Detail E-Ticketing"}</h3>
         {selectedPayment.hasProof ? <>
           <img
-            className={proofExpanded ? "is-expanded" : ""}
-            src={selectedPayment.proofUrl}
+            className="manual-verification-proof-image"
+            src={`${selectedPayment.proofUrl}${selectedPayment.proofUrl.includes("?") ? "&" : "?"}previewRetry=${proofRetry}`}
             alt={`Bukti transfer ${selectedPayment.buyerName}`}
-            loading="lazy"
-            onClick={() => setProofExpanded((expanded) => !expanded)}
+            loading="eager"
+            decoding="async"
+            onLoad={() => setProofLoadState("loaded")}
+            onError={() => setProofLoadState("error")}
           />
-          <small>Klik bukti untuk memperbesar atau mengecilkan.</small>
+          {proofLoadState === "loading" && <p className="manual-proof-loading" role="status">Memuat bukti transfer...</p>}
+          {proofLoadState === "error" && <div className="manual-proof-unavailable" role="alert">
+            <p>Bukti transfer gagal dimuat. Periksa koneksi atau coba lagi.</p>
+            <button type="button" onClick={() => {
+              setProofLoadState("loading");
+              setProofRetry((retry) => retry + 1);
+            }}>Coba Lagi</button>
+          </div>}
         </> : <p className="manual-proof-unavailable">
           {selectedPayment.proofPurgedAt
             ? "Bukti transfer telah dihapus otomatis (retensi 30 hari)"
@@ -308,7 +320,7 @@ export default function ManualPaymentVerificationCard({ onRequest, organizerMode
         </dl>
         {selectedPayment.decisionWhatsAppUrl && <a className="manual-decision-whatsapp-link" href={selectedPayment.decisionWhatsAppUrl} target="_blank" rel="noreferrer">Kirim Alasan ke WhatsApp</a>}
       </section>
-    </div>}
+    </div>, document.body)}
     {decisionModal && <div className="manual-vote-decision-overlay" role="presentation" onClick={() => !busy && setDecisionModal(null)}>
       <section className="manual-vote-decision-modal" role="dialog" aria-modal="true" aria-labelledby="manual-vote-decision-title" onClick={(event) => event.stopPropagation()}>
         <button type="button" className="manual-vote-decision-close modal-close-button" aria-label="Tutup modal keputusan vote" disabled={busy} onClick={() => setDecisionModal(null)}><X size={18} /></button>

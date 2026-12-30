@@ -17,10 +17,7 @@ function decisionDate(payment, metadata) {
   const value = metadata?.verifiedAt
     || metadata?.decidedAt
     || metadata?.decisionAt
-    || metadata?.approvedAt
-    || metadata?.rejectedAt
-    || payment.settledAt
-    || payment.createdAt;
+    || (payment.status === "SETTLED" ? metadata?.approvedAt || payment.settledAt : metadata?.rejectedAt);
   const date = value ? new Date(value) : null;
   return date && Number.isFinite(date.getTime()) ? date : null;
 }
@@ -83,7 +80,10 @@ async function cleanupExpiredManualPaymentProofs({
       if (!["SETTLED", "CANCELLED"].includes(payment.status)) continue;
       const metadata = parseMetadata(payment.supportMessage);
       const expectedMode = payment.type === "VOTE" ? "QRIS_MANUAL" : "QRIS_MANUAL_TICKET";
-      if (!metadata || metadata.paymentMode !== expectedMode || metadata.proofPurgedAt) continue;
+      const hasFinalDecision = payment.status === "SETTLED"
+        ? Boolean(metadata?.approvedAt || metadata?.decisionAt || metadata?.decidedAt || metadata?.verifiedAt || payment.settledAt)
+        : Boolean(metadata?.rejectedAt || metadata?.decisionAt || metadata?.decidedAt || metadata?.verifiedAt);
+      if (!metadata || metadata.paymentMode !== expectedMode || metadata.proofPurgedAt || !hasFinalDecision) continue;
       const decidedAt = decisionDate(payment, metadata);
       if (!decidedAt || decidedAt > cutoff) continue;
 

@@ -7040,10 +7040,11 @@ table th {
   .manual-verification-adjust input { width: 120px; min-width: 100px; }
   .manual-verification-detail { width: min(94vw, 760px); }
   .manual-verification-detail h3 { justify-self: start; margin: 0; }
-  .manual-verification-detail > img { width: min(100%, 360px); max-height: 45dvh; object-fit: contain; cursor: zoom-in; }
-  .manual-verification-detail > img.is-expanded { width: auto; max-width: 100%; max-height: 78dvh; }
+  .manual-verification-proof-image { display: block; width: 100%; max-height: 70dvh; object-fit: contain; }
+  .manual-proof-loading { margin: 0; color: #475569; font-size: 13px; text-align: center; }
   .manual-verification-detail > small { color: #475569; font-size: 11px; }
   .manual-proof-unavailable { margin: 0; padding: 18px; color: #475569; background: #f1f5f9; border: 1px solid #cbd5e1; font-size: 12px; text-align: center; }
+  .manual-proof-unavailable button { min-height: 40px; margin-top: 8px; padding: 8px 14px; color: #fff; background: #1d4ed8; border: 0; border-radius: 6px; font: inherit; font-weight: 700; cursor: pointer; }
   .manual-verification-detail dl { display: grid; width: 100%; gap: 8px; margin: 0; }
   .manual-verification-detail dl > div { display: grid; grid-template-columns: minmax(130px, .4fr) minmax(0, 1fr); gap: 10px; padding-bottom: 7px; border-bottom: 1px solid #e2e8f0; }
   .manual-verification-detail dt { color: #475569; font-size: 12px; font-weight: 700; }
@@ -7063,13 +7064,14 @@ table th {
   .manual-voting-actions { display: grid; justify-items: stretch; gap: 7px; min-width: 150px; }
   .manual-voting-actions label input { width: 100%; }
   .manual-voting-reject { color: #b42318 !important; border-color: #e8a5a0 !important; }
-  .manual-voting-proof-overlay,
+  .manual-voting-proof-overlay { position: fixed; z-index: 10000; inset: 0; display: grid; place-items: center; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); background: rgb(15 23 42 / .78); }
   .public-qris-preview-overlay { position: fixed; z-index: 120; inset: 0; display: grid; place-items: center; padding: 16px; background: rgb(15 23 42 / .75); }
   .manual-voting-proof-overlay > section,
   .public-qris-preview-overlay > section { position: relative; display: grid; justify-items: center; gap: 12px; max-width: min(94vw, 900px); max-height: 94dvh; padding: 20px; overflow: auto; color: #172033; background: #fff; }
+  .manual-voting-proof-overlay > section { width: min(100%, 760px); max-height: 88dvh; padding: 24px 18px; }
   .manual-voting-proof-overlay > section > button,
   .public-qris-preview-overlay > section > button { position: sticky; top: 0; justify-self: end; width: 40px; height: 40px; margin-bottom: -40px; color: #172033; background: #fff; border: 1px solid #d6deea; cursor: pointer; z-index: 1; }
-  .manual-voting-proof-overlay img { display: block; max-width: 100%; max-height: 82dvh; object-fit: contain; }
+  .manual-voting-proof-overlay img { display: block; width: 100%; max-width: 100%; max-height: 70dvh; object-fit: contain; }
   .public-manual-qris-payment { display: grid; justify-items: center; gap: 9px; margin-top: 14px; padding: 14px; color: #172033; background: #f8fafc; border: 1px solid #dbe2ea; }
   .public-manual-qris-heading { width: 100%; }
   .public-manual-qris-heading > div { display: grid; gap: 3px; text-align: center; }
@@ -11729,6 +11731,13 @@ html[data-theme="light"] .evoting-redesign .public-page-error {
   justify-self: end;
   margin: 0;
   z-index: 1;
+}
+.manual-voting-proof-overlay > section > .modal-close-button {
+  width: 48px !important;
+  min-width: 48px !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  margin: 0;
 }
 
 .whatsapp-popover-heading > .modal-close-button { width: 36px; }
