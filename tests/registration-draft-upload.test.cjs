@@ -11,6 +11,7 @@ const {
   registrationDraftUploadLimits,
   validateRegistrationDraftFile
 } = require("../backend/registration-draft-upload.cjs");
+const { registrationReRegistrationRevisionError } = require("../backend/registration-review.cjs");
 
 const serverSource = require("node:fs").readFileSync(path.join(__dirname, "../backend/server.cjs"), "utf8").replace(/\r\n/g, "\n");
 
@@ -43,7 +44,8 @@ function registerDraftUploadRoute(app, { prisma, directory }) {
   new Function(
     "app", "requireAuth", "asyncRoute", "registrationDraftUpload", "apiError",
     "prisma", "crypto", "registrationDraftPhotoKey",
-    "registrationRosterFilePath", "fs", "path", "rosterPhotoDirectory", "console",
+    "registrationRosterFilePath", "registrationReRegistrationRevisionError",
+    "fs", "path", "rosterPhotoDirectory", "console",
     "validateRegistrationDraftFile",
     declaration
   )(
@@ -56,6 +58,7 @@ function registerDraftUploadRoute(app, { prisma, directory }) {
     crypto,
     registrationDraftPhotoKey,
     registrationRosterFilePath,
+    registrationReRegistrationRevisionError,
     fs,
     path,
     directory,

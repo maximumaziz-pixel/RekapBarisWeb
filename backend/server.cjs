@@ -4260,15 +4260,23 @@ app.post("/api/participant/registrations/:registrationId/draft-file", requireAut
   if (req.user.role !== "PARTICIPANT") throw apiError(403, "Akses khusus akun peserta.");
   const registration = await prisma.eventRegistration.findFirst({
     where: { id: req.params.registrationId, userId: req.user.id },
-    select: { id: true, status: true, reregisteredAt: true }
+    select: {
+      id: true,
+      status: true,
+      reregisteredAt: true,
+      reRegistrationRequest: { select: { status: true, roster: true } }
+    }
   });
   if (!registration) throw apiError(404, "Pendaftaran tidak ditemukan.");
   if (!["APPROVED", "REJECTED"].includes(registration.status)) {
     throw apiError(409, "Berkas hanya dapat diunggah setelah pendaftaran disetujui atau ditolak.");
   }
-  if (registration.reregisteredAt) {
-    throw apiError(409, "Berkas daftar ulang yang sudah disetujui tidak dapat diubah tanpa permintaan revisi.");
-  }
+  const revisionError = registrationReRegistrationRevisionError(
+    registration.status,
+    registration.reRegistrationRequest,
+    registration.reregisteredAt
+  );
+  if (revisionError) throw apiError(revisionError.status, revisionError.message);
   const { kind } = req.body;
   const file = req.file;
   if (!file || !["logo", "document", "member-photo"].includes(kind)) {
@@ -4352,16 +4360,20 @@ app.patch("/api/participant/registrations/:registrationId/roster", requireAuth, 
       status: true,
       reregisteredAt: true,
       teamLogoKey: true,
-      supportingDocumentKey: true
+      supportingDocumentKey: true,
+      reRegistrationRequest: { select: { status: true, roster: true } }
     }
   });
   if (!registration) throw apiError(404, "Pendaftaran tidak ditemukan.");
   if (!["APPROVED", "REJECTED"].includes(registration.status)) {
     throw apiError(409, "Data personil dapat disimpan setelah pendaftaran disetujui atau ditolak.");
   }
-  if (registration.reregisteredAt) {
-    throw apiError(409, "Data daftar ulang yang sudah disetujui tidak dapat diubah tanpa permintaan revisi.");
-  }
+  const revisionError = registrationReRegistrationRevisionError(
+    registration.status,
+    registration.reRegistrationRequest,
+    registration.reregisteredAt
+  );
+  if (revisionError) throw apiError(revisionError.status, revisionError.message);
   const members = parsed.data.members;
   const draftIds = members.map(({ draftId: id }) => id);
   const memberIds = members.flatMap(({ id }) => id ? [id] : []);

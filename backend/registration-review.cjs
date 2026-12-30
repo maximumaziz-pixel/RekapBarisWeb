@@ -69,17 +69,17 @@ function registrationCheckpointMembers(snapshot, persistedMembers) {
 
 function registrationReRegistrationRevisionError(registrationStatus, request, reregisteredAt = null) {
   if (registrationStatus !== "APPROVED") return null;
-  if (reregisteredAt) {
-    return { status: 409, message: "Daftar ulang yang sudah disetujui tidak dapat diajukan ulang tanpa permintaan revisi." };
-  }
-  if (!request) return null;
-  if (request.status === "REJECTED") {
+  if (request?.status === "REJECTED") {
     const rejection = registrationRejection(request.roster);
     if (rejection?.type !== "REREGISTRATION" || rejection.reason.trim().length < 10) {
       return { status: 409, message: "Alasan revisi daftar ulang tidak valid. Hubungi Admin atau Penyelenggara." };
     }
     return null;
   }
+  if (reregisteredAt) {
+    return { status: 409, message: "Daftar ulang yang sudah disetujui tidak dapat diajukan ulang tanpa permintaan revisi." };
+  }
+  if (!request) return null;
   if (request.status === "APPROVED" && request.roster?.draftOnly === true) return null;
   return { status: 409, message: "Pengajuan daftar ulang ini tidak sedang menunggu revisi." };
 }

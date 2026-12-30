@@ -120,6 +120,7 @@ test("a rejected request takes precedence over stale approval timestamps and rem
     })
   };
   const checkpoint = registrationReRegistrationCheckpoint("APPROVED", new Date(), request);
+  const revisionError = registrationReRegistrationRevisionError("APPROVED", request, new Date());
   const state = getParticipantRegistrationState({
     status: "APPROVED",
     reRegistrationStatus: checkpoint.status,
@@ -128,6 +129,7 @@ test("a rejected request takes precedence over stale approval timestamps and rem
   });
 
   assert.deepEqual(checkpoint, { status: "REJECTED", usesRequestRoster: true });
+  assert.equal(revisionError, null);
   assert.equal(state.readOnly, false);
   assert.equal(state.needsRevision, true);
   assert.equal(state.reRegistrationRejected, true);
