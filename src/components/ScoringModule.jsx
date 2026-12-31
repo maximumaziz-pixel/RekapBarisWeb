@@ -1647,7 +1647,7 @@ export default function ScoringModule({
       ><Trophy size={15} aria-hidden="true" />{item.categoryName}</button>)}
     </nav>}
 
-    {error && <div className="form-alert form-alert-error" role="alert">{error}</div>}
+    {error && mode !== "configuration" && <div className="form-alert form-alert-error" role="alert">{error}</div>}
     {notice && <div className="form-alert" role="status">{notice}</div>}
 
     {(isRankedResultView || isAdminScoreEditor || tab === "recap" || isResultTab || tab === announcementTab.id) && !eventDetailOpen && (!isAdminScoreEditor || scoreEditorStage === "events") && (

@@ -25,3 +25,33 @@ export function normalizeTieBreakerEntries(entries) {
     }));
   });
 }
+
+function isActiveTieBreakerSelection(selection, categories) {
+  if (selection == null) return true;
+  if (typeof selection !== "object" || Array.isArray(selection)) return false;
+  if (selection.type === "time") return true;
+  if (selection.type === "category" && selection.categoryId === "danton") {
+    return categories.some((category) => category.rankingGroup === "danton"
+      || `${category.name || ""} ${category.id || ""}`.toLocaleLowerCase("id-ID").includes("danton"));
+  }
+  const category = categories.find((item) => item.id === selection.categoryId);
+  if (!category) return false;
+  if (selection.type === "category") return true;
+  return selection.type === "group" && category.itemGroups?.some((group) => group.id === selection.groupId);
+}
+
+export function pruneTieBreakerReferences(tieBreakers = {}, categories = []) {
+  const cleanSelection = (selection) => isActiveTieBreakerSelection(selection, categories) ? selection : null;
+  const legacyCategories = tieBreakers.categories && typeof tieBreakers.categories === "object"
+    && !Array.isArray(tieBreakers.categories) ? tieBreakers.categories : {};
+  return {
+    overall: cleanSelection(tieBreakers.overall),
+    categories: Object.fromEntries(Object.entries(legacyCategories)
+      .map(([id, selection]) => [id, cleanSelection(selection)])
+      .filter(([, selection]) => selection)),
+    entries: (Array.isArray(tieBreakers.entries) ? tieBreakers.entries : []).map((entry) => ({
+      ...entry,
+      selection: cleanSelection(entry.selection)
+    }))
+  };
+}

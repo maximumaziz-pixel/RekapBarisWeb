@@ -8,7 +8,7 @@ import JuriScoreTable from "./JuriScoreTable.jsx";
 import IconButton from "./IconButton.jsx";
 import ToggleSwitch from "./ToggleSwitch.jsx";
 import { formatTimeInput } from "./TimeInput.jsx";
-import { normalizeTieBreakerEntries } from "../utils/scoring-configuration.js";
+import { normalizeTieBreakerEntries, pruneTieBreakerReferences } from "../utils/scoring-configuration.js";
 import {
   buildScoringPreviewAssignments,
   buildScoringPreviewTable,
@@ -226,6 +226,11 @@ function normalizeConfiguration(configuration) {
         const selections = Array.isArray(selection) ? selection : selection ? [selection] : [];
         return selections.map((item, index) => ({ id: `tie-break-${type}-${index + 1}`, type, selection: item }));
       });
+  const normalizedTieBreakers = pruneTieBreakerReferences({
+    overall: legacyTieBreakers.overall || null,
+    categories: legacyTieCategories,
+    entries: tieEntries
+  }, categories);
   const levels = Array.isArray(rawSettings.columnNames?.scoreLevels) ? rawSettings.columnNames.scoreLevels : DEFAULT_SCORE_LEVELS;
   return {
     ...fallback,
@@ -242,12 +247,7 @@ function normalizeConfiguration(configuration) {
     settings: {
       ...fallback.settings,
       ...rawSettings,
-      tieBreakers: {
-        overall: rawSettings.tieBreakers?.overall || null,
-        categories: rawSettings.tieBreakers?.categories && typeof rawSettings.tieBreakers.categories === "object"
-          ? rawSettings.tieBreakers.categories : {},
-        entries: tieEntries
-      },
+      tieBreakers: normalizedTieBreakers,
       scoreFormula: {
         ...fallback.settings.scoreFormula,
         ...rawFormula,
@@ -596,12 +596,19 @@ export default function ScoringFormatConfiguration({
     if (!stages.some((item) => item.key === stageKey)) setStageKey(stages[0]?.key || "tiers");
   }, [stageKey, stages]);
 
-  const updateCategory = (categoryId, update) => setDraft((current) => ({
-    ...current,
-    categories: current.categories.map((category) => category.id === categoryId
+  const updateCategory = (categoryId, update) => setDraft((current) => {
+    const categories = current.categories.map((category) => category.id === categoryId
       ? (typeof update === "function" ? update(category) : { ...category, ...update })
-      : category)
-  }));
+      : category);
+    return {
+      ...current,
+      categories,
+      settings: {
+        ...current.settings,
+        tieBreakers: pruneTieBreakerReferences(current.settings.tieBreakers, categories)
+      }
+    };
+  });
   const updateSettings = (update) => setDraft((current) => ({
     ...current, settings: { ...current.settings, ...update(current.settings) }
   }));
@@ -726,10 +733,11 @@ export default function ScoringFormatConfiguration({
       }));
       const selectedFormula = formulas.find((formula) => formula.type === "Nilai Akhir");
       const terms = selectedFormula?.terms || [];
+      const cleanTieBreakers = pruneTieBreakerReferences(draft.settings.tieBreakers, categories);
       const nextTieBreakers = {
         overall: null,
         categories: {},
-        entries: draft.settings.tieBreakers.entries
+        entries: cleanTieBreakers.entries
       };
       const tieSelectionsByType = new Map();
       nextTieBreakers.entries.forEach(({ type, selection }) => {
@@ -1209,28 +1217,25 @@ export default function ScoringFormatConfiguration({
         name: value, rankingGroup: guessRankingGroup(value)
       })} /></label>
       <div className="ui-card-actions">
-        <IconButton icon={Trash2} variant="danger" label={`Hapus unsur ${category.name}`} onClick={() => setDraft((current) => ({
-          ...current,
-          categories: current.categories.filter((item) => item.id !== category.id),
-          settings: {
-            ...current.settings,
-            scoreFormula: {
-              ...current.settings.scoreFormula,
-              categoryIds: current.settings.scoreFormula.categoryIds.filter((id) => id !== category.id),
-              formulas: current.settings.scoreFormula.formulas.map((formula) => ({
-                ...formula,
-                terms: formula.terms.filter((term) => !(term.kind === "category" && term.value === category.id))
-              }))
-            },
-            tieBreakers: {
-              ...current.settings.tieBreakers,
-              overall: current.settings.tieBreakers.overall?.categoryId === category.id ? null : current.settings.tieBreakers.overall,
-              categories: Object.fromEntries(Object.entries(current.settings.tieBreakers.categories)
-                .filter(([id, selection]) => id !== category.id && selection?.categoryId !== category.id)),
-              entries: current.settings.tieBreakers.entries.filter((entry) => entry.selection?.categoryId !== category.id)
+        <IconButton icon={Trash2} variant="danger" label={`Hapus unsur ${category.name}`} onClick={() => setDraft((current) => {
+          const categories = current.categories.filter((item) => item.id !== category.id);
+          return {
+            ...current,
+            categories,
+            settings: {
+              ...current.settings,
+              scoreFormula: {
+                ...current.settings.scoreFormula,
+                categoryIds: current.settings.scoreFormula.categoryIds.filter((id) => id !== category.id),
+                formulas: current.settings.scoreFormula.formulas.map((formula) => ({
+                  ...formula,
+                  terms: formula.terms.filter((term) => !(term.kind === "category" && term.value === category.id))
+                }))
+              },
+              tieBreakers: pruneTieBreakerReferences(current.settings.tieBreakers, categories)
             }
-          }
-        }))} />
+          };
+        })} />
       </div>
     </div>)}</div>
     <form className="scoring-config-add-row" onSubmit={(event) => { event.preventDefault(); addCategory(); }}>
